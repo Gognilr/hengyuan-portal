@@ -25,3 +25,20 @@ main section h2 { font-size: 1.75rem; margin: 0 0 1.25rem; }
 .site-footer { padding-block: 2.5rem; color: var(--body); }
 .site-footer ul { display: flex; gap: 1.25rem; list-style: none; padding: 0; }
 .site-footer a { color: var(--body); text-decoration: none; }
+
+/* 表单（M11）：标签在上、状态明确、焦点可见；蜜罐对真人不可见但不使用 display:none 以免误伤读屏。 */
+.lead-form form { display: grid; gap: 1rem; max-width: 40rem; }
+.lead-form label { display: grid; gap: .35rem; color: var(--ink); font-weight: 600; }
+.lead-form input[type="text"], .lead-form textarea { font: inherit; font-weight: 400; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); }
+.lead-form input[type="text"]:focus, .lead-form textarea:focus { border-color: var(--brand); outline: 2px solid var(--brand); outline-offset: 1px; }
+.lead-form button[type="submit"] { font: inherit; background: var(--brand); color: #fff; border: 0; border-radius: var(--radius); padding: .75rem 2rem; cursor: pointer; }
+.lead-form button[type="submit"]:hover { background: var(--brand-deep); }
+.lead-form .consent label { display: flex; gap: .5rem; font-weight: 400; color: var(--body); align-items: flex-start; }
+.lead-form .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.lead-form__notice { padding: .75rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.lead-form__notice--ok { border-color: var(--brand); color: var(--brand-deep); background: var(--mist); }
+.lead-form__notice--err { border-color: var(--alert); color: var(--alert); }
+.expired-note { color: var(--alert); font-weight: 600; }
+.job-list { list-style: none; padding: 0; display: grid; gap: 1rem; }
+.job-list span, .job-list time { color: var(--body); margin-left: 1rem; font-size: .875rem; }
+.doc-no { color: var(--body); margin-left: 1rem; font-size: .875rem; }

@@ -51,6 +51,15 @@ final class Blocks
                 ],
                 'module' => 'M09',
             ],
+            'group/lead-form' => [
+                'cb' => [self::class, 'lead_form'],
+                'attrs' => [
+                    'heading' => ['type' => 'string', 'default' => '在线留言'],
+                    'productId' => ['type' => 'number', 'default' => 0],
+                    'jobId' => ['type' => 'number', 'default' => 0],
+                ],
+                'module' => 'M11',
+            ],
             'group/contact-cta' => [
                 'cb' => [self::class, 'contact_cta'],
                 'attrs' => [
@@ -144,6 +153,42 @@ final class Blocks
         }
         wp_reset_postdata();
         return '<section class="group-disclosures"><h2>' . esc_html($a['heading']) . '</h2><ul>' . $items . '</ul></section>';
+    }
+
+    /**
+     * 线索表单（M11）：原生表单 + nonce + 蜜罐 + 时间戳 + 幂等 key；
+     * 提交处理在 Leads::handle()。状态经 ?lead= 参数回显（ok/invalid/validation/rate_limited/attachment/too_fast）。
+     */
+    public static function lead_form(array $a): string
+    {
+        $status = isset($_GET['lead']) ? sanitize_text_field(wp_unslash($_GET['lead'])) : '';
+        $notice = '';
+        if ($status === 'ok') {
+            $notice = '<p class="lead-form__notice lead-form__notice--ok" role="status">已收到，我们会尽快与您联系。</p>';
+        } elseif ($status !== '') {
+            $notice = '<p class="lead-form__notice lead-form__notice--err" role="alert">提交未成功，请检查填写内容后重试，或通过电话、邮箱联系我们。</p>';
+        }
+        $consent = esc_html((string) get_option('group_consent_text', '我同意贵方为回复本次咨询而联系我。'));
+        $h = '<section class="lead-form"><h2>' . esc_html($a['heading'] ?? '在线留言') . '</h2>' . $notice
+            . '<form method="post" enctype="multipart/form-data" action="' . esc_url(Leads::form_url()) . '">'
+            . '<input type="hidden" name="action" value="group_lead_submit">'
+            . wp_nonce_field('group_lead_submit', '_group_lead_nonce', true, false)
+            . '<input type="hidden" name="idem_key" value="' . esc_attr(wp_generate_uuid4()) . '">'
+            . '<input type="hidden" name="form_ts" value="' . esc_attr((string) time()) . '">'
+            . '<p class="hp" aria-hidden="true"><label>公司网站<input type="text" name="company_site" tabindex="-1" autocomplete="off"></label></p>'
+            . '<p><label>姓名（必填）<input type="text" name="contact_name" required maxlength="40"></label></p>'
+            . '<p><label>电话或邮箱（必填）<input type="text" name="contact_info" required maxlength="80"></label></p>'
+            . '<p><label>留言（必填）<textarea name="message" required maxlength="2000" rows="5"></textarea></label></p>'
+            . '<p><label>附件（可选，pdf/jpg/png/docx，≤5MB）<input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx"></label></p>';
+        if (!empty($a['productId'])) {
+            $h .= '<input type="hidden" name="product_id" value="' . esc_attr((string) (int) $a['productId']) . '">';
+        }
+        if (!empty($a['jobId'])) {
+            $h .= '<input type="hidden" name="job_id" value="' . esc_attr((string) (int) $a['jobId']) . '">';
+        }
+        $h .= '<p class="consent"><label><input type="checkbox" name="consent" required> ' . $consent . '</label></p>'
+            . '<p><button type="submit">提交</button></p></form></section>';
+        return $h;
     }
 
     public static function contact_cta(array $a): string

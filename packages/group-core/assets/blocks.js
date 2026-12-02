@@ -36,6 +36,7 @@
     ['group/product-list', '产品列表（集团）'],
     ['group/news-list', '新闻列表（集团）'],
     ['group/disclosure-list', '公示披露（集团）'],
+    ['group/lead-form', '线索表单（集团）'],
     ['group/contact-cta', '联系入口（集团）']
   ].forEach(function (pair) {
     blocks.registerBlockType(pair[0], {

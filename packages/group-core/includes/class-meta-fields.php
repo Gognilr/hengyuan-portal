@@ -36,12 +36,24 @@ final class MetaFields
             'expiry_date'   => ['type' => 'string'],
             'source_id'     => ['type' => 'string'],
         ],
+        'hg_procurement' => [
+            'document_no'   => ['type' => 'string'],
+            'publish_date'  => ['type' => 'string'],
+            'expiry_date'   => ['type' => 'string'],
+            'source_id'     => ['type' => 'string'],
+        ],
         'hg_lead' => [
             // 线索私密字段：show_in_rest=false，加密存储与保留期策略在 T05 落地。
             'contact_name'  => ['type' => 'string', 'private' => true],
             'contact_info'  => ['type' => 'string', 'private' => true],
             'lead_status'   => ['type' => 'string', 'private' => true],
             'source_page'   => ['type' => 'string', 'private' => true],
+            'message'       => ['type' => 'string', 'private' => true],
+            'idem_key'      => ['type' => 'string', 'private' => true],
+            'consent_text'  => ['type' => 'string', 'private' => true],
+            'product_id'    => ['type' => 'integer', 'private' => true],
+            'job_id'        => ['type' => 'integer', 'private' => true],
+            'attachment_id' => ['type' => 'integer', 'private' => true],
         ],
     ];
 

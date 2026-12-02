@@ -1,0 +1,3 @@
+{"type": "hg_product", "source_id": "sample-prod-001", "title": "示例产品（脱敏样例）", "content": "产品说明样例文本。", "meta": {"cas": "0000-00-0", "purity": "≥99%", "packaging": "25kg/袋"}, "terms": {"hg_product_cat": ["示例分类"]}}
+{"type": "hg_news", "source_id": "sample-news-001", "title": "示例新闻（脱敏样例）", "content": "新闻正文样例。", "date": "2026-01-01 09:00:00", "terms": {"hg_news_cat": ["公司新闻"]}}
+{"type": "hg_disclosure", "source_id": "sample-disc-001", "title": "示例披露（脱敏样例）", "content": "披露正文样例。", "meta": {"document_no": "样例〔2026〕1号", "publish_date": "2026-01-01"}, "terms": {"hg_disclosure_cat": ["公示"]}}

@@ -17,6 +17,13 @@ require_once GROUP_CORE_DIR . 'includes/class-post-types.php';
 require_once GROUP_CORE_DIR . 'includes/class-roles.php';
 require_once GROUP_CORE_DIR . 'includes/class-audit-log.php';
 require_once GROUP_CORE_DIR . 'includes/class-meta-fields.php';
+require_once GROUP_CORE_DIR . 'includes/class-blocks.php';
+require_once GROUP_CORE_DIR . 'includes/class-leads.php';
+require_once GROUP_CORE_DIR . 'includes/class-expiry.php';
+require_once GROUP_CORE_DIR . 'includes/class-prices.php';
+require_once GROUP_CORE_DIR . 'includes/class-seo.php';
+require_once GROUP_CORE_DIR . 'includes/class-import.php';
+require_once GROUP_CORE_DIR . 'includes/class-settings.php';
 
 register_activation_hook(__FILE__, static function (): void {
     GroupCore\Roles::install();
@@ -35,8 +42,19 @@ register_deactivation_hook(__FILE__, static function (): void {
 add_action('init', static function (): void {
     GroupCore\PostTypes::register();
     GroupCore\MetaFields::register();
+    GroupCore\Blocks::register();
 }, 5);
+
+add_action('enqueue_block_editor_assets', static function (): void {
+    GroupCore\Blocks::editor_assets();
+});
 
 add_action('admin_init', static function (): void {
     GroupCore\AuditLog::hook();
 });
+
+GroupCore\Leads::register();
+GroupCore\Expiry::register();
+GroupCore\Seo::register();
+GroupCore\Import::register();
+GroupCore\Settings::register();

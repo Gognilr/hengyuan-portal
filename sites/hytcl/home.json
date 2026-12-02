@@ -1,0 +1,12 @@
+{
+  "site": "hytcl",
+  "note": "碳材首页编排（04）：导入/建站时按此顺序在首页放入集团区块，文案由编辑填写。",
+  "blocks": [
+    {"block": "group/hero", "attrs": {"title": "（主标题：碳材料能力一句话）", "subtitle": "（副标题）", "ctaText": "查看产品", "ctaUrl": "/product/"}},
+    {"block": "group/product-cats"},
+    {"block": "group/product-list", "attrs": {"heading": "重点产品", "count": 6}},
+    {"block": "group/news-list", "attrs": {"heading": "新闻", "count": 5}},
+    {"block": "group/disclosure-list", "attrs": {"heading": "公示披露", "count": 5}},
+    {"block": "group/contact-cta"}
+  ]
+}

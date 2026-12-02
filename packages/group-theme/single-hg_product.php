@@ -27,6 +27,10 @@ while (have_posts()) {
         echo '<table class="spec-table">' . $trs . '</table>';
     }
 
+    if (class_exists('GroupCore\\Prices')) {
+        echo \GroupCore\Prices::box_html($id);
+    }
+
     echo '<div class="product-body">';
     the_content();
     echo '</div>';

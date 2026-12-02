@@ -21,6 +21,8 @@ final class PostTypes
         'hg_responsibility' => ['M10', '社会责任', true, 'dashicons-heart'],
         'hg_job'          => ['M12', '招聘岗位', true, 'dashicons-groups'],
         'hg_lead'         => ['M11', '服务线索', false, 'dashicons-email-alt'],
+        'hg_price'        => ['M08', '价格报价', false, 'dashicons-tag'],
+        'hg_unit'         => ['M06', '产业单位', true, 'dashicons-building'],
     ];
 
     /** 分类法 => [挂接类型, 标签] */
@@ -33,6 +35,16 @@ final class PostTypes
 
     public static function register(): void
     {
+        // 媒体分类（M14 资料下载）：给附件打分类，下载页按此聚合。
+        register_taxonomy('hg_media_cat', ['attachment'], [
+            'labels' => ['name' => '媒体分类', 'singular_name' => '媒体分类'],
+            'public' => false,
+            'show_ui' => true,
+            'show_admin_column' => true,
+            'hierarchical' => true,
+            'show_in_rest' => false,
+        ]);
+
         foreach (self::TYPES as $type => [$module, $label, $public, $icon]) {
             if (!ModuleRegistry::is_enabled($module)) {
                 continue;

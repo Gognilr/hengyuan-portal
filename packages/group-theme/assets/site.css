@@ -42,3 +42,14 @@ main section h2 { font-size: 1.75rem; margin: 0 0 1.25rem; }
 .job-list { list-style: none; padding: 0; display: grid; gap: 1rem; }
 .job-list span, .job-list time { color: var(--body); margin-left: 1rem; font-size: .875rem; }
 .doc-no { color: var(--body); margin-left: 1rem; font-size: .875rem; }
+
+.price-box__quote { font-size: 1.75rem; font-weight: 700; color: var(--brand-deep); margin: .25rem 0; }
+.price-box__unit { font-size: 1rem; font-weight: 400; color: var(--body); }
+.price-box__valid, .price-box__note { color: var(--body); margin: .25rem 0; }
+.price-box__disclaimer { color: var(--body); font-size: .875rem; }
+.group-links ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 1.25rem; }
+.group-links a { color: var(--body); }
+
+.unit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1.5rem; list-style: none; padding: 0; }
+.unit-card a { display: grid; gap: .4rem; color: var(--ink); text-decoration: none; }
+.unit-card__summary { color: var(--body); font-size: .9rem; }

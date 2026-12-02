@@ -51,6 +51,26 @@ final class Blocks
                 ],
                 'module' => 'M09',
             ],
+            'group/lang-switch' => [
+                'cb' => [self::class, 'lang_switch'],
+                'attrs' => ['label' => ['type' => 'string', 'default' => 'EN']],
+                'module' => 'M15',
+            ],
+            'group/units' => [
+                'cb' => [self::class, 'units'],
+                'attrs' => ['heading' => ['type' => 'string', 'default' => '集团产业']],
+                'module' => 'M06',
+            ],
+            'group/price-box' => [
+                'cb' => [self::class, 'price_box'],
+                'attrs' => ['productId' => ['type' => 'number', 'default' => 0]],
+                'module' => 'M08',
+            ],
+            'group/links' => [
+                'cb' => [self::class, 'links'],
+                'attrs' => ['heading' => ['type' => 'string', 'default' => '相关链接']],
+                'module' => 'M14',
+            ],
             'group/lead-form' => [
                 'cb' => [self::class, 'lead_form'],
                 'attrs' => [
@@ -153,6 +173,74 @@ final class Blocks
         }
         wp_reset_postdata();
         return '<section class="group-disclosures"><h2>' . esc_html($a['heading']) . '</h2><ul>' . $items . '</ul></section>';
+    }
+
+    /** 语言切换（M15 输出侧）：当前条目有译文关联时给出跳转，否则回退到对方语言首页（站点选项 group_alt_home）。 */
+    public static function lang_switch(array $a): string
+    {
+        $href = (string) get_option('group_alt_home', '/en/');
+        $label = (string) ($a['label'] ?? 'EN');
+        if (is_singular()) {
+            $other = Seo::counterpart(get_the_ID());
+            if ($other) {
+                $href = get_permalink($other);
+                $lang = (string) get_post_meta($other, 'lang', true);
+                $label = $lang === 'zh' ? '中文' : strtoupper($lang ?: 'EN');
+            }
+        }
+        return '<p class="group-lang"><a href="' . esc_url($href) . '">' . esc_html($label) . '</a></p>';
+    }
+
+    /** 集团产业（M06）：产业单位卡片，链接优先用条目 url（子站/专题），否则条目页。 */
+    public static function units(array $a): string
+    {
+        $q = new \WP_Query([
+            'post_type' => 'hg_unit', 'post_status' => 'publish',
+            'posts_per_page' => -1, 'orderby' => 'menu_order title', 'order' => 'ASC',
+        ]);
+        if (!$q->have_posts()) {
+            return '';
+        }
+        $cards = '';
+        while ($q->have_posts()) {
+            $q->the_post();
+            $url = (string) get_post_meta(get_the_ID(), 'url', true);
+            $href = $url !== '' ? $url : get_permalink();
+            $cards .= '<li class="unit-card"><a href="' . esc_url($href) . '">'
+                . get_the_post_thumbnail(get_the_ID(), 'medium')
+                . '<span class="unit-card__name">' . esc_html(get_the_title()) . '</span>'
+                . '<span class="unit-card__summary">' . esc_html(wp_trim_words((string) get_the_excerpt(), 30)) . '</span>'
+                . '</a></li>';
+        }
+        wp_reset_postdata();
+        return '<section class="group-units"><h2>' . esc_html($a['heading']) . '</h2><ul class="unit-grid">' . $cards . '</ul></section>';
+    }
+
+    public static function price_box(array $a): string
+    {
+        $pid = (int) ($a['productId'] ?? 0);
+        if ($pid === 0 && is_singular('hg_product')) {
+            $pid = get_the_ID();
+        }
+        return $pid ? Prices::box_html($pid) : '';
+    }
+
+    /** 相关链接（M14）：数据来自站点选项 group_friend_links（JSON 数组 [{name,url}]），模板不硬编码。 */
+    public static function links(array $a): string
+    {
+        $raw = (string) get_option('group_friend_links', '');
+        $items = json_decode($raw, true);
+        if (!is_array($items) || $items === []) {
+            return '';
+        }
+        $lis = '';
+        foreach ($items as $it) {
+            if (empty($it['name']) || empty($it['url'])) {
+                continue;
+            }
+            $lis .= '<li><a href="' . esc_url((string) $it['url']) . '" rel="noopener">' . esc_html((string) $it['name']) . '</a></li>';
+        }
+        return $lis === '' ? '' : '<section class="group-links"><h2>' . esc_html($a['heading']) . '</h2><ul>' . $lis . '</ul></section>';
     }
 
     /**

@@ -1,0 +1,11 @@
+{
+  "site": "hyshjt",
+  "note": "集团主站首页编排（04）：集团形象 + 产业版块 + 新闻 + 披露 + 国际入口（语言切换在导航）。",
+  "blocks": [
+    {"block": "group/hero", "attrs": {"title": "（集团主标题）", "subtitle": "（集团简介一句话）", "ctaText": "了解集团", "ctaUrl": "/about/"}},
+    {"block": "group/units", "attrs": {"heading": "集团产业"}},
+    {"block": "group/news-list", "attrs": {"heading": "集团新闻", "count": 5}},
+    {"block": "group/disclosure-list", "attrs": {"heading": "公示披露", "count": 5}},
+    {"block": "group/contact-cta"}
+  ]
+}

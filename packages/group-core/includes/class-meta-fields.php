@@ -36,6 +36,29 @@ final class MetaFields
             'expiry_date'   => ['type' => 'string'],
             'source_id'     => ['type' => 'string'],
         ],
+        'hg_unit' => [
+            'url'           => ['type' => 'string'],
+            'region'        => ['type' => 'string'],
+            'source_id'     => ['type' => 'string'],
+        ],
+        'hg_application' => [
+            'product_ids'   => ['type' => 'string'],
+            'source_id'     => ['type' => 'string'],
+        ],
+        'hg_research' => [
+            'stage'         => ['type' => 'string'],
+            'period'        => ['type' => 'string'],
+            'source_id'     => ['type' => 'string'],
+        ],
+        'hg_price' => [
+            // 人工报价（已定）：报价 + 单位 + 有效期；历史由多条 hg_price 记录构成。
+            'product_id'    => ['type' => 'integer'],
+            'quote'         => ['type' => 'string'],
+            'unit'          => ['type' => 'string'],
+            'valid_from'    => ['type' => 'string'],
+            'valid_to'      => ['type' => 'string'],
+            'note'          => ['type' => 'string'],
+        ],
         'hg_procurement' => [
             'document_no'   => ['type' => 'string'],
             'publish_date'  => ['type' => 'string'],
@@ -59,6 +82,13 @@ final class MetaFields
 
     public static function register(): void
     {
+        // 全景页字段（M13）：挂在 page 上。
+        register_post_meta('page', 'panorama_image', [
+            'type' => 'string', 'single' => true, 'show_in_rest' => true,
+            'sanitize_callback' => 'sanitize_text_field',
+            'auth_callback' => static fn (): bool => current_user_can('edit_posts'),
+        ]);
+
         foreach (self::FIELDS as $type => $fields) {
             if (!post_type_exists($type)) {
                 continue;

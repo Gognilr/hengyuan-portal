@@ -1,0 +1,27 @@
+{
+  "comment": "轻量模块登记（T01）。字段：id/name/depends/deferred。deferred 为修订记录第 3 条标为可后置的机制，先登记、后实现，不作为对应卡的验收门槛。",
+  "modules": [
+    {"id": "M01", "name": "企业形象", "depends": []},
+    {"id": "M02", "name": "新闻媒体", "depends": []},
+    {"id": "M03", "name": "产品", "depends": []},
+    {"id": "M04", "name": "应用与产业链", "depends": ["M03"]},
+    {"id": "M05", "name": "研发", "depends": ["M03"]},
+    {"id": "M06", "name": "集团产业与国际", "depends": []},
+    {"id": "M07", "name": "招采", "depends": []},
+    {"id": "M08", "name": "销售与价格", "depends": ["M03"]},
+    {"id": "M09", "name": "公示披露", "depends": []},
+    {"id": "M10", "name": "社会责任", "depends": []},
+    {"id": "M11", "name": "联系与在线服务", "depends": []},
+    {"id": "M12", "name": "招聘", "depends": ["M11"]},
+    {"id": "M13", "name": "全景", "depends": []},
+    {"id": "M14", "name": "资料与链接", "depends": []},
+    {"id": "M15", "name": "国际化", "depends": [], "note": "实现方式待 T01 对照验证后定：Polylang vs 自研 translation_group（修订记录第 2 条）"},
+    {"id": "M16", "name": "搜索与传播", "depends": []},
+    {"id": "M17", "name": "内容治理", "depends": []}
+  ],
+  "deferred_mechanisms": [
+    {"what": "模块注册表的活动依赖拒绝停用", "card": "T02", "status": "登记先行，校验后置"},
+    {"what": "导入器本地与来源双改冲突检测", "card": "T08", "status": "可后置"},
+    {"what": "线索加密存储 + outbox 一致性", "card": "T05", "status": "先做幂等与私密存储，outbox 后置"}
+  ]
+}

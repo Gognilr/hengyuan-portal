@@ -1,0 +1,13 @@
+# 站点配置（版本化默认值；后台调整另有记录，见 07「共享代码、站点配置、编辑内容」）
+site: hytcl
+name: 恒源碳材
+domain_local: http://localhost:8081
+brand:
+  primary: "#12543B"        # 03 设计系统：品牌绿
+  hover: "#0B402C"
+  graphite: "#202825"       # D 石墨色：仅材料影像与技术专题
+  background: "#FFFFFF"
+  title_font: "Source Han Serif SC"   # 展示标题；正文 Source Han Sans / 系统字体（授权白名单内）
+modules_enabled: [M01, M02, M03, M04, M05, M07, M09, M11, M14, M15, M16, M17]
+# M08 默认不开（碳材以 M03+M11 承接销售咨询）；单独启用时可测价格页（05 集成表）
+languages: [zh, en]

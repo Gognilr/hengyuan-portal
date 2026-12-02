@@ -1,0 +1,19 @@
+# hengyuan-portal · 恒源集团多站门户（本地测试项目）
+
+设计与验收依据在 `docs/`：ChatGPT 交接包 README + 01–10、《评审修订记录-2026-12-02》为开工前修订，与正文冲突时以修订记录为准。
+
+## T01 本地底座 — 当前状态（2026-12-02）
+
+已完成（骨架部分，由 Muse 在无 Docker 的环境中搭建，未运行验证）：
+- `app/`：Roots Bedrock 官方模板（composer.json 已接入 `packages/` 两个本地 path 包；PHP ≥8.3 与 07 基线一致）。WordPress 核心版本以首次 `composer install` 锁定的 composer.lock 为准，构建后把确切版本与镜像摘要补记到本文件。
+- `deploy/`：应用镜像 Dockerfile（php:8.3-fpm，一份代码多站共用）、Compose（MariaDB 11 每站独立库/账号、Mailpit 本地邮件捕获、Nginx 按端口分发 hytcl:8081 / verify:8082）、建库脚本。
+- `sites/`：三站版本化配置（模块默认启用集按 05 集成表；瑞来 price_mode=manual 已定）。
+- `packages/`：group-core / group-theme 包骨架；`group-core/modules.registry.json` 为 M01–M17 轻量登记，三项可后置机制已标注（修订记录第 3 条）。
+- `ops/`：up / down / status / backup 脚本。
+
+待在有 Docker 的机器上执行（V01 运行验证，本环境无 Docker/PHP 无法代跑）：
+1. `ops/up.sh`，打开 http://localhost:8081 完成 hytcl 安装向导，再开 http://localhost:8082 完成 verify 实例安装。
+2. 隔离验证（V01）：在 hytcl 建一条产品、传一张图；确认 verify 站看不到该记录与文件；停 hytcl 容器后 verify 仍可读。把结果、两站 URL、镜像摘要、版本（WP/PHP/MariaDB/Bedrock）记录到 `docs/T01-验证记录.md`。
+3. 双语对照验证（修订记录第 2 条，T01 决策项）：同一实例先后试 (a) Polylang 插件、(b) 自研 translation_group 字段最小实现，各建一对中英产品页，对比三项——语言关联与切换、缺译提示与后台缺译清单、hreflang 输出——结论与选型写进 `docs/T01-验证记录.md`，M15 的实现路线据此定。
+
+后续卡按 docs/09（T06 已拆为 T06a/T06b，见修订记录）。

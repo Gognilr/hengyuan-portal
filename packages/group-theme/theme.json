@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/theme.json",
+  "version": 3,
+  "settings": {
+    "color": {
+      "palette": [
+        { "slug": "brand", "name": "品牌绿", "color": "#12543B" },
+        { "slug": "brand-deep", "name": "深绿（悬停）", "color": "#0B402C" },
+        { "slug": "ink", "name": "墨色", "color": "#17211C" },
+        { "slug": "body", "name": "正文灰", "color": "#45524B" },
+        { "slug": "line", "name": "分割线", "color": "#DCE5DF" },
+        { "slug": "mist", "name": "浅色面", "color": "#F4F7F5" },
+        { "slug": "paper", "name": "页面白", "color": "#FFFFFF" },
+        { "slug": "graphite", "name": "石墨（专题）", "color": "#202825" },
+        { "slug": "graphite-ink", "name": "石墨正文", "color": "#E8ECE9" },
+        { "slug": "alert", "name": "警示", "color": "#A62B1F" }
+      ]
+    },
+    "typography": {
+      "fontFamilies": [
+        { "slug": "display", "name": "展示标题", "fontFamily": "\"Source Han Serif SC\", \"Songti SC\", serif" },
+        { "slug": "body", "name": "正文", "fontFamily": "\"Source Han Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif" }
+      ],
+      "fontSizes": [
+        { "slug": "hero", "name": "首屏标题", "size": "clamp(2.25rem, 5vw, 4rem)" },
+        { "slug": "h2", "name": "二级标题", "size": "2rem" },
+        { "slug": "h3", "name": "三级标题", "size": "1.375rem" },
+        { "slug": "body", "name": "正文", "size": "1rem" },
+        { "slug": "small", "name": "注释", "size": "0.875rem" }
+      ]
+    },
+    "spacing": { "spacingScale": { "steps": 0 } },
+    "layout": { "contentSize": "76rem", "wideSize": "88rem" }
+  },
+  "styles": {
+    "color": { "background": "var(--wp--preset--color--paper)", "text": "var(--wp--preset--color--ink)" },
+    "typography": { "fontFamily": "var(--wp--preset--font-family--body)", "lineHeight": "1.75" }
+  }
+}

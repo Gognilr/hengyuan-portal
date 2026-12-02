@@ -1,0 +1,20 @@
+/* 03 设计变量层：换肤只改这一层与 theme.json，模板不动。 */
+:root {
+  --brand: #12543B;
+  --brand-deep: #0B402C;
+  --ink: #17211C;
+  --body: #45524B;
+  --line: #DCE5DF;
+  --mist: #F4F7F5;
+  --paper: #FFFFFF;
+  --graphite: #202825;
+  --graphite-ink: #E8ECE9;
+  --alert: #A62B1F;
+  --radius: 6px;
+  --space-section: clamp(3rem, 8vw, 6rem);
+  --focus: #12543B;
+}
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

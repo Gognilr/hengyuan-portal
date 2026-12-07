@@ -1,0 +1,193 @@
+{
+  "mode": "read-only",
+  "project": "hengyuan-p09-20261207",
+  "checked_at": "2026-12-07T11:41:34.845531+00:00",
+  "backup_dir": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\hengyuan-p09-backups-ScP1qc",
+  "shared_services": {
+    "nginx": {
+      "status": "running",
+      "image_id": "sha256:6cb92922ea4d9a7806d67d5e6711650302c4c244db8a586e5c55e17794b2cc4c"
+    },
+    "mariadb": {
+      "status": "running",
+      "image_id": "sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24"
+    }
+  },
+  "sites": [
+    {
+      "site": "hytcl",
+      "origin": "http://127.0.0.1:18941",
+      "port": 18941,
+      "container": {
+        "service": "php-hytcl",
+        "name": "hengyuan-p09-20261207-php-hytcl-1",
+        "status": "running",
+        "running": true
+      },
+      "image": {
+        "reference": "hengyuan-p09-20261207-portal-app:p01",
+        "id": "sha256:9e69b838c3d7ba28067767b03a221588f3d549b7b5f931fb2f7623f35ce7cf37",
+        "manifest_digest": "sha256:f5eaa8bf6cebf545be2093b635aa3f8529980956759cacb4a9afa284f6ae3a03"
+      },
+      "versions": {
+        "wordpress": "7.1.5",
+        "group_core": "0.4.0",
+        "group_theme": "0.1.0"
+      },
+      "modules_enabled": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M07",
+        "M09",
+        "M11",
+        "M14",
+        "M15",
+        "M16",
+        "M17"
+      ],
+      "http": {
+        "home": {
+          "url": "http://127.0.0.1:18941/",
+          "status": 200,
+          "ok": true,
+          "latency_ms": 188.0
+        },
+        "login": {
+          "url": "http://127.0.0.1:18941/wp/wp-login.php",
+          "status": 200,
+          "ok": true,
+          "latency_ms": 15.0
+        },
+        "healthy": true
+      },
+      "backup": {
+        "status": "valid",
+        "verified": true,
+        "detail": "ok",
+        "completed_at": "2026-12-07T11:41:25.194263+00:00",
+        "project": "hengyuan-p09-20261207",
+        "bundle": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\hengyuan-p09-backups-ScP1qc\\hytcl-p09"
+      }
+    },
+    {
+      "site": "hyshjt",
+      "origin": "http://127.0.0.1:18943",
+      "port": 18943,
+      "container": {
+        "service": "php-hyshjt",
+        "name": "hengyuan-p09-20261207-php-hyshjt-1",
+        "status": "running",
+        "running": true
+      },
+      "image": {
+        "reference": "hengyuan-p09-20261207-portal-app:p01",
+        "id": "sha256:9e69b838c3d7ba28067767b03a221588f3d549b7b5f931fb2f7623f35ce7cf37",
+        "manifest_digest": "sha256:f5eaa8bf6cebf545be2093b635aa3f8529980956759cacb4a9afa284f6ae3a03"
+      },
+      "versions": {
+        "wordpress": "7.1.5",
+        "group_core": "0.4.0",
+        "group_theme": "0.1.0"
+      },
+      "modules_enabled": [
+        "M01",
+        "M02",
+        "M06",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M14",
+        "M15",
+        "M16",
+        "M17"
+      ],
+      "http": {
+        "home": {
+          "url": "http://127.0.0.1:18943/",
+          "status": 200,
+          "ok": true,
+          "latency_ms": 437.0
+        },
+        "login": {
+          "url": "http://127.0.0.1:18943/wp/wp-login.php",
+          "status": 200,
+          "ok": true,
+          "latency_ms": 32.0
+        },
+        "healthy": true
+      },
+      "backup": {
+        "status": "valid",
+        "verified": true,
+        "detail": "ok",
+        "completed_at": "2026-12-07T11:41:26.810293+00:00",
+        "project": "hengyuan-p09-20261207",
+        "bundle": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\hengyuan-p09-backups-ScP1qc\\hyshjt-p09"
+      }
+    },
+    {
+      "site": "sdrlxc",
+      "origin": "http://127.0.0.1:18944",
+      "port": 18944,
+      "container": {
+        "service": "php-sdrlxc",
+        "name": "hengyuan-p09-20261207-php-sdrlxc-1",
+        "status": "running",
+        "running": true
+      },
+      "image": {
+        "reference": "hengyuan-p09-20261207-portal-app:p01",
+        "id": "sha256:9e69b838c3d7ba28067767b03a221588f3d549b7b5f931fb2f7623f35ce7cf37",
+        "manifest_digest": "sha256:f5eaa8bf6cebf545be2093b635aa3f8529980956759cacb4a9afa284f6ae3a03"
+      },
+      "versions": {
+        "wordpress": "7.1.5",
+        "group_core": "0.4.0",
+        "group_theme": "0.1.0"
+      },
+      "modules_enabled": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M08",
+        "M10",
+        "M11",
+        "M12",
+        "M13",
+        "M14",
+        "M15",
+        "M16",
+        "M17"
+      ],
+      "http": {
+        "home": {
+          "url": "http://127.0.0.1:18944/",
+          "status": 200,
+          "ok": true,
+          "latency_ms": 78.0
+        },
+        "login": {
+          "url": "http://127.0.0.1:18944/wp/wp-login.php",
+          "status": 200,
+          "ok": true,
+          "latency_ms": 31.0
+        },
+        "healthy": true
+      },
+      "backup": {
+        "status": "valid",
+        "verified": true,
+        "detail": "ok",
+        "completed_at": "2026-12-07T11:41:28.390771+00:00",
+        "project": "hengyuan-p09-20261207",
+        "bundle": "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\hengyuan-p09-backups-ScP1qc\\sdrlxc-p09"
+      }
+    }
+  ]
+}

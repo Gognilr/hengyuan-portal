@@ -16,7 +16,7 @@ import tarfile
 import tempfile
 
 
-SITE_PORTS = {"hytcl": 8081, "verify": 8082}
+SITE_PORTS = {"hytcl": 8081, "verify": 8082, "hyshjt": 8083, "sdrlxc": 8084}
 VOLUME_PATHS = {"public": "/srv/app/web/app/uploads", "private": "/srv/private"}
 ARTIFACTS = ("db.sql", "public.tar.gz", "private.tar.gz", "manifest.json")
 LOCAL_ORIGIN = r"http://127\.0\.0\.1:[0-9]{1,5}"

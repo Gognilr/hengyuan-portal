@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 320" width="600" height="320" role="img" aria-label="园区平面导览图（虚构演示）">
+  <rect width="600" height="320" fill="#F4F6F4"/>
+  <rect x="16" y="16" width="568" height="288" rx="4" fill="#FFFFFF" stroke="#D5DDD8" stroke-width="2"/>
+  <!-- 园区主干道 -->
+  <path d="M 36 160 L 564 160" stroke="#E4E9E6" stroke-width="22" fill="none"/>
+  <path d="M 36 160 L 564 160" stroke="#BCC7C1" stroke-width="1.5" stroke-dasharray="10 8" fill="none"/>
+  <path d="M 300 36 L 300 284" stroke="#E4E9E6" stroke-width="16" fill="none"/>
+  <!-- 芳烃精制装置区（西区） -->
+  <rect x="64" y="54" width="196" height="84" rx="3" fill="#EDF3F0" stroke="#8CA398" stroke-width="1.5"/>
+  <text x="80" y="82" font-family="sans-serif" font-size="14" font-weight="600" fill="#202825">芳烃精制装置区</text>
+  <text x="80" y="102" font-family="sans-serif" font-size="11" fill="#52605A">精馏塔组 · 管廊 · 在线质控</text>
+  <!-- 原料预处理区（西南） -->
+  <rect x="64" y="188" width="196" height="76" rx="3" fill="#F7F8F7" stroke="#CBD4CF" stroke-width="1"/>
+  <text x="80" y="220" font-family="sans-serif" font-size="12" fill="#52605A">公用工程与循环水区</text>
+  <!-- 储罐区（东北） -->
+  <rect x="336" y="54" width="204" height="84" rx="3" fill="#F7F8F7" stroke="#CBD4CF" stroke-width="1"/>
+  <circle cx="378" cy="96" r="20" fill="#E8EEEC" stroke="#8CA398" stroke-width="1.5"/>
+  <circle cx="436" cy="96" r="20" fill="#E8EEEC" stroke="#8CA398" stroke-width="1.5"/>
+  <circle cx="494" cy="96" r="20" fill="#E8EEEC" stroke="#8CA398" stroke-width="1.5"/>
+  <text x="352" y="70" font-family="sans-serif" font-size="11" fill="#52605A">原料与成品储罐区</text>
+  <!-- 中控与储运装车区（东南） -->
+  <rect x="336" y="188" width="204" height="76" rx="3" fill="#EDF3F0" stroke="#8CA398" stroke-width="1.5"/>
+  <text x="352" y="216" font-family="sans-serif" font-size="14" font-weight="600" fill="#202825">中控与储运装车区</text>
+  <text x="352" y="236" font-family="sans-serif" font-size="11" fill="#52605A">中央控制室 · 密闭装车台</text>
+  <!-- 动线连线 -->
+  <path d="M 180 134 C 245 148, 345 172, 420 186" stroke="#7A3E1D" stroke-width="2" stroke-dasharray="5 4" fill="none"/>
+  <!-- 指北针 -->
+  <g transform="translate(548,46)">
+    <circle cx="0" cy="0" r="14" fill="#FFFFFF" stroke="#8CA398" stroke-width="1"/>
+    <polygon points="0,-10 4,4 0,1 -4,4" fill="#7A3E1D"/>
+    <text x="0" y="-16" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#202825">N</text>
+  </g>
+</svg>

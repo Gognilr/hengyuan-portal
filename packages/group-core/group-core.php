@@ -17,6 +17,7 @@ require_once GROUP_CORE_DIR . 'includes/class-post-types.php';
 require_once GROUP_CORE_DIR . 'includes/class-roles.php';
 require_once GROUP_CORE_DIR . 'includes/class-audit-log.php';
 require_once GROUP_CORE_DIR . 'includes/class-meta-fields.php';
+require_once GROUP_CORE_DIR . 'includes/class-panorama.php';
 require_once GROUP_CORE_DIR . 'includes/class-materials.php';
 require_once GROUP_CORE_DIR . 'includes/class-editorial.php';
 require_once GROUP_CORE_DIR . 'includes/class-blocks.php';

@@ -112,6 +112,15 @@ add_action('wp_enqueue_scripts', static function (): void {
     wp_enqueue_style('group-site', get_theme_file_uri('assets/site.css'), ['group-theme'], $ver);
     wp_enqueue_script('group-site-js', get_theme_file_uri('assets/site.js'), [], $ver, true);
 
+    // 全景脚本与样式仅在全景页且 M13 启用时按需加载（docs/05-modules.md & V11）。
+    if (
+        is_page_template('page-panorama.php')
+        && (!class_exists('GroupCore\\ModuleRegistry') || \GroupCore\ModuleRegistry::is_enabled('M13'))
+    ) {
+        wp_enqueue_style('group-panorama', get_theme_file_uri('assets/panorama.css'), ['group-site'], $ver);
+        wp_enqueue_script('group-panorama-js', get_theme_file_uri('assets/panorama.js'), [], $ver, true);
+    }
+
     // 将 sites/<site>/site.yaml 的品牌配色与展示字体注入 :root 变量层，实现同版制品按站换肤。
     $brand = group_theme_brand_config();
     if ($brand !== []) {

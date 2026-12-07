@@ -1,0 +1,120 @@
+{
+  "project": "hengyuan-p09-20261207",
+  "urls": {
+    "hytcl": "http://127.0.0.1:18941",
+    "verify": "http://127.0.0.1:18942",
+    "hyshjt": "http://127.0.0.1:18943",
+    "sdrlxc": "http://127.0.0.1:18944"
+  },
+  "evidenceDir": "docs/evidence/P09",
+  "timestamp": "2026-12-07T11:41:11.029Z",
+  "checks": [
+    {
+      "id": "C1",
+      "title": "M13 全景脚本按需加载与零第三方嵌入",
+      "pass": true,
+      "detail": {
+        "homeHasPanoramaScript": false,
+        "panoramaRequestCount": 11,
+        "externalRequestCount": 0
+      }
+    },
+    {
+      "id": "C2",
+      "title": "两处虚构场景热点往返、平面导览图与桌面键盘操作",
+      "pass": true,
+      "detail": {
+        "roundTrip": "aromatics-zone -> control-loading -> aromatics-zone",
+        "keyboard": {
+          "yawBefore": 102,
+          "yawAfter": 114,
+          "yawReset": 102,
+          "pitchBefore": 2,
+          "pitchAfter": 8,
+          "fovBefore": 75,
+          "fovAfter": 81
+        }
+      }
+    },
+    {
+      "id": "C3",
+      "title": "手机 390px 触摸手势与响应式布局检查",
+      "pass": true,
+      "detail": {
+        "viewport": "390x844",
+        "horizontalOverflowPx": 0,
+        "yawBefore": 102,
+        "yawAfter": 145
+      }
+    },
+    {
+      "id": "C4",
+      "title": "模拟全景图与脚本加载失败降级（静态封面与场景文字可读）",
+      "pass": true,
+      "detail": {
+        "imageFailureState": "fallback-error",
+        "fallbackVisible": true,
+        "noJsCoverLoaded": true
+      }
+    },
+    {
+      "id": "C5",
+      "title": "M13 停用隐藏与保数据 + 另一站 hytcl 按配置启用",
+      "pass": true,
+      "detail": {
+        "sdrlxcDisabledStatus": 404,
+        "sdrlxcRestoredStatus": 200,
+        "customScenePreserved": true,
+        "hytclEnabledStatus": 200,
+        "hytclBrand": "#12543B"
+      }
+    },
+    {
+      "id": "C6",
+      "title": "多站只读巡检汇总三站版本/模块/健康/备份及停止后三站可读",
+      "pass": true,
+      "detail": {
+        "sharedImageId": "sha256:9e69b838c3d7ba28067767b03a221588f3d549b7b5f931fb2f7623f35ce7cf37",
+        "sitesChecked": [
+          {
+            "site": "hytcl",
+            "wp": "7.1.5",
+            "groupCore": "0.4.0",
+            "modulesCount": 12,
+            "backupStatus": "valid",
+            "backupAt": "2026-12-07T11:41:25.194263+00:00"
+          },
+          {
+            "site": "hyshjt",
+            "wp": "7.1.5",
+            "groupCore": "0.4.0",
+            "modulesCount": 11,
+            "backupStatus": "valid",
+            "backupAt": "2026-12-07T11:41:26.810293+00:00"
+          },
+          {
+            "site": "sdrlxc",
+            "wp": "7.1.5",
+            "groupCore": "0.4.0",
+            "modulesCount": 14,
+            "backupStatus": "valid",
+            "backupAt": "2026-12-07T11:41:28.390771+00:00"
+          }
+        ],
+        "postInspectorHttpStatus": {
+          "hytcl": 200,
+          "hyshjt": 200,
+          "sdrlxc": 200
+        }
+      }
+    }
+  ],
+  "screenshots": [
+    "sdrlxc-panorama-scene1.png",
+    "sdrlxc-panorama-scene2.png",
+    "sdrlxc-panorama-mobile-390.png",
+    "sdrlxc-panorama-fallback-img-error.png",
+    "sdrlxc-panorama-fallback-nojs.png",
+    "hytcl-panorama-enabled.png"
+  ]
+}

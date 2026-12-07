@@ -115,8 +115,18 @@ final class MetaFields
 
     public static function register(): void
     {
-        // 全景页字段（M13）：挂在 page 上。
+        // 全景页字段（M13）：挂在 page 上；停用 M13 时数据保留在数据库，重新启用后立即恢复。
         register_post_meta('page', 'panorama_image', [
+            'type' => 'string', 'single' => true, 'show_in_rest' => true,
+            'sanitize_callback' => 'sanitize_text_field',
+            'auth_callback' => [self::class, 'can_edit'],
+        ]);
+        register_post_meta('page', 'panorama_scenes', [
+            'type' => 'string', 'single' => true, 'show_in_rest' => true,
+            'sanitize_callback' => [Panorama::class, 'sanitize_scenes_meta'],
+            'auth_callback' => [self::class, 'can_edit'],
+        ]);
+        register_post_meta('page', 'panorama_floorplan', [
             'type' => 'string', 'single' => true, 'show_in_rest' => true,
             'sanitize_callback' => 'sanitize_text_field',
             'auth_callback' => [self::class, 'can_edit'],

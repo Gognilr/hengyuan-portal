@@ -2,14 +2,21 @@
 set -eu
 cd /srv/app
 
-case "${SITE_ID:-}" in
-    hytcl|verify) ;;
-    *) echo "Unknown local site: ${SITE_ID:-<empty>}" >&2; exit 2 ;;
-esac
+SITE_ID="${SITE_ID:-}"
+if [ -z "$SITE_ID" ] || ! printf '%s' "$SITE_ID" | grep -Eq '^[a-z0-9][a-z0-9_-]{1,31}$'; then
+    echo "Invalid SITE_ID: ${SITE_ID:-<empty>}" >&2
+    exit 2
+fi
+
+SITE_YAML="/srv/sites/${SITE_ID}/site.yaml"
+if [ ! -r "$SITE_YAML" ]; then
+    echo "Site config not found: $SITE_YAML" >&2
+    exit 2
+fi
 
 fresh=0
 if ! wp core is-installed --skip-plugins --skip-themes; then
-    title=$(php -r 'require "vendor/autoload.php"; echo Symfony\Component\Yaml\Yaml::parseFile($argv[1])["name"];' "/srv/sites/$SITE_ID/site.yaml")
+    title=$(php -r 'require "vendor/autoload.php"; $cfg = Symfony\Component\Yaml\Yaml::parseFile($argv[1]); echo $cfg["name"] ?? $argv[2];' "$SITE_YAML" "$SITE_ID")
     wp core install --url="$WP_HOME" --title="$title" --admin_user=p01-local-admin \
         --admin_email=p01-admin@example.test --admin_password="${WP_ADMIN_PASSWORD:-p01-local-only-password}" --skip-email
     fresh=1

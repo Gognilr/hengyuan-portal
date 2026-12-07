@@ -28,12 +28,19 @@ $lurl = static fn (string $path = '/'): string => $i18n_ready ? \GroupCore\I18n:
       if (has_nav_menu('footer')) {
           wp_nav_menu(['theme_location' => 'footer', 'container' => false, 'fallback_cb' => false]);
       } else {
-          echo '<ul>'
-              . '<li><a href="' . esc_url($lurl('/products/')) . '">' . esc_html($t('产品与应用', 'Materials')) . '</a></li>'
-              . '<li><a href="' . esc_url($lurl('/research/')) . '">' . esc_html($t('技术与研发', 'Research')) . '</a></li>'
-              . '<li><a href="' . esc_url($lurl('/notices/')) . '">' . esc_html($t('采购与公示', 'Notices')) . '</a></li>'
-              . '<li><a href="' . esc_url($lurl('/contact/')) . '">' . esc_html($t('联系我们', 'Contact')) . '</a></li>'
-              . '</ul>';
+          $footer_items = function_exists('group_theme_nav_items')
+              ? group_theme_nav_items('footer')
+              : [
+                  ['label' => $t('产品与应用', 'Materials'), 'url' => $lurl('/products/')],
+                  ['label' => $t('技术与研发', 'Research'), 'url' => $lurl('/research/')],
+                  ['label' => $t('采购与公示', 'Notices'), 'url' => $lurl('/notices/')],
+                  ['label' => $t('联系我们', 'Contact'), 'url' => $lurl('/contact/')],
+              ];
+          echo '<ul>';
+          foreach ($footer_items as $fitem) {
+              echo '<li><a href="' . esc_url($fitem['url']) . '">' . esc_html($fitem['label']) . '</a></li>';
+          }
+          echo '</ul>';
       }
       ?>
     </nav>

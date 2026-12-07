@@ -22,20 +22,28 @@ $lang_ctx = $i18n_ready ? \GroupCore\I18n::switch_context() : [
 ];
 $missing_notice = $i18n_ready ? \GroupCore\I18n::missing_translation_notice() : null;
 
-$default_nav_items = [
-    ['label' => $t('产品与应用', 'Materials'), 'url' => $lurl('/products/')],
-    ['label' => $t('技术与研发', 'Research'), 'url' => $lurl('/research/')],
-    ['label' => $t('采购与公示', 'Notices'), 'url' => $lurl('/notices/')],
-    ['label' => $t('联系我们', 'Contact'), 'url' => $lurl('/contact/')],
-];
+$default_nav_items = function_exists('group_theme_nav_items')
+    ? group_theme_nav_items('primary')
+    : [
+        ['label' => $t('产品与应用', 'Materials'), 'url' => $lurl('/products/')],
+        ['label' => $t('技术与研发', 'Research'), 'url' => $lurl('/research/')],
+        ['label' => $t('采购与公示', 'Notices'), 'url' => $lurl('/notices/')],
+        ['label' => $t('联系我们', 'Contact'), 'url' => $lurl('/contact/')],
+    ];
 $has_primary = has_nav_menu('primary');
+$brand_cfg = function_exists('group_theme_brand_config') ? group_theme_brand_config() : [];
+$site_display_name = ($i18n_ready && \GroupCore\I18n::is_en() && !empty($brand_cfg['en_name']))
+    ? (string) $brand_cfg['en_name']
+    : (string) get_bloginfo('name');
+$m15_enabled = !class_exists('GroupCore\\ModuleRegistry') || \GroupCore\ModuleRegistry::is_enabled('M15');
+$m16_enabled = !class_exists('GroupCore\\ModuleRegistry') || \GroupCore\ModuleRegistry::is_enabled('M16');
 ?>
 <a class="skip-link" href="#main"><?php echo esc_html($t('跳到主内容', 'Skip to main content')); ?></a>
 <header class="site-header">
   <div class="site-header__inner">
     <div class="site-branding">
       <?php if (has_custom_logo()) { the_custom_logo(); } else { ?>
-        <a class="site-name" href="<?php echo esc_url($lurl('/')); ?>"><?php bloginfo('name'); ?></a>
+        <a class="site-name" href="<?php echo esc_url($lurl('/')); ?>"><?php echo esc_html($site_display_name); ?></a>
       <?php } ?>
     </div>
 

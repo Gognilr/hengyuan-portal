@@ -282,6 +282,7 @@ while (have_posts()) :
     <?php endif; ?>
   </section>
 
+  <?php if (!class_exists('GroupCore\\ModuleRegistry') || \GroupCore\ModuleRegistry::is_enabled('M11')) : ?>
   <section class="detail-section detail-inquiry-bar">
     <div>
       <h2>咨询此材料</h2>
@@ -296,6 +297,7 @@ while (have_posts()) :
       <?php endif; ?>
     </div>
   </section>
+  <?php endif; ?>
 </article>
 <?php
 endwhile;

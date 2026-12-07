@@ -2,5 +2,5 @@ ARG NGINX_IMAGE=nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf75
 FROM portal AS app
 FROM ${NGINX_IMAGE}
 COPY --from=app /srv/app/web /srv/app/web
-COPY deploy/nginx/00-cache.conf deploy/nginx/hytcl.conf deploy/nginx/verify.conf /etc/nginx/conf.d/
-RUN rm /etc/nginx/conf.d/default.conf && mkdir -p /tmp/nginx-cache
+COPY deploy/nginx/*.conf /etc/nginx/conf.d/
+RUN rm -f /etc/nginx/conf.d/default.conf && mkdir -p /tmp/nginx-cache

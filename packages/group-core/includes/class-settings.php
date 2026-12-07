@@ -33,6 +33,14 @@ final class Settings
                 ]);
             }
         });
+        add_action('update_option_group_enabled_modules', static function (): void {
+            if (method_exists(PostTypes::class, 'sync_with_modules')) {
+                PostTypes::sync_with_modules();
+            } else {
+                PostTypes::register();
+            }
+            flush_rewrite_rules(false);
+        }, 20, 0);
     }
 
     public static function render(): void

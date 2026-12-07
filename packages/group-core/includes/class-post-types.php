@@ -105,4 +105,17 @@ final class PostTypes
             ]);
         }
     }
+
+    /**
+     * 模块开关变更后同步 CPT 注册状态：已停用模块注销其 CPT，新启用模块立即注册，供随后 flush_rewrite_rules 使用。
+     */
+    public static function sync_with_modules(): void
+    {
+        foreach (self::TYPES as $type => [$module, $label, $public, $icon, $slug]) {
+            if (!ModuleRegistry::is_enabled($module) && post_type_exists($type)) {
+                unregister_post_type($type);
+            }
+        }
+        self::register();
+    }
 }

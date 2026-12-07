@@ -264,6 +264,50 @@ final class Prices
     }
 
     /**
+     * 汇总当前站点全部生效的人工报价（排除过期、未生效、已撤回或关联产品未发布的记录）。
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public static function active_board(int $limit = 12, ?string $today = null): array
+    {
+        if (!ModuleRegistry::is_enabled('M08')) {
+            return [];
+        }
+        $today = $today ?? current_time('Y-m-d');
+        $posts = get_posts([
+            'post_type'      => 'hg_price',
+            'post_status'    => 'publish',
+            'posts_per_page' => -1,
+            'no_found_rows'  => true,
+        ]);
+        $out = [];
+        foreach ($posts as $post) {
+            if (get_post_meta($post->ID, '_hg_withdrawn', true) === '1') {
+                continue;
+            }
+            $rec = self::extract_record($post, true);
+            $rec['status'] = self::range_status($rec['valid_from'], $rec['valid_to'], $today);
+            if ($rec['status'] !== 'active') {
+                continue;
+            }
+            $pid = (int) ($rec['product_id'] ?? 0);
+            $prod = $pid > 0 ? get_post($pid) : null;
+            if (!$prod || $prod->post_type !== 'hg_product' || $prod->post_status !== 'publish') {
+                continue;
+            }
+            $rec['product_title'] = get_the_title($prod);
+            $rec['product_url']   = (string) get_permalink($prod);
+            $rec['formatted']     = self::format_quote($rec);
+            $out[] = $rec;
+        }
+        usort($out, static function (array $a, array $b): int {
+            $cmp = strcmp($b['valid_from'], $a['valid_from']);
+            return $cmp !== 0 ? $cmp : ($b['id'] <=> $a['id']);
+        });
+        return array_slice($out, 0, max(1, $limit));
+    }
+
+    /**
      * 格式化报价显示：严格区分缺值（''）与有效数值（含 '0' / '0.00'），绝不把缺值替换为 0。
      */
     public static function format_quote(array $rec): string

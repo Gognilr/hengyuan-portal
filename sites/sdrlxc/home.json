@@ -1,11 +1,91 @@
 {
   "site": "sdrlxc",
-  "note": "瑞来首页编排（04）：产品与价格（M08 人工报价在产品页）+ 应用 + 新闻 + 联系；全景入口在导航与专题页（T06b）。",
+  "note": "瑞来首页编排（04/05）：两条核心产业链 + 有效人工报价汇总 + 重点产品 + 新闻 + 招聘 + 联系；全景入口在导航与专题页（P09）。",
   "blocks": [
-    {"block": "group/hero", "attrs": {"title": "（主标题：新材料能力一句话）", "subtitle": "（副标题）", "ctaText": "查看产品", "ctaUrl": "/products/"}},
-    {"block": "group/product-cats"},
-    {"block": "group/product-list", "attrs": {"heading": "重点产品", "count": 6}},
-    {"block": "group/news-list", "attrs": {"heading": "新闻", "count": 5}},
-    {"block": "group/contact-cta"}
+    {
+      "block": "group/hero",
+      "attrs": {
+        "title": "瑞来新材双产业链供应平台",
+        "subtitle": "芳烃精细化工与特种树脂助剂两大链条协同，提供牌号规格、有效参考报价与公开技术资料。",
+        "ctaText": "浏览产品与报价",
+        "ctaUrl": "/products/",
+        "caption": "瑞来新材产业链工艺示意（虚构测试素材）"
+      }
+    },
+    {
+      "block": "group/value-chain",
+      "attrs": {
+        "heading": "核心产业链导览"
+      }
+    },
+    {
+      "block": "group/price-board",
+      "attrs": {
+        "heading": "当期有效参考报价",
+        "count": 8
+      }
+    },
+    {
+      "block": "group/product-cats",
+      "attrs": {
+        "heading": "产品分类"
+      }
+    },
+    {
+      "block": "group/product-list",
+      "attrs": {
+        "heading": "重点产品",
+        "count": 6
+      }
+    },
+    {
+      "block": "group/news-list",
+      "attrs": {
+        "heading": "瑞来动态",
+        "count": 5
+      }
+    },
+    {
+      "block": "group/job-list",
+      "attrs": {
+        "heading": "在招岗位",
+        "count": 4
+      }
+    },
+    {
+      "block": "group/contact-cta",
+      "attrs": {
+        "heading": "销售咨询与样品申请",
+        "summary": "获取正式报价单、定制规格或完整 SDS 资料，请在线联系销售团队。",
+        "text": "立即咨询",
+        "url": "/contact/"
+      }
+    }
+  ],
+  "en_blocks": [
+    {
+      "block": "group/hero",
+      "attrs": {
+        "title": "Ruilai New Materials",
+        "subtitle": "Dual value-chain specialty chemicals with transparent reference pricing and technical documentation.",
+        "ctaText": "Explore Products",
+        "ctaUrl": "/en/products/"
+      }
+    },
+    {
+      "block": "group/value-chain",
+      "attrs": {
+        "heading": "Core Value Chains"
+      }
+    },
+    {
+      "block": "group/contact-cta",
+      "attrs": {
+        "heading": "Sales Inquiry & Samples",
+        "summary": "Contact our sales engineering team for formal quotations or SDS files.",
+        "text": "Contact Sales",
+        "url": "/en/contact/"
+      }
+    }
   ]
 }

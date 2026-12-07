@@ -2011,3 +2011,403 @@ html[data-font-scale="xl"] .btn-secondary {
   max-width: 100%;
   overflow-x: auto;
 }
+
+
+/* ---------- P08 三站品牌差异与公共展示模块样式 ---------- */
+
+/* 集团主站深色实底页眉（header_style: solid） */
+body.site-brand--solid .site-header {
+  background: var(--brand);
+  border-bottom-color: var(--brand-deep);
+}
+body.site-brand--solid .site-header .site-name,
+body.site-brand--solid .site-header .site-nav a,
+body.site-brand--solid .site-header .site-utility__link {
+  color: #FFFFFF;
+}
+body.site-brand--solid .site-header .font-scale-btn {
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.45);
+  background: transparent;
+}
+body.site-brand--solid .site-header .font-scale-btn.is-active {
+  background: #FFFFFF;
+  color: var(--brand);
+  border-color: #FFFFFF;
+}
+body.site-brand--solid .site-header .site-menu-toggle {
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.55);
+  background: transparent;
+}
+
+/* 瑞来新材等分站顶栏色条区分（header_style: accent） */
+body.site-brand--accent .site-header {
+  border-top: 4px solid var(--brand);
+  background: var(--mist);
+}
+
+/* 徽章与归档页头 */
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--mist);
+  border: 1px solid var(--line);
+  color: var(--brand);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.archive-page {
+  padding-block: var(--space-8) var(--space-16);
+}
+.archive-head {
+  padding-bottom: var(--space-6);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--space-8);
+}
+.archive-head h1 {
+  font-family: var(--font-display);
+  font-size: var(--text-page);
+  margin: 0 0 var(--space-2);
+}
+.archive-lead {
+  margin: 0;
+  color: var(--body);
+  max-width: 72ch;
+}
+
+/* M01 企业形象：指标、时间轴、荣誉证书灯箱、伙伴 */
+.company-profile__intro {
+  font-size: 1.0625rem;
+  max-width: 76ch;
+  color: var(--ink);
+}
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-6) 0;
+}
+.metric-card {
+  padding: var(--space-4);
+  background: var(--mist);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.metric-card__label {
+  font-size: var(--text-meta);
+  color: var(--body);
+}
+.metric-card__val {
+  margin: var(--space-2) 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+}
+.metric-card__num {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+.metric-card__unit {
+  font-size: var(--text-meta);
+  color: var(--body);
+}
+.company-profile__columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-6);
+  margin-block: var(--space-6);
+}
+.company-speech,
+.company-culture {
+  margin: 0;
+  padding: var(--space-4);
+  border-left: 3px solid var(--brand);
+  background: var(--mist);
+  border-radius: var(--radius-sm);
+}
+.timeline-list {
+  list-style: none;
+  margin: var(--space-4) 0;
+  padding: 0;
+  border-left: 2px solid var(--line-strong);
+}
+.timeline-item {
+  padding: var(--space-2) 0 var(--space-4) var(--space-4);
+  display: flex;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+.timeline-item__year {
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+  min-width: 4em;
+}
+.honor-grid,
+.journal-grid,
+.unit-grid,
+.csr-grid,
+.application-grid,
+.research-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-6);
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+.honor-card,
+.journal-card,
+.unit-card,
+.csr-card,
+.application-card,
+.research-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.honor-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.honor-card__code {
+  font-size: var(--text-meta);
+  color: var(--body);
+}
+.partner-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+.partner-badge {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--mist);
+  font-size: var(--text-meta);
+  color: var(--ink);
+}
+.cert-lightbox {
+  max-width: min(720px, 92vw);
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: var(--space-6);
+  background: var(--paper);
+  color: var(--ink);
+}
+.cert-lightbox::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+.cert-lightbox__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.cert-lightbox__placeholder {
+  padding: var(--space-12) var(--space-6);
+  background: var(--mist);
+  border: 1px dashed var(--line-strong);
+  text-align: center;
+  font-weight: 600;
+}
+
+/* M02 期刊 PDF 预览器 */
+.journal-card__actions,
+.unit-card__actions,
+.csr-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+.journal-reader {
+  margin-block: var(--space-8);
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--mist);
+}
+.journal-reader__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.journal-reader__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.journal-reader__frame iframe {
+  width: 100%;
+  height: 540px;
+  border: 1px solid var(--line-strong);
+  background: #FFFFFF;
+}
+
+/* M04 产业链导览（图与列表） */
+.chain-group {
+  margin-top: var(--space-6);
+  padding: var(--space-6);
+  background: var(--mist);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.chain-group__title {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-display);
+  color: var(--brand);
+}
+.chain-track {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.chain-node {
+  padding: var(--space-4);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--brand);
+  border-radius: var(--radius);
+}
+.chain-node__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.chain-node__step {
+  font-weight: 700;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+.chain-node__stage {
+  font-size: 0.8125rem;
+  color: var(--body);
+}
+.chain-node__title {
+  margin: 0 0 var(--space-2);
+  font-size: 1.0625rem;
+}
+.chain-node__products {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) 0 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--text-meta);
+}
+.chain-node__price {
+  color: var(--brand);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* M08 有效报价总览表 */
+.price-board-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.price-board-table th,
+.price-board-table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.price-board-table thead th {
+  background: var(--mist);
+  font-size: var(--text-meta);
+  color: var(--ink);
+}
+.price-board__quote {
+  font-weight: 700;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+.price-board__disclaimer {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-meta);
+  color: var(--body);
+}
+
+/* M12 招聘首页列表与 M14 资料筛选 */
+.job-home-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.job-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+.job-row__meta {
+  font-size: var(--text-meta);
+  color: var(--body);
+}
+.downloads-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  margin-bottom: var(--space-6);
+  background: var(--mist);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.downloads-filter label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-meta);
+}
+.downloads-filter select {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.intl-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+.intl-row__ext {
+  margin-left: auto;
+  font-size: var(--text-meta);
+}

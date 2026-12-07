@@ -202,4 +202,79 @@
       });
     });
   }
+
+  // 6. 荣誉证书放大预览灯箱（M01 / V11）：支持点击放大、关闭按钮与 Escape 键退出。
+  var certDialog = document.querySelector('.js-cert-lightbox');
+  if (certDialog) {
+    var titleEl = certDialog.querySelector('.js-cert-lightbox-title');
+    var stageEl = certDialog.querySelector('.js-cert-lightbox-stage');
+    var codeEl = certDialog.querySelector('.js-cert-lightbox-code');
+    var closeBtn = certDialog.querySelector('.js-cert-lightbox-close');
+    var lastTrigger = null;
+
+    document.querySelectorAll('.js-cert-zoom').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        lastTrigger = btn;
+        var title = btn.getAttribute('data-cert-title') || '';
+        var code = btn.getAttribute('data-cert-code') || '';
+        var img = btn.getAttribute('data-cert-image') || '';
+        if (titleEl) titleEl.textContent = title;
+        if (codeEl) codeEl.textContent = code ? '证书编号：' + code : '';
+        if (stageEl) {
+          stageEl.innerHTML = '';
+          if (img) {
+            var im = document.createElement('img');
+            im.src = img;
+            im.alt = title;
+            stageEl.appendChild(im);
+          } else {
+            var box = document.createElement('div');
+            box.className = 'cert-lightbox__placeholder';
+            box.textContent = title + (code ? '（' + code + '）' : '');
+            stageEl.appendChild(box);
+          }
+        }
+        if (typeof certDialog.showModal === 'function') {
+          certDialog.showModal();
+        } else {
+          certDialog.setAttribute('open', 'open');
+        }
+      });
+    });
+
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function () {
+        if (typeof certDialog.close === 'function') {
+          certDialog.close();
+        } else {
+          certDialog.removeAttribute('open');
+        }
+        if (lastTrigger) lastTrigger.focus();
+      });
+    }
+  }
+
+  // 7. 期刊 PDF 翻页预览器（M02 / V11）：通过 #page=N 驱动浏览器内置 PDF 阅读器翻页。
+  document.querySelectorAll('.js-pdf-viewer').forEach(function (viewer) {
+    var pdfUrl = viewer.getAttribute('data-pdf-url') || '';
+    var iframe = viewer.querySelector('.js-pdf-iframe');
+    var prevBtn = viewer.querySelector('.js-pdf-prev');
+    var nextBtn = viewer.querySelector('.js-pdf-next');
+    var numEl = viewer.querySelector('.js-pdf-page-num');
+    if (!pdfUrl || !iframe) return;
+    var page = 1;
+
+    function renderPage(nextPage) {
+      page = Math.max(1, nextPage);
+      if (numEl) numEl.textContent = String(page);
+      iframe.setAttribute('src', pdfUrl + '#page=' + page);
+    }
+
+    if (prevBtn) {
+      prevBtn.addEventListener('click', function () { renderPage(page - 1); });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener('click', function () { renderPage(page + 1); });
+    }
+  });
 })();

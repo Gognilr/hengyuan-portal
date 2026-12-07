@@ -32,14 +32,21 @@
 
   [
     ['group/hero', '首屏（集团）'],
+    ['group/company-profile', '企业形象与概况（集团）'],
+    ['group/journal-shelf', '媒体期刊架（集团）'],
     ['group/material-index', '材料与应用索引（集团）'],
+    ['group/value-chain', '产业链导览（集团）'],
     ['group/tech-feature', '技术专题（集团）'],
     ['group/product-cats', '产品分类（集团）'],
     ['group/product-list', '产品列表（集团）'],
     ['group/news-list', '新闻列表（集团）'],
     ['group/disclosure-list', '公示披露（集团）'],
     ['group/units', '集团产业（集团）'],
+    ['group/international-news', '国际动态（集团）'],
     ['group/price-box', '价格框（集团）'],
+    ['group/price-board', '有效报价总览（集团）'],
+    ['group/responsibility-list', '社会责任（集团）'],
+    ['group/job-list', '在招岗位（集团）'],
     ['group/links', '相关链接（集团）'],
     ['group/lead-form', '线索表单（集团）'],
     ['group/contact-cta', '联系入口（集团）']

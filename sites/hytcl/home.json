@@ -49,5 +49,32 @@
         "url": "/contact/"
       }
     }
+  ],
+  "en_blocks": [
+    {
+      "block": "group/hero",
+      "attrs": {
+        "title": "Hengyuan Carbon Materials",
+        "subtitle": "Industrial carbon materials with clear specifications, multi-grade comparisons, and technical documentation.",
+        "ctaText": "Browse Materials",
+        "ctaUrl": "/en/products/"
+      }
+    },
+    {
+      "block": "group/material-index",
+      "attrs": {
+        "heading": "Materials & Applications",
+        "count": 6
+      }
+    },
+    {
+      "block": "group/contact-cta",
+      "attrs": {
+        "heading": "Technical Inquiry & Samples",
+        "summary": "Contact our engineering team for grade selection, technical data sheets, or sample support.",
+        "text": "Contact Us",
+        "url": "/en/contact/"
+      }
+    }
   ]
 }

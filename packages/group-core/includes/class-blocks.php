@@ -10,6 +10,35 @@ defined('ABSPATH') || exit;
  */
 final class Blocks
 {
+    /**
+     * 返回所有受管区块与所属模块的映射，供站点初始化报告检查缺模块章节。
+     *
+     * @return array<string,string>
+     */
+    public static function block_module_map(): array
+    {
+        return [
+            'group/company-profile'     => 'M01',
+            'group/news-list'           => 'M02',
+            'group/journal-shelf'       => 'M02',
+            'group/material-index'      => 'M03',
+            'group/product-cats'        => 'M03',
+            'group/product-list'        => 'M03',
+            'group/value-chain'         => 'M04',
+            'group/tech-feature'        => 'M05',
+            'group/units'               => 'M06',
+            'group/international-news'  => 'M06',
+            'group/price-box'           => 'M08',
+            'group/price-board'         => 'M08',
+            'group/disclosure-list'     => 'M09',
+            'group/responsibility-list' => 'M10',
+            'group/lead-form'           => 'M11',
+            'group/contact-cta'         => 'M11',
+            'group/job-list'            => 'M12',
+            'group/links'               => 'M14',
+        ];
+    }
+
     public static function register(): void
     {
         $defs = [
@@ -26,6 +55,25 @@ final class Blocks
                     'caption'  => ['type' => 'string', 'default' => ''],
                 ],
             ],
+            'group/company-profile' => [
+                'cb' => [self::class, 'company_profile'],
+                'attrs' => [
+                    'heading'     => ['type' => 'string', 'default' => '企业概况'],
+                    'intro'       => ['type' => 'string', 'default' => ''],
+                    'speechTitle' => ['type' => 'string', 'default' => '领导致辞'],
+                    'speech'      => ['type' => 'string', 'default' => ''],
+                    'culture'     => ['type' => 'string', 'default' => ''],
+                ],
+                'module' => 'M01',
+            ],
+            'group/journal-shelf' => [
+                'cb' => [self::class, 'journal_shelf'],
+                'attrs' => [
+                    'heading' => ['type' => 'string', 'default' => '企业期刊'],
+                    'count'   => ['type' => 'number', 'default' => 4],
+                ],
+                'module' => 'M02',
+            ],
             'group/material-index' => [
                 'cb' => [self::class, 'material_index'],
                 'attrs' => [
@@ -33,6 +81,13 @@ final class Blocks
                     'count'   => ['type' => 'number', 'default' => 6],
                 ],
                 'module' => 'M03',
+            ],
+            'group/value-chain' => [
+                'cb' => [self::class, 'value_chain'],
+                'attrs' => [
+                    'heading' => ['type' => 'string', 'default' => '产业链导览'],
+                ],
+                'module' => 'M04',
             ],
             'group/tech-feature' => [
                 'cb' => [self::class, 'tech_feature'],
@@ -76,10 +131,42 @@ final class Blocks
                 'attrs' => ['heading' => ['type' => 'string', 'default' => '集团产业']],
                 'module' => 'M06',
             ],
+            'group/international-news' => [
+                'cb' => [self::class, 'international_news'],
+                'attrs' => [
+                    'heading' => ['type' => 'string', 'default' => '国际动态与海外合作'],
+                    'count'   => ['type' => 'number', 'default' => 4],
+                ],
+                'module' => 'M06',
+            ],
             'group/price-box' => [
                 'cb' => [self::class, 'price_box'],
                 'attrs' => ['productId' => ['type' => 'number', 'default' => 0]],
                 'module' => 'M08',
+            ],
+            'group/price-board' => [
+                'cb' => [self::class, 'price_board'],
+                'attrs' => [
+                    'heading' => ['type' => 'string', 'default' => '当期有效参考报价'],
+                    'count'   => ['type' => 'number', 'default' => 8],
+                ],
+                'module' => 'M08',
+            ],
+            'group/responsibility-list' => [
+                'cb' => [self::class, 'responsibility_list'],
+                'attrs' => [
+                    'heading' => ['type' => 'string', 'default' => '社会责任'],
+                    'count'   => ['type' => 'number', 'default' => 3],
+                ],
+                'module' => 'M10',
+            ],
+            'group/job-list' => [
+                'cb' => [self::class, 'job_list'],
+                'attrs' => [
+                    'heading' => ['type' => 'string', 'default' => '人才招聘'],
+                    'count'   => ['type' => 'number', 'default' => 4],
+                ],
+                'module' => 'M12',
             ],
             'group/links' => [
                 'cb' => [self::class, 'links'],
@@ -474,7 +561,277 @@ final class Blocks
             . '<ul class="notice-list">' . $items . '</ul></section>';
     }
 
-    /** 集团产业（M06）：产业单位卡片，链接优先用条目 url（子站/专题），否则条目页。 */
+    /**
+     * 企业形象与概况（M01）：简介、致辞、文化、发展时间轴、带单位关键指标（无动画静态可读）、荣誉证书放大与伙伴标识。
+     * 数据优先取站点选项 group_company_profile（JSON），区块属性作为兜底。
+     */
+    public static function company_profile(array $a): string
+    {
+        $saved_raw = get_option('group_company_profile', '');
+        $saved = is_array($saved_raw) ? $saved_raw : (is_string($saved_raw) && $saved_raw !== '' ? json_decode($saved_raw, true) : []);
+        if (!is_array($saved)) {
+            $saved = [];
+        }
+
+        $heading      = trim((string) ($a['heading'] ?? ($saved['heading'] ?? '企业概况')));
+        $intro        = trim((string) ($a['intro'] ?? ($saved['intro'] ?? '')));
+        $speech_title = trim((string) ($a['speechTitle'] ?? ($saved['speech_title'] ?? '领导致辞')));
+        $speech       = trim((string) ($a['speech'] ?? ($saved['speech'] ?? '')));
+        $culture      = trim((string) ($a['culture'] ?? ($saved['culture'] ?? '')));
+
+        $metrics = is_array($saved['metrics'] ?? null) ? $saved['metrics'] : [
+            ['value' => '3', 'unit' => '大板块', 'label' => '核心产业集群'],
+            ['value' => '100', 'unit' => '%', 'label' => '批次可追溯检测'],
+            ['value' => '24', 'unit' => '小时', 'label' => '技术支持响应'],
+        ];
+        $timeline = is_array($saved['timeline'] ?? null) ? $saved['timeline'] : [
+            ['year' => '2016', 'event' => '确立油系碳材料与精细化工协同研发方向'],
+            ['year' => '2021', 'event' => '完成多条工业新材料产线升级与质量体系认证'],
+            ['year' => '2026', 'event' => '上线集团多站统一信息与技术资料服务平台'],
+        ];
+        $honors = is_array($saved['honors'] ?? null) ? $saved['honors'] : [
+            ['title' => '质量管理体系认证证书（示例）', 'code' => 'ISO-9001-DEMO', 'image' => ''],
+            ['title' => '绿色工厂示范单位荣誉（示例）', 'code' => 'GREEN-2026-DEMO', 'image' => ''],
+        ];
+        $partners = is_array($saved['partners'] ?? null) ? $saved['partners'] : [
+            '华北能源研究院（示例）',
+            '鲁北新材料实验室（示例）',
+            '渤海工业物流协作网（示例）',
+        ];
+
+        $h = '<section class="home-section group-company-profile">';
+        $h .= '<div class="section-head"><h2>' . esc_html($heading) . '</h2></div>';
+        if ($intro !== '') {
+            $h .= '<p class="company-profile__intro">' . esc_html($intro) . '</p>';
+        }
+
+        // 带单位关键指标：纯文本数字，不依赖 JS 动画即可完整读取（05 M01）。
+        if ($metrics !== []) {
+            $h .= '<dl class="metric-grid" aria-label="关键指标">';
+            foreach ($metrics as $m) {
+                $val   = (string) ($m['value'] ?? '');
+                $unit  = (string) ($m['unit'] ?? '');
+                $label = (string) ($m['label'] ?? '');
+                if ($val === '' || $label === '') {
+                    continue;
+                }
+                $h .= '<div class="metric-card"><dt class="metric-card__label">' . esc_html($label) . '</dt>'
+                    . '<dd class="metric-card__val"><span class="metric-card__num">' . esc_html($val) . '</span>'
+                    . ($unit !== '' ? '<span class="metric-card__unit">' . esc_html($unit) . '</span>' : '')
+                    . '</dd></div>';
+            }
+            $h .= '</dl>';
+        }
+
+        if ($speech !== '' || $culture !== '') {
+            $h .= '<div class="company-profile__columns">';
+            if ($speech !== '') {
+                $h .= '<blockquote class="company-speech"><h3>' . esc_html($speech_title) . '</h3><p>' . esc_html($speech) . '</p></blockquote>';
+            }
+            if ($culture !== '') {
+                $h .= '<div class="company-culture"><h3>企业文化</h3><p>' . esc_html($culture) . '</p></div>';
+            }
+            $h .= '</div>';
+        }
+
+        if ($timeline !== []) {
+            $h .= '<div class="company-timeline"><h3>发展历程</h3><ol class="timeline-list">';
+            foreach ($timeline as $t) {
+                $yr = (string) ($t['year'] ?? '');
+                $ev = (string) ($t['event'] ?? '');
+                if ($yr === '' && $ev === '') {
+                    continue;
+                }
+                $h .= '<li class="timeline-item"><strong class="timeline-item__year">' . esc_html($yr) . '</strong>'
+                    . '<span class="timeline-item__event">' . esc_html($ev) . '</span></li>';
+            }
+            $h .= '</ol></div>';
+        }
+
+        if ($honors !== []) {
+            $h .= '<div class="company-honors"><h3>荣誉与资质证书</h3><ul class="honor-grid">';
+            foreach ($honors as $idx => $ho) {
+                $htitle = (string) ($ho['title'] ?? '');
+                $hcode  = (string) ($ho['code'] ?? '');
+                $himg   = (string) ($ho['image'] ?? '');
+                if ($htitle === '') {
+                    continue;
+                }
+                $dialog_id = 'honor-modal-' . $idx;
+                $h .= '<li class="honor-card">'
+                    . '<div class="honor-card__body">'
+                    . '<strong class="honor-card__title">' . esc_html($htitle) . '</strong>'
+                    . ($hcode !== '' ? '<span class="honor-card__code">' . esc_html($hcode) . '</span>' : '')
+                    . '</div>'
+                    . '<button type="button" class="btn-secondary honor-card__zoom js-cert-zoom"'
+                    . ' data-cert-title="' . esc_attr($htitle) . '"'
+                    . ' data-cert-code="' . esc_attr($hcode) . '"'
+                    . ' data-cert-image="' . esc_url($himg) . '"'
+                    . ' aria-haspopup="dialog" aria-controls="' . esc_attr($dialog_id) . '">放大查看</button>'
+                    . '</li>';
+            }
+            $h .= '</ul>'
+                . '<dialog class="cert-lightbox js-cert-lightbox" aria-label="荣誉证书放大预览">'
+                . '<div class="cert-lightbox__inner">'
+                . '<div class="cert-lightbox__head"><strong class="js-cert-lightbox-title"></strong>'
+                . '<button type="button" class="btn-secondary js-cert-lightbox-close">关闭</button></div>'
+                . '<div class="cert-lightbox__stage js-cert-lightbox-stage"></div>'
+                . '<p class="cert-lightbox__meta js-cert-lightbox-code"></p>'
+                . '</div></dialog></div>';
+        }
+
+        if ($partners !== []) {
+            $h .= '<div class="company-partners"><h3>合作伙伴与协作机构</h3><ul class="partner-strip">';
+            foreach ($partners as $p) {
+                $pname = is_array($p) ? (string) ($p['name'] ?? '') : (string) $p;
+                if ($pname !== '') {
+                    $h .= '<li class="partner-badge">' . esc_html($pname) . '</li>';
+                }
+            }
+            $h .= '</ul></div>';
+        }
+
+        return $h . '</section>';
+    }
+
+    /**
+     * 媒体期刊架（M02）：展示期刊条目，支持站内 PDF 翻页预览与直接下载。
+     */
+    public static function journal_shelf(array $a): string
+    {
+        $q = new \WP_Query([
+            'post_type'      => 'hg_news',
+            'post_status'    => 'publish',
+            'posts_per_page' => max(1, (int) ($a['count'] ?? 4)),
+            'meta_query'     => [
+                ['key' => 'media_kind', 'value' => 'journal'],
+            ],
+            'orderby'        => 'date',
+            'order'          => 'DESC',
+        ]);
+        if (!$q->have_posts()) {
+            return '';
+        }
+        $cards = '';
+        while ($q->have_posts()) {
+            $q->the_post();
+            $id      = get_the_ID();
+            $issue   = trim((string) get_post_meta($id, 'issue_no', true));
+            $pdf_id  = absint(get_post_meta($id, 'pdf_attachment_id', true));
+            $pdf_url = $pdf_id > 0 ? (string) wp_get_attachment_url($pdf_id) : '';
+            $cards .= '<li class="journal-card">'
+                . '<div class="journal-card__meta">'
+                . ($issue !== '' ? '<span class="badge">' . esc_html($issue) . '</span>' : '')
+                . '<time datetime="' . esc_attr(get_the_date('c')) . '">' . esc_html(get_the_date('Y-m-d')) . '</time>'
+                . '</div>'
+                . '<h3 class="journal-card__title"><a href="' . esc_url(get_permalink()) . '">' . esc_html(get_the_title()) . '</a></h3>'
+                . '<p class="journal-card__excerpt">' . esc_html(wp_trim_words((string) get_the_excerpt(), 28)) . '</p>'
+                . '<div class="journal-card__actions">'
+                . '<a class="btn-primary" href="' . esc_url(get_permalink()) . '#journal-reader">在线预览期刊</a>'
+                . ($pdf_url !== '' ? '<a class="btn-secondary" href="' . esc_url($pdf_url) . '" download>下载 PDF</a>' : '')
+                . '</div></li>';
+        }
+        wp_reset_postdata();
+
+        return '<section class="home-section group-journals">'
+            . '<div class="section-head"><h2>' . esc_html((string) ($a['heading'] ?? '企业期刊')) . '</h2>'
+            . '<a class="section-head__more" href="' . esc_url(I18n::home_url('/news/')) . '">' . esc_html(I18n::t('全部新闻媒体 →', 'All media →')) . '</a></div>'
+            . '<ul class="journal-grid">' . $cards . '</ul></section>';
+    }
+
+    /**
+     * 产业链导览（M04）：按 chain_name 分组、chain_order 升序展示有序节点；
+     * 每个节点关联多个产品，并在 M08 启用时展示当前有效报价入口（满足瑞来双产业链直达产品与价格）。
+     */
+    public static function value_chain(array $a): string
+    {
+        $q = new \WP_Query([
+            'post_type'      => 'hg_application',
+            'post_status'    => 'publish',
+            'posts_per_page' => -1,
+            'meta_query'     => [
+                ['key' => 'chain_name', 'compare' => 'EXISTS'],
+            ],
+            'orderby'        => 'meta_value_num',
+            'meta_key'       => 'chain_order',
+            'order'          => 'ASC',
+        ]);
+        if (!$q->have_posts()) {
+            return '';
+        }
+
+        $chains = [];
+        while ($q->have_posts()) {
+            $q->the_post();
+            $id    = get_the_ID();
+            $cname = trim((string) get_post_meta($id, 'chain_name', true));
+            if ($cname === '') {
+                continue;
+            }
+            $chains[$cname][] = [
+                'id'          => $id,
+                'title'       => get_the_title(),
+                'url'         => get_permalink(),
+                'excerpt'     => wp_trim_words((string) get_the_excerpt(), 24),
+                'order'       => (int) get_post_meta($id, 'chain_order', true),
+                'stage'       => trim((string) get_post_meta($id, 'chain_stage', true)),
+                'product_ids' => array_values(array_filter(array_map('absint', explode(',', (string) get_post_meta($id, 'product_ids', true))))),
+            ];
+        }
+        wp_reset_postdata();
+
+        if ($chains === []) {
+            return '';
+        }
+
+        $m08_on = ModuleRegistry::is_enabled('M08');
+        $html = '<section class="home-section group-value-chain">';
+        $html .= '<div class="section-head"><h2>' . esc_html((string) ($a['heading'] ?? '产业链导览')) . '</h2>'
+            . '<a class="section-head__more" href="' . esc_url(I18n::home_url('/applications/')) . '">' . esc_html(I18n::t('全部应用与链条 →', 'All value chains →')) . '</a></div>';
+
+        foreach ($chains as $cname => $nodes) {
+            usort($nodes, static fn (array $x, array $y): int => $x['order'] <=> $y['order']);
+            $html .= '<div class="chain-group" data-chain="' . esc_attr($cname) . '">'
+                . '<h3 class="chain-group__title">' . esc_html($cname) . '</h3>'
+                . '<ol class="chain-track">';
+            foreach ($nodes as $idx => $node) {
+                $step_no = $node['order'] > 0 ? $node['order'] : ($idx + 1);
+                $html .= '<li class="chain-node">'
+                    . '<div class="chain-node__head">'
+                    . '<span class="chain-node__step">' . esc_html(sprintf('%02d', $step_no)) . '</span>'
+                    . ($node['stage'] !== '' ? '<span class="chain-node__stage">' . esc_html($node['stage']) . '</span>' : '')
+                    . '</div>'
+                    . '<h4 class="chain-node__title"><a href="' . esc_url($node['url']) . '">' . esc_html($node['title']) . '</a></h4>';
+                if ($node['excerpt'] !== '') {
+                    $html .= '<p class="chain-node__summary">' . esc_html($node['excerpt']) . '</p>';
+                }
+                if ($node['product_ids'] !== []) {
+                    $html .= '<ul class="chain-node__products">';
+                    foreach ($node['product_ids'] as $pid) {
+                        $prod = get_post($pid);
+                        if (!$prod || $prod->post_type !== 'hg_product' || $prod->post_status !== 'publish') {
+                            continue;
+                        }
+                        $price_tag = '';
+                        if ($m08_on && class_exists(Prices::class)) {
+                            $cur = Prices::current($pid);
+                            if (is_array($cur)) {
+                                $price_tag = ' <span class="chain-node__price">' . esc_html(Prices::format_quote($cur)) . '</span>';
+                            }
+                        }
+                        $html .= '<li><a href="' . esc_url((string) get_permalink($prod)) . '">' . esc_html(get_the_title($prod)) . '</a>' . $price_tag . '</li>';
+                    }
+                    $html .= '</ul>';
+                }
+                $html .= '</li>';
+            }
+            $html .= '</ol></div>';
+        }
+
+        return $html . '</section>';
+    }
+
+    /** 集团产业（M06）：公司关系、产业入口、区域与主营范围；目标外链不可用或未填时保留详细介绍页入口。 */
     public static function units(array $a): string
     {
         $q = new \WP_Query([
@@ -487,16 +844,181 @@ final class Blocks
         $cards = '';
         while ($q->have_posts()) {
             $q->the_post();
-            $url = (string) get_post_meta(get_the_ID(), 'url', true);
-            $href = $url !== '' ? $url : get_permalink();
-            $cards .= '<li class="unit-card"><a href="' . esc_url($href) . '">'
-                . get_the_post_thumbnail(get_the_ID(), 'medium')
-                . '<span class="unit-card__name">' . esc_html(get_the_title()) . '</span>'
-                . '<span class="unit-card__summary">' . esc_html(wp_trim_words((string) get_the_excerpt(), 30)) . '</span>'
-                . '</a></li>';
+            $id       = get_the_ID();
+            $url      = trim((string) get_post_meta($id, 'url', true));
+            $relation = trim((string) get_post_meta($id, 'relation_type', true));
+            $region   = trim((string) get_post_meta($id, 'region', true));
+            $scope    = trim((string) get_post_meta($id, 'business_scope', true));
+            $note     = trim((string) get_post_meta($id, 'status_note', true));
+            $detail   = get_permalink();
+
+            $cards .= '<li class="unit-card">'
+                . get_the_post_thumbnail($id, 'medium')
+                . '<div class="unit-card__meta">'
+                . ($relation !== '' ? '<span class="badge">' . esc_html($relation) . '</span>' : '')
+                . ($region !== '' ? '<span class="unit-card__region">' . esc_html($region) . '</span>' : '')
+                . '</div>'
+                . '<h3 class="unit-card__name"><a href="' . esc_url($detail) . '">' . esc_html(get_the_title()) . '</a></h3>'
+                . '<p class="unit-card__summary">' . esc_html($scope !== '' ? $scope : wp_trim_words((string) get_the_excerpt(), 30)) . '</p>'
+                . ($note !== '' ? '<p class="unit-card__note">' . esc_html($note) . '</p>' : '')
+                . '<div class="unit-card__actions">'
+                . '<a class="btn-secondary" href="' . esc_url($detail) . '">查看公司介绍</a>'
+                . ($url !== '' ? '<a class="btn-primary unit-card__visit" href="' . esc_url($url) . '" rel="noopener">进入站点 →</a>' : '')
+                . '</div></li>';
         }
         wp_reset_postdata();
-        return '<section class="home-section group-units"><h2>' . esc_html($a['heading']) . '</h2><ul class="unit-grid">' . $cards . '</ul></section>';
+        return '<section class="home-section group-units">'
+            . '<div class="section-head"><h2>' . esc_html((string) ($a['heading'] ?? '集团产业')) . '</h2>'
+            . '<a class="section-head__more" href="' . esc_url(I18n::home_url('/industries/')) . '">' . esc_html(I18n::t('全部产业单位 →', 'All subsidiaries →')) . '</a></div>'
+            . '<ul class="unit-grid">' . $cards . '</ul></section>';
+    }
+
+    /** 国际动态与海外合作（M06）：聚合 media_kind=overseas 的动态条目，支持外部链接并保留站内说明。 */
+    public static function international_news(array $a): string
+    {
+        $q = new \WP_Query([
+            'post_type'      => 'hg_news',
+            'post_status'    => 'publish',
+            'posts_per_page' => max(1, (int) ($a['count'] ?? 4)),
+            'meta_query'     => [
+                ['key' => 'media_kind', 'value' => 'overseas'],
+            ],
+            'orderby'        => 'date',
+            'order'          => 'DESC',
+        ]);
+        if (!$q->have_posts()) {
+            return '';
+        }
+        $items = '';
+        while ($q->have_posts()) {
+            $q->the_post();
+            $id  = get_the_ID();
+            $ext = trim((string) get_post_meta($id, 'external_url', true));
+            $items .= '<li class="intl-row">'
+                . '<time class="notice-row__date" datetime="' . esc_attr(get_the_date('c')) . '">' . esc_html(get_the_date('Y-m-d')) . '</time>'
+                . '<a class="notice-row__title" href="' . esc_url(get_permalink()) . '">' . esc_html(get_the_title()) . '</a>'
+                . ($ext !== '' ? '<a class="intl-row__ext" href="' . esc_url($ext) . '" rel="noopener" target="_blank">外部链接 ↗</a>' : '')
+                . '</li>';
+        }
+        wp_reset_postdata();
+        return '<section class="home-section group-intl">'
+            . '<div class="section-head"><h2>' . esc_html((string) ($a['heading'] ?? '国际动态与海外合作')) . '</h2></div>'
+            . '<ul class="notice-list">' . $items . '</ul></section>';
+    }
+
+    /** 当期有效参考报价总览（M08）：自动排除过期/撤回报价，点击产品直达详情与完整历史。 */
+    public static function price_board(array $a): string
+    {
+        if (!class_exists(Prices::class)) {
+            return '';
+        }
+        $rows = Prices::active_board((int) ($a['count'] ?? 8));
+        if ($rows === []) {
+            return '';
+        }
+        $trs = '';
+        foreach ($rows as $r) {
+            $grade = $r['grade_key'] !== '' ? $r['grade_key'] : '通用';
+            $range = $r['valid_from'] . ' 至 ' . $r['valid_to'] . '（不含）';
+            $trs .= '<tr>'
+                . '<td><a href="' . esc_url((string) $r['product_url']) . '">' . esc_html((string) $r['product_title']) . '</a></td>'
+                . '<td>' . esc_html($grade) . '</td>'
+                . '<td class="price-board__quote">' . esc_html((string) $r['formatted']) . '</td>'
+                . '<td>' . esc_html($range) . '</td>'
+                . '</tr>';
+        }
+        return '<section class="home-section group-price-board">'
+            . '<div class="section-head"><h2>' . esc_html((string) ($a['heading'] ?? '当期有效参考报价')) . '</h2>'
+            . '<a class="section-head__more" href="' . esc_url(I18n::home_url('/products/')) . '">' . esc_html(I18n::t('全部产品 →', 'All products →')) . '</a></div>'
+            . '<div class="spec-table-wrap"><table class="price-board-table"><thead><tr>'
+            . '<th scope="col">产品名称</th><th scope="col">牌号</th><th scope="col">参考报价</th><th scope="col">有效期限</th>'
+            . '</tr></thead><tbody>' . $trs . '</tbody></table></div>'
+            . '<p class="price-board__disclaimer">以上均为当期有效参考价（已过期报价自动移出有效列表），最终成交以正式报价单为准。</p>'
+            . '</section>';
+    }
+
+    /** 社会责任（M10）：环保、公益、可持续发展条目及独立报告 PDF 下载。 */
+    public static function responsibility_list(array $a): string
+    {
+        $q = new \WP_Query([
+            'post_type'      => 'hg_responsibility',
+            'post_status'    => 'publish',
+            'posts_per_page' => max(1, (int) ($a['count'] ?? 3)),
+            'orderby'        => 'date',
+            'order'          => 'DESC',
+        ]);
+        if (!$q->have_posts()) {
+            return '';
+        }
+        $cards = '';
+        while ($q->have_posts()) {
+            $q->the_post();
+            $id        = get_the_ID();
+            $topic     = trim((string) get_post_meta($id, 'topic_type', true));
+            $year      = trim((string) get_post_meta($id, 'report_year', true));
+            $report_id = absint(get_post_meta($id, 'report_attachment_id', true));
+            $report_url = $report_id > 0 ? (string) wp_get_attachment_url($report_id) : '';
+            $cards .= '<li class="csr-card">'
+                . '<div class="csr-card__meta">'
+                . ($topic !== '' ? '<span class="badge">' . esc_html($topic) . '</span>' : '')
+                . ($year !== '' ? '<span>' . esc_html($year) . '</span>' : '')
+                . '</div>'
+                . '<h3><a href="' . esc_url(get_permalink()) . '">' . esc_html(get_the_title()) . '</a></h3>'
+                . '<p>' . esc_html(wp_trim_words((string) get_the_excerpt(), 28)) . '</p>'
+                . '<div class="csr-card__actions">'
+                . '<a class="btn-secondary" href="' . esc_url(get_permalink()) . '">阅读正文</a>'
+                . ($report_url !== '' ? '<a class="btn-primary" href="' . esc_url($report_url) . '" download>下载年度报告</a>' : '')
+                . '</div></li>';
+        }
+        wp_reset_postdata();
+        return '<section class="home-section group-csr">'
+            . '<div class="section-head"><h2>' . esc_html((string) ($a['heading'] ?? '社会责任')) . '</h2>'
+            . '<a class="section-head__more" href="' . esc_url(I18n::home_url('/responsibility/')) . '">' . esc_html(I18n::t('全部社会责任 →', 'All CSR →')) . '</a></div>'
+            . '<ul class="csr-grid">' . $cards . '</ul></section>';
+    }
+
+    /** 招聘岗位列表（M12）：仅列出未过期在招岗位，点击进入岗位详情与在线投递。 */
+    public static function job_list(array $a): string
+    {
+        $today = current_time('Y-m-d');
+        $q = new \WP_Query([
+            'post_type'      => 'hg_job',
+            'post_status'    => 'publish',
+            'posts_per_page' => max(1, (int) ($a['count'] ?? 4)),
+            'orderby'        => 'date',
+            'order'          => 'DESC',
+            'meta_query'     => [
+                'relation' => 'OR',
+                ['key' => 'expiry_date', 'compare' => 'NOT EXISTS'],
+                ['key' => 'expiry_date', 'value' => '', 'compare' => '='],
+                ['key' => 'expiry_date', 'value' => $today, 'compare' => '>=', 'type' => 'DATE'],
+            ],
+        ]);
+        if (!$q->have_posts()) {
+            return '';
+        }
+        $items = '';
+        while ($q->have_posts()) {
+            $q->the_post();
+            $id  = get_the_ID();
+            $loc = trim((string) get_post_meta($id, 'work_location', true));
+            $num = (int) get_post_meta($id, 'headcount', true);
+            $exp = trim((string) get_post_meta($id, 'expiry_date', true));
+            $items .= '<li class="job-row">'
+                . '<a class="job-row__title" href="' . esc_url(get_permalink()) . '">' . esc_html(get_the_title()) . '</a>'
+                . '<span class="job-row__meta">'
+                . esc_html(implode(' · ', array_filter([
+                    $loc,
+                    $num > 0 ? $num . ' 人' : '',
+                    $exp !== '' ? '截止 ' . $exp : '',
+                ])))
+                . '</span></li>';
+        }
+        wp_reset_postdata();
+        return '<section class="home-section group-jobs">'
+            . '<div class="section-head"><h2>' . esc_html((string) ($a['heading'] ?? '人才招聘')) . '</h2>'
+            . '<a class="section-head__more" href="' . esc_url(I18n::home_url('/careers/')) . '">' . esc_html(I18n::t('全部岗位 →', 'All careers →')) . '</a></div>'
+            . '<ul class="job-home-list">' . $items . '</ul></section>';
     }
 
     public static function price_box(array $a): string

@@ -1,4 +1,4 @@
-# 本地双站。端口可覆盖，以便用不同的 Compose 项目运行独立验证实例。
+# 本地多站（hytcl / verify / hyshjt / sdrlxc），同一版制品运行，端口可覆盖，便于独立验证实例隔离。
 x-php: &php
   image: ${COMPOSE_PROJECT_NAME}-portal-app:p01
   pull_policy: never
@@ -67,6 +67,42 @@ services:
       - verify-uploads:/srv/app/web/app/uploads
       - verify-private:/srv/private
 
+  php-hyshjt:
+    <<: *php
+    environment:
+      SITE_ID: hyshjt
+      DB_NAME: wp_hyshjt
+      DB_USER: wp_hyshjt
+      DB_PASSWORD: local_hyshjt_pw
+      DB_HOST: mariadb
+      WP_ENV: development
+      WP_HOME: http://127.0.0.1:${HYSHJT_PORT:-8083}
+      WP_SITEURL: http://127.0.0.1:${HYSHJT_PORT:-8083}/wp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: noreply@hyshjt.local
+    volumes:
+      - hyshjt-uploads:/srv/app/web/app/uploads
+      - hyshjt-private:/srv/private
+
+  php-sdrlxc:
+    <<: *php
+    environment:
+      SITE_ID: sdrlxc
+      DB_NAME: wp_sdrlxc
+      DB_USER: wp_sdrlxc
+      DB_PASSWORD: local_sdrlxc_pw
+      DB_HOST: mariadb
+      WP_ENV: development
+      WP_HOME: http://127.0.0.1:${SDRLXC_PORT:-8084}
+      WP_SITEURL: http://127.0.0.1:${SDRLXC_PORT:-8084}/wp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: noreply@sdrlxc.local
+    volumes:
+      - sdrlxc-uploads:/srv/app/web/app/uploads
+      - sdrlxc-private:/srv/private
+
   nginx:
     image: ${COMPOSE_PROJECT_NAME}-portal-nginx:p01
     build:
@@ -78,12 +114,18 @@ services:
     depends_on:
       - php-hytcl
       - php-verify
+      - php-hyshjt
+      - php-sdrlxc
     ports:
       - "127.0.0.1:${HYTCL_PORT:-8081}:8081"
       - "127.0.0.1:${VERIFY_PORT:-8082}:8082"
+      - "127.0.0.1:${HYSHJT_PORT:-8083}:8083"
+      - "127.0.0.1:${SDRLXC_PORT:-8084}:8084"
     volumes:
       - hytcl-uploads:/srv/media/hytcl:ro
       - verify-uploads:/srv/media/verify:ro
+      - hyshjt-uploads:/srv/media/hyshjt:ro
+      - sdrlxc-uploads:/srv/media/sdrlxc:ro
 
 volumes:
   mariadb-data:
@@ -91,3 +133,7 @@ volumes:
   hytcl-private:
   verify-uploads:
   verify-private:
+  hyshjt-uploads:
+  hyshjt-private:
+  sdrlxc-uploads:
+  sdrlxc-private:

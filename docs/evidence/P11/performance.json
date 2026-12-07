@@ -1,0 +1,1327 @@
+{
+  "generated_at": "2026-12-07T13:53:57.711Z",
+  "methodology": {
+    "tool": "Playwright (158.0.4370.45, headless)",
+    "network": "本机回环 127.0.0.1（无人工节流）",
+    "viewports": [
+      "1440x900 (desktop)",
+      "390x844 (mobile)"
+    ],
+    "cache_modes": [
+      "cold (每轮新建 BrowserContext)",
+      "warm (同 BrowserContext 预热后复访)"
+    ],
+    "runs_per_condition": 3,
+    "targets": {
+      "home_lcp_target_ms": 2000,
+      "home_lcp_baseline_ms": 2500,
+      "cls_target": 0.1
+    },
+    "caveat": "本记录为固定本地虚构数据与本机回环环境下的实验室诊断，不能等同真实用户的第 75 百分位（P75）字段数据。"
+  },
+  "environment": {
+    "os": "win32 10.0.26200 (x64)",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13400",
+    "cpu_cores": 16,
+    "total_mem_gb": 31.7,
+    "docker_engine": "29.9.3",
+    "docker_compose": "5.7.0",
+    "node": "v24.14.1",
+    "edge": "158.0.4370.45",
+    "wordpress": "7.1.5",
+    "php": "8.3.37",
+    "mariadb": "mariadb from 11.8.10-MariaDB, client 15.2 for debian-linux-gnu (x86_64) using  EditLine wrapper",
+    "nginx": "nginx version: nginx/1.28.3",
+    "composer": "Composer version 2.11.3 2026-11-24 10:14:18",
+    "group_core": "0.4.0",
+    "polylang": "3.9.2",
+    "composer_lock_sha256": "98d0fdf62ae6a47d5469a3f05a6bd4fff8a2ac8a25a32f5fcbe6922947e67496",
+    "app_image_ref": "hengyuan-p11-20261207-portal-app:p01",
+    "app_image_id": "sha256:7f3f3b9aa91219cdf1b05e2d5b79344bcb21a7c2edac05598fcf18fb115d71e6",
+    "nginx_image_ref": "hengyuan-p11-20261207-portal-nginx:p01",
+    "nginx_image_id": "sha256:33a379374e615760b583461689d4282d7c765535f2eda9deac3aaa0351471f7b"
+  },
+  "pages": [
+    {
+      "page_id": "hytcl_home",
+      "url": "http://127.0.0.1:18951/",
+      "viewport": "1440x900",
+      "cache": "cold",
+      "runs": [
+        {
+          "ttfb_ms": 97.6,
+          "dcl_ms": 188.4,
+          "load_ms": 189.5,
+          "lcp_ms": 204,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 166162,
+          "resource_count": 11,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-hero-specimen.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 756,
+            "clientHeight": 425
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 77.5,
+          "dcl_ms": 155.2,
+          "load_ms": 156,
+          "lcp_ms": 176,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 166162,
+          "resource_count": 11,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-hero-specimen.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 756,
+            "clientHeight": 425
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 94.8,
+          "dcl_ms": 121.3,
+          "load_ms": 173.6,
+          "lcp_ms": 216,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 166162,
+          "resource_count": 11,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-hero-specimen.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 756,
+            "clientHeight": 425
+          },
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 94.8,
+        "dcl_ms": 155.2,
+        "load_ms": 173.6,
+        "lcp_ms": 204,
+        "cls": 0,
+        "transfer_bytes": 166162,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hytcl_home",
+      "url": "http://127.0.0.1:18951/",
+      "viewport": "1440x900",
+      "cache": "warm",
+      "runs": [
+        {
+          "ttfb_ms": 113.6,
+          "dcl_ms": 195.5,
+          "load_ms": 196.2,
+          "lcp_ms": 228,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 166162,
+          "resource_count": 11,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-hero-specimen.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 756,
+            "clientHeight": 425
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 101,
+          "dcl_ms": 193.9,
+          "load_ms": 194.8,
+          "lcp_ms": 220,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 166162,
+          "resource_count": 11,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-hero-specimen.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 756,
+            "clientHeight": 425
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 157.3,
+          "dcl_ms": 184.9,
+          "load_ms": 239.1,
+          "lcp_ms": 280,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 166162,
+          "resource_count": 11,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-hero-specimen.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 756,
+            "clientHeight": 425
+          },
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 113.6,
+        "dcl_ms": 193.9,
+        "load_ms": 196.2,
+        "lcp_ms": 228,
+        "cls": 0,
+        "transfer_bytes": 166162,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hytcl_home",
+      "url": "http://127.0.0.1:18951/",
+      "viewport": "390x844",
+      "cache": "cold",
+      "runs": [
+        {
+          "ttfb_ms": 92.9,
+          "dcl_ms": 123.1,
+          "load_ms": 177.3,
+          "lcp_ms": 220,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 166162,
+          "resource_count": 11,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-hero-specimen.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 358,
+            "clientHeight": 201
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 100.5,
+          "dcl_ms": 181.2,
+          "load_ms": 184.6,
+          "lcp_ms": 196,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 166162,
+          "resource_count": 11,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-hero-specimen.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 358,
+            "clientHeight": 201
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 95.5,
+          "dcl_ms": 185.5,
+          "load_ms": 189.5,
+          "lcp_ms": 212,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 166162,
+          "resource_count": 11,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-hero-specimen.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 358,
+            "clientHeight": 201
+          },
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 95.5,
+        "dcl_ms": 181.2,
+        "load_ms": 184.6,
+        "lcp_ms": 212,
+        "cls": 0,
+        "transfer_bytes": 166162,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hytcl_home",
+      "url": "http://127.0.0.1:18951/",
+      "viewport": "390x844",
+      "cache": "warm",
+      "runs": [
+        {
+          "ttfb_ms": 96.4,
+          "dcl_ms": 174.3,
+          "load_ms": 177.7,
+          "lcp_ms": 176,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 166162,
+          "resource_count": 11,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-hero-specimen.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 358,
+            "clientHeight": 201
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 84.1,
+          "dcl_ms": 112.4,
+          "load_ms": 166.7,
+          "lcp_ms": 208,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 166162,
+          "resource_count": 11,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-hero-specimen.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 358,
+            "clientHeight": 201
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 80.8,
+          "dcl_ms": 166.4,
+          "load_ms": 171.3,
+          "lcp_ms": 184,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 166162,
+          "resource_count": 11,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-hero-specimen.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 358,
+            "clientHeight": 201
+          },
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 84.1,
+        "dcl_ms": 166.4,
+        "load_ms": 171.3,
+        "lcp_ms": 184,
+        "cls": 0,
+        "transfer_bytes": 166162,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hytcl_finder",
+      "url": "http://127.0.0.1:18951/products/",
+      "viewport": "1440x900",
+      "cache": "cold",
+      "runs": [
+        {
+          "ttfb_ms": 263.4,
+          "dcl_ms": 289.2,
+          "load_ms": 333.7,
+          "lcp_ms": 348,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 164775,
+          "resource_count": 10,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/product-cover.png",
+            "naturalWidth": 4,
+            "naturalHeight": 4,
+            "clientWidth": 238,
+            "clientHeight": 78
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 93.5,
+          "dcl_ms": 120.7,
+          "load_ms": 164.5,
+          "lcp_ms": 180,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 164775,
+          "resource_count": 10,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/product-cover.png",
+            "naturalWidth": 4,
+            "naturalHeight": 4,
+            "clientWidth": 238,
+            "clientHeight": 78
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 77.9,
+          "dcl_ms": 102.8,
+          "load_ms": 150.1,
+          "lcp_ms": 168,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 164775,
+          "resource_count": 10,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/product-cover.png",
+            "naturalWidth": 4,
+            "naturalHeight": 4,
+            "clientWidth": 238,
+            "clientHeight": 78
+          },
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 93.5,
+        "dcl_ms": 120.7,
+        "load_ms": 164.5,
+        "lcp_ms": 180,
+        "cls": 0,
+        "transfer_bytes": 164775,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hytcl_finder",
+      "url": "http://127.0.0.1:18951/products/",
+      "viewport": "1440x900",
+      "cache": "warm",
+      "runs": [
+        {
+          "ttfb_ms": 82.3,
+          "dcl_ms": 105.7,
+          "load_ms": 149.8,
+          "lcp_ms": 168,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 164775,
+          "resource_count": 10,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/product-cover.png",
+            "naturalWidth": 4,
+            "naturalHeight": 4,
+            "clientWidth": 238,
+            "clientHeight": 78
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 79.7,
+          "dcl_ms": 158.1,
+          "load_ms": 160,
+          "lcp_ms": 168,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 164775,
+          "resource_count": 10,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/product-cover.png",
+            "naturalWidth": 4,
+            "naturalHeight": 4,
+            "clientWidth": 238,
+            "clientHeight": 78
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 93.3,
+          "dcl_ms": 120.9,
+          "load_ms": 167.1,
+          "lcp_ms": 184,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 164775,
+          "resource_count": 10,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/product-cover.png",
+            "naturalWidth": 4,
+            "naturalHeight": 4,
+            "clientWidth": 238,
+            "clientHeight": 78
+          },
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 82.3,
+        "dcl_ms": 120.9,
+        "load_ms": 160,
+        "lcp_ms": 168,
+        "cls": 0,
+        "transfer_bytes": 164775,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hytcl_finder",
+      "url": "http://127.0.0.1:18951/products/",
+      "viewport": "390x844",
+      "cache": "cold",
+      "runs": [
+        {
+          "ttfb_ms": 84.7,
+          "dcl_ms": 165.6,
+          "load_ms": 169.9,
+          "lcp_ms": 200,
+          "lcp_element": "H1",
+          "cls": 0.5692,
+          "transfer_bytes": 164775,
+          "resource_count": 10,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/product-cover.png",
+            "naturalWidth": 4,
+            "naturalHeight": 4,
+            "clientWidth": 218,
+            "clientHeight": 71
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 109.5,
+          "dcl_ms": 183.4,
+          "load_ms": 187.5,
+          "lcp_ms": 200,
+          "lcp_element": "H1",
+          "cls": 0.5692,
+          "transfer_bytes": 164775,
+          "resource_count": 10,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/product-cover.png",
+            "naturalWidth": 4,
+            "naturalHeight": 4,
+            "clientWidth": 218,
+            "clientHeight": 71
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 164.7,
+          "dcl_ms": 191.2,
+          "load_ms": 240.2,
+          "lcp_ms": 256,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 164775,
+          "resource_count": 10,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/product-cover.png",
+            "naturalWidth": 4,
+            "naturalHeight": 4,
+            "clientWidth": 218,
+            "clientHeight": 71
+          },
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 109.5,
+        "dcl_ms": 183.4,
+        "load_ms": 187.5,
+        "lcp_ms": 200,
+        "cls": 0.5692,
+        "transfer_bytes": 164775,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hytcl_finder",
+      "url": "http://127.0.0.1:18951/products/",
+      "viewport": "390x844",
+      "cache": "warm",
+      "runs": [
+        {
+          "ttfb_ms": 74,
+          "dcl_ms": 137.6,
+          "load_ms": 149.6,
+          "lcp_ms": 140,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 164775,
+          "resource_count": 10,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/product-cover.png",
+            "naturalWidth": 4,
+            "naturalHeight": 4,
+            "clientWidth": 218,
+            "clientHeight": 71
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 76.4,
+          "dcl_ms": 102.2,
+          "load_ms": 148.8,
+          "lcp_ms": 164,
+          "lcp_element": "SPAN",
+          "cls": 0,
+          "transfer_bytes": 164775,
+          "resource_count": 10,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/product-cover.png",
+            "naturalWidth": 4,
+            "naturalHeight": 4,
+            "clientWidth": 218,
+            "clientHeight": 71
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 89.4,
+          "dcl_ms": 161.5,
+          "load_ms": 165.6,
+          "lcp_ms": 168,
+          "lcp_element": "H1",
+          "cls": 0.5692,
+          "transfer_bytes": 164775,
+          "resource_count": 10,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/product-cover.png",
+            "naturalWidth": 4,
+            "naturalHeight": 4,
+            "clientWidth": 218,
+            "clientHeight": 71
+          },
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 76.4,
+        "dcl_ms": 137.6,
+        "load_ms": 149.6,
+        "lcp_ms": 164,
+        "cls": 0,
+        "transfer_bytes": 164775,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hytcl_detail",
+      "url": "http://127.0.0.1:18951/products/p06-needle-coke/",
+      "viewport": "1440x900",
+      "cache": "cold",
+      "runs": [
+        {
+          "ttfb_ms": 81.1,
+          "dcl_ms": 154.6,
+          "load_ms": 155.4,
+          "lcp_ms": 192,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 164852,
+          "resource_count": 8,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-needle-sample.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 545,
+            "clientHeight": 340
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 68.9,
+          "dcl_ms": 97.6,
+          "load_ms": 146.6,
+          "lcp_ms": 172,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 164852,
+          "resource_count": 8,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-needle-sample.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 545,
+            "clientHeight": 340
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 91.7,
+          "dcl_ms": 173,
+          "load_ms": 173.9,
+          "lcp_ms": 192,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 164852,
+          "resource_count": 8,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-needle-sample.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 545,
+            "clientHeight": 340
+          },
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 81.1,
+        "dcl_ms": 154.6,
+        "load_ms": 155.4,
+        "lcp_ms": 192,
+        "cls": 0,
+        "transfer_bytes": 164852,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hytcl_detail",
+      "url": "http://127.0.0.1:18951/products/p06-needle-coke/",
+      "viewport": "1440x900",
+      "cache": "warm",
+      "runs": [
+        {
+          "ttfb_ms": 81.2,
+          "dcl_ms": 112.4,
+          "load_ms": 162.4,
+          "lcp_ms": 196,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 164852,
+          "resource_count": 8,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-needle-sample.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 545,
+            "clientHeight": 340
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 72.2,
+          "dcl_ms": 147.5,
+          "load_ms": 148.4,
+          "lcp_ms": 168,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 164852,
+          "resource_count": 8,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-needle-sample.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 545,
+            "clientHeight": 340
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 58.2,
+          "dcl_ms": 88.6,
+          "load_ms": 136.1,
+          "lcp_ms": 148,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 164852,
+          "resource_count": 8,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-needle-sample.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 545,
+            "clientHeight": 340
+          },
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 72.2,
+        "dcl_ms": 112.4,
+        "load_ms": 148.4,
+        "lcp_ms": 168,
+        "cls": 0,
+        "transfer_bytes": 164852,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hytcl_detail",
+      "url": "http://127.0.0.1:18951/products/p06-needle-coke/",
+      "viewport": "390x844",
+      "cache": "cold",
+      "runs": [
+        {
+          "ttfb_ms": 77.4,
+          "dcl_ms": 150.1,
+          "load_ms": 153.3,
+          "lcp_ms": 160,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 164852,
+          "resource_count": 8,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-needle-sample.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 356,
+            "clientHeight": 222
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 72.1,
+          "dcl_ms": 97.2,
+          "load_ms": 146.4,
+          "lcp_ms": 164,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 164852,
+          "resource_count": 8,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-needle-sample.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 356,
+            "clientHeight": 222
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 67.9,
+          "dcl_ms": 140.8,
+          "load_ms": 143.8,
+          "lcp_ms": 148,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 164852,
+          "resource_count": 8,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-needle-sample.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 356,
+            "clientHeight": 222
+          },
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 72.1,
+        "dcl_ms": 140.8,
+        "load_ms": 146.4,
+        "lcp_ms": 160,
+        "cls": 0,
+        "transfer_bytes": 164852,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hytcl_detail",
+      "url": "http://127.0.0.1:18951/products/p06-needle-coke/",
+      "viewport": "390x844",
+      "cache": "warm",
+      "runs": [
+        {
+          "ttfb_ms": 323.8,
+          "dcl_ms": 349.9,
+          "load_ms": 400.9,
+          "lcp_ms": 428,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 164852,
+          "resource_count": 8,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-needle-sample.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 356,
+            "clientHeight": 222
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 81,
+          "dcl_ms": 155.2,
+          "load_ms": 158.3,
+          "lcp_ms": 164,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 164852,
+          "resource_count": 8,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-needle-sample.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 356,
+            "clientHeight": 222
+          },
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 73.6,
+          "dcl_ms": 99.3,
+          "load_ms": 148.1,
+          "lcp_ms": 160,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 164852,
+          "resource_count": 8,
+          "largest_image": {
+            "src": "http://127.0.0.1:18951/app/uploads/2026/12/p06-needle-sample.png",
+            "naturalWidth": 1,
+            "naturalHeight": 1,
+            "clientWidth": 356,
+            "clientHeight": 222
+          },
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 81,
+        "dcl_ms": 155.2,
+        "load_ms": 158.3,
+        "lcp_ms": 164,
+        "cls": 0,
+        "transfer_bytes": 164852,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hyshjt_home",
+      "url": "http://127.0.0.1:18953/",
+      "viewport": "1440x900",
+      "cache": "cold",
+      "runs": [
+        {
+          "ttfb_ms": 133,
+          "dcl_ms": 166,
+          "load_ms": 222,
+          "lcp_ms": 260,
+          "lcp_element": "P",
+          "cls": 0,
+          "transfer_bytes": 162186,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 86,
+          "dcl_ms": 169,
+          "load_ms": 170,
+          "lcp_ms": 196,
+          "lcp_element": "P",
+          "cls": 0,
+          "transfer_bytes": 162186,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 80.7,
+          "dcl_ms": 161.4,
+          "load_ms": 162.2,
+          "lcp_ms": 196,
+          "lcp_element": "P",
+          "cls": 0,
+          "transfer_bytes": 162186,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 86,
+        "dcl_ms": 166,
+        "load_ms": 170,
+        "lcp_ms": 196,
+        "cls": 0,
+        "transfer_bytes": 162186,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hyshjt_home",
+      "url": "http://127.0.0.1:18953/",
+      "viewport": "1440x900",
+      "cache": "warm",
+      "runs": [
+        {
+          "ttfb_ms": 74.2,
+          "dcl_ms": 103.3,
+          "load_ms": 159.1,
+          "lcp_ms": 200,
+          "lcp_element": "P",
+          "cls": 0,
+          "transfer_bytes": 162186,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 135.4,
+          "dcl_ms": 161.9,
+          "load_ms": 214,
+          "lcp_ms": 256,
+          "lcp_element": "P",
+          "cls": 0,
+          "transfer_bytes": 162186,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 67,
+          "dcl_ms": 147,
+          "load_ms": 147.8,
+          "lcp_ms": 164,
+          "lcp_element": "P",
+          "cls": 0,
+          "transfer_bytes": 162186,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 74.2,
+        "dcl_ms": 147,
+        "load_ms": 159.1,
+        "lcp_ms": 200,
+        "cls": 0,
+        "transfer_bytes": 162186,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hyshjt_home",
+      "url": "http://127.0.0.1:18953/",
+      "viewport": "390x844",
+      "cache": "cold",
+      "runs": [
+        {
+          "ttfb_ms": 179.1,
+          "dcl_ms": 206.6,
+          "load_ms": 258.8,
+          "lcp_ms": 268,
+          "lcp_element": "P",
+          "cls": 0,
+          "transfer_bytes": 162186,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 107.7,
+          "dcl_ms": 135.6,
+          "load_ms": 188.2,
+          "lcp_ms": 228,
+          "lcp_element": "P",
+          "cls": 0,
+          "transfer_bytes": 162186,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 623.1,
+          "dcl_ms": 648.6,
+          "load_ms": 701.6,
+          "lcp_ms": 716,
+          "lcp_element": "P",
+          "cls": 0,
+          "transfer_bytes": 162186,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 179.1,
+        "dcl_ms": 206.6,
+        "load_ms": 258.8,
+        "lcp_ms": 268,
+        "cls": 0,
+        "transfer_bytes": 162186,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "hyshjt_home",
+      "url": "http://127.0.0.1:18953/",
+      "viewport": "390x844",
+      "cache": "warm",
+      "runs": [
+        {
+          "ttfb_ms": 73.3,
+          "dcl_ms": 98.7,
+          "load_ms": 151.9,
+          "lcp_ms": 164,
+          "lcp_element": "P",
+          "cls": 0,
+          "transfer_bytes": 162186,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 94.8,
+          "dcl_ms": 120.5,
+          "load_ms": 171.4,
+          "lcp_ms": 188,
+          "lcp_element": "P",
+          "cls": 0,
+          "transfer_bytes": 162186,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 90.1,
+          "dcl_ms": 116.9,
+          "load_ms": 172,
+          "lcp_ms": 212,
+          "lcp_element": "P",
+          "cls": 0,
+          "transfer_bytes": 162186,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 90.1,
+        "dcl_ms": 116.9,
+        "load_ms": 171.4,
+        "lcp_ms": 188,
+        "cls": 0,
+        "transfer_bytes": 162186,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "sdrlxc_home",
+      "url": "http://127.0.0.1:18954/",
+      "viewport": "1440x900",
+      "cache": "cold",
+      "runs": [
+        {
+          "ttfb_ms": 120.5,
+          "dcl_ms": 152.1,
+          "load_ms": 206,
+          "lcp_ms": 260,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 162725,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 129.9,
+          "dcl_ms": 213.1,
+          "load_ms": 213.8,
+          "lcp_ms": 244,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 162725,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 106.6,
+          "dcl_ms": 198.2,
+          "load_ms": 199,
+          "lcp_ms": 224,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 162725,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 120.5,
+        "dcl_ms": 198.2,
+        "load_ms": 206,
+        "lcp_ms": 244,
+        "cls": 0,
+        "transfer_bytes": 162725,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "sdrlxc_home",
+      "url": "http://127.0.0.1:18954/",
+      "viewport": "1440x900",
+      "cache": "warm",
+      "runs": [
+        {
+          "ttfb_ms": 95.6,
+          "dcl_ms": 179.6,
+          "load_ms": 180.7,
+          "lcp_ms": 208,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 162725,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 88.5,
+          "dcl_ms": 117.5,
+          "load_ms": 172.5,
+          "lcp_ms": 212,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 162725,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 87,
+          "dcl_ms": 115.8,
+          "load_ms": 170.6,
+          "lcp_ms": 200,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 162725,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 88.5,
+        "dcl_ms": 117.5,
+        "load_ms": 172.5,
+        "lcp_ms": 208,
+        "cls": 0,
+        "transfer_bytes": 162725,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "sdrlxc_home",
+      "url": "http://127.0.0.1:18954/",
+      "viewport": "390x844",
+      "cache": "cold",
+      "runs": [
+        {
+          "ttfb_ms": 125.4,
+          "dcl_ms": 241,
+          "load_ms": 244.9,
+          "lcp_ms": 244,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 162725,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 108.7,
+          "dcl_ms": 137.7,
+          "load_ms": 193,
+          "lcp_ms": 220,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 162725,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 81.5,
+          "dcl_ms": 159.3,
+          "load_ms": 163.2,
+          "lcp_ms": 176,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 162725,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 108.7,
+        "dcl_ms": 159.3,
+        "load_ms": 193,
+        "lcp_ms": 220,
+        "cls": 0,
+        "transfer_bytes": 162725,
+        "overflow_px": 0
+      }
+    },
+    {
+      "page_id": "sdrlxc_home",
+      "url": "http://127.0.0.1:18954/",
+      "viewport": "390x844",
+      "cache": "warm",
+      "runs": [
+        {
+          "ttfb_ms": 101.8,
+          "dcl_ms": 126.9,
+          "load_ms": 183.4,
+          "lcp_ms": 224,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 162725,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 87.5,
+          "dcl_ms": 170.2,
+          "load_ms": 173.7,
+          "lcp_ms": 200,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 162725,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        },
+        {
+          "ttfb_ms": 84.4,
+          "dcl_ms": 114.4,
+          "load_ms": 167.5,
+          "lcp_ms": 208,
+          "lcp_element": "H1",
+          "cls": 0,
+          "transfer_bytes": 162725,
+          "resource_count": 7,
+          "largest_image": null,
+          "overflow_px": 0
+        }
+      ],
+      "median": {
+        "ttfb_ms": 87.5,
+        "dcl_ms": 126.9,
+        "load_ms": 173.7,
+        "lcp_ms": 208,
+        "cls": 0,
+        "transfer_bytes": 162725,
+        "overflow_px": 0
+      }
+    }
+  ],
+  "interaction_lab_reference": {
+    "action": "碳材产品详情 390px 牌号切换（3 次脚本点击至双帧渲染完成）",
+    "runs_ms": [],
+    "median_ms": null
+  }
+}

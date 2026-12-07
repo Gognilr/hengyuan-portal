@@ -42,6 +42,8 @@ jobs:
       COMPOSE_PROJECT_NAME: hengyuan-ci
       HYTCL_PORT: '18081'
       VERIFY_PORT: '18082'
+      HYSHJT_PORT: '18083'
+      SDRLXC_PORT: '18084'
       MAILPIT_PORT: '18025'
     steps:
       - name: Checkout repository
@@ -52,10 +54,10 @@ jobs:
           set -euo pipefail
           docker compose --project-directory deploy -f deploy/docker-compose.yml up -d --build --wait
 
-      - name: Initialize hytcl and verify sites
+      - name: Initialize all local sites
         run: |
           set -euo pipefail
-          for site in hytcl verify; do
+          for site in hytcl verify hyshjt sdrlxc; do
             docker compose --project-directory deploy -f deploy/docker-compose.yml exec -T --user www-data "php-${site}" sh /srv/ops/init-site.sh
           done
 

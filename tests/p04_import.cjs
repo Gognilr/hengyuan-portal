@@ -199,10 +199,11 @@ async function run() {
     $app = ${appRow.post_id};
     $news = ${newsRow.post_id};
     $details = get_post_meta($zh, '_hg_material_details', true);
+    $tr = class_exists('\\GroupCore\\I18n') ? \\GroupCore\\I18n::get_translations($en) : [];
     echo json_encode([
       'zh_status' => get_post_status($zh),
       'zh_details' => $details,
-      'en_translation_of' => (int) get_post_meta($en, 'translation_of', true),
+      'en_translations' => $tr,
       'app_product_ids' => (string) get_post_meta($app, 'product_ids', true),
       'news_content' => get_post_field('post_content', $news),
       'news_date_gmt' => get_post_field('post_date_gmt', $news),
@@ -213,7 +214,10 @@ async function run() {
   assert(inspectFirst.zh_details.grades[0].values.note === null, 'note null value must be preserved');
   assert(inspectFirst.zh_details.documents.length === 1 && inspectFirst.zh_details.documents[0].sha256 === 'f14468278de7e2b900817b83e2dd4e162189c2bc9af056803def1d359f6fcdc8', 'PDF document sha256 mismatch');
   assert(inspectFirst.zh_details.research_ids.includes(resRow.post_id), 'product research_ids missing r-001');
-  assert(inspectFirst.en_translation_of === zhProductRow.post_id, 'en translation_of should point to zh product');
+  assert(
+    inspectFirst.en_translations && Number(inspectFirst.en_translations.zh) === zhProductRow.post_id && Number(inspectFirst.en_translations.en) === enProductRow.post_id,
+    `en Polylang translations should link zh(${zhProductRow.post_id}) <-> en(${enProductRow.post_id}), got ${JSON.stringify(inspectFirst.en_translations)}`
+  );
   assert(inspectFirst.app_product_ids.split(',').includes(String(zhProductRow.post_id)), 'app product_ids missing zh product');
   assert(!inspectFirst.news_content.includes('assets/news-inline.png') && inspectFirst.news_content.includes('/app/uploads/'), 'inline image src was not rewritten');
   assert(inspectFirst.news_date_gmt === '2020-04-16 01:30:00', `expected Asia/Shanghai 09:30 -> UTC 01:30, got ${inspectFirst.news_date_gmt}`);

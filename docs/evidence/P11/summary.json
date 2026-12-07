@@ -1,0 +1,128 @@
+{
+  "generated_at": "2026-12-07T13:47:46.330Z",
+  "project": "hengyuan-p11-20261207",
+  "ports": {
+    "hytcl": 18951,
+    "verify": 18952,
+    "hyshjt": 18953,
+    "sdrlxc": 18954,
+    "mailpit": 18927
+  },
+  "environment": {
+    "os": "win32 10.0.26200 (x64)",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13400",
+    "cpu_cores": 16,
+    "total_mem_gb": 31.7,
+    "docker_engine": "29.9.3",
+    "docker_compose": "5.7.0",
+    "node": "v24.14.1",
+    "edge": "158.0.4370.45",
+    "wordpress": "7.1.5",
+    "php": "8.3.37",
+    "mariadb": "mariadb from 11.8.10-MariaDB, client 15.2 for debian-linux-gnu (x86_64) using  EditLine wrapper",
+    "nginx": "nginx version: nginx/1.28.3",
+    "composer": "Composer version 2.11.3 2026-11-24 10:14:18",
+    "group_core": "0.4.0",
+    "polylang": "3.9.2",
+    "composer_lock_sha256": "98d0fdf62ae6a47d5469a3f05a6bd4fff8a2ac8a25a32f5fcbe6922947e67496",
+    "app_image_ref": "hengyuan-p11-20261207-portal-app:p01",
+    "app_image_id": "sha256:7f3f3b9aa91219cdf1b05e2d5b79344bcb21a7c2edac05598fcf18fb115d71e6",
+    "nginx_image_ref": "hengyuan-p11-20261207-portal-nginx:p01",
+    "nginx_image_id": "sha256:33a379374e615760b583461689d4282d7c765535f2eda9deac3aaa0351471f7b"
+  },
+  "checks": [
+    {
+      "id": "C1",
+      "name": "三站同制品启动、版本/镜像摘要核对与业务夹具就绪",
+      "passed": true,
+      "details": {
+        "shared_app_image_id": "sha256:7f3f3b9aa91219cdf1b05e2d5b79344bcb21a7c2edac05598fcf18fb115d71e6",
+        "nginx_image_id": "sha256:33a379374e615760b583461689d4282d7c765535f2eda9deac3aaa0351471f7b",
+        "p06_dual_grade_url": "http://127.0.0.1:18951/products/p06-needle-coke/",
+        "brand_colors_verified": {
+          "hytcl": "#12543B",
+          "hyshjt": "#134857",
+          "sdrlxc": "#7A3E1D"
+        }
+      }
+    },
+    {
+      "id": "C2",
+      "name": "单站备份、校验与独立恢复演练（RPO/RTO 实测）",
+      "passed": true,
+      "details": {
+        "source_site": "hytcl",
+        "sample_post_id": 44,
+        "sample_slug": "p11-backup-news-1796651328950",
+        "public_file_sha256": "3534ed663ce1871ffd81b3838109d958bd9988b502fd2ee6acaab92c07542571",
+        "private_file_sha256": "500f73d94e9d10131e42aeaf3635c0d146c968e83366480b095765a8d5504325",
+        "backup_elapsed_s": 1.8,
+        "backup_artifacts_sha256": {
+          "db.sql": "a67ee55b7ef5c9c7856132d08e354dc3770832113385977bfc95762c5f74ae24",
+          "public.tar.gz": "9ba2a63a48a621139d70d7323f9f6d848ae50f33215d48dc77ff16389b987246",
+          "private.tar.gz": "9c969d4bda8d68d6470cfb07f6e301ff958a6b00c7729fa654b8847ab5ff6bd0",
+          "manifest.json": "26276c19c5c2d688e6e6fa282ceeacd264769acdb58c3a0710439507155b2dab"
+        },
+        "restore_project": "hengyuan-restore-hytcl-1ab13dc54c3aff58",
+        "restore_url": "http://127.0.0.1:52751",
+        "rto_seconds": 145.7,
+        "rpo_note": "静默业务写入窗口下单站 InnoDB 一致性逻辑导出 + 两卷顺序归档，实测 RPO = 0；若用于持续写入场景，RPO 上限等于定时备份周期。",
+        "restored_form_receipt": "LD-20261207-6380893B",
+        "restored_instance_cleaned": true
+      }
+    },
+    {
+      "id": "C3",
+      "name": "单站应用版本升级与回退演练（旁站零影响）",
+      "passed": true,
+      "details": {
+        "pilot_site": "hytcl",
+        "baseline_version": "0.4.0",
+        "baseline_image_ref": "hengyuan-p11-20261207-portal-app:p01",
+        "baseline_image_id": "sha256:7f3f3b9aa91219cdf1b05e2d5b79344bcb21a7c2edac05598fcf18fb115d71e6",
+        "upgrade_version": "0.4.1-p11upgrade",
+        "upgrade_image_id": "sha256:b9c15a4db9d3c1e9be09a22bd7c0df9f212dc9a1e9c8fa6a787fb676112fac56",
+        "upgrade_elapsed_s": 15.02,
+        "rollback_version": "0.4.0",
+        "rollback_image_id": "sha256:7f3f3b9aa91219cdf1b05e2d5b79344bcb21a7c2edac05598fcf18fb115d71e6",
+        "rollback_elapsed_s": 11.82,
+        "peer_sites_unchanged": {
+          "hyshjt": {
+            "version": "0.4.0",
+            "container_id": "d5b8ec072408"
+          },
+          "sdrlxc": {
+            "version": "0.4.0",
+            "container_id": "d1a2824bf515"
+          }
+        },
+        "irreversible_change_policy": "纯代码/兼容结构升级可直接切回基线镜像秒级回退；若涉及不可逆数据库结构或数据迁移，升级前必须先执行 ops/backup.sh 生成校验备份包，回退时通过 ops/restore.sh 从升级前备份恢复。"
+      }
+    },
+    {
+      "id": "C4",
+      "name": "关键页面性能测量（3次原始结果与中位数）与 8 张双端截图",
+      "passed": true,
+      "details": {
+        "measured_conditions": 20,
+        "home_lcp_median_range_ms": [
+          184,
+          268
+        ],
+        "max_median_cls": 0.5692,
+        "interaction_median_ms": null,
+        "screenshots": [
+          "hytcl-home-desktop-1440.png",
+          "hytcl-home-mobile-390.png",
+          "hytcl-finder-desktop-1440.png",
+          "hytcl-finder-mobile-390.png",
+          "hytcl-detail-desktop-1440.png",
+          "hytcl-detail-mobile-390.png",
+          "hyshjt-home-desktop-1440.png",
+          "sdrlxc-home-desktop-1440.png"
+        ]
+      }
+    }
+  ],
+  "overall_passed": true
+}

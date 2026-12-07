@@ -1,0 +1,36 @@
+{
+  "batch_id": "imp-20261207-134739-dfccb9",
+  "mode": "commit",
+  "source": "legacy-hytcl",
+  "timezone": "Asia/Shanghai",
+  "schema_version": "1.0",
+  "counts": {
+    "created": 0,
+    "updated": 0,
+    "skipped": 0,
+    "conflict": 0,
+    "error": 1
+  },
+  "entity_counts": [],
+  "assets": {
+    "created": 0,
+    "reused": 0,
+    "verified": []
+  },
+  "missing_assets": [],
+  "dangling_relations": [],
+  "translations": [],
+  "url_mappings": [],
+  "warnings": [],
+  "rows": [
+    {
+      "line": 1,
+      "source": "legacy-hytcl",
+      "type": "hg_product",
+      "source_id": "p-bad-field",
+      "lang": "zh",
+      "result": "error",
+      "reason": "未登记的受管字段：unregistered_secret"
+    }
+  ]
+}

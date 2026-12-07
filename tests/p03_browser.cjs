@@ -4,11 +4,20 @@ const { createHash } = require('node:crypto');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
 
-const out = process.argv[2];
+const args = process.argv.slice(2);
+const out = args[0];
+let expectedHytclPort = process.env.HYTCL_PORT || '';
+let expectedVerifyPort = process.env.VERIFY_PORT || '';
+for (let i = 1; i < args.length; i++) {
+    if (args[i] === '--hytcl-port' && args[i + 1]) expectedHytclPort = args[++i];
+    else if (args[i] === '--verify-port' && args[i + 1]) expectedVerifyPort = args[++i];
+}
 const fixture = JSON.parse(readFileSync(path.join(out, 'fixture.json'), 'utf8'));
 const { origin, other } = fixture;
-assert.equal(origin, 'http://127.0.0.1:18331');
-assert.equal(other, 'http://127.0.0.1:18332');
+assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+assert.match(other, /^http:\/\/127\.0\.0\.1:\d+$/);
+if (expectedHytclPort) assert.equal(origin, `http://127.0.0.1:${expectedHytclPort}`);
+if (expectedVerifyPort) assert.equal(other, `http://127.0.0.1:${expectedVerifyPort}`);
 const password = 'p03-fictional-local-password';
 const metaKey = '_hg_material_details';
 const admin = '/wp/wp-admin/';

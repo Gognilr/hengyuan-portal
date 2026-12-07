@@ -1,0 +1,6 @@
+Project: hengyuan-p11-20261207 | Checked: 2026-12-07T13:48:58.757227+00:00 | Mode: read-only
+SITE    PORT   CONTAINER  HTTP(HOME/LOGIN)  APP_VER                IMAGE_ID             MODULES      BACKUP                     
+------  -----  ---------  ----------------  ---------------------  -------------------  -----------  ---------------------------
+hytcl   18951  running    200/200           wp 7.1.5 / core 0.4.0  sha256:7f3f3b9aa912  12 (no-M13)  valid @ 2026-12-07 13:48:51
+hyshjt  18953  running    200/200           wp 7.1.5 / core 0.4.0  sha256:7f3f3b9aa912  11 (no-M13)  missing                    
+sdrlxc  18954  running    200/200           wp 7.1.5 / core 0.4.0  sha256:7f3f3b9aa912  14 (M13)     missing                    

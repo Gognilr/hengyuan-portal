@@ -32,6 +32,8 @@
 
   [
     ['group/hero', '首屏（集团）'],
+    ['group/material-index', '材料与应用索引（集团）'],
+    ['group/tech-feature', '技术专题（集团）'],
     ['group/product-cats', '产品分类（集团）'],
     ['group/product-list', '产品列表（集团）'],
     ['group/news-list', '新闻列表（集团）'],

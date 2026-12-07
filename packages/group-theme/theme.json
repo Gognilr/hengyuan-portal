@@ -4,36 +4,61 @@
   "settings": {
     "color": {
       "palette": [
+        { "slug": "paper", "name": "页面白", "color": "#FFFFFF" },
+        { "slug": "ink", "name": "主文字", "color": "#181D1B" },
+        { "slug": "body", "name": "次级文字", "color": "#47534D" },
         { "slug": "brand", "name": "品牌绿", "color": "#12543B" },
         { "slug": "brand-deep", "name": "深绿（悬停）", "color": "#0B402C" },
-        { "slug": "ink", "name": "墨色", "color": "#17211C" },
-        { "slug": "body", "name": "正文灰", "color": "#45524B" },
-        { "slug": "line", "name": "分割线", "color": "#DCE5DF" },
-        { "slug": "mist", "name": "浅色面", "color": "#F4F7F5" },
-        { "slug": "paper", "name": "页面白", "color": "#FFFFFF" },
-        { "slug": "graphite", "name": "石墨（专题）", "color": "#202825" },
-        { "slug": "graphite-ink", "name": "石墨正文", "color": "#E8ECE9" },
-        { "slug": "alert", "name": "警示", "color": "#A62B1F" }
+        { "slug": "graphite", "name": "石墨底", "color": "#202825" },
+        { "slug": "graphite-ink", "name": "石墨反白字", "color": "#F7F9F6" },
+        { "slug": "line", "name": "分隔线", "color": "#CFD7D1" },
+        { "slug": "mist", "name": "浅底", "color": "#F1F4F1" },
+        { "slug": "alert", "name": "错误", "color": "#962C26" },
+        { "slug": "warn", "name": "提示", "color": "#765114" },
+        { "slug": "focus", "name": "焦点", "color": "#1466B8" }
       ]
     },
     "typography": {
       "fontFamilies": [
-        { "slug": "display", "name": "展示标题", "fontFamily": "\"Source Han Serif SC\", \"Songti SC\", serif" },
-        { "slug": "body", "name": "正文", "fontFamily": "\"Source Han Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif" }
+        { "slug": "display", "name": "展示标题", "fontFamily": "\"Source Han Serif SC\", \"Noto Serif CJK SC\", \"Songti SC\", \"SimSun\", serif" },
+        { "slug": "body", "name": "正文", "fontFamily": "\"Source Han Sans SC\", \"Noto Sans CJK SC\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif" }
       ],
       "fontSizes": [
-        { "slug": "hero", "name": "首屏标题", "size": "clamp(2.25rem, 5vw, 4rem)" },
-        { "slug": "h2", "name": "二级标题", "size": "2rem" },
-        { "slug": "h3", "name": "三级标题", "size": "1.375rem" },
-        { "slug": "body", "name": "正文", "size": "1rem" },
-        { "slug": "small", "name": "注释", "size": "0.875rem" }
+        { "slug": "hero", "name": "首页标题", "size": "clamp(2.5rem, 1.5rem + 3.2vw, 4.5rem)" },
+        { "slug": "page", "name": "页面标题", "size": "clamp(2rem, 1.5rem + 1.5vw, 3rem)" },
+        { "slug": "section", "name": "章节标题", "size": "clamp(1.5rem, 1.25rem + 0.75vw, 2rem)" },
+        { "slug": "body", "name": "正文", "size": "var(--text-body, 1.0625rem)" },
+        { "slug": "meta", "name": "表头与元数据", "size": "0.875rem" }
       ]
     },
-    "spacing": { "spacingScale": { "steps": 0 } },
-    "layout": { "contentSize": "76rem", "wideSize": "88rem" }
+    "spacing": {
+      "spacingScale": { "steps": 0 },
+      "spacingSizes": [
+        { "slug": "1", "name": "4px", "size": "4px" },
+        { "slug": "2", "name": "8px", "size": "8px" },
+        { "slug": "3", "name": "12px", "size": "12px" },
+        { "slug": "4", "name": "16px", "size": "16px" },
+        { "slug": "6", "name": "24px", "size": "24px" },
+        { "slug": "8", "name": "32px", "size": "32px" },
+        { "slug": "12", "name": "48px", "size": "48px" },
+        { "slug": "16", "name": "64px", "size": "64px" },
+        { "slug": "24", "name": "96px", "size": "96px" }
+      ]
+    },
+    "layout": {
+      "contentSize": "1320px",
+      "wideSize": "1320px"
+    }
   },
   "styles": {
-    "color": { "background": "var(--wp--preset--color--paper)", "text": "var(--wp--preset--color--ink)" },
-    "typography": { "fontFamily": "var(--wp--preset--font-family--body)", "lineHeight": "1.75" }
+    "color": {
+      "background": "var(--wp--preset--color--paper)",
+      "text": "var(--wp--preset--color--ink)"
+    },
+    "typography": {
+      "fontFamily": "var(--wp--preset--font-family--body)",
+      "fontSize": "var(--wp--preset--font-size--body)",
+      "lineHeight": "1.65"
+    }
   }
 }

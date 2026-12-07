@@ -1,20 +1,86 @@
-/* 03 设计变量层：换肤只改这一层与 theme.json，模板不动。 */
+/* 03 视觉与交互规范设计变量层（碳材基准）：换肤只改这一层与 theme.json，模板不动。 */
 :root {
+  /* 色彩令牌（docs/03-design-system.md） */
+  --paper: #FFFFFF;
+  --ink: #181D1B;
+  --body: #47534D;
   --brand: #12543B;
   --brand-deep: #0B402C;
-  --ink: #17211C;
-  --body: #45524B;
-  --line: #DCE5DF;
-  --mist: #F4F7F5;
-  --paper: #FFFFFF;
   --graphite: #202825;
-  --graphite-ink: #E8ECE9;
-  --alert: #A62B1F;
-  --radius: 6px;
-  --space-section: clamp(3rem, 8vw, 6rem);
-  --focus: #12543B;
+  --graphite-ink: #F7F9F6;
+  --line: #CFD7D1;
+  --line-strong: #8D9B93;
+  --mist: #F1F4F1;
+
+  /* 状态色 */
+  --alert: #962C26;
+  --warn: #765114;
+  --focus: #1466B8;
+
+  /* 间距阶梯（4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 / 96px） */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-24: 96px;
+  --space-section: clamp(48px, 6vw, 96px);
+
+  /* 圆角（控件 2–4px） */
+  --radius-sm: 2px;
+  --radius: 4px;
+
+  /* 字体与字级（桌面 / 手机：72/40、48/32、32/24、17/16、14px） */
+  --font-display: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "SimSun", serif;
+  --font-body: "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+
+  --text-hero: clamp(2.5rem, 1.5rem + 3.2vw, 4.5rem);
+  --text-page: clamp(2rem, 1.5rem + 1.5vw, 3rem);
+  --text-section: clamp(1.5rem, 1.25rem + 0.75vw, 2rem);
+  --text-body: 1.0625rem;
+  --text-meta: 0.875rem;
+
+  --lh-display: 1.14;
+  --lh-heading: 1.22;
+  --lh-body: 1.65;
+
+  /* 栅格与容器（1440px 桌面最大宽 1320px，边距 ≥48px） */
+  --container-max: 1320px;
+  --page-gutter: 48px;
+
+  /* 动效（180–240ms） */
+  --duration: 200ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
 }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+@media (max-width: 1199px) {
+  :root {
+    --page-gutter: 24px;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --page-gutter: 16px;
+    --text-body: 1rem;
+  }
+}
+
+/* 焦点可见：2px 焦点环，颜色 #1466B8，与控件留 2px 间距 */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 降低动态效果偏好时直接呈现最终状态 */
 @media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

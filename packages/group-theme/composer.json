@@ -1,7 +1,0 @@
-{
-  "name": "hengyuan/group-theme",
-  "description": "集团共享主题：设计变量（03）、模板与受约束的原生区块；三站共用，站点配置覆盖品牌与首页组合",
-  "type": "wordpress-theme",
-  "license": "proprietary",
-  "require": { "php": ">=8.3" }
-}

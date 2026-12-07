@@ -1,7 +1,0 @@
-{
-  "name": "hengyuan/group-core",
-  "description": "集团核心插件：内容类型、领域服务、路由、权限与模块注册（05 模块目录的实现归属）",
-  "type": "wordpress-plugin",
-  "license": "proprietary",
-  "require": { "php": ">=8.3" }
-}

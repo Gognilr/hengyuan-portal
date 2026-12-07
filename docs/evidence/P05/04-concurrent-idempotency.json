@@ -1,0 +1,45 @@
+{
+  "receipt": "LD-20261207-721A5384",
+  "responses": [
+    {
+      "ok": true,
+      "receipt_code": "LD-20261207-721A5384",
+      "form_type": "inquiry",
+      "duplicate": false,
+      "notify_ok": true
+    },
+    {
+      "ok": true,
+      "receipt_code": "LD-20261207-721A5384",
+      "form_type": "inquiry",
+      "duplicate": true,
+      "notify_ok": true
+    },
+    {
+      "ok": true,
+      "receipt_code": "LD-20261207-721A5384",
+      "form_type": "inquiry",
+      "duplicate": true,
+      "notify_ok": true
+    },
+    {
+      "ok": true,
+      "receipt_code": "LD-20261207-721A5384",
+      "form_type": "inquiry",
+      "duplicate": true,
+      "notify_ok": true
+    },
+    {
+      "ok": true,
+      "receipt_code": "LD-20261207-721A5384",
+      "form_type": "inquiry",
+      "duplicate": true,
+      "notify_ok": true
+    }
+  ],
+  "delta": {
+    "leads": 1,
+    "notifs": 1,
+    "private_files": 1
+  }
+}

@@ -22,10 +22,16 @@ while (have_posts()) {
         echo '<table class="spec-table contact-table">' . $trs . '</table>';
     }
     $product = isset($_GET['product']) ? absint($_GET['product']) : 0;
+    $req_type = isset($_GET['type']) ? sanitize_key(wp_unslash((string) $_GET['type'])) : 'inquiry';
+    $form_type = in_array($req_type, ['inquiry', 'complaint'], true) ? $req_type : 'inquiry';
     if (trim((string) get_the_content()) !== '') {
         the_content();
     } else {
-        echo do_blocks('<!-- wp:group/lead-form ' . ($product ? '{"productId":' . $product . '}' : '') . ' /-->');
+        $attrs = ['formType' => $form_type];
+        if ($product) {
+            $attrs['productId'] = $product;
+        }
+        echo do_blocks('<!-- wp:group/lead-form ' . wp_json_encode($attrs) . ' /-->');
     }
 }
 get_footer();

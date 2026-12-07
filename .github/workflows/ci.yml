@@ -64,10 +64,11 @@ jobs:
           set -euo pipefail
           bash ops/verify.sh
 
-      - name: Run in-container PHP, route & P04 import smoke checks
+      - name: Run in-container PHP, route & P04/P05 regression checks
         run: |
           set -euo pipefail
           node tests/p04_import.cjs --project hengyuan-ci --hytcl-port 18081 --evidence-dir /tmp/ci-p04-evidence
+          node tests/p05_leads.cjs --project hengyuan-ci --hytcl-port 18081 --mailpit-port 18025 --evidence-dir /tmp/ci-p05-evidence
 
       - name: Tear down stack
         if: always()

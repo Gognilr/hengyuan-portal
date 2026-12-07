@@ -42,6 +42,9 @@ services:
       WP_ENV: development
       WP_HOME: http://127.0.0.1:${HYTCL_PORT:-8081}
       WP_SITEURL: http://127.0.0.1:${HYTCL_PORT:-8081}/wp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: noreply@hytcl.local
     volumes:
       - hytcl-uploads:/srv/app/web/app/uploads
       - hytcl-private:/srv/private
@@ -57,6 +60,9 @@ services:
       WP_ENV: development
       WP_HOME: http://127.0.0.1:${VERIFY_PORT:-8082}
       WP_SITEURL: http://127.0.0.1:${VERIFY_PORT:-8082}/wp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: noreply@verify.local
     volumes:
       - verify-uploads:/srv/app/web/app/uploads
       - verify-private:/srv/private

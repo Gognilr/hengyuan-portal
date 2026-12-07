@@ -7,6 +7,13 @@ final class Roles
 {
     private const VERSION = 1;
     private const SECTION_OPTION = 'group_content_sections';
+    private const LEAD_CATEGORY_OPTION = 'group_lead_categories';
+
+    public const LEAD_CATEGORIES = [
+        'inquiry'     => '询价/留言',
+        'complaint'   => '投诉',
+        'application' => '招聘投递',
+    ];
 
     private const EDITOR_SECTIONS = [
         'hg_news', 'hg_product', 'hg_application', 'hg_research',
@@ -194,6 +201,43 @@ final class Roles
         return $caps;
     }
 
+    public static function user_lead_categories(\WP_User $user): array
+    {
+        if (user_can($user, 'manage_options')) {
+            return array_keys(self::LEAD_CATEGORIES);
+        }
+        if (!in_array('hg_lead_handler', $user->roles, true) && !user_can($user, 'read_private_hg_leads')) {
+            return [];
+        }
+        global $wpdb;
+        $key = $wpdb->get_blog_prefix() . self::LEAD_CATEGORY_OPTION;
+        if (metadata_exists('user', $user->ID, $key)) {
+            $raw = get_user_meta($user->ID, $key, true);
+            $list = is_array($raw) ? $raw : [];
+            return array_values(array_intersect(array_keys(self::LEAD_CATEGORIES), $list));
+        }
+        // 未显式配置类别的线索处理者默认仅授予询价类别（最小权限）。
+        return ['inquiry'];
+    }
+
+    public static function can_handle_lead_category(int $user_id, string $category): bool
+    {
+        if ($user_id <= 0 || !isset(self::LEAD_CATEGORIES[$category])) {
+            return false;
+        }
+        $user = get_userdata($user_id);
+        if (!$user) {
+            return false;
+        }
+        if (user_can($user, 'manage_options')) {
+            return true;
+        }
+        if (!user_can($user, 'read_private_hg_leads')) {
+            return false;
+        }
+        return in_array($category, self::user_lead_categories($user), true);
+    }
+
     public static function section_fields(\WP_User $user): void
     {
         if (!current_user_can('manage_options') || !current_user_can('edit_user', $user->ID)) {
@@ -206,6 +250,13 @@ final class Roles
             $label = get_post_type_object($type)?->labels->name ?? $type;
             printf('<label><input type="checkbox" name="group_sections[]" value="%s"%s> %s</label><br>',
                 esc_attr($type), checked(in_array($type, $selected, true), true, false), esc_html($label));
+        }
+        echo '</fieldset>';
+        echo '<h2>线索处理类别授权</h2><fieldset>';
+        $selected_cats = self::user_lead_categories($user);
+        foreach (self::LEAD_CATEGORIES as $cat => $label) {
+            printf('<label><input type="checkbox" name="group_lead_categories[]" value="%s"%s> %s</label><br>',
+                esc_attr($cat), checked(in_array($cat, $selected_cats, true), true, false), esc_html($label));
         }
         echo '</fieldset>';
     }
@@ -221,6 +272,12 @@ final class Roles
         update_user_option($user_id, self::SECTION_OPTION, $next);
         if (array_diff($previous, $next) || array_diff($next, $previous)) {
             AuditLog::record('sections:update', 'user', $user_id, implode(',', $next));
+        }
+        $next_cats = array_values(array_intersect(array_keys(self::LEAD_CATEGORIES), array_map('sanitize_key', (array) ($_POST['group_lead_categories'] ?? []))));
+        $prev_cats = self::user_lead_categories(get_userdata($user_id));
+        update_user_option($user_id, self::LEAD_CATEGORY_OPTION, $next_cats);
+        if (array_diff($prev_cats, $next_cats) || array_diff($next_cats, $prev_cats)) {
+            AuditLog::record('lead_categories:update', 'user', $user_id, implode(',', $next_cats));
         }
     }
 

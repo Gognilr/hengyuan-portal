@@ -1,0 +1,20 @@
+{
+  "phpCfg": {
+    "upload_max_filesize": "5M",
+    "post_max_size": "5M",
+    "app_max_attach": 5242880,
+    "uniq_cols": [
+      "form_type",
+      "idem_key"
+    ],
+    "uniq_non_unique": 0
+  },
+  "over5mStatus": 413,
+  "snapAfter": {
+    "leads": 0,
+    "notifs": 0,
+    "att_posts": 0,
+    "public_uploads": 0,
+    "private_files": 0
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "statuses": {
+    "anonymous": 403,
+    "editorDownload": 403,
+    "editorQueue": 403,
+    "complaintHandlerOwn": 200,
+    "complaintHandlerCrossAtt": 403,
+    "complaintHandlerCrossDetail": 403,
+    "hrHandlerOwn": 200,
+    "hrHandlerCrossAtt": 403,
+    "afterRevoke": 403,
+    "afterCleanup": 404,
+    "restHgLead": 404
+  },
+  "auditCounts": {
+    "denied": 18,
+    "downloaded": 7,
+    "deleted": 3
+  }
+}

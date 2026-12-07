@@ -21,5 +21,6 @@ RUN COMPOSER_ALLOW_SUPERUSER=1 composer validate --no-check-publish \
     && COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --no-interaction --prefer-dist
 COPY app/ ./
 COPY sites/ /srv/sites/
+COPY deploy/php/uploads.ini /usr/local/etc/php/conf.d/99-uploads.ini
 COPY ops/init-site.sh ops/init-site.php /srv/ops/
 RUN install -d -o www-data -g www-data /srv/app/web/app/uploads /srv/private

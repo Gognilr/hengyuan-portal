@@ -19,7 +19,7 @@ while (have_posts()) {
     if ($exp) { $trs .= '<tr><th>截止日期</th><td>' . esc_html($exp) . '</td></tr>'; }
     if ($trs) { echo '<table class="spec-table">' . $trs . '</table>'; }
     the_content();
-    echo do_blocks('<!-- wp:group/lead-form {"heading":"应聘该岗位","jobId":' . $id . '} /-->');
+    echo do_blocks('<!-- wp:group/lead-form {"heading":"应聘该岗位","formType":"application","jobId":' . $id . '} /-->');
     echo '</article>';
 }
 get_footer();

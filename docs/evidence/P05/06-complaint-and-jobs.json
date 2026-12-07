@@ -1,0 +1,21 @@
+{
+  "complaint": {
+    "ok": true,
+    "receipt_code": "LD-20261207-CD6FFA20",
+    "form_type": "complaint",
+    "duplicate": false,
+    "notify_ok": true
+  },
+  "expiredReject": {
+    "ok": false,
+    "code": "job_expired",
+    "message": "该岗位已过截止日期，服务端已停止接收投递。"
+  },
+  "openApplication": {
+    "ok": true,
+    "receipt_code": "LD-20261207-A427028B",
+    "form_type": "application",
+    "duplicate": false,
+    "notify_ok": true
+  }
+}

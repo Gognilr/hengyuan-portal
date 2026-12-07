@@ -1,0 +1,34 @@
+{
+  "badRes": {
+    "ok": false,
+    "code": "attachment_type",
+    "message": "附件内容与文件格式不匹配。"
+  },
+  "rlAfterFail": 0,
+  "okRes": {
+    "ok": true,
+    "receipt_code": "LD-20261207-A6B67DEF",
+    "form_type": "inquiry",
+    "duplicate": false,
+    "notify_ok": true
+  },
+  "lead": {
+    "id": "2",
+    "site_id": "hytcl",
+    "form_type": "inquiry",
+    "receipt_code": "LD-20261207-A6B67DEF",
+    "idem_key": "6e5c72c8-f31a-464f-a6a7-3fa41b3b4816",
+    "lead_status": "new",
+    "context_id": "0",
+    "attachment_token": "60b04c2a796e893a33ea87a7c6360e76",
+    "attachment_name": "fixed.pdf",
+    "attachment_size": "4096",
+    "attachment_sha256": "d0cf21cd5eb4ddd01be29f148ad500842e1e90e80f2ea85b255fd0dd5edefe94",
+    "attachment_path": "hytcl/2026/12/60b04c2a796e893a33ea87a7c6360e76.pdf",
+    "attachment_deleted_at": null,
+    "created_at_gmt": "2026-12-07 06:35:53",
+    "notify_status": "sent",
+    "notify_attempts": "1",
+    "notify_error": null
+  }
+}

@@ -2,14 +2,14 @@
 /**
  * Plugin Name:       集团核心（Group Core）
  * Description:       恒源多站门户共享核心：内容类型、模块注册、角色权限、审计日志与治理。站点差异由 sites/ 配置与后台选项注入，本插件不含任何单站硬编码。
- * Version:           0.3.0
+ * Version:           0.4.0
  * Requires PHP:      8.3
  * Text Domain:       group-core
  */
 
 defined('ABSPATH') || exit;
 
-define('GROUP_CORE_VERSION', '0.3.0');
+define('GROUP_CORE_VERSION', '0.4.0');
 define('GROUP_CORE_DIR', plugin_dir_path(__FILE__));
 
 require_once GROUP_CORE_DIR . 'includes/class-module-registry.php';
@@ -31,6 +31,7 @@ register_activation_hook(__FILE__, static function (): void {
     GroupCore\Roles::install();
     GroupCore\AuditLog::install();
     GroupCore\Import::install();
+    GroupCore\Leads::install();
     // 首次启用时把本站配置的默认模块集写入选项（值由部署脚本按 sites/<site>/site.yaml 注入 option 前缀 group_enabled_modules）。
     if (false === get_option('group_enabled_modules', false)) {
         add_option('group_enabled_modules', GroupCore\ModuleRegistry::default_enabled());

@@ -75,6 +75,7 @@ final class Blocks
                 'cb' => [self::class, 'lead_form'],
                 'attrs' => [
                     'heading' => ['type' => 'string', 'default' => '在线留言'],
+                    'formType' => ['type' => 'string', 'default' => 'inquiry'],
                     'productId' => ['type' => 'number', 'default' => 0],
                     'jobId' => ['type' => 'number', 'default' => 0],
                 ],
@@ -244,37 +245,90 @@ final class Blocks
     }
 
     /**
-     * 线索表单（M11）：原生表单 + nonce + 蜜罐 + 时间戳 + 幂等 key；
-     * 提交处理在 Leads::handle()。状态经 ?lead= 参数回显（ok/invalid/validation/rate_limited/attachment/too_fast）。
+     * 线索表单（M11 / P05）：支持询价（inquiry）、投诉（complaint）、招聘（application）；
+     * 防重复提交键（idem_key）与 CSRF 令牌不嵌入页面 HTML，由前端向无缓存端点动态获取。
      */
     public static function lead_form(array $a): string
     {
-        $status = isset($_GET['lead']) ? sanitize_text_field(wp_unslash($_GET['lead'])) : '';
+        $job_id = !empty($a['jobId']) ? (int) $a['jobId'] : 0;
+        $product_id = !empty($a['productId']) ? (int) $a['productId'] : 0;
+        $raw_type = !empty($a['formType']) ? (string) $a['formType'] : ($job_id > 0 ? 'application' : 'inquiry');
+        $form_type = Leads::normalize_form_type($raw_type);
+
+        $heading = (string) ($a['heading'] ?? match ($form_type) {
+            'complaint'   => '投诉与建议',
+            'application' => '应聘该岗位',
+            default       => '在线询价与留言',
+        });
+
+        if ($form_type === 'application' && $job_id > 0 && Leads::is_job_expired($job_id)) {
+            return '<section class="lead-form"><h2>' . esc_html($heading) . '</h2>'
+                . '<p class="lead-form__notice lead-form__notice--err" role="status">该岗位已过截止日期，暂不接受新投递。</p></section>';
+        }
+
+        wp_enqueue_script(
+            'group-lead-form',
+            plugins_url('assets/lead-form.js', GROUP_CORE_DIR . 'group-core.php'),
+            [],
+            GROUP_CORE_VERSION,
+            true
+        );
+
+        $status = isset($_GET['lead']) ? sanitize_key(wp_unslash((string) $_GET['lead'])) : '';
+        $receipt = isset($_GET['receipt']) ? sanitize_text_field(wp_unslash((string) $_GET['receipt'])) : '';
         $notice = '';
         if ($status === 'ok') {
-            $notice = '<p class="lead-form__notice lead-form__notice--ok" role="status">已收到，我们会尽快与您联系。</p>';
+            $receipt_part = $receipt !== '' ? '，回执编号：<code>' . esc_html($receipt) . '</code>' : '';
+            $notice = '<p class="lead-form__notice lead-form__notice--ok" role="status">已收到' . $receipt_part . '，我们会按流程尽快处理。</p>';
         } elseif ($status !== '') {
-            $notice = '<p class="lead-form__notice lead-form__notice--err" role="alert">提交未成功，请检查填写内容后重试，或通过电话、邮箱联系我们。</p>';
+            $err_map = [
+                'job_expired'          => '该岗位已过截止日期，无法继续投递。',
+                'job_invalid'          => '招聘岗位不存在或尚未开放。',
+                'attachment_too_large' => '附件大小超过 5 MiB 上限，请压缩后重试。',
+                'attachment_type'      => '附件格式不符合要求，请更换允许的文件类型后重试。',
+                'attachment_required'  => '请上传简历附件（PDF，≤5 MiB）。',
+                'rate_limited'         => '提交过于频繁，请稍后再试，或通过电话、邮箱联系我们。',
+                'too_fast'             => '填写时间过短，请核对内容后重新提交。',
+                'invalid_token'        => '安全令牌未就绪或已失效，请刷新页面后重试。',
+            ];
+            $msg = $err_map[$status] ?? '提交未成功，请检查填写内容后重试，或通过电话、邮箱联系我们。';
+            $notice = '<p class="lead-form__notice lead-form__notice--err" role="alert">' . esc_html($msg) . '</p>';
         }
-        $consent = esc_html((string) get_option('group_consent_text', '我同意贵方为回复本次咨询而联系我。'));
-        $h = '<section class="lead-form"><h2>' . esc_html($a['heading'] ?? '在线留言') . '</h2>' . $notice
-            . '<form method="post" enctype="multipart/form-data" action="' . esc_url(Leads::form_url()) . '">'
+
+        $consent = esc_html((string) get_option('group_consent_text', '我同意贵方为处理本次提交而联系我。'));
+        $is_complaint = ($form_type === 'complaint');
+        $is_app = ($form_type === 'application');
+        $accept = $is_app ? '.pdf' : '.pdf,.jpg,.jpeg,.png,.docx';
+        $attach_label = $is_app
+            ? '简历附件（必填，PDF，≤5 MiB）'
+            : '私密附件（可选，pdf/jpg/png/docx，≤5 MiB）';
+
+        $h = '<section class="lead-form" data-form-type="' . esc_attr($form_type) . '"><h2>' . esc_html($heading) . '</h2>' . $notice
+            . '<form class="js-group-lead-form" method="post" enctype="multipart/form-data" action="' . esc_url(Leads::form_url()) . '"'
+            . ' data-token-url="' . esc_url(Leads::token_url($form_type)) . '">'
             . '<input type="hidden" name="action" value="group_lead_submit">'
-            . wp_nonce_field('group_lead_submit', '_group_lead_nonce', true, false)
-            . '<input type="hidden" name="idem_key" value="' . esc_attr(wp_generate_uuid4()) . '">'
-            . '<input type="hidden" name="form_ts" value="' . esc_attr((string) time()) . '">'
+            . '<input type="hidden" name="form_type" value="' . esc_attr($form_type) . '">'
+            . '<input type="hidden" name="_wp_http_referer" value="' . esc_attr(wp_unslash((string) ($_SERVER['REQUEST_URI'] ?? '/'))) . '">'
+            . '<input type="hidden" name="_group_lead_token" value="">'
+            . '<input type="hidden" name="idem_key" value="">'
+            . '<input type="hidden" name="form_ts" value="">'
             . '<p class="hp" aria-hidden="true"><label>公司网站<input type="text" name="company_site" tabindex="-1" autocomplete="off"></label></p>'
-            . '<p><label>姓名（必填）<input type="text" name="contact_name" required maxlength="40"></label></p>'
-            . '<p><label>电话或邮箱（必填）<input type="text" name="contact_info" required maxlength="80"></label></p>'
-            . '<p><label>留言（必填）<textarea name="message" required maxlength="2000" rows="5"></textarea></label></p>'
-            . '<p><label>附件（可选，pdf/jpg/png/docx，≤5MB）<input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx"></label></p>';
-        if (!empty($a['productId'])) {
-            $h .= '<input type="hidden" name="product_id" value="' . esc_attr((string) (int) $a['productId']) . '">';
+            . '<p><label>' . ($is_complaint ? '称呼（可选，留空为匿名投诉）' : '姓名/称呼（必填）')
+            . '<input type="text" name="contact_name"' . ($is_complaint ? '' : ' required') . ' maxlength="40"></label></p>'
+            . '<p><label>' . ($is_complaint ? '电话或邮箱（可选）' : '电话或邮箱（必填）')
+            . '<input type="text" name="contact_info"' . ($is_complaint ? '' : ' required') . ' maxlength="80"></label></p>'
+            . '<p><label>' . ($is_app ? '补充说明（可选）' : ($is_complaint ? '投诉问题说明（必填）' : '咨询内容（必填）'))
+            . '<textarea name="message"' . ($is_app ? '' : ' required') . ' maxlength="2000" rows="5"></textarea></label></p>'
+            . '<p><label>' . esc_html($attach_label)
+            . '<input type="file" name="attachment" accept="' . esc_attr($accept) . '"' . ($is_app ? ' required' : '') . '></label></p>';
+
+        if ($product_id > 0) {
+            $h .= '<input type="hidden" name="product_id" value="' . esc_attr((string) $product_id) . '">';
         }
-        if (!empty($a['jobId'])) {
-            $h .= '<input type="hidden" name="job_id" value="' . esc_attr((string) (int) $a['jobId']) . '">';
+        if ($job_id > 0) {
+            $h .= '<input type="hidden" name="job_id" value="' . esc_attr((string) $job_id) . '">';
         }
-        $h .= '<p class="consent"><label><input type="checkbox" name="consent" required> ' . $consent . '</label></p>'
+        $h .= '<p class="consent"><label><input type="checkbox" name="consent" value="1" required> ' . $consent . '</label></p>'
             . '<p><button type="submit">提交</button></p></form></section>';
         return $h;
     }

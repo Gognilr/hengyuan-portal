@@ -1,0 +1,62 @@
+{
+  "stage": "P05",
+  "passed": 9,
+  "total": 9,
+  "project": "hengyuan-p05",
+  "baseUrl": "http://127.0.0.1:18531",
+  "mailpitUrl": "http://127.0.0.1:18525",
+  "finalStorage": {
+    "leads": 11,
+    "notifs": 11,
+    "att_posts": 0,
+    "public_uploads": 0,
+    "private_files": 4
+  },
+  "results": [
+    {
+      "id": "01",
+      "name": "三层 5 MiB 上传上限、唯一约束与超限拦截",
+      "pass": true
+    },
+    {
+      "id": "02",
+      "name": "4 MiB 附件直写私密卷且不进公开 uploads",
+      "pass": true
+    },
+    {
+      "id": "03",
+      "name": "附件首次失败不留半条记录且不消耗限流，修正重试仅 1 条完整记录",
+      "pass": true
+    },
+    {
+      "id": "04",
+      "name": "并发提交命中唯一约束不重复建线索与附件",
+      "pass": true
+    },
+    {
+      "id": "05",
+      "name": "缓存页双访客动态获取凭证并独立完整入库",
+      "pass": true
+    },
+    {
+      "id": "06",
+      "name": "匿名投诉带回执、过期岗位服务端拒收与开放岗位投递",
+      "pass": true
+    },
+    {
+      "id": "07",
+      "name": "访客/编辑/跨类别处理者权限边界、撤权、清理与审计留痕",
+      "pass": true
+    },
+    {
+      "id": "08",
+      "name": "真实客户端 IP 限流独立计数与触发 429",
+      "pass": true
+    },
+    {
+      "id": "09",
+      "name": "Mailpit 捕获、零正文泄漏与故障重试不重复建线索",
+      "pass": true
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "checkedEmailSubject": "[恒源碳材] 新询价/留言线索 LD-20261207-F3A54F57",
+  "leakedSecret": false,
+  "faultState": {
+    "status": "failed",
+    "attempts": "1",
+    "error": "SMTP Error: Could not connect to SMTP host. Failed to connect to server"
+  },
+  "retriedState": {
+    "status": "sent",
+    "attempts": "2"
+  },
+  "leadCountUnchanged": true,
+  "mailpitTotal": 11
+}

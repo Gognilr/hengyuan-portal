@@ -23,11 +23,12 @@ final class Settings
                 'type' => 'array',
                 'sanitize_callback' => static fn ($v): array => array_values(array_map('sanitize_text_field', (array) $v)),
             ]);
-            foreach (['group_notify_email', 'group_consent_text', 'group_contact_phone', 'group_contact_email',
+            foreach (['group_notify_email', 'group_notify_email_inquiry', 'group_notify_email_complaint',
+                      'group_notify_email_application', 'group_consent_text', 'group_contact_phone', 'group_contact_email',
                       'group_contact_address', 'group_icp', 'group_copyright', 'group_alt_home', 'group_friend_links'] as $opt) {
                 register_setting('group_settings', $opt, [
                     'type' => 'string',
-                    'sanitize_callback' => $opt === 'group_notify_email' || $opt === 'group_contact_email'
+                    'sanitize_callback' => str_starts_with($opt, 'group_notify_email') || $opt === 'group_contact_email'
                         ? 'sanitize_email' : 'sanitize_textarea_field',
                 ]);
             }
@@ -55,7 +56,10 @@ final class Settings
         }
         echo '</table>';
 
-        self::text_row('线索通知邮箱', 'group_notify_email');
+        self::text_row('线索默认通知邮箱', 'group_notify_email');
+        self::text_row('询价通知邮箱（留空用默认）', 'group_notify_email_inquiry');
+        self::text_row('投诉通知邮箱（留空用默认）', 'group_notify_email_complaint');
+        self::text_row('招聘通知邮箱（留空用默认）', 'group_notify_email_application');
         self::text_row('线索同意文本', 'group_consent_text', true);
         self::text_row('联系电话', 'group_contact_phone');
         self::text_row('联系邮箱', 'group_contact_email');

@@ -15,7 +15,12 @@ if ! wp core is-installed --skip-plugins --skip-themes; then
     fresh=1
 fi
 
-wp eval-file /srv/ops/init-site.php "$fresh"
 wp theme activate group-theme
-wp plugin activate group-core
+if wp plugin is-installed polylang; then
+    wp plugin activate polylang group-core
+    wp transient delete _pll_activation_redirect >/dev/null 2>&1 || true
+else
+    wp plugin activate group-core
+fi
+wp eval-file /srv/ops/init-site.php "$fresh"
 wp rewrite flush

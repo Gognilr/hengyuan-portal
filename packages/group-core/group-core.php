@@ -23,7 +23,9 @@ require_once GROUP_CORE_DIR . 'includes/class-blocks.php';
 require_once GROUP_CORE_DIR . 'includes/class-leads.php';
 require_once GROUP_CORE_DIR . 'includes/class-expiry.php';
 require_once GROUP_CORE_DIR . 'includes/class-prices.php';
+require_once GROUP_CORE_DIR . 'includes/class-i18n.php';
 require_once GROUP_CORE_DIR . 'includes/class-seo.php';
+require_once GROUP_CORE_DIR . 'includes/class-governance.php';
 require_once GROUP_CORE_DIR . 'includes/class-import.php';
 require_once GROUP_CORE_DIR . 'includes/class-settings.php';
 
@@ -32,6 +34,7 @@ register_activation_hook(__FILE__, static function (): void {
     GroupCore\AuditLog::install();
     GroupCore\Import::install();
     GroupCore\Leads::install();
+    GroupCore\Governance::install();
     // 首次启用时把本站配置的默认模块集写入选项（值由部署脚本按 sites/<site>/site.yaml 注入 option 前缀 group_enabled_modules）。
     if (false === get_option('group_enabled_modules', false)) {
         add_option('group_enabled_modules', GroupCore\ModuleRegistry::default_enabled());
@@ -66,6 +69,8 @@ GroupCore\Editorial::register();
 GroupCore\Prices::register();
 GroupCore\Leads::register();
 GroupCore\Expiry::register();
+GroupCore\I18n::register();
 GroupCore\Seo::register();
+GroupCore\Governance::register();
 GroupCore\Import::register();
 GroupCore\Settings::register();

@@ -25,7 +25,7 @@ final class Settings
             ]);
             foreach (['group_notify_email', 'group_notify_email_inquiry', 'group_notify_email_complaint',
                       'group_notify_email_application', 'group_consent_text', 'group_contact_phone', 'group_contact_email',
-                      'group_contact_address', 'group_icp', 'group_copyright', 'group_alt_home', 'group_friend_links'] as $opt) {
+                      'group_contact_address', 'group_icp', 'group_copyright', 'group_friend_links'] as $opt) {
                 register_setting('group_settings', $opt, [
                     'type' => 'string',
                     'sanitize_callback' => str_starts_with($opt, 'group_notify_email') || $opt === 'group_contact_email'
@@ -66,7 +66,6 @@ final class Settings
         self::text_row('联系地址', 'group_contact_address', true);
         self::text_row('备案号', 'group_icp');
         self::text_row('版权文字', 'group_copyright', true);
-        self::text_row('对方语言首页', 'group_alt_home');
         self::text_row('相关链接 JSON（[{name,url}]）', 'group_friend_links', true);
 
         submit_button();

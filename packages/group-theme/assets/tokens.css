@@ -75,6 +75,19 @@
   outline-offset: 2px;
 }
 
+/* 可访问字号缩放（M16 / V09）：缩放根字号，确保 rem 阶梯整体响应且不破版 */
+html[data-font-scale="md"] {
+  font-size: 100%;
+}
+
+html[data-font-scale="lg"] {
+  font-size: 115%;
+}
+
+html[data-font-scale="xl"] {
+  font-size: 130%;
+}
+
 /* 降低动态效果偏好时直接呈现最终状态 */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -18,7 +18,7 @@ add_action('after_setup_theme', static function (): void {
 });
 
 add_action('wp_enqueue_scripts', static function (): void {
-    $ver = '0.6.0';
+    $ver = '0.7.0';
     wp_enqueue_style('group-tokens', get_theme_file_uri('assets/tokens.css'), [], $ver);
     wp_enqueue_style('group-theme', get_stylesheet_uri(), ['group-tokens'], $ver);
     wp_enqueue_style('group-site', get_theme_file_uri('assets/site.css'), ['group-theme'], $ver);

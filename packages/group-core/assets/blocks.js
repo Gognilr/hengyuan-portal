@@ -38,7 +38,6 @@
     ['group/product-list', '产品列表（集团）'],
     ['group/news-list', '新闻列表（集团）'],
     ['group/disclosure-list', '公示披露（集团）'],
-    ['group/lang-switch', '语言切换（集团）'],
     ['group/units', '集团产业（集团）'],
     ['group/price-box', '价格框（集团）'],
     ['group/links', '相关链接（集团）'],

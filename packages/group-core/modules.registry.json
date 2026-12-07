@@ -15,9 +15,18 @@
     {"id": "M12", "name": "招聘", "depends": ["M11"]},
     {"id": "M13", "name": "全景", "depends": []},
     {"id": "M14", "name": "资料与链接", "depends": []},
-    {"id": "M15", "name": "国际化", "depends": [], "note": "实现方式待 T01 对照验证后定：Polylang vs 自研 translation_group（修订记录第 2 条）"},
+    {"id": "M15", "name": "国际化", "depends": [], "note": "已按 P01 结论采用 Polylang（wp-plugin/polylang 3.9.2，经 Composer 锁版本并登记白名单），由 GroupCore\\I18n 适配层统一封装"},
     {"id": "M16", "name": "搜索与传播", "depends": []},
     {"id": "M17", "name": "内容治理", "depends": []}
+  ],
+  "plugin_whitelist": [
+    {
+      "package": "wp-plugin/polylang",
+      "slug": "polylang",
+      "version": "3.9.2",
+      "module": "M15",
+      "purpose": "多语言内容关联、/en/ 路由、后台语言列与译文补录入口（P01 对照结论）"
+    }
   ],
   "deferred_mechanisms": [
     {"what": "模块注册表的活动依赖拒绝停用", "card": "T02", "status": "登记先行，校验后置"},

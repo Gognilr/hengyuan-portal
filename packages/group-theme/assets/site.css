@@ -1805,3 +1805,209 @@ h1, h2, h3, h4 {
   margin-top: var(--space-3);
   background: var(--paper);
 }
+
+/* ---------- P10：字号缩放控件、缺译提示与搜索页 ---------- */
+.font-scale-controls {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.font-scale-btn {
+  appearance: none;
+  background: var(--paper);
+  color: var(--ink);
+  border: 0;
+  border-right: 1px solid var(--line);
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.font-scale-btn:last-child {
+  border-right: 0;
+}
+
+.font-scale-btn:hover {
+  background: var(--mist);
+  color: var(--brand-deep);
+}
+
+.font-scale-btn.is-active,
+.font-scale-btn[aria-pressed="true"] {
+  background: var(--brand);
+  color: #FFFFFF;
+}
+
+.site-mobile-nav__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.translation-notice {
+  margin: var(--space-4) 0;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--warn);
+  background: var(--mist);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.translation-notice--redirected {
+  border-left-color: var(--brand);
+}
+
+.translation-notice__text {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  flex: 1 1 280px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.translation-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.translation-notice__dir {
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.search-page {
+  padding-block: var(--space-8) var(--space-16);
+}
+
+.search-page__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: var(--space-6) 0 var(--space-8);
+}
+
+.search-page__form input[type="search"] {
+  flex: 1 1 260px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.search-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.search-result {
+  padding-block: var(--space-6);
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.search-result__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-meta);
+  color: var(--body);
+}
+
+.search-result__type {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--mist);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.search-result__title {
+  font-size: 1.1875rem;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.search-result__title:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+.search-result__excerpt {
+  margin: 0;
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+
+.search-pagination {
+  margin-top: var(--space-8);
+}
+
+/* 大字号缩放与 360px 窄屏防横向溢出 */
+html[data-font-scale="lg"] .site-header__inner,
+html[data-font-scale="xl"] .site-header__inner {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+html[data-font-scale="lg"] .site-nav--desktop,
+html[data-font-scale="xl"] .site-nav--desktop {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+html[data-font-scale="lg"] .btn-primary,
+html[data-font-scale="lg"] .btn-secondary,
+html[data-font-scale="xl"] .btn-primary,
+html[data-font-scale="xl"] .btn-secondary {
+  white-space: normal;
+  text-align: center;
+  padding-block: var(--space-2);
+}
+
+.site-main,
+.finder-page,
+.product-detail,
+.archive-section,
+.search-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.spec-table-wrap,
+.price-history {
+  max-width: 100%;
+  overflow-x: auto;
+}

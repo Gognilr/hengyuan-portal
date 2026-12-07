@@ -342,12 +342,17 @@ final class Materials
         if (!post_type_exists('hg_application')) {
             return [];
         }
-        $apps = get_posts([
-            'post_type'      => 'hg_application',
-            'post_status'    => 'publish',
-            'posts_per_page' => -1,
-            'orderby'        => ['menu_order' => 'ASC', 'ID' => 'ASC'],
-        ]);
+        $app_args = [
+            'post_type'        => 'hg_application',
+            'post_status'      => 'publish',
+            'posts_per_page'   => -1,
+            'orderby'          => ['menu_order' => 'ASC', 'ID' => 'ASC'],
+            'suppress_filters' => false,
+        ];
+        if (I18n::is_active()) {
+            $app_args['lang'] = I18n::get_post_lang($product_id);
+        }
+        $apps = get_posts($app_args);
         $matched = [];
         foreach ($apps as $app) {
             $raw = (string) get_post_meta($app->ID, 'product_ids', true);
@@ -482,7 +487,7 @@ final class Materials
             return '';
         }
         $path = (string) ($parsed['path'] ?? '');
-        if (!str_starts_with($path, '/products')) {
+        if (!str_starts_with($path, '/products') && !str_starts_with($path, '/en/products')) {
             return '';
         }
         $query = isset($parsed['query']) ? '?' . $parsed['query'] : '';
@@ -525,21 +530,31 @@ final class Materials
         $paged = max(1, isset($raw_params['paged']) ? absint($raw_params['paged']) : 1);
         $per_page = max(1, isset($raw_params['per_page']) ? absint($raw_params['per_page']) : 12);
 
-        // 取出全部已发布产品（稳定排序：menu_order ASC, ID ASC）以构造完整分面与精确规格过滤。
-        $all_posts = get_posts([
-            'post_type'      => 'hg_product',
-            'post_status'    => 'publish',
-            'posts_per_page' => -1,
-            'orderby'        => ['menu_order' => 'ASC', 'ID' => 'ASC'],
-        ]);
+        // 取出全部已发布产品（当前语言范围，稳定排序：menu_order ASC, ID ASC）以构造完整分面与精确规格过滤。
+        $prod_args = [
+            'post_type'        => 'hg_product',
+            'post_status'      => 'publish',
+            'posts_per_page'   => -1,
+            'orderby'          => ['menu_order' => 'ASC', 'ID' => 'ASC'],
+            'suppress_filters' => false,
+        ];
+        if (I18n::is_active()) {
+            $prod_args['lang'] = I18n::current_lang();
+        }
+        $all_posts = get_posts($prod_args);
 
         // 应用列表与产品关联映射
-        $all_apps = post_type_exists('hg_application') ? get_posts([
-            'post_type'      => 'hg_application',
-            'post_status'    => 'publish',
-            'posts_per_page' => -1,
-            'orderby'        => ['menu_order' => 'ASC', 'ID' => 'ASC'],
-        ]) : [];
+        $app_query_args = [
+            'post_type'        => 'hg_application',
+            'post_status'      => 'publish',
+            'posts_per_page'   => -1,
+            'orderby'          => ['menu_order' => 'ASC', 'ID' => 'ASC'],
+            'suppress_filters' => false,
+        ];
+        if (I18n::is_active()) {
+            $app_query_args['lang'] = I18n::current_lang();
+        }
+        $all_apps = post_type_exists('hg_application') ? get_posts($app_query_args) : [];
 
         $apps_by_product = [];
         $app_product_map = [];

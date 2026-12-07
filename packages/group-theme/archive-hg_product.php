@@ -38,14 +38,16 @@ $p = $catalog['params'];
 $facets = $catalog['facets'];
 $build_url = $catalog['build_url'];
 $view = $p['view'];
-$tab_material_url = home_url($build_url(['view' => 'material', 'paged' => 1]));
-$tab_app_url = home_url($build_url(['view' => 'application', 'paged' => 1]));
+$i18n_ready = class_exists('GroupCore\\I18n');
+$lurl = static fn (string $path = '/'): string => $i18n_ready ? \GroupCore\I18n::home_url($path) : home_url($path);
+$tab_material_url = $lurl($build_url(['view' => 'material', 'paged' => 1]));
+$tab_app_url = $lurl($build_url(['view' => 'application', 'paged' => 1]));
 ?>
 <div class="finder-page">
   <nav class="breadcrumb" aria-label="面包屑导航">
     <ol>
-      <li><a href="<?php echo esc_url(home_url('/')); ?>">首页</a></li>
-      <li aria-current="page">产品与应用</li>
+      <li><a href="<?php echo esc_url($lurl('/')); ?>"><?php echo esc_html($i18n_ready ? \GroupCore\I18n::t('首页', 'Home') : '首页'); ?></a></li>
+      <li aria-current="page"><?php echo esc_html($i18n_ready ? \GroupCore\I18n::t('产品与应用', 'Materials') : '产品与应用'); ?></li>
     </ol>
   </nav>
 
@@ -96,7 +98,7 @@ $tab_app_url = home_url($build_url(['view' => 'application', 'paged' => 1]));
           <span>筛选条件</span>
           <span class="finder-drawer__badge"><?php echo count($catalog['active_filters']) > 0 ? '已选 ' . count($catalog['active_filters']) . ' 项' : '展开 / 收起'; ?></span>
         </summary>
-        <form class="finder-form js-finder-form" method="get" action="<?php echo esc_url(home_url('/products/')); ?>">
+        <form class="finder-form js-finder-form" method="get" action="<?php echo esc_url($lurl('/products/')); ?>">
           <input type="hidden" name="view" value="<?php echo esc_attr($view); ?>">
 
           <div class="filter-group">

@@ -1,5 +1,10 @@
 <?php defined('ABSPATH') || exit; ?>
 </main>
+<?php
+$i18n_ready = class_exists('GroupCore\\I18n');
+$t = static fn (string $zh, string $en): string => $i18n_ready ? \GroupCore\I18n::t($zh, $en) : $zh;
+$lurl = static fn (string $path = '/'): string => $i18n_ready ? \GroupCore\I18n::home_url($path) : home_url($path);
+?>
 <footer class="site-footer">
   <div class="site-footer__inner">
     <div class="site-footer__brand">
@@ -9,25 +14,25 @@
       $email = trim((string) get_option('group_contact_email', ''));
       $address = trim((string) get_option('group_contact_address', ''));
       $contacts = array_filter([
-          $phone !== '' ? '电话：' . $phone : '',
-          $email !== '' ? '邮箱：' . $email : '',
-          $address !== '' ? '地址：' . $address : '',
+          $phone !== '' ? $t('电话：', 'Tel: ') . $phone : '',
+          $email !== '' ? $t('邮箱：', 'Email: ') . $email : '',
+          $address !== '' ? $t('地址：', 'Address: ') . $address : '',
       ]);
       if ($contacts !== []) {
           echo '<p class="site-footer__contact">' . esc_html(implode(' · ', $contacts)) . '</p>';
       }
       ?>
     </div>
-    <nav class="site-footer__nav" aria-label="页脚导航">
+    <nav class="site-footer__nav" aria-label="<?php echo esc_attr($t('页脚导航', 'Footer navigation')); ?>">
       <?php
       if (has_nav_menu('footer')) {
           wp_nav_menu(['theme_location' => 'footer', 'container' => false, 'fallback_cb' => false]);
       } else {
           echo '<ul>'
-              . '<li><a href="' . esc_url(home_url('/products/')) . '">产品与应用</a></li>'
-              . '<li><a href="' . esc_url(home_url('/research/')) . '">技术与研发</a></li>'
-              . '<li><a href="' . esc_url(home_url('/notices/')) . '">采购与公示</a></li>'
-              . '<li><a href="' . esc_url(home_url('/contact/')) . '">联系我们</a></li>'
+              . '<li><a href="' . esc_url($lurl('/products/')) . '">' . esc_html($t('产品与应用', 'Materials')) . '</a></li>'
+              . '<li><a href="' . esc_url($lurl('/research/')) . '">' . esc_html($t('技术与研发', 'Research')) . '</a></li>'
+              . '<li><a href="' . esc_url($lurl('/notices/')) . '">' . esc_html($t('采购与公示', 'Notices')) . '</a></li>'
+              . '<li><a href="' . esc_url($lurl('/contact/')) . '">' . esc_html($t('联系我们', 'Contact')) . '</a></li>'
               . '</ul>';
       }
       ?>

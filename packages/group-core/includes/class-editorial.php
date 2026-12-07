@@ -75,6 +75,12 @@ final class Editorial
         add_filter('wp_sitemaps_posts_query_args', [self::class, 'exclude_withdrawn_from_sitemap'], 10, 2);
     }
 
+    /** 判断条目是否已撤回（_hg_withdrawn = '1'）。 */
+    public static function is_withdrawn(int $post_id): bool
+    {
+        return $post_id > 0 && (string) get_post_meta($post_id, '_hg_withdrawn', true) === '1';
+    }
+
     public static function register_rest_guards(): void
     {
         foreach (PostTypes::names() as $type) {

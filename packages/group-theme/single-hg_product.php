@@ -18,9 +18,11 @@ while (have_posts()) :
     $applications = \GroupCore\Materials::get_product_applications($id);
     $researches = \GroupCore\Materials::get_product_research($id, $details);
 
+    $i18n_ready = class_exists('GroupCore\\I18n');
+    $lurl = static fn (string $path = '/'): string => $i18n_ready ? \GroupCore\I18n::home_url($path) : home_url($path);
     $raw_from = isset($_GET['from']) ? wp_unslash((string) $_GET['from']) : '';
     $return_url = \GroupCore\Materials::sanitize_return_url($raw_from);
-    $finder_url = $return_url !== '' ? $return_url : home_url('/products/');
+    $finder_url = $return_url !== '' ? $return_url : $lurl('/products/');
 
     // 确定当前选中牌号（移动端展示用；支持无 JS ?grade= 参数）。
     $grade_keys = array_column($grades, 'key');
@@ -31,14 +33,14 @@ while (have_posts()) :
     if ($active_grade !== '') {
         $inquiry_args['grade'] = $active_grade;
     }
-    $inquiry_url = add_query_arg($inquiry_args, home_url('/contact/'));
+    $inquiry_url = add_query_arg($inquiry_args, $lurl('/contact/'));
     ?>
 <article class="product-detail">
   <div class="detail-topbar">
     <nav class="breadcrumb" aria-label="面包屑导航">
       <ol>
-        <li><a href="<?php echo esc_url(home_url('/')); ?>">首页</a></li>
-        <li><a href="<?php echo esc_url($finder_url); ?>">产品与应用</a></li>
+        <li><a href="<?php echo esc_url($lurl('/')); ?>"><?php echo esc_html($i18n_ready ? \GroupCore\I18n::t('首页', 'Home') : '首页'); ?></a></li>
+        <li><a href="<?php echo esc_url($finder_url); ?>"><?php echo esc_html($i18n_ready ? \GroupCore\I18n::t('产品与应用', 'Materials') : '产品与应用'); ?></a></li>
         <li aria-current="page"><?php the_title(); ?></li>
       </ol>
     </nav>
@@ -70,8 +72,8 @@ while (have_posts()) :
       <?php endif; ?>
       <div class="detail-hero__actions">
         <a class="btn-primary js-inquiry-link"
-           data-base-href="<?php echo esc_url(add_query_arg('product', $id, home_url('/contact/'))); ?>"
-           href="<?php echo esc_url($inquiry_url); ?>">咨询此材料</a>
+           data-base-href="<?php echo esc_url(add_query_arg('product', $id, $lurl('/contact/'))); ?>"
+           href="<?php echo esc_url($inquiry_url); ?>"><?php echo esc_html($i18n_ready ? \GroupCore\I18n::t('咨询此材料', 'Inquire About Material') : '咨询此材料'); ?></a>
         <?php if (!empty($documents)) : ?>
           <a class="btn-secondary" href="#docs">查看技术资料</a>
         <?php endif; ?>

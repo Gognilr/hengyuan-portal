@@ -61,6 +61,7 @@
     "roots/wp-config": "^1.0",
     "symfony/yaml": "^7.4",
     "vlucas/phpdotenv": "^5.0",
+    "wp-plugin/polylang": "3.9.2",
     "wp-theme/twentytwentyfive": "^1.0",
     "hengyuan/group-core": "*@dev",
     "hengyuan/group-theme": "*@dev"

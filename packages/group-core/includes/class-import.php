@@ -1033,9 +1033,9 @@ final class Import
         // 允许测试钩子在落盘后、完成前模拟进程中断
         do_action('group_import_after_post_written', $post_id, $rec, $batch_id);
 
-        // 写入系统追踪与受管元数据
+        // 写入系统追踪与受管元数据（语言通过 Polylang 适配层写入，不再写自研 lang 字段）
         update_post_meta($post_id, 'source_id', $rec['source_id']);
-        update_post_meta($post_id, 'lang', $rec['lang']);
+        I18n::set_post_lang($post_id, $rec['lang']);
         $ver = (int) get_post_meta($post_id, 'content_version', true);
         update_post_meta($post_id, 'content_version', $ver + 1);
 
@@ -1280,12 +1280,7 @@ final class Import
                     }
                 }
                 if (count($by_lang) >= 2) {
-                    $primary_id = $by_lang['zh'] ?? reset($by_lang);
-                    foreach ($by_lang as $lang_code => $pid) {
-                        if ($pid !== $primary_id) {
-                            update_post_meta($pid, 'translation_of', $primary_id);
-                        }
-                    }
+                    I18n::save_translations($by_lang);
                     $report['translations'][] = [
                         'source'            => $g['source'],
                         'type'              => $g['post_type'],

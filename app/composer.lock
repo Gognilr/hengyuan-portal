@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "dda845df4567f6fd483221c50289cef6",
+    "content-hash": "43791e3614c250e169923c5540ce002b",
     "packages": [
         {
             "name": "composer/installers",
@@ -1245,6 +1245,38 @@
             ],
             "time": "2026-11-23T00:53:11+00:00",
             "published-time": "2026-11-23T00:53:39+00:00"
+        },
+        {
+            "name": "wp-plugin/polylang",
+            "version": "3.9.2",
+            "source": {
+                "type": "svn",
+                "url": "https://plugins.svn.wordpress.org/polylang/",
+                "reference": "tags/3.9.2"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://downloads.wordpress.org/plugin/polylang.3.9.2.zip"
+            },
+            "require": {
+                "composer/installers": "~1.0|~2.0"
+            },
+            "type": "wordpress-plugin",
+            "notification-url": "https://wp-packages.org/downloads",
+            "authors": [
+                {
+                    "name": "Chouby"
+                }
+            ],
+            "description": "Go multilingual in a simple and efficient way. Keep writing posts and taxonomy terms as usual while defining their languages all at once.",
+            "homepage": "https://polylang.pro",
+            "support": {
+                "changelog": "https://wordpress.org/plugins/polylang/#developers",
+                "issues": "https://wordpress.org/support/plugin/polylang",
+                "source": "https://plugins.svn.wordpress.org/polylang"
+            },
+            "time": "2026-11-09T09:07:36+00:00",
+            "published-time": "2026-11-09T09:07:36+00:00"
         },
         {
             "name": "wp-theme/twentytwentyfive",

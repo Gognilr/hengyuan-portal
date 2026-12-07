@@ -165,4 +165,41 @@
       });
     }
   }
+
+  // 5. 可访问字号缩放控件（标准 100% / 大字 115% / 特大 130%），持久化于 localStorage 并同步所有按钮 aria-pressed 状态。
+  var scaleButtons = Array.prototype.slice.call(document.querySelectorAll('.js-font-scale'));
+  if (scaleButtons.length) {
+    var allowedScales = { md: true, lg: true, xl: true };
+    var storageKey = 'hg_font_scale';
+
+    function applyFontScale(scale, persist) {
+      var next = allowedScales[scale] ? scale : 'md';
+      document.documentElement.setAttribute('data-font-scale', next);
+      scaleButtons.forEach(function (btn) {
+        var active = btn.getAttribute('data-font-scale') === next;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      if (persist) {
+        try {
+          window.localStorage.setItem(storageKey, next);
+        } catch (_) {}
+      }
+    }
+
+    var saved = 'md';
+    try {
+      var raw = window.localStorage.getItem(storageKey);
+      if (raw && allowedScales[raw]) {
+        saved = raw;
+      }
+    } catch (_) {}
+    applyFontScale(saved, false);
+
+    scaleButtons.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        applyFontScale(btn.getAttribute('data-font-scale') || 'md', true);
+      });
+    });
+  }
 })();

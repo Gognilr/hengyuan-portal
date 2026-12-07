@@ -71,11 +71,6 @@ final class Blocks
                 ],
                 'module' => 'M09',
             ],
-            'group/lang-switch' => [
-                'cb' => [self::class, 'lang_switch'],
-                'attrs' => ['label' => ['type' => 'string', 'default' => 'EN']],
-                'module' => 'M15',
-            ],
             'group/units' => [
                 'cb' => [self::class, 'units'],
                 'attrs' => ['heading' => ['type' => 'string', 'default' => '集团产业']],
@@ -218,19 +213,29 @@ final class Blocks
         $count = max(1, min(12, (int) ($a['count'] ?? 6)));
         $active_tab = isset($_GET['tab']) && sanitize_key((string) $_GET['tab']) === 'application' ? 'application' : 'material';
 
-        $products = get_posts([
-            'post_type'      => 'hg_product',
-            'post_status'    => 'publish',
-            'posts_per_page' => $count,
-            'orderby'        => ['menu_order' => 'ASC', 'ID' => 'ASC'],
-        ]);
+        $prod_args = [
+            'post_type'        => 'hg_product',
+            'post_status'      => 'publish',
+            'posts_per_page'   => $count,
+            'orderby'          => ['menu_order' => 'ASC', 'ID' => 'ASC'],
+            'suppress_filters' => false,
+        ];
+        if (I18n::is_active()) {
+            $prod_args['lang'] = I18n::current_lang();
+        }
+        $products = get_posts($prod_args);
 
-        $applications = post_type_exists('hg_application') ? get_posts([
-            'post_type'      => 'hg_application',
-            'post_status'    => 'publish',
-            'posts_per_page' => $count,
-            'orderby'        => ['menu_order' => 'ASC', 'ID' => 'ASC'],
-        ]) : [];
+        $app_args = [
+            'post_type'        => 'hg_application',
+            'post_status'      => 'publish',
+            'posts_per_page'   => $count,
+            'orderby'          => ['menu_order' => 'ASC', 'ID' => 'ASC'],
+            'suppress_filters' => false,
+        ];
+        if (I18n::is_active()) {
+            $app_args['lang'] = I18n::current_lang();
+        }
+        $applications = post_type_exists('hg_application') ? get_posts($app_args) : [];
 
         $material_rows = '';
         foreach ($products as $post) {
@@ -268,21 +273,21 @@ final class Blocks
             $app_rows = '<ul class="material-list">' . $app_rows . '</ul>';
         }
 
-        $mat_url = home_url('/?tab=material#material-index');
-        $app_url = home_url('/?tab=application#material-index');
+        $mat_url = I18n::home_url('/?tab=material#material-index');
+        $app_url = I18n::home_url('/?tab=application#material-index');
 
         return '<section id="material-index" class="home-section material-index js-tab-group">'
             . '<div class="section-head">'
             . '<h2>' . esc_html($heading) . '</h2>'
-            . '<a class="section-head__more" href="' . esc_url(home_url('/products/')) . '">查看全部材料 →</a>'
+            . '<a class="section-head__more" href="' . esc_url(I18n::home_url('/products/')) . '">' . esc_html(I18n::t('查看全部材料 →', 'Browse all materials →')) . '</a>'
             . '</div>'
-            . '<div class="dim-tabs" role="tablist" aria-label="索引维度">'
+            . '<div class="dim-tabs" role="tablist" aria-label="' . esc_attr(I18n::t('索引维度', 'Index dimensions')) . '">'
             . '<a class="dim-tab' . ($active_tab === 'material' ? ' is-active' : '') . '" role="tab"'
             . ' aria-selected="' . ($active_tab === 'material' ? 'true' : 'false') . '" aria-controls="panel-material"'
-            . ' id="tab-material" data-tab="material" href="' . esc_url($mat_url) . '">按材料</a>'
+            . ' id="tab-material" data-tab="material" href="' . esc_url($mat_url) . '">' . esc_html(I18n::t('按材料', 'By Material')) . '</a>'
             . '<a class="dim-tab' . ($active_tab === 'application' ? ' is-active' : '') . '" role="tab"'
             . ' aria-selected="' . ($active_tab === 'application' ? 'true' : 'false') . '" aria-controls="panel-application"'
-            . ' id="tab-application" data-tab="application" href="' . esc_url($app_url) . '">按应用</a>'
+            . ' id="tab-application" data-tab="application" href="' . esc_url($app_url) . '">' . esc_html(I18n::t('按应用', 'By Application')) . '</a>'
             . '</div>'
             . '<div id="panel-material" class="tab-panel' . ($active_tab === 'material' ? ' is-active' : '') . '" role="tabpanel" aria-labelledby="tab-material"'
             . ($active_tab !== 'material' ? ' hidden' : '') . '>'
@@ -359,12 +364,14 @@ final class Blocks
         }
         $heading = trim((string) ($a['heading'] ?? '技术与研发'));
         $count = max(1, min(6, (int) ($a['count'] ?? 3)));
-        $items = get_posts([
-            'post_type'      => 'hg_research',
-            'post_status'    => 'publish',
-            'posts_per_page' => $count,
-            'orderby'        => ['menu_order' => 'ASC', 'ID' => 'ASC'],
-        ]);
+        $items = get_posts(array_filter([
+            'post_type'        => 'hg_research',
+            'post_status'      => 'publish',
+            'posts_per_page'   => $count,
+            'orderby'          => ['menu_order' => 'ASC', 'ID' => 'ASC'],
+            'suppress_filters' => false,
+            'lang'             => I18n::is_active() ? I18n::current_lang() : null,
+        ], static fn ($v) => $v !== null));
         if ($items === []) {
             return '';
         }
@@ -412,12 +419,14 @@ final class Blocks
 
     public static function product_list(array $a): string
     {
-        $posts = get_posts([
-            'post_type'      => 'hg_product',
-            'post_status'    => 'publish',
-            'posts_per_page' => max(1, (int) ($a['count'] ?? 6)),
-            'orderby'        => ['menu_order' => 'ASC', 'ID' => 'ASC'],
-        ]);
+        $posts = get_posts(array_filter([
+            'post_type'        => 'hg_product',
+            'post_status'      => 'publish',
+            'posts_per_page'   => max(1, (int) ($a['count'] ?? 6)),
+            'orderby'          => ['menu_order' => 'ASC', 'ID' => 'ASC'],
+            'suppress_filters' => false,
+            'lang'             => I18n::is_active() ? I18n::current_lang() : null,
+        ], static fn ($v) => $v !== null));
         if ($posts === []) {
             return '';
         }
@@ -461,24 +470,8 @@ final class Blocks
         wp_reset_postdata();
         return '<section class="home-section group-disclosures">'
             . '<div class="section-head"><h2>' . esc_html($a['heading']) . '</h2>'
-            . '<a class="section-head__more" href="' . esc_url(home_url('/notices/')) . '">全部公示 →</a></div>'
+            . '<a class="section-head__more" href="' . esc_url(I18n::home_url('/notices/')) . '">' . esc_html(I18n::t('全部公示 →', 'All notices →')) . '</a></div>'
             . '<ul class="notice-list">' . $items . '</ul></section>';
-    }
-
-    /** 语言切换（M15 输出侧）：当前条目有译文关联时给出跳转，否则回退到对方语言首页（站点选项 group_alt_home）。 */
-    public static function lang_switch(array $a): string
-    {
-        $href = (string) get_option('group_alt_home', '/en/');
-        $label = (string) ($a['label'] ?? 'EN');
-        if (is_singular()) {
-            $other = Seo::counterpart(get_the_ID());
-            if ($other) {
-                $href = get_permalink($other);
-                $lang = (string) get_post_meta($other, 'lang', true);
-                $label = $lang === 'zh' ? '中文' : strtoupper($lang ?: 'EN');
-            }
-        }
-        return '<p class="group-lang"><a href="' . esc_url($href) . '">' . esc_html($label) . '</a></p>';
     }
 
     /** 集团产业（M06）：产业单位卡片，链接优先用条目 url（子站/专题），否则条目页。 */
@@ -548,15 +541,18 @@ final class Blocks
         $raw_type = !empty($a['formType']) ? (string) $a['formType'] : ($job_id > 0 ? 'application' : 'inquiry');
         $form_type = Leads::normalize_form_type($raw_type);
 
+        $is_en = I18n::is_en();
         $heading = (string) ($a['heading'] ?? match ($form_type) {
-            'complaint'   => '投诉与建议',
-            'application' => '应聘该岗位',
-            default       => '在线询价与留言',
+            'complaint'   => $is_en ? 'Complaints & Feedback' : '投诉与建议',
+            'application' => $is_en ? 'Apply for This Position' : '应聘该岗位',
+            default       => $is_en ? 'Online Inquiry & Contact' : '在线询价与留言',
         });
 
         if ($form_type === 'application' && $job_id > 0 && Leads::is_job_expired($job_id)) {
             return '<section class="lead-form"><h2>' . esc_html($heading) . '</h2>'
-                . '<p class="lead-form__notice lead-form__notice--err" role="status">该岗位已过截止日期，暂不接受新投递。</p></section>';
+                . '<p class="lead-form__notice lead-form__notice--err" role="status">'
+                . esc_html($is_en ? 'This position has closed and no longer accepts applications.' : '该岗位已过截止日期，暂不接受新投递。')
+                . '</p></section>';
         }
 
         // 服务端校验关联产品，仅已发布 hg_product 带入只读产品名称与隐藏 ID。
@@ -600,13 +596,16 @@ final class Blocks
             $notice = '<p class="lead-form__notice lead-form__notice--err" role="alert">' . esc_html($msg) . '</p>';
         }
 
-        $consent = esc_html((string) get_option('group_consent_text', '我同意贵方为处理本次提交而联系我。'));
+        $consent_default = $is_en
+            ? 'I agree to be contacted regarding this submission.'
+            : '我同意贵方为处理本次提交而联系我。';
+        $consent = esc_html($is_en ? $consent_default : (string) get_option('group_consent_text', $consent_default));
         $is_complaint = ($form_type === 'complaint');
         $is_app = ($form_type === 'application');
         $accept = $is_app ? '.pdf' : '.pdf,.jpg,.jpeg,.png,.docx';
         $attach_label = $is_app
-            ? '简历附件（必填，PDF，≤5 MiB）'
-            : '私密附件（可选，pdf/jpg/png/docx，≤5 MiB）';
+            ? ($is_en ? 'Resume Attachment (required, PDF, ≤5 MiB)' : '简历附件（必填，PDF，≤5 MiB）')
+            : ($is_en ? 'Private Attachment (optional, pdf/jpg/png/docx, ≤5 MiB)' : '私密附件（可选，pdf/jpg/png/docx，≤5 MiB）');
 
         $h = '<section class="lead-form" data-form-type="' . esc_attr($form_type) . '"><h2>' . esc_html($heading) . '</h2>' . $notice
             . '<form class="js-group-lead-form" method="post" enctype="multipart/form-data" action="' . esc_url(Leads::form_url()) . '"'
@@ -620,17 +619,17 @@ final class Blocks
             . '<p class="hp" aria-hidden="true"><label>公司网站<input type="text" name="company_site" tabindex="-1" autocomplete="off"></label></p>';
 
         if ($verified_product !== null) {
-            $product_display = $verified_product->post_title . ($grade_hint !== '' ? '（牌号：' . $grade_hint . '）' : '');
-            $h .= '<p class="lead-form__context"><label>咨询材料（只读）'
+            $product_display = $verified_product->post_title . ($grade_hint !== '' ? ($is_en ? ' (Grade: ' . $grade_hint . ')' : '（牌号：' . $grade_hint . '）') : '');
+            $h .= '<p class="lead-form__context"><label>' . esc_html($is_en ? 'Material (read-only)' : '咨询材料（只读）')
                 . '<input type="text" name="product_name_readonly" value="' . esc_attr($product_display) . '" readonly aria-readonly="true"></label>'
                 . '<input type="hidden" name="product_id" value="' . esc_attr((string) $verified_product->ID) . '"></p>';
         }
 
-        $h .= '<p><label>' . ($is_complaint ? '称呼（可选，留空为匿名投诉）' : '姓名/称呼（必填）')
+        $h .= '<p><label>' . esc_html($is_complaint ? ($is_en ? 'Name (optional for anonymous feedback)' : '称呼（可选，留空为匿名投诉）') : ($is_en ? 'Name (required)' : '姓名/称呼（必填）'))
             . '<input type="text" name="contact_name"' . ($is_complaint ? '' : ' required') . ' maxlength="40"></label></p>'
-            . '<p><label>' . ($is_complaint ? '电话或邮箱（可选）' : '电话或邮箱（必填）')
+            . '<p><label>' . esc_html($is_complaint ? ($is_en ? 'Phone or Email (optional)' : '电话或邮箱（可选）') : ($is_en ? 'Phone or Email (required)' : '电话或邮箱（必填）'))
             . '<input type="text" name="contact_info"' . ($is_complaint ? '' : ' required') . ' maxlength="80"></label></p>'
-            . '<p><label>' . ($is_app ? '补充说明（可选）' : ($is_complaint ? '投诉问题说明（必填）' : '咨询内容（必填）'))
+            . '<p><label>' . esc_html($is_app ? ($is_en ? 'Additional Notes (optional)' : '补充说明（可选）') : ($is_complaint ? ($is_en ? 'Details (required)' : '投诉问题说明（必填）') : ($is_en ? 'Inquiry Details (required)' : '咨询内容（必填）')))
             . '<textarea name="message"' . ($is_app ? '' : ' required') . ' maxlength="2000" rows="5"></textarea></label></p>'
             . '<p><label>' . esc_html($attach_label)
             . '<input type="file" name="attachment" accept="' . esc_attr($accept) . '"' . ($is_app ? ' required' : '') . '></label></p>';
@@ -639,7 +638,7 @@ final class Blocks
             $h .= '<input type="hidden" name="job_id" value="' . esc_attr((string) $job_id) . '">';
         }
         $h .= '<p class="consent"><label><input type="checkbox" name="consent" value="1" required> ' . $consent . '</label></p>'
-            . '<p><button type="submit" class="btn-primary">提交</button></p></form></section>';
+            . '<p><button type="submit" class="btn-primary">' . esc_html($is_en ? 'Submit' : '提交') . '</button></p></form></section>';
         return $h;
     }
 

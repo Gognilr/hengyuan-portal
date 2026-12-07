@@ -1,0 +1,166 @@
+{
+  "batch_id": "imp-20261207-025312-134102",
+  "mode": "commit",
+  "source": "legacy-hytcl",
+  "timezone": "Asia/Shanghai",
+  "schema_version": "1.0",
+  "counts": {
+    "created": 0,
+    "updated": 0,
+    "skipped": 5,
+    "conflict": 1,
+    "error": 0
+  },
+  "entity_counts": {
+    "hg_news": {
+      "created": 0,
+      "updated": 0,
+      "skipped": 0,
+      "conflict": 1,
+      "error": 0
+    },
+    "hg_application": {
+      "created": 0,
+      "updated": 0,
+      "skipped": 1,
+      "conflict": 0,
+      "error": 0
+    },
+    "hg_research": {
+      "created": 0,
+      "updated": 0,
+      "skipped": 1,
+      "conflict": 0,
+      "error": 0
+    },
+    "hg_product": {
+      "created": 0,
+      "updated": 0,
+      "skipped": 2,
+      "conflict": 0,
+      "error": 0
+    },
+    "hg_disclosure": {
+      "created": 0,
+      "updated": 0,
+      "skipped": 1,
+      "conflict": 0,
+      "error": 0
+    }
+  },
+  "assets": {
+    "created": 0,
+    "reused": 0,
+    "verified": []
+  },
+  "missing_assets": [],
+  "dangling_relations": [],
+  "translations": [
+    {
+      "source": "legacy-hytcl",
+      "type": "hg_product",
+      "translation_group": "test-material-a",
+      "posts": {
+        "en": 11,
+        "zh": 10
+      }
+    }
+  ],
+  "url_mappings": [
+    {
+      "source": "legacy-hytcl",
+      "type": "hg_news",
+      "source_id": "n-001",
+      "lang": "zh",
+      "post_id": 5,
+      "old_url": "https://source.example/old/news/101",
+      "old_path": "/old/news/101",
+      "new_url": "http://127.0.0.1:18431/news/legacy-inline-news/"
+    },
+    {
+      "source": "legacy-hytcl",
+      "type": "hg_product",
+      "source_id": "p-001",
+      "lang": "zh",
+      "post_id": 10,
+      "old_url": "https://source.example/old/product/1",
+      "old_path": "/old/product/1",
+      "new_url": "http://127.0.0.1:18431/products/test-carbon-a/"
+    }
+  ],
+  "warnings": [
+    {
+      "line": 1,
+      "key": "legacy-hytcl:hg_news:n-001:zh",
+      "message": "published_at 缺少时区偏移，已按来源时区 Asia/Shanghai 解释"
+    }
+  ],
+  "rows": [
+    {
+      "line": 1,
+      "source": "legacy-hytcl",
+      "type": "hg_news",
+      "source_id": "n-001",
+      "lang": "zh",
+      "result": "conflict",
+      "post_id": 5,
+      "status": "publish",
+      "reason": "本地与来源同时修改，已保留本地当前版本"
+    },
+    {
+      "line": 2,
+      "source": "legacy-hytcl",
+      "type": "hg_application",
+      "source_id": "a-001",
+      "lang": "zh",
+      "result": "skipped",
+      "post_id": 6,
+      "status": "publish",
+      "reason": "规范化摘要未变化"
+    },
+    {
+      "line": 3,
+      "source": "legacy-hytcl",
+      "type": "hg_research",
+      "source_id": "r-001",
+      "lang": "zh",
+      "result": "skipped",
+      "post_id": 7,
+      "status": "publish",
+      "reason": "规范化摘要未变化"
+    },
+    {
+      "line": 4,
+      "source": "legacy-hytcl",
+      "type": "hg_product",
+      "source_id": "p-001",
+      "lang": "zh",
+      "result": "skipped",
+      "post_id": 10,
+      "status": "publish",
+      "reason": "规范化摘要未变化"
+    },
+    {
+      "line": 5,
+      "source": "legacy-hytcl",
+      "type": "hg_product",
+      "source_id": "p-001",
+      "lang": "en",
+      "result": "skipped",
+      "post_id": 11,
+      "status": "publish",
+      "reason": "规范化摘要未变化"
+    },
+    {
+      "line": 6,
+      "source": "legacy-hytcl",
+      "type": "hg_disclosure",
+      "source_id": "d-001",
+      "lang": "zh",
+      "result": "skipped",
+      "post_id": 12,
+      "status": "publish",
+      "reason": "规范化摘要未变化"
+    }
+  ]
+}

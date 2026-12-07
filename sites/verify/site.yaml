@@ -1,0 +1,4 @@
+site: verify
+name: 虚构材料验证站
+modules_enabled: [M01, M02, M03, M09, M11, M14, M15, M16, M17]
+languages: [zh, en]

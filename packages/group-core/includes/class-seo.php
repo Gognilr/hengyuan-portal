@@ -22,18 +22,18 @@ final class Seo
                     register_post_meta($t, $k, [
                         'type' => 'string', 'single' => true, 'show_in_rest' => true,
                         'sanitize_callback' => 'sanitize_text_field',
-                        'auth_callback' => static fn (): bool => current_user_can('edit_posts'),
+                        'auth_callback' => [MetaFields::class, 'can_edit'],
                     ]);
                 }
                 register_post_meta($t, 'lang', [
                     'type' => 'string', 'single' => true, 'show_in_rest' => true,
                     'sanitize_callback' => 'sanitize_key',
-                    'auth_callback' => static fn (): bool => current_user_can('edit_posts'),
+                    'auth_callback' => [MetaFields::class, 'can_edit'],
                 ]);
                 register_post_meta($t, 'translation_of', [
                     'type' => 'integer', 'single' => true, 'show_in_rest' => true,
                     'sanitize_callback' => 'absint',
-                    'auth_callback' => static fn (): bool => current_user_can('edit_posts'),
+                    'auth_callback' => [MetaFields::class, 'can_edit'],
                 ]);
             }
         });

@@ -1,0 +1,2 @@
+*.sh text eol=lf
+app/composer.lock text eol=lf

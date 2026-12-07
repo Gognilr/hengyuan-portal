@@ -2,6 +2,12 @@
 # 启动本地基线（hytcl:8081 / verify:8082 / 邮件捕获:8025）
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ -f deploy/.env ] || cp deploy/.env.example deploy/.env
-docker compose -f deploy/docker-compose.yml up -d --build
-docker compose -f deploy/docker-compose.yml ps
+compose() {
+    # Git Bash must pass the container's /srv path to Docker unchanged.
+    MSYS_NO_PATHCONV=1 docker compose --project-directory deploy -f deploy/docker-compose.yml "$@"
+}
+compose up -d --build --wait
+for site in hytcl verify; do
+    compose exec -T --user www-data "php-$site" sh /srv/ops/init-site.sh
+done
+compose ps

@@ -1,15 +1,23 @@
 #!/usr/bin/env bash
-# 本地验收自检（T09）：容器、两站可达、后台登录页、REST 根、线索表单动作存在性。
+# 本地双站连通性自检。完整隔离验收见 tests/p01_isolation.py。
 set -u
 cd "$(dirname "$0")/.."
 fail=0
 check() { # name url expect_substr
-  body=$(curl -s --max-time 10 "$2" || true)
-  if echo "$body" | grep -q "$3"; then echo "OK  $1"; else echo "FAIL $1 ($2)"; fail=1; fi
+  if body=$(curl -fsS --max-time 10 "$2") && grep -qF "$3" <<< "$body"; then
+    echo "OK  $1"
+  else
+    echo "FAIL $1 ($2)"
+    fail=1
+  fi
 }
-docker compose -f deploy/docker-compose.yml ps --status running | grep -q php-hytcl || { echo "FAIL php-hytcl 未运行"; fail=1; }
-check "hytcl 首页" "http://localhost:8081/" "恒源\|wp-content\|group"
-check "verify 首页" "http://localhost:8082/" "wp-content\|group"
-check "hytcl 登录页" "http://localhost:8081/wp/wp-login.php" "user_login"
-check "邮件捕获" "http://localhost:8025/" "Mailpit"
+check_site() {
+  local origin="http://127.0.0.1:$2"
+  check "$1 首页" "$origin/" "/app/themes/group-theme/assets/site.css"
+  check "$1 登录页" "$origin/wp/wp-login.php" "user_login"
+  check "$1 编辑器脚本" "$origin/app/plugins/group-core/assets/blocks.js" "registerBlockType"
+}
+check_site hytcl "${HYTCL_PORT:-8081}"
+check_site verify "${VERIFY_PORT:-8082}"
+check "邮件捕获" "http://127.0.0.1:${MAILPIT_PORT:-8025}/" "Mailpit"
 exit $fail

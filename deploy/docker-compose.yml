@@ -1,9 +1,15 @@
-# 恒源多站门户 · 本地测试基线（07 工程设计 / T01）
-# T01 范围：先起 hytcl（试点）+ verify（同代码隔离验证实例）；hyshjt / sdrlxc 在 T06 按同法接入。
-# 启动： cp deploy/.env.example deploy/.env && docker compose -f deploy/docker-compose.yml up -d --build
+# 本地双站。端口可覆盖，以便用不同的 Compose 项目运行独立验证实例。
+x-php: &php
+  image: ${COMPOSE_PROJECT_NAME}-portal-app:p01
+  pull_policy: never
+  restart: unless-stopped
+  depends_on:
+    mariadb:
+      condition: service_healthy
+
 services:
   mariadb:
-    image: mariadb:11
+    image: mariadb:11@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
     restart: unless-stopped
     environment:
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-local_root_pw}
@@ -17,67 +23,61 @@ services:
       retries: 20
 
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:latest@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
 
   php-hytcl:
+    <<: *php
     build:
       context: ..
       dockerfile: deploy/Dockerfile.php
-    restart: unless-stopped
-    depends_on:
-      mariadb:
-        condition: service_healthy
     environment:
+      SITE_ID: hytcl
       DB_NAME: wp_hytcl
       DB_USER: wp_hytcl
       DB_PASSWORD: local_hytcl_pw
       DB_HOST: mariadb
       WP_ENV: development
-      WP_HOME: http://localhost:8081
-      WP_SITEURL: http://localhost:8081/wp
+      WP_HOME: http://127.0.0.1:${HYTCL_PORT:-8081}
+      WP_SITEURL: http://127.0.0.1:${HYTCL_PORT:-8081}/wp
     volumes:
       - hytcl-uploads:/srv/app/web/app/uploads
       - hytcl-private:/srv/private
 
   php-verify:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile.php
-    restart: unless-stopped
-    depends_on:
-      mariadb:
-        condition: service_healthy
+    <<: *php
     environment:
+      SITE_ID: verify
       DB_NAME: wp_verify
       DB_USER: wp_verify
       DB_PASSWORD: local_verify_pw
       DB_HOST: mariadb
       WP_ENV: development
-      WP_HOME: http://localhost:8082
-      WP_SITEURL: http://localhost:8082/wp
+      WP_HOME: http://127.0.0.1:${VERIFY_PORT:-8082}
+      WP_SITEURL: http://127.0.0.1:${VERIFY_PORT:-8082}/wp
     volumes:
       - verify-uploads:/srv/app/web/app/uploads
       - verify-private:/srv/private
 
   nginx:
-    image: nginx:1.27-alpine
+    image: ${COMPOSE_PROJECT_NAME}-portal-nginx:p01
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.nginx
+      additional_contexts:
+        portal: service:php-hytcl
     restart: unless-stopped
     depends_on:
       - php-hytcl
       - php-verify
     ports:
-      - "127.0.0.1:8081:8081"
-      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:${HYTCL_PORT:-8081}:8081"
+      - "127.0.0.1:${VERIFY_PORT:-8082}:8082"
     volumes:
-      - ./nginx:/etc/nginx/conf.d:ro
-      - hytcl-uploads:/srv/app/web/app/uploads:ro
-    command: >
-      sh -c "sed -i 's/listen 80;/listen 8081;/' /etc/nginx/conf.d/hytcl.conf &&
-             sed -i 's/listen 80;/listen 8082;/' /etc/nginx/conf.d/verify.conf &&
-             nginx -g 'daemon off;'"
+      - hytcl-uploads:/srv/media/hytcl:ro
+      - verify-uploads:/srv/media/verify:ro
 
 volumes:
   mariadb-data:

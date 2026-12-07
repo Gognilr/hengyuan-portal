@@ -4,10 +4,12 @@
 defined('WP_UNINSTALL_PLUGIN') || exit;
 
 require_once plugin_dir_path(__FILE__) . 'includes/class-roles.php';
+require_once plugin_dir_path(__FILE__) . 'includes/class-post-types.php';
 GroupCore\Roles::uninstall();
 delete_option('group_enabled_modules');
 
 if (defined('GROUP_CORE_DROP_AUDIT') && GROUP_CORE_DROP_AUDIT) {
     global $wpdb;
     $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}group_audit");
+    delete_option('group_audit_version');
 }

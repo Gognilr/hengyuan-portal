@@ -86,7 +86,7 @@ final class MetaFields
         register_post_meta('page', 'panorama_image', [
             'type' => 'string', 'single' => true, 'show_in_rest' => true,
             'sanitize_callback' => 'sanitize_text_field',
-            'auth_callback' => static fn (): bool => current_user_can('edit_posts'),
+            'auth_callback' => [self::class, 'can_edit'],
         ]);
 
         foreach (self::FIELDS as $type => $fields) {
@@ -97,11 +97,37 @@ final class MetaFields
                 register_post_meta($type, $key, [
                     'type' => $args['type'],
                     'single' => true,
-                    'show_in_rest' => empty($args['private']),
+                    'show_in_rest' => empty($args['private']) && $type !== 'hg_price',
+                    'revisions_enabled' => post_type_supports($type, 'revisions'),
                     'sanitize_callback' => $args['type'] === 'integer' ? 'absint' : 'sanitize_text_field',
-                    'auth_callback' => static fn (): bool => current_user_can('edit_posts'),
+                    'auth_callback' => $type === 'hg_lead'
+                        ? static fn (): bool => current_user_can('manage_options')
+                        : [self::class, 'can_edit'],
                 ]);
             }
         }
+    }
+
+    /**
+     * 返回指定内容类型已登记的公开受管字段定义（不含私密字段与系统内部字段）。
+     *
+     * @return array<string,array<string,mixed>>
+     */
+    public static function managed_fields(string $type): array
+    {
+        $fields = self::FIELDS[$type] ?? [];
+        $result = [];
+        foreach ($fields as $key => $args) {
+            if (!empty($args['private']) || in_array($key, ['source_id', 'content_version'], true)) {
+                continue;
+            }
+            $result[$key] = $args;
+        }
+        return $result;
+    }
+
+    public static function can_edit(bool $allowed, string $key, int $post_id, int $user_id): bool
+    {
+        return user_can($user_id, 'edit_post', $post_id);
     }
 }

@@ -2,7 +2,7 @@
   "site": "sdrlxc",
   "note": "瑞来首页编排（04）：产品与价格（M08 人工报价在产品页）+ 应用 + 新闻 + 联系；全景入口在导航与专题页（T06b）。",
   "blocks": [
-    {"block": "group/hero", "attrs": {"title": "（主标题：新材料能力一句话）", "subtitle": "（副标题）", "ctaText": "查看产品", "ctaUrl": "/product/"}},
+    {"block": "group/hero", "attrs": {"title": "（主标题：新材料能力一句话）", "subtitle": "（副标题）", "ctaText": "查看产品", "ctaUrl": "/products/"}},
     {"block": "group/product-cats"},
     {"block": "group/product-list", "attrs": {"heading": "重点产品", "count": 6}},
     {"block": "group/news-list", "attrs": {"heading": "新闻", "count": 5}},

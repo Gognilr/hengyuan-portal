@@ -24,11 +24,15 @@ final class MetaFields
             'content_version' => ['type' => 'integer'],
         ],
         'hg_disclosure' => [
-            'document_no'   => ['type' => 'string'],
-            'publish_date'  => ['type' => 'string'],
-            'effective_date' => ['type' => 'string'],
-            'expiry_date'   => ['type' => 'string'],
-            'source_id'     => ['type' => 'string'],
+            'document_no'       => ['type' => 'string'],
+            'issuer'            => ['type' => 'string'],
+            'publish_date'      => ['type' => 'string'],
+            'effective_date'    => ['type' => 'string'],
+            'expiry_date'       => ['type' => 'string'],
+            'notice_kind'       => ['type' => 'string'],
+            'related_notice_id' => ['type' => 'integer'],
+            'attachment_ids'    => ['type' => 'string'],
+            'source_id'         => ['type' => 'string'],
         ],
         'hg_job' => [
             'work_location' => ['type' => 'string'],
@@ -51,19 +55,25 @@ final class MetaFields
             'source_id'     => ['type' => 'string'],
         ],
         'hg_price' => [
-            // 人工报价（已定）：报价 + 单位 + 有效期；历史由多条 hg_price 记录构成。
+            // 人工报价（M08）：产品 + 牌号 + 十进制金额 + 币种 + 单位 + 左闭右开有效期 [valid_from, valid_to)；历史由多条 hg_price 记录构成。
             'product_id'    => ['type' => 'integer'],
+            'grade_key'     => ['type' => 'string'],
             'quote'         => ['type' => 'string'],
+            'currency'      => ['type' => 'string'],
             'unit'          => ['type' => 'string'],
             'valid_from'    => ['type' => 'string'],
             'valid_to'      => ['type' => 'string'],
             'note'          => ['type' => 'string'],
         ],
         'hg_procurement' => [
-            'document_no'   => ['type' => 'string'],
-            'publish_date'  => ['type' => 'string'],
-            'expiry_date'   => ['type' => 'string'],
-            'source_id'     => ['type' => 'string'],
+            'document_no'       => ['type' => 'string'],
+            'issuer'            => ['type' => 'string'],
+            'publish_date'      => ['type' => 'string'],
+            'expiry_date'       => ['type' => 'string'],
+            'notice_kind'       => ['type' => 'string'],
+            'related_notice_id' => ['type' => 'integer'],
+            'attachment_ids'    => ['type' => 'string'],
+            'source_id'         => ['type' => 'string'],
         ],
         'hg_lead' => [
             // 线索私密字段：show_in_rest=false，加密存储与保留期策略在 T05 落地。

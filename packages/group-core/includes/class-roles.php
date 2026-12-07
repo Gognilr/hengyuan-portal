@@ -5,7 +5,7 @@ defined('ABSPATH') || exit;
 
 final class Roles
 {
-    private const VERSION = 1;
+    private const VERSION = 2;
     private const SECTION_OPTION = 'group_content_sections';
     private const LEAD_CATEGORY_OPTION = 'group_lead_categories';
 
@@ -17,7 +17,7 @@ final class Roles
 
     private const EDITOR_SECTIONS = [
         'hg_news', 'hg_product', 'hg_application', 'hg_research',
-        'hg_procurement', 'hg_disclosure',
+        'hg_procurement', 'hg_disclosure', 'hg_price',
     ];
 
     public const IMPORTANT = ['hg_procurement', 'hg_disclosure', 'hg_price'];
@@ -58,6 +58,9 @@ final class Roles
             }
             if (in_array($type, self::IMPORTANT, true)) {
                 $reviewer['hg_review_' . $type] = true;
+                foreach (['edit_posts', 'edit_others_posts', 'edit_published_posts', 'publish_posts'] as $key) {
+                    $reviewer[$caps[$key]] = true;
+                }
             }
             foreach (['create_posts', 'edit_posts', 'edit_others_posts', 'delete_posts'] as $key) {
                 $editor[$caps[$key]] = true;
@@ -199,6 +202,16 @@ final class Roles
             $caps[] = $type->cap->publish_posts;
         }
         return $caps;
+    }
+
+    public static function can_revise_published(int $user_id, int $post_id): bool
+    {
+        $post = get_post($post_id);
+        if (!$post || !in_array($post->post_type, self::IMPORTANT, true)) {
+            return false;
+        }
+        $caps = self::post_caps($post->post_type);
+        return user_can($user_id, $caps['edit_posts']) || user_can($user_id, 'manage_options');
     }
 
     public static function user_lead_categories(\WP_User $user): array

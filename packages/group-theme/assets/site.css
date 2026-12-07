@@ -1617,3 +1617,191 @@ h1, h2, h3, h4 {
     font-size: 0.9375rem;
   }
 }
+
+
+/* ---------- P07：公告、招采、互链与人工报价 ---------- */
+.notice-detail {
+  max-width: 960px;
+  padding-bottom: var(--space-16);
+}
+
+.notice-header {
+  margin-bottom: var(--space-6);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.notice-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.notice-badge,
+.price-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: var(--radius);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+  border: 1px solid var(--line);
+  background: var(--mist);
+  color: var(--ink);
+}
+
+.notice-badge--active,
+.price-badge--active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #FFFFFF;
+}
+
+.notice-badge--expired,
+.price-badge--expired {
+  background: #FDF3F2;
+  border-color: var(--alert);
+  color: var(--alert);
+}
+
+.price-badge--upcoming {
+  background: #FBF6EC;
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.notice-badge--version {
+  font-variant-numeric: tabular-nums;
+  color: var(--body);
+}
+
+.notice-meta-table {
+  margin-bottom: var(--space-6);
+}
+
+.notice-relations {
+  margin: var(--space-6) 0;
+  padding: var(--space-4) var(--space-5);
+  background: var(--mist);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.notice-relations h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1rem;
+}
+
+.notice-relations ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.notice-relations li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.notice-relation__tag {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--brand);
+  padding: 1px 8px;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.notice-list .notice-expiry {
+  font-size: var(--text-meta);
+  color: var(--body);
+  margin-left: var(--space-3);
+}
+
+.price-box {
+  padding: var(--space-5);
+  background: var(--mist);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.price-box h2 {
+  margin-top: 0;
+}
+
+.price-box__active-list {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.price-card {
+  padding: var(--space-4);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.price-card--expired {
+  border-color: var(--alert);
+}
+
+.price-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.price-card__grade {
+  font-size: var(--text-meta);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.price-box__quote {
+  margin: 0 0 var(--space-2);
+  font-size: 1.375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.price-box__valid,
+.price-box__note,
+.price-box__disclaimer {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-meta);
+  color: var(--body);
+}
+
+.price-box__disclaimer {
+  margin-top: var(--space-4);
+  margin-bottom: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.price-history {
+  margin-top: var(--space-4);
+}
+
+.price-history summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--brand);
+  padding: var(--space-2) 0;
+}
+
+.price-history__table {
+  margin-top: var(--space-3);
+  background: var(--paper);
+}

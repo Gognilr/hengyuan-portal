@@ -63,6 +63,7 @@ GroupCore\Roles::register();
 GroupCore\AuditLog::hook();
 GroupCore\Materials::hook();
 GroupCore\Editorial::register();
+GroupCore\Prices::register();
 GroupCore\Leads::register();
 GroupCore\Expiry::register();
 GroupCore\Seo::register();

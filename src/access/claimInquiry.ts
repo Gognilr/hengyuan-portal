@@ -9,9 +9,12 @@ const scoped = `EXISTS (SELECT 1 FROM users u WHERE u.id=? AND (
     AND (u.role='site_admin' OR (u.role='business' AND inquiries.category='inquiry')
       OR (u.role='hr' AND inquiries.category='career') OR (u.role='compliance' AND inquiries.category='complaint'))
   )))`
+function isExecutor(value:unknown): value is Pick<SQLiteAdapter['client'],'execute'> {
+  return value!==null && typeof value==='object' && 'execute' in value && typeof value.execute==='function'
+}
 export async function claimInquiry(payload: Payload, actorId: number, id: number) {
-  const client=(payload.db as Partial<Pick<SQLiteAdapter,'client'>>).client
-  if(!client || typeof client.execute!=='function')throw Error('R1_SQLITE_REQUIRED')
+  const client:unknown=payload.db.client
+  if(!isExecutor(client))throw Error('R1_SQLITE_REQUIRED')
   const change=await client.execute({sql:`UPDATE inquiries SET status='processing',
     claimed_by=?,claimed_by_name=(SELECT display_name FROM users WHERE id=?),
     claimed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')

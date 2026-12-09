@@ -54,10 +54,14 @@ with sync_playwright() as pw:
    assert tx.value.ok,(tx.value.status,tx.value.url)
    sel=tx.value.request.post_data_json['selection'];assert sel['gradeCodes']==['C-A','C-C'] and sel['applicationId'] and sel['locale']=='en'
    if os.getenv('X1_VERIFY_SELECTION')=='1':
-    back=b.new_context();assert back.request.post(base+'/api/users/login',data={'email':'desk-x1@example.invalid','password':secret['password']},timeout=180000).ok
-    from urllib.parse import urlencode
-    rows=back.request.get(base+'/api/inquiries?'+urlencode({'where[contactName][equals]':'Fixture contact','sort':'-createdAt','limit':1,'depth':0})).json()['docs']
-    saved=rows[0]['selection'];assert str(saved['productId'])==sel['productId'] and saved['gradeCodes']==sel['gradeCodes'] and saved['applicationId']==sel['applicationId'] and saved['applicationLabel']==use and saved['locale']=='en'
+    back=b.new_context();back.route('**/*',lambda r:r.continue_() if r.request.url.startswith((base+'/','data:','blob:')) else r.abort());assert back.request.post(base+'/api/users/login',data={'email':'desk-x1@example.invalid','password':secret['password']},timeout=180000).ok
+    # The path /api/inquiries is deliberately POST-only for public intake, not an admin list API.
+    # Follow the authorized work queue to a specific record rather than querying that path as a list.
+    desk=back.new_page();desk.goto(base+'/admin',wait_until='networkidle',timeout=180000)
+    row=desk.locator('.hy-table tbody tr').filter(has_text='Fixture contact');expect(row).to_have_count(1)
+    authorized_detail=row.locator('a').first.get_attribute('href');rid=authorized_detail.split('/')[-1];assert rid.isdigit()
+    rec=back.request.get(base+'/api/inquiries/'+rid+'?depth=0');assert rec.ok,(rec.status,'authorized detail unavailable')
+    saved=rec.json()['selection'];assert str(saved['productId'])==sel['productId'] and saved['gradeCodes']==sel['gradeCodes'] and saved['applicationId']==sel['applicationId'] and saved['applicationLabel']==use and saved['locale']=='en'
     assert back.request.get(base+'/api/users/me').ok;back.close();record('authorized business desk received exact canonical product, grade order and application')
    expect(p.locator('#inquiry [role=status]')).to_be_visible(); snap(p,'receipt-redacted',[p.locator('#inquiry .font-mono')])
   p.get_by_role('link',name=re.compile('Back to filtered materials|返回当前选材结果')).click()

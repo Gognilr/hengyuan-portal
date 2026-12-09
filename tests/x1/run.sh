@@ -8,6 +8,7 @@ chmod 700 "$work"
 # The fixture's own checks require a private subdirectory of the OS temporary directory.
 port=$(node -e "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
 origin="http://127.0.0.1:$port"
+export CIRCLE_NODE_TOTAL="${CIRCLE_NODE_TOTAL:-2}"
 export PORTAL_PROFILE=demo NODE_ENV=development DATABASE_URI="file:$work/hengyuan-demo.sqlite" PORTAL_DEMO_DIR="$work" PORTAL_MEDIA_DIR="$work/media"
 export PAYLOAD_SECRET="$(node -e "console.log(require('node:crypto').randomBytes(40).toString('hex'))")" NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_APP_URL="$origin"
 # Only a fresh dedicated artifact output may persist. Never copy test DB, cookie, password or receipt secret.
@@ -18,7 +19,10 @@ cleanup(){ if [[ -n "$server" ]];then kill "$server" 2>/dev/null || true; wait "
 trap cleanup EXIT
 node --import tsx --test tests/x1/materials.test.ts
 node --import tsx tests/x1/fixture.ts "$work"
-node node_modules/next/dist/bin/next dev -H 127.0.0.1 -p "$port" > "$work/next.log" 2>&1 &
+# Build from this checkout on every acceptance run; never trust an earlier SHA's .next.
+NODE_ENV=production node node_modules/next/dist/bin/next build
+export NODE_ENV=production
+node node_modules/next/dist/bin/next start -H 127.0.0.1 -p "$port" > "$work/next.log" 2>&1 &
 server=$!
 for _ in $(seq 1 120);do if grep -q 'Ready in' "$work/next.log";then break;fi; kill -0 "$server"; sleep 1;done
 grep -q 'Ready in' "$work/next.log"

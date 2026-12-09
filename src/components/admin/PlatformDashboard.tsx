@@ -36,7 +36,7 @@ const ROLE_LABELS: Record<string, string> = {
   super_admin: '平台超级管理员',
   site_admin: '子公司管理员',
   site_editor: '子公司内容编辑',
-  business:'商务经办', hr:'人力资源', compliance:'合规经办', procurement:'采购经办', business:'商务专员', hr:'招聘专员', compliance:'合规专员', procurement:'招采专员',
+   business:'商务专员', hr:'招聘专员', compliance:'合规专员', procurement:'招采专员',
 }
 
 const CATEGORY_LABELS: Record<string, { label: string; color: string; bg: string }> = {

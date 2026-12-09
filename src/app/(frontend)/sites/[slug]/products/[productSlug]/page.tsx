@@ -29,7 +29,7 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ slug: string; productSlug: string }>
-  searchParams: Promise<{ lang?: string; use?: string; q?: string; grade?: string | string[] }>
+  searchParams: Promise<{ lang?: string; use?: string; app?:string; q?: string; grade?: string | string[] }>
 }): Promise<Metadata> {
   const { slug, productSlug } = await params
   const sp = await searchParams
@@ -49,7 +49,7 @@ export default async function ProductDetailPage({
   searchParams,
 }: {
   params: Promise<{ slug: string; productSlug: string }>
-  searchParams: Promise<{ lang?: string; use?: string; q?: string; grade?: string | string[] }>
+  searchParams: Promise<{ lang?: string; use?: string; app?:string; q?: string; grade?: string | string[] }>
 }) {
   const { slug, productSlug } = await params
   const sp = await searchParams
@@ -86,7 +86,7 @@ export default async function ProductDetailPage({
   if (site.slug === 'hytcl') return <div>
     <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={false}/>
     <main><MaterialWorkbench site={site} lang={lang} product={publicMaterial(product)} initialUse={typeof sp.use==='string'?sp.use:''} initialQuery={typeof sp.q==='string'?sp.q:''}
-      initialGrades={Array.isArray(sp.grade)?sp.grade:sp.grade?[sp.grade]:[]}
+      applicationId={typeof sp.app==='string'?sp.app:''} initialGrades={Array.isArray(sp.grade)?sp.grade:sp.grade?[sp.grade]:[]}
       approvedPrices={site.enabledModules?.prices!==false && relatedPrices.length>0 ? <section aria-label={lang==='en'?'Approved price records':'核准报价记录'}><PriceTrendChart prices={[...relatedPrices,...pricesData.archived.filter((pr)=>String(typeof pr.product==='object'&&pr.product!==null?pr.product.id:pr.product)===String(product.id))]} theme={site.theme} lang={lang}/></section>:null}
       document={<OriginalDownload row={product} endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}/></main>
     <SiteFooter site={site} allSites={allSites} lang={lang}/>

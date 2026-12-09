@@ -17,12 +17,28 @@ export function catalogueHref(site:string, lang:LocaleCode, use='', keyword='') 
   if (keyword) q.set('q',keyword)
   return '/sites/'+encodeURIComponent(site)+'/products'+(q.size?'?'+q:'')
 }
-export function materialHref(site:string, p:Material, lang:LocaleCode, use='', keyword='') {
+export function materialHref(site:string, p:Material, lang:LocaleCode, use='', keyword='', applicationId='') {
   const [path,qs]=catalogueHref(site,lang,use,keyword).split('?')
-  return path+'/'+encodeURIComponent(p.slug)+(qs?'?'+qs:'')
+  const params=new URLSearchParams(qs); if(applicationId) params.set('app',applicationId)
+  return path+'/'+encodeURIComponent(p.slug)+(params.size?'?'+params:'')
 }
 export function applications(products:Material[]):string[] {
   return Array.from(new Set(products.flatMap(p=>(p.applications||[]).map(a=>(a.label||'').trim()).filter(Boolean))))
+}
+/** A Payload array row ID survives localization. Group duplicates by the label in the current locale. */
+export function applicationFacets(products:Material[]) {
+  const byLabel=new Map<string,{key:string;label:string}>()
+  for(const p of products)for(const a of p.applications||[]) {
+    const label=a.label?.trim(),key=a.id
+    if(!label||!key)continue
+    const prev=byLabel.get(label)
+    if (!prev || key<prev.key) byLabel.set(label,{key,label})
+  }
+  return [...byLabel.values()]
+}
+export function facetLabel(products:Material[],key:string) {
+  for(const p of products) for(const a of p.applications||[]) if(a.id===key)return a.label?.trim()||''
+  return ''
 }
 export function materialFilter(products:Material[], use:string, keyword:string) {
   const q=keyword.trim().toLocaleLowerCase()

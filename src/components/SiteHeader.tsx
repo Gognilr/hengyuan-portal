@@ -31,6 +31,8 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
   const [scrolled, setScrolled] = useState(!overlayHero)
   const [openDropdown, setOpenDropdown] = useState<number | null>(null)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [interactive,setInteractive]=useState(false)
+  useEffect(()=>setInteractive(true),[])
   const [searchOpen, setSearchOpen] = useState(false)
   const [siteMenuOpen, setSiteMenuOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -233,7 +235,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
             {mods.search !== false && (
               <button
                 type="button"
-                ref={searchTrigger}
+                ref={searchTrigger} disabled={!interactive}
                 aria-haspopup="dialog"
                 onClick={() => setSearchOpen(true)}
                 aria-label={lang === 'en' ? 'Search' : '全站搜索'}

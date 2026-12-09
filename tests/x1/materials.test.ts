@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {materialFilter,applications,materialHref,gradeChoices,gradeValue,publicMaterial,type Material} from '../../src/components/pilot/materials'
+import {materialFilter,applications,applicationFacets,facetLabel,materialHref,gradeChoices,gradeValue,publicMaterial,type Material} from '../../src/components/pilot/materials'
 import {pendingLink,pendingFilter,pendingWork} from '../../src/components/admin/pendingInquiries'
 const m:Material={id:17,slug:'synthetic',seriesCode:'G',name:'样品',applications:[{id:'1',label:'A&B'}],
   grades:[{gradeCode:'G1'},{gradeCode:'G2'}],specMatrix:[{indicator:'指标',unit:'μm',gradeValues:[{value:'0'},{value:'≤ 5'}]}]}
 test('catalogue filters, deep-link encoding, exact order and literal values',()=>{
+ assert.deepEqual(applicationFacets([m,m]),[{key:'1',label:'A&B'}]);assert.equal(facetLabel([{...m,applications:[{id:'1',label:'另一种语言'}]}],'1'),'另一种语言')
  assert.deepEqual(applications([m,m]),['A&B']);assert.equal(materialFilter([m],'A&B','g2').length,1);assert.equal(materialFilter([m],'X','g2').length,0)
  assert.deepEqual(gradeChoices(m,['G2','G2','unknown','G1']),['G2','G1'])
  assert.equal(gradeValue(m,m.specMatrix![0],'G1'),'0');assert.equal(gradeValue(m,m.specMatrix![0],'G2'),'≤ 5');assert.equal(gradeValue(m,m.specMatrix![0],'?'),null)

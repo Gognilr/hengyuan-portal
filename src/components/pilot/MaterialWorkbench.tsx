@@ -1,16 +1,18 @@
 'use client'
-import React, {useState, type ReactNode} from 'react'
+import React, {useState, useEffect, type ReactNode} from 'react'
 import { ArrowLeft, ArrowDownRight } from 'lucide-react'
 import { InquirySection } from '../InquirySection'
 import type { LocaleCode } from '../../lib/format'
 import { catalogueHref, gradeChoices, gradeValue, type Material } from './materials'
 import s from './pilot.module.css'
 
-interface Props {site:React.ComponentProps<typeof InquirySection>['site']; lang:LocaleCode; product:Material; document:ReactNode; approvedPrices?:ReactNode; initialUse?:string; initialQuery?:string; initialGrades?:string[]}
-export function MaterialWorkbench({site,lang,product:p,document:doc,approvedPrices,initialUse='',initialQuery='',initialGrades=[]}:Props) {
+interface Props {site:React.ComponentProps<typeof InquirySection>['site']; lang:LocaleCode; product:Material; document:ReactNode; approvedPrices?:ReactNode; initialUse?:string; applicationId?:string; initialQuery?:string; initialGrades?:string[]}
+export function MaterialWorkbench({site,lang,product:p,document:doc,approvedPrices,initialUse='',applicationId='',initialQuery='',initialGrades=[]}:Props) {
   const en=lang==='en', grades=p.grades||[],rows=p.specMatrix||[]
+  const [ready,setReady]=useState(false)
+  useEffect(()=>setReady(true),[])
   const [picked,setPicked]=useState(()=>initialGrades.length?gradeChoices(p,initialGrades):gradeChoices(p,grades.map(g=>g.gradeCode)))
-  const use=(p.applications||[]).find(a=>a.label?.trim()===initialUse)
+  const use=(p.applications||[]).find(a=>a.id===applicationId)
   const select=(i:number,code:string)=>{
     const next=gradeChoices(p,i===0?[code,picked[1]]:[picked[0],code])
     setPicked(next)
@@ -25,8 +27,8 @@ export function MaterialWorkbench({site,lang,product:p,document:doc,approvedPric
       <h1>{p.name}</h1><p className={s.lede}>{p.summary}</p>
       {use&&<p className={s.context}>{en?'Selected application: ':'当前用途：'}{use.label}</p>}
       <div className={s.workhead}><div><span className={s.kicker}>01 / {en?'Comparison':'参数核对'}</span><h2>{en?'Compare grades':'牌号对照'}</h2></div>{p.standardCode&&<p>{en?'Standard: ':'执行标准：'}{p.standardCode}</p>}</div>
-      {grades.length>0?<><div className={s.filters}>{[0,1].map((i)=><label key={i}>{i===0?(en?'First grade':'第一牌号'):(en?'Compare with (optional)':'对照牌号（可不选）')}
-        <select disabled={i===1&&grades.length<2} value={picked[i]||''} onChange={e=>select(i,e.target.value)}>{(i===1||!picked[i])&&<option value="">{en?'No grade selected':'未选择'}</option>}
+      {grades.length>0?<><div className={s.filters}>{[0,1].map((i)=><label key={i}><span id={'hy-grade-label-'+i}>{i===0?(en?'First grade':'第一牌号'):(en?'Compare with (optional)':'对照牌号（可不选）')}</span>
+        <select aria-labelledby={'hy-grade-label-'+i} disabled={!ready || (i===1&&grades.length<2)} value={picked[i]||''} onChange={e=>select(i,e.target.value)}>{(i===1||!picked[i])&&<option value="">{en?'No grade selected':'未选择'}</option>}
         {grades.map(g=><option key={g.gradeCode} disabled={g.gradeCode===picked[1-i]}>{g.gradeCode}</option>)}</select></label>)}</div>
       {picked.length>0&&rows.length>0?<table className={s.matrix}><caption>{en?'Published specifications; a dash means not supplied, not zero.':'已发布的规格参数；横线表示未提供，不代表零。'}</caption>
         <thead><tr><th scope="col">{en?'Parameter / unit':'指标 / 单位'}</th>{picked.map(code=><th scope="col" key={code}>{code}</th>)}</tr></thead>

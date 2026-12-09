@@ -1,7 +1,7 @@
 import React from 'react'
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
 import type { LocaleCode } from '../../lib/format'
-import { applications, catalogueHref, type Material } from './materials'
+import { applicationFacets, catalogueHref, type Material } from './materials'
 import styles from './pilot.module.css'
 
 // The drawing is a brand illustration, not a micrograph, plant, scale or product measurement.
@@ -15,7 +15,7 @@ function SectionDrawing() {
     </g></svg>
 }
 export function MaterialHome({site,lang,products}: {site:{slug:string;shortName?:string|null;name:string};lang:LocaleCode;products:Material[]}) {
-  const en=lang==='en', uses=applications(products)
+  const en=lang==='en', uses=applicationFacets(products)
   return <header className={styles.hero} lang={en?'en':'zh-CN'}>
     <div className={styles.shell}><div className={styles.eyebrow}>{site.shortName||site.name}<span aria-hidden="true"> / </span>{en?'Material selection':'材料选型'}</div>
       <div className={styles.heroGrid}><div><h1>{en?'Carbon materials for your application':'从用途开始，选择碳材料'}</h1>
@@ -23,7 +23,7 @@ export function MaterialHome({site,lang,products}: {site:{slug:string;shortName?
         <a href={catalogueHref(site.slug,lang)+'#material-finder'} className={styles.action}>{en?'Find by application':'按用途选材'} <ArrowDownRight aria-hidden="true" size={18}/></a></div>
         <figure className={styles.drawing}><SectionDrawing/><figcaption>{en?'LAYER STUDY / Concept illustration':'层构图 / 设计示意，非实物图'}</figcaption></figure>
       </div>
-      {uses.length>0&&<nav className={styles.useRail} aria-label={en?'Applications':'应用入口'}><small>{en?'Applications':'应用入口'}</small>{uses.slice(0,5).map(u=><a key={u} href={catalogueHref(site.slug,lang,u)+'#material-finder'}>{u}<ArrowUpRight aria-hidden="true" size={14}/></a>)}</nav>}
+      {uses.length>0&&<nav className={styles.useRail} aria-label={en?'Applications':'应用入口'}><small>{en?'Applications':'应用入口'}</small>{uses.slice(0,5).map(u=><a key={u.key} href={catalogueHref(site.slug,lang,u.key)+'#material-finder'}>{u.label}<ArrowUpRight aria-hidden="true" size={14}/></a>)}</nav>}
     </div>
   </header>
 }

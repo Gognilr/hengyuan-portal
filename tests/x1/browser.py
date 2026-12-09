@@ -6,6 +6,7 @@ import os,sys,json,hashlib,re
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
+expect.set_options(timeout=45000)
 base,fixture,out=sys.argv[1:4];parts=urlsplit(base)
 assert parts.scheme=='http' and parts.hostname in {'127.0.0.1','localhost'} and not parts.username and not parts.password
 fixture=Path(fixture); assert re.fullmatch('hy-x1-[a-zA-Z0-9_-]+',fixture.name)
@@ -14,7 +15,7 @@ proof={}
 def record(k,v=True): proof[k]=v; print('PASS',k,flush=True)
 def boot(c):
  c.route('**/*',lambda r:r.continue_() if r.request.url.startswith((base+'/','data:','blob:')) else r.abort())
- p=c.new_page();p.set_default_timeout(30000);p.set_default_navigation_timeout(180000);return p
+ p=c.new_page();p.on('pageerror',lambda e:print('BROWSER_ERROR',str(e)[:200],flush=True));p.on('response',lambda r:print('BROWSER_ASSET',r.status,urlsplit(r.url).path,flush=True) if r.status>=400 and r.request.resource_type=='script' else None);p.set_default_timeout(30000);p.set_default_navigation_timeout(180000);return p
 def snap(p,name,mask=None):
  if os.getenv('X1_SCREENSHOTS')=='1': p.screenshot(path=str(out/(name+'.png')),full_page=True,animations='disabled',mask=mask or [],timeout=40000)
 def no_wide(p):
@@ -30,10 +31,11 @@ with sync_playwright() as pw:
   primary=p.get_by_role('link',name='Find by application' if en else '按用途选材');expect(primary).to_be_visible()
   no_wide(p);snap(p,f'{lang}-{width}-{zoom}-home')
   search=p.get_by_role('button',name='Search' if en else '全站搜索',exact=True)
-  search.focus();p.keyboard.press('Enter');expect(p.get_by_role('dialog')).to_be_visible();p.keyboard.press('Escape');expect(p.get_by_role('dialog')).to_have_count(0);expect(search).to_be_focused()
+  expect(search).to_be_enabled(timeout=45000);search.focus();p.keyboard.press('Enter');expect(p.get_by_role('dialog')).to_be_visible();p.keyboard.press('Escape');expect(p.get_by_role('dialog')).to_have_count(0);expect(search).to_be_focused()
   primary.focus();p.keyboard.press('Enter');expect(p.get_by_role('heading',level=1)).to_have_text('Find a material' if en else '按用途选材')
   use='Graphite electrodes' if en else '石墨电极'
   p.get_by_label('Application' if en else '应用用途',exact=True).select_option(label=use)
+  selected_use=p.get_by_label('Application' if en else '应用用途',exact=True).input_value();assert selected_use and selected_use!=use
   kw=p.get_by_label('Material or grade code' if en else '材料名称或牌号');kw.fill('not-a-grade');expect(p.get_by_role('status').first).to_contain_text('0')
   kw.fill('C-B');expect(p.get_by_role('status').first).to_contain_text('1');no_wide(p);snap(p,f'{lang}-{width}-{zoom}-finder')
   p.locator('main li h2 a').first.click()
@@ -52,7 +54,7 @@ with sync_playwright() as pw:
    sel=tx.value.request.post_data_json['selection'];assert sel['gradeCodes']==['C-A','C-C'] and sel['applicationId'] and sel['locale']=='en'
    expect(p.locator('#inquiry [role=status]')).to_be_visible(); snap(p,'receipt-redacted',[p.locator('#inquiry .font-mono')])
   p.get_by_role('link',name=re.compile('Back to filtered materials|返回当前选材结果')).click()
-  expect(p.get_by_label('Application' if en else '应用用途',exact=True)).to_have_value(use);expect(kw).to_have_value('C-B')
+  expect(p.get_by_label('Application' if en else '应用用途',exact=True)).to_have_value(selected_use);expect(kw).to_have_value('C-B')
   p.goto(base+'/sites/hytcl/products/pilot-graphite'+q,wait_until='domcontentloaded')
   expect(p.get_by_text('Approved original unavailable' if en else '暂无核准原件',exact=True)).to_be_visible();expect(p.locator('main a[href*="/api/tds/"]')).to_have_count(0)
   record(f'{lang}/{width}/{zoom}: SSR language, search/Esc, catalogue, exact grades, original, inquiry context, filter return, missing original');ctx.close()

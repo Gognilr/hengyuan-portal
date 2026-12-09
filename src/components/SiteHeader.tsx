@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import headerStyles from './SiteHeader.module.css'
 import { usePathname, useSearchParams } from 'next/navigation'
 import {
   ChevronDown,
@@ -127,11 +128,11 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
             : '1px solid rgba(255,255,255,0.12)',
         }}
       >
-        <div className="mx-auto flex h-20 max-w-[1440px] items-center justify-between px-6 lg:px-10">
+        <div className={headerStyles.bar+' mx-auto flex h-20 max-w-[1440px] items-center justify-between px-6 lg:px-10'}>
           {/* 左侧品牌标识 */}
           <Link
             href={resolveSiteHref(site.slug, '/', lang)}
-            className="flex items-center gap-3.5 group"
+            className={headerStyles.brand+' flex items-center gap-3.5 group'}
           >
             {logoUrl ? (
               <img src={logoUrl} alt={site.shortName} className="h-9 w-auto object-contain" />
@@ -150,7 +151,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
                 {site.shortName}
               </span>
               <span
-                className="text-[10px] font-medium uppercase tracking-[0.18em] mt-0.5"
+                className={headerStyles.domain+' text-[10px] font-medium uppercase tracking-[0.18em] mt-0.5'}
                 style={{ opacity: solidHeader ? 0.65 : 0.78 }}
               >
                 {site.domain}
@@ -231,7 +232,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
           </nav>
 
           {/* 右侧工具区：搜索、中英切换、集团矩阵、移动端菜单 */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className={headerStyles.tools+' flex items-center gap-2 sm:gap-3'}>
             {mods.search !== false && (
               <button
                 type="button"

@@ -18,6 +18,7 @@ try {
  const site=await db.create({collection:'sites',...opts,data:{slug:'hytcl',theme:'industrial-blue-dark',domain:'hytcl.example.invalid',name:'恒源碳材 · 合成验收',shortName:'碳材验收站',_status:'published',siteStatus:'active'}})
  await db.update({collection:'sites',id:site.id,...opts,locale:'en',data:{name:'Carbon materials · synthetic pilot',shortName:'Materials pilot',_status:'published'}})
  await db.create({collection:'users',...opts,data:{email:'desk-x1@example.invalid',displayName:'试点商务经办',role:'business' as any,password,sites:[site.id]}})
+ await db.create({collection:'users',...opts,data:{email:'peer-x1@example.invalid',displayName:'第二位试点经办',role:'business' as any,password,sites:[site.id]}})
  execFileSync('python',['tests/t1/make-pdf.py',dir])
  const media=await db.create({collection:'media',...opts,filePath:join(dir,'source.pdf'),data:{site:site.id,alt:'合成核准资料',purpose:'editorial',visibility:'private'} as any})
  const hash=createHash('sha256').update(readFileSync(join(dir,'source.pdf'))).digest('hex')

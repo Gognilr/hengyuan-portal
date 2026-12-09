@@ -19,10 +19,11 @@ def boot(c):
 def snap(p,name,mask=None):
  if os.getenv('X1_SCREENSHOTS')=='1': p.screenshot(path=str(out/(name+'.png')),full_page=True,animations='disabled',mask=mask or [],timeout=40000)
 def no_wide(p):
- assert p.evaluate('document.documentElement.scrollWidth <= innerWidth+1'),p.evaluate('[innerWidth,document.documentElement.scrollWidth]')
+ assert p.evaluate('document.documentElement.scrollWidth <= innerWidth+1'),p.evaluate("""() => ({width:innerWidth,scroll:document.documentElement.scrollWidth,elements:[...document.body.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&!e.closest('nextjs-portal')).slice(0,16).map(e=>[e.tagName,e.className?.baseVal||String(e.className).slice(0,52),Math.round(e.getBoundingClientRect().right)])})""")
 with sync_playwright() as pw:
- b=pw.chromium.launch(executable_path=os.getenv('X1_CHROMIUM') or None,args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'])
- for lang,width,zoom in [('en',1440,100),('zh',390,100),('en',390,200)]:
+ for lang,width,zoom in [('en',1440,100),('zh',390,100),('en',390,200),('zh',390,200)]:
+  if os.getenv('X1_CASE') and os.getenv('X1_CASE')!=f'{lang}/{width}/{zoom}':continue
+  b=pw.chromium.launch(executable_path=os.getenv('X1_CHROMIUM') or None,args=['--no-sandbox','--no-zygote','--renderer-process-limit=2','--disable-dev-shm-usage','--disable-gpu'])
   en=lang=='en';ctx=b.new_context(viewport={'width':width,'height':900},reduced_motion='reduce',locale='en' if en else 'zh-CN')
   p=boot(ctx); q='?lang=en' if en else ''
   if zoom!=100: ctx.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='200%')")
@@ -52,11 +53,16 @@ with sync_playwright() as pw:
    with p.expect_response(lambda r:r.url.endswith('/api/inquiries') and r.request.method=='POST') as tx: form.get_by_role('button',name=re.compile('Submit')).click()
    assert tx.value.ok,(tx.value.status,tx.value.url)
    sel=tx.value.request.post_data_json['selection'];assert sel['gradeCodes']==['C-A','C-C'] and sel['applicationId'] and sel['locale']=='en'
+   if os.getenv('X1_VERIFY_SELECTION')=='1':
+    back=b.new_context();assert back.request.post(base+'/api/users/login',data={'email':'desk-x1@example.invalid','password':secret['password']},timeout=180000).ok
+    from urllib.parse import urlencode
+    rows=back.request.get(base+'/api/inquiries?'+urlencode({'where[contactName][equals]':'Fixture contact','sort':'-createdAt','limit':1,'depth':0})).json()['docs']
+    saved=rows[0]['selection'];assert str(saved['productId'])==sel['productId'] and saved['gradeCodes']==sel['gradeCodes'] and saved['applicationId']==sel['applicationId'] and saved['applicationLabel']==use and saved['locale']=='en'
+    assert back.request.get(base+'/api/users/me').ok;back.close();record('authorized business desk received exact canonical product, grade order and application')
    expect(p.locator('#inquiry [role=status]')).to_be_visible(); snap(p,'receipt-redacted',[p.locator('#inquiry .font-mono')])
   p.get_by_role('link',name=re.compile('Back to filtered materials|返回当前选材结果')).click()
   expect(p.get_by_label('Application' if en else '应用用途',exact=True)).to_have_value(selected_use);expect(kw).to_have_value('C-B')
   p.goto(base+'/sites/hytcl/products/pilot-graphite'+q,wait_until='domcontentloaded')
   expect(p.get_by_text('Approved original unavailable' if en else '暂无核准原件',exact=True)).to_be_visible();expect(p.locator('main a[href*="/api/tds/"]')).to_have_count(0)
-  record(f'{lang}/{width}/{zoom}: SSR language, search/Esc, catalogue, exact grades, original, inquiry context, filter return, missing original');ctx.close()
- b.close()
-(out/'x1-browser.json').write_text(json.dumps(proof,ensure_ascii=False,indent=2))
+  record(f'{lang}/{width}/{zoom}: SSR language, search/Esc, catalogue, exact grades, original, inquiry context, filter return, missing original');ctx.close();b.close()
+(out/('x1-browser-'+os.getenv('X1_CASE','all').replace('/','-')+'.json')).write_text(json.dumps(proof,ensure_ascii=False,indent=2))

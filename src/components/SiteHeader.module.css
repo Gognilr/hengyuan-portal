@@ -1,0 +1,11 @@
+@media(max-width:48rem){
+  .bar{padding-inline:clamp(8px,4vw,20px);min-height:64px;height:auto;gap:8px}
+  .brand{min-width:0;gap:8px;overflow-wrap:anywhere;flex:1 1 auto}
+  .brand>div:first-child:not(:last-child),.brand>img{flex:none;width:36px;height:36px}
+  .brand>div:last-child{min-width:0}
+  .domain{display:none}
+  .tools{flex:0 0 auto;gap:4px}
+  .tools>button,.tools>a{height:auto;min-height:44px;min-width:44px;padding:4px;justify-content:center}
+  .tools a svg{display:none}
+  .tools button>svg{width:20px;height:20px}
+}

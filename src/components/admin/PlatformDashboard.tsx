@@ -1,5 +1,6 @@
 import React from 'react'
 import type { Payload } from 'payload'
+import {ClaimInquiry} from './ClaimInquiry'
 import {pendingLink,pendingWork} from './pendingInquiries'
 import { getUserSiteIds, isSuperAdmin, type TenantUser } from '../../access/tenantAccess'
 
@@ -417,8 +418,9 @@ export async function PlatformDashboard(props: DashboardProps) {
                     </td>
                     <td>
                       <a href={`/admin/collections/inquiries/${item.id}`} className="hy-row-link">
-                        受理查看
+                        查看工单
                       </a>
+                      {canReadLeads && <ClaimInquiry id={item.id} currentlyNew={item.status==='new'} byName={item.claimedByName} claimedAt={item.claimedAt}/>}
                     </td>
                   </tr>
                 )

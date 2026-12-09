@@ -8,7 +8,7 @@ assert urlsplit(base).scheme=='http' and urlsplit(base).hostname in {'127.0.0.1'
 fixture=Path(fixture);assert re.fullmatch('hy-x1-[a-zA-Z0-9_-]+',fixture.name)
 pw=json.loads((fixture/'session.json').read_text())['password']
 with sync_playwright() as w:
- b=w.chromium.launch(executable_path=os.getenv('X1_CHROMIUM') or None,args=['--no-sandbox','--disable-gpu','--disable-dev-shm-usage'])
+ b=w.chromium.launch(executable_path=os.getenv('X1_CHROMIUM') or None,args=['--no-sandbox','--no-zygote','--renderer-process-limit=2','--disable-gpu','--disable-dev-shm-usage'])
  c=b.new_context(viewport={'width':1440,'height':900})
  c.route('**/*',lambda r:r.continue_() if r.request.url.startswith((base+'/','data:','blob:')) else r.abort())
  login=c.request.post(base+'/api/users/login',data={'email':'desk-x1@example.invalid','password':pw},timeout=180000)
@@ -23,5 +23,21 @@ with sync_playwright() as w:
  widget.get_by_role('link').click();expect(p.get_by_text('最早一张待办',exact=True)).to_be_visible(timeout=45000)
  expect(p.get_by_text('已办结合成记录',exact=True)).to_have_count(0)
  print('PASS real Payload business dashboard: oldest of 51 = 1, row visible; same drilldown excludes newer resolved work.',flush=True)
+ if os.getenv('X1_VERIFY_CLAIM')=='1':
+  # Open independent sessions before either acts; both see the same original pending item.
+  other=b.new_context()
+  assert other.request.post(base+'/api/users/login',data={'email':'peer-x1@example.invalid','password':pw},timeout=120000).ok
+  peer=other.new_page();peer.set_default_navigation_timeout(180000)
+  peer.goto(base+'/admin',wait_until='domcontentloaded');peer_claim=peer.locator('.hy-table').get_by_role('button',name='认领',exact=True);expect(peer_claim).to_be_visible()
+  p.goto(base+'/admin',wait_until='domcontentloaded')
+  with p.expect_response(lambda r:r.url.endswith('/claim') and r.request.method=='POST') as received: p.locator('.hy-table').get_by_role('button',name='认领',exact=True).click()
+  response=received.value;assert response.status==200; result=response.json();assert result['ok'] and result['status']=='processing' and result['claimedAt']
+  with peer.expect_response(lambda r:r.url.endswith('/claim') and r.request.method=='POST') as rejected: peer_claim.click()
+  assert rejected.value.status==409
+  record_id=urlsplit(response.url).path.rstrip('/').split('/')[-2]
+  row=c.request.get(base+'/api/inquiries/'+record_id+'?depth=0').json()
+  assert row['status']=='processing' and row['claimedAt']==result['claimedAt'] and row['claimedBy']==result['claimedBy']
+  assert c.request.get(base+'/api/users/me').json()['user']['id']==result['claimedBy']
+  other.close();print('PASS first actual operator owns persisted claim; stale second operator cannot replace them.',flush=True)
  # No raw receipt tokens in screenshots/logs.
  b.close()

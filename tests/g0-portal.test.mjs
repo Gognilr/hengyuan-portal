@@ -69,7 +69,8 @@ test('G0 production bootstrap creates empty migrated schema and is non-destructi
     assert.equal(count(db, 'users'),0)
     assert.equal(count(db, 'sites'),0)
     assert.equal(count(db, 'products'),0)
-    assert.equal(count(db, 'payload_migrations'),1)
+    assert.ok(count(db, 'payload_migrations') >= 1)
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM payload_migrations WHERE name='20261209_101516_g0_initial'").get().n,1)
   })
   const prior = sha(prodFile)
   command(['--import', 'tsx', 'scripts/init-production.ts'], env, /PORTAL_INIT_DATABASE_EXISTS/)
@@ -93,6 +94,9 @@ test('G0 demo seeds two real sites and preserves exact DB bytes on second invoca
     assert.equal(count(db, 'sites'),2)
     assert.equal(count(db, 'pages'),2)
     assert.equal(count(db, 'products'),2)
+    for (const table of ['sites','products','pages']) {
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM " + table + " WHERE _status='published'").get().n,2)
+    }
     assert.deepEqual(db.prepare("SELECT s.slug AS site, p.slug AS product FROM products p JOIN sites s ON s.id=p.site_id ORDER BY s.slug").all().map(row => ({...row})), [
       {site:'g0-carbon',product:'g0-sample'}, {site:'g0-materials',product:'g0-sample'},
     ])

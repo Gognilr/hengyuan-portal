@@ -31,14 +31,14 @@ try {
       const site = await payload.create({
         collection: 'sites', locale: 'zh',
         data: {
-          slug: fixture.slug, domain: fixture.slug + '.example.invalid', siteStatus: 'active',
+          slug: fixture.slug, domain: fixture.slug + '.example.invalid', siteStatus: 'active', _status: 'published',
           name: fixture.short, shortName: fixture.short, theme: fixture.theme,
           tagline: '仅用于 G0 合成验收，不代表真实企业或产品',
         },
       })
       await payload.update({
         collection: 'sites', id: site.id, locale: 'en',
-        data: { name: fixture.en, shortName: fixture.en, tagline: 'Synthetic G0 acceptance fixture, not company data' },
+        data: { name: fixture.en, shortName: fixture.en, tagline: 'Synthetic G0 acceptance fixture, not company data', _status: 'published' },
       })
       const page = await payload.create({
         collection: 'pages', locale: 'zh',

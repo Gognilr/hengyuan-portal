@@ -259,6 +259,9 @@ export interface Site {
  */
 export interface Media {
   id: number;
+  site?: (number | null) | Site;
+  visibility?: ('private' | 'public') | null;
+  purpose?: ('editorial' | 'career' | 'supplier' | 'complaint' | 'inquiry') | null;
   alt: string;
   category?: ('photo' | 'tds' | 'notice' | 'brand') | null;
   updatedAt: string;
@@ -611,6 +614,15 @@ export interface ProductCategory {
  */
 export interface Product {
   id: number;
+  /**
+   * 核对正式 PDF 后登记版本、签发日期、附件媒体 ID、原件 SHA-256。四项齐全且文件逐字节匹配才允许下载。撤回请清空摘要。
+   */
+  originalApproval?: {
+    revision?: string | null;
+    issuedAt?: string | null;
+    mediaId?: number | null;
+    sha256?: string | null;
+  };
   site: number | Site;
   category?: (number | null) | ProductCategory;
   seriesCode: string;
@@ -695,6 +707,10 @@ export interface Product {
  */
 export interface Price {
   id: number;
+  publicationState?: ('pending' | 'approved') | null;
+  sourceRef?: string | null;
+  gradeCode?: string | null;
+  unitCode?: string | null;
   site: number | Site;
   product?: (number | null) | Product;
   gradeName: string;
@@ -735,6 +751,15 @@ export interface Post {
   relatedPost?: (number | null) | Post;
   attachments?:
     | {
+        /**
+         * 核对正式 PDF 后登记版本、签发日期、附件媒体 ID、原件 SHA-256。四项齐全且文件逐字节匹配才允许下载。撤回请清空摘要。
+         */
+        originalApproval?: {
+          revision?: string | null;
+          issuedAt?: string | null;
+          mediaId?: number | null;
+          sha256?: string | null;
+        };
         title: string;
         file?: (number | null) | Media;
         externalUrl?: string | null;
@@ -817,13 +842,22 @@ export interface Inquiry {
   createdAt: string;
 }
 /**
- * 统一托管各公司 TDS 技术数据手册、MSDS 安全说明书、ESG 可持续发展报告、企业画册与合规制度文件，自动统计前台下载次数。
+ * 统一托管各公司 TDS 技术数据手册、MSDS 安全说明书、ESG 可持续发展报告、企业画册与合规制度文件。
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "documents".
  */
 export interface Document {
   id: number;
+  /**
+   * 核对正式 PDF 后登记版本、签发日期、附件媒体 ID、原件 SHA-256。四项齐全且文件逐字节匹配才允许下载。撤回请清空摘要。
+   */
+  originalApproval?: {
+    revision?: string | null;
+    issuedAt?: string | null;
+    mediaId?: number | null;
+    sha256?: string | null;
+  };
   site: number | Site;
   category: 'tds' | 'msds' | 'esg' | 'brochure' | 'compliance';
   docCode: string;
@@ -932,6 +966,15 @@ export interface FormSubmission {
  */
 export interface IrReport {
   id: number;
+  /**
+   * 核对正式 PDF 后登记版本、签发日期、附件媒体 ID、原件 SHA-256。四项齐全且文件逐字节匹配才允许下载。撤回请清空摘要。
+   */
+  originalApproval?: {
+    revision?: string | null;
+    issuedAt?: string | null;
+    mediaId?: number | null;
+    sha256?: string | null;
+  };
   site: number | Site;
   category: 'periodic' | 'governance' | 'hrc_filing' | 'esg';
   reportCode: string;
@@ -968,7 +1011,7 @@ export interface Redirect {
 export interface User {
   id: number;
   displayName: string;
-  role: 'super_admin' | 'site_admin' | 'site_editor';
+  role: 'super_admin' | 'site_admin' | 'business' | 'hr' | 'compliance' | 'procurement' | 'site_editor';
   /**
    * 子公司管理员和内容编辑登录后仅可见、仅可维护此处绑定的公司站点数据；平台超级管理员默认拥有全站权限。
    */
@@ -1524,6 +1567,14 @@ export interface ProductCategoriesSelect<T extends boolean = true> {
  * via the `definition` "products_select".
  */
 export interface ProductsSelect<T extends boolean = true> {
+  originalApproval?:
+    | T
+    | {
+        revision?: T;
+        issuedAt?: T;
+        mediaId?: T;
+        sha256?: T;
+      };
   site?: T;
   category?: T;
   seriesCode?: T;
@@ -1592,6 +1643,10 @@ export interface ProductsSelect<T extends boolean = true> {
  * via the `definition` "prices_select".
  */
 export interface PricesSelect<T extends boolean = true> {
+  publicationState?: T;
+  sourceRef?: T;
+  gradeCode?: T;
+  unitCode?: T;
   site?: T;
   product?: T;
   gradeName?: T;
@@ -1627,6 +1682,14 @@ export interface PostsSelect<T extends boolean = true> {
   attachments?:
     | T
     | {
+        originalApproval?:
+          | T
+          | {
+              revision?: T;
+              issuedAt?: T;
+              mediaId?: T;
+              sha256?: T;
+            };
         title?: T;
         file?: T;
         externalUrl?: T;
@@ -1696,6 +1759,14 @@ export interface InquiriesSelect<T extends boolean = true> {
  * via the `definition` "documents_select".
  */
 export interface DocumentsSelect<T extends boolean = true> {
+  originalApproval?:
+    | T
+    | {
+        revision?: T;
+        issuedAt?: T;
+        mediaId?: T;
+        sha256?: T;
+      };
   site?: T;
   category?: T;
   docCode?: T;
@@ -1807,6 +1878,14 @@ export interface FormSubmissionsSelect<T extends boolean = true> {
  * via the `definition` "ir-reports_select".
  */
 export interface IrReportsSelect<T extends boolean = true> {
+  originalApproval?:
+    | T
+    | {
+        revision?: T;
+        issuedAt?: T;
+        mediaId?: T;
+        sha256?: T;
+      };
   site?: T;
   category?: T;
   reportCode?: T;
@@ -1836,6 +1915,9 @@ export interface RedirectsSelect<T extends boolean = true> {
  * via the `definition` "media_select".
  */
 export interface MediaSelect<T extends boolean = true> {
+  site?: T;
+  visibility?: T;
+  purpose?: T;
   alt?: T;
   category?: T;
   updatedAt?: T;

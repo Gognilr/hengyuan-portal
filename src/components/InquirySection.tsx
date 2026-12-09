@@ -6,6 +6,7 @@ import { CheckCircle2, Copy, Mail, MapPin, Phone, Send, ShieldAlert } from 'luci
 import { getThemeTokens } from '@/lib/themes'
 import type { LocaleCode } from '@/lib/format'
 
+import intakeStyles from './InquirySection.module.css'
 import type { MaterialSelection } from './pilot/materials'
 
 interface InquirySectionProps {
@@ -246,7 +247,7 @@ export function InquirySection({
             >
               {/* 类别切换 */}
               <div
-                className="flex border-b mb-8"
+                className={intakeStyles.categories+' border-b mb-8'}
                 style={{
                   borderColor: tokens.isDarkBase ? tokens.borderDark : tokens.borderLight,
                 }}
@@ -262,7 +263,7 @@ export function InquirySection({
                         setCategory(tab.key)
                         setReceipt(null)
                       }}
-                      className="relative pb-3.5 pr-7 text-[14px] font-semibold tracking-wide transition-colors"
+                      className={intakeStyles.category+' relative pb-3.5 pr-7 text-[14px] font-semibold tracking-wide transition-colors'}
                       style={{
                         color: active
                           ? tokens.isDarkBase

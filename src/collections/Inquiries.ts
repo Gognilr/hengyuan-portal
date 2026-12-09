@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { CollectionConfig } from 'payload'
+import { APIError, type CollectionConfig } from 'payload'
 import { inboxAccess, immutableUnlessSuper, tenantScopedWrite } from '../access/tenantAccess'
 
 function generateReceiptNo(type: string) {
@@ -35,6 +35,13 @@ export const Inquiries: CollectionConfig = {
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
+    beforeChange: [({operation,originalDoc,data})=>{
+      // A status menu or normal API edit is not an assignment. Legacy in-progress rows
+      // retain their historical status without inventing an employee or a first seen time.
+      if(operation==='update' && data?.status && data.status!==originalDoc?.status &&
+          (originalDoc?.status==='new'||data.status==='new'))throw new APIError('Use the authorized claim action for first receipt.',409)
+      return data
+    }],
     beforeValidate: [
       ({ data }) => {
         if (data && !data.receiptNo) {
@@ -150,6 +157,10 @@ export const Inquiries: CollectionConfig = {
         },
       ],
     },
+    {name:'claimedBy',type:'number',label:'认领人编号（历史）',index:false,
+     admin:{readOnly:true},access:{create:()=>false,update:()=>false}},
+    {name:'claimedByName',type:'text',label:'认领时经办人',admin:{readOnly:true},access:{create:()=>false,update:()=>false}},
+    {name:'claimedAt',type:'date',label:'首次认领时间',admin:{readOnly:true},access:{create:()=>false,update:()=>false}},
     {
       name: 'selection',
       type: 'json',

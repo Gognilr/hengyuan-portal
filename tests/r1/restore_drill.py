@@ -65,6 +65,10 @@ def drill(base):
     assert 'PORTAL_INIT_COMPLETE' in run(['node','--import','tsx','scripts/init-production.ts'],ROOT,{**newenv,'DATABASE_URI':modern.as_uri()})
     stable=upgrade(modern,base/'current-copy.sqlite');assert stable['mode']=='already-current' and stable['rows_checked']==0
     with ro(modern) as c:assert c.execute('SELECT COUNT(*) FROM users').fetchone()[0]==0
-    print(json.dumps({'formal_g0':formal['mode'],'fresh_ledger':stable['mode'],'gate':'R1_SYNTHETIC_TWO_SITE_RESTORE','source_sha':G0,'backup':{k:v for k,v in r.items() if k!='manifest_sha256'},'restore':{k:v for k,v in rr.items() if k!='manifest_sha256'},'upgrade':u,'quarantine':mq,'rollback_app_seconds':roll_elapsed,'fidelity':'all original columns, foreign keys, 2 original media, permissions/withheld publication; original unchanged'},ensure_ascii=False))
+    with ro(modern) as c: marker_count=c.execute('SELECT count(*) FROM payload_migrations').fetchone()[0]
+    if marker_count>2:
+        inter=base/'s1-t1.sqlite';inter.touch(mode=0o600);worker(inter,'prefix:2')
+        partial=upgrade(inter,base/'upgraded-intermediate.sqlite');assert partial['mode']=='registered-intermediate'
+    print(json.dumps({'intermediate_gate':'verified' if marker_count>2 else 'not applicable','formal_g0':formal['mode'],'fresh_ledger':stable['mode'],'gate':'R1_SYNTHETIC_TWO_SITE_RESTORE','source_sha':G0,'backup':{k:v for k,v in r.items() if k!='manifest_sha256'},'restore':{k:v for k,v in rr.items() if k!='manifest_sha256'},'upgrade':u,'quarantine':mq,'rollback_app_seconds':roll_elapsed,'fidelity':'all original columns, foreign keys, 2 original media, permissions/withheld publication; original unchanged'},ensure_ascii=False))
 if __name__=='__main__':
     with tempfile.TemporaryDirectory(prefix='heng-r1-') as temp:drill(Path(temp))

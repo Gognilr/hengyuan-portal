@@ -7,7 +7,7 @@ import { getPayload } from 'payload'
 import config from '@payload-config'
 
 const INQUIRY_STATUS_LABEL: Record<string, { zh: string; en: string; step: number }> = {
-  new: { zh: '待受理（已分派专员）', en: 'Received & Assigned', step: 1 },
+  new: { zh: '已收到，等待认领', en: 'Received, awaiting assignment', step: 1 },
   processing: { zh: '跟进处理中', en: 'In Progress', step: 2 },
   resolved: { zh: '已办结闭环', en: 'Resolved', step: 3 },
   archived: { zh: '已归档', en: 'Archived', step: 3 },
@@ -155,7 +155,7 @@ export async function POST(req: Request) {
             ? '责任部门专员正在跟进处理您的事项，请保持联系方式畅通。'
             : doc.status === 'resolved'
               ? '该事项已完成处理闭环，感谢您的信任与支持。'
-              : '系统已受理并分派至对应公司业务/监察专员，将在 4 个工作小时内响应。'),
+              : '您的信息已收到，请凭本回执查看受理进度。'),
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
       },

@@ -39,6 +39,8 @@ jobs:
           node --import tsx tests/s1/policy.ts
           node --import tsx tests/t1/originals.test.ts
           node --import tsx tests/t1/routes.ts
+          node --import tsx tests/x1/materials.test.ts
+          node --import tsx tests/x1/claim.ts
       - name: Backup/restore negative cases and real two-site old-release upgrade/rollback
         run: |
           python tests/r1/test_backup_portal.py

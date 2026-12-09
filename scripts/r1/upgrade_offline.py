@@ -14,6 +14,13 @@ def check(c):
         raise ValueError('R1_SQLITE_INTEGRITY_OR_REFERENCE_FAILURE')
 def manifest_rows(c):
     return c.execute('SELECT name,batch FROM payload_migrations ORDER BY name').fetchall()
+def known_history(markers,expected):
+    if [x[0] for x in markers]!=[x[0] for x in expected]:return False
+    last=0
+    for _,batch in markers:
+        if type(batch)!=int or batch<1 or batch<last or batch>last+1:return False
+        last=batch
+    return True
 def schema(c):
     objects=c.execute("SELECT type,name,sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name").fetchall()
     result={}
@@ -90,9 +97,15 @@ def upgrade(source,out):
         if g0_mark!=[(G0,1)] or len(target_mark)<2:raise ValueError('R1_REFERENCE_STEPS_MISSING')
         with ro(source) as original, closing(sqlite3.connect(target)) as dest:
             check(original);actual=schema(original);markers=manifest_rows(original)
-            if actual==target_schema and [x[0] for x in markers]==[x[0] for x in target_mark] and all(x[1]>0 for x in markers): mode='already-current'
+            if actual==target_schema and known_history(markers,target_mark): mode='already-current'
             elif actual==g0 and markers==g0_mark:mode='g0-initial'
             elif actual==g0 and (markers==[] or markers==[('dev',-1)]):mode='g0-equivalent-push'
+            elif 1<len(markers)<len(target_mark) and known_history(markers,target_mark[:len(markers)]):
+                intermediate=work/'known-intermediate.sqlite';intermediate.touch(mode=0o600)
+                worker(intermediate,'prefix:'+str(len(markers)))
+                with ro(intermediate) as reviewed:
+                    if schema(reviewed)!=actual:raise ValueError('R1_UNKNOWN_SCHEMA_OR_MIGRATION_HISTORY')
+                mode='registered-intermediate'
             else:raise ValueError('R1_UNKNOWN_SCHEMA_OR_MIGRATION_HISTORY')
             before=business_digest(original,actual); original.backup(dest)
         if mode=='g0-equivalent-push':
@@ -102,7 +115,7 @@ def upgrade(source,out):
         if mode!='already-current':worker(target,'target')
         with ro(target) as dest:
             check(dest)
-            if schema(dest)!=target_schema or [x[0] for x in manifest_rows(dest)]!=[x[0] for x in target_mark]:
+            if schema(dest)!=target_schema or not known_history(manifest_rows(dest),target_mark):
                 raise ValueError('R1_TARGET_SCHEMA_OR_HISTORY_MISMATCH')
             if business_digest(dest,actual)!=before: raise ValueError('R1_OLD_COLUMN_CONTENT_CHANGED')
             if mode in ('g0-initial','g0-equivalent-push'):

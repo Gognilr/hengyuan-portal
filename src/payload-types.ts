@@ -829,6 +829,18 @@ export interface Inquiry {
   productInterest?: string | null;
   quantityOrBudget?: string | null;
   sourcePage?: string | null;
+  claimedBy?: number | null;
+  claimedByName?: string | null;
+  claimedAt?: string | null;
+  selection?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   message: string;
   attachment?: (number | null) | Media;
   attachmentNote?: string | null;
@@ -1745,6 +1757,10 @@ export interface InquiriesSelect<T extends boolean = true> {
   productInterest?: T;
   quantityOrBudget?: T;
   sourcePage?: T;
+  claimedBy?: T;
+  claimedByName?: T;
+  claimedAt?: T;
+  selection?: T;
   message?: T;
   attachment?: T;
   attachmentNote?: T;

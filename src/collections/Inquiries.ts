@@ -151,6 +151,13 @@ export const Inquiries: CollectionConfig = {
       ],
     },
     {
+      name: 'selection',
+      type: 'json',
+      label: '提交时选材快照',
+      admin: { readOnly: true },
+      access: { update: () => false },
+    },
+    {
       name: 'message',
       type: 'textarea',
       label: '需求说明 / 投诉详情 / 个人简介',

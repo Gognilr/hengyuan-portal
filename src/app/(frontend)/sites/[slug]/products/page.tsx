@@ -1,4 +1,6 @@
 import React from 'react'
+import {PriceTrendChart} from '@/components/IndustrialCharts'
+import {publicMaterial} from '@/components/pilot/materials'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import {
@@ -11,6 +13,7 @@ import {
 import { getThemeTokens } from '@/lib/themes'
 import { SiteHeader } from '@/components/SiteHeader'
 import { SubpageHero } from '@/components/SubpageHero'
+import { MaterialFinder } from '@/components/pilot/MaterialFinder'
 import { ProductsDirectoryClient } from '@/components/ProductsDirectoryClient'
 import { InquirySection } from '@/components/InquirySection'
 import { SiteFooter } from '@/components/SiteFooter'
@@ -22,7 +25,7 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string }>
+  searchParams: Promise<{ lang?: string; use?: string; q?: string }>
 }): Promise<Metadata> {
   const { slug } = await params
   const sp = await searchParams
@@ -40,7 +43,7 @@ export default async function SiteProductsPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string }>
+  searchParams: Promise<{ lang?: string; use?: string; q?: string }>
 }) {
   const { slug } = await params
   const sp = await searchParams
@@ -58,6 +61,13 @@ export default async function SiteProductsPage({
     getSiteProducts(site.id, lang),
     getSitePrices(site.id, lang),
   ])
+
+  if (site.slug === 'hytcl') return <div>
+    <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={false}/>
+    <main><MaterialFinder site={site.slug} products={products.map(publicMaterial)} lang={lang} initialUse={typeof sp.use==='string'?sp.use:''} initialQuery={typeof sp.q==='string'?sp.q:''}/>
+    {site.enabledModules?.prices!==false && (active.length+archived.length)>0 && <section aria-label={lang==='en'?'Approved price records':'核准报价记录'} className="mx-auto max-w-6xl px-5 py-8"><PriceTrendChart prices={[...active,...archived]} theme={site.theme} lang={lang}/></section>}</main>
+    <SiteFooter site={site} allSites={allSites} lang={lang}/>
+  </div>
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>

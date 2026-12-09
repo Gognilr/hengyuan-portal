@@ -6,11 +6,14 @@ import { CheckCircle2, Copy, Mail, MapPin, Phone, Send, ShieldAlert } from 'luci
 import { getThemeTokens } from '@/lib/themes'
 import type { LocaleCode } from '@/lib/format'
 
+import type { MaterialSelection } from './pilot/materials'
+
 interface InquirySectionProps {
   site: any
   lang: LocaleCode
   defaultProductInterest?: string
   defaultCategory?: 'inquiry' | 'complaint' | 'career'
+  selection?: MaterialSelection
   sourcePage?: string
 }
 
@@ -20,6 +23,7 @@ export function InquirySection({
   defaultProductInterest = '',
   defaultCategory = 'inquiry',
   sourcePage = '',
+  selection,
 }: InquirySectionProps) {
   const intakeFetch=useIntakeFetch()
   const tokens = getThemeTokens(site.theme)
@@ -74,6 +78,7 @@ export function InquirySection({
           email,
           productInterest,
           quantityOrBudget,
+          ...(category === 'inquiry' && selection ? {selection} : {}),
           sourcePage:
             sourcePage || (typeof window !== 'undefined' ? window.location.pathname : ''),
           message,
@@ -100,9 +105,10 @@ export function InquirySection({
     }
   }
 
-  const copyReceipt = () => {
+  const copyReceipt = async () => {
     if (!receipt) return
-    navigator.clipboard?.writeText(receipt.receiptNo)
+    if (!navigator.clipboard) return
+    try { await navigator.clipboard.writeText(receipt.receiptNo) } catch { return }
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
   }
@@ -154,8 +160,8 @@ export function InquirySection({
                 style={{ color: tokens.isDarkBase ? tokens.mutedOnDark : tokens.mutedOnLight }}
               >
                 {lang === 'en'
-                  ? 'Submit grade specifications, annual volume requirements, or compliance feedback. Every submission is persisted in our unified enterprise CRM with an official tracking receipt number.'
-                  : '无论是牌号选型、小试送样、年度长协报价还是质量与合规监督反馈，提交后均直达企业统一线索中心并即时生成唯一官方回执编号。'}
+                  ? 'Submit grade specifications, annual volume requirements, or compliance feedback. Keep your receipt to check progress.'
+                  : '无论是牌号选型、小试送样、年度长协报价还是质量与合规监督反馈，请保留提交后的回执，以便查询进度。'}
               </p>
             </div>
 
@@ -251,6 +257,7 @@ export function InquirySection({
                     <button
                       key={tab.key}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => {
                         setCategory(tab.key)
                         setReceipt(null)
@@ -279,7 +286,7 @@ export function InquirySection({
               </div>
 
               {receipt ? (
-                <div className="py-8 space-y-6">
+                <div role="status" className="py-8 space-y-6">
                   <div className="flex items-start gap-4">
                     <CheckCircle2
                       className="h-8 w-8 shrink-0"
@@ -289,12 +296,12 @@ export function InquirySection({
                       <h3 className="text-[22px] font-bold">
                         {lang === 'en'
                           ? 'Submission Recorded Successfully'
-                          : '您的提交已成功入库并分配受理专员'}
+                          : '已收到您的提交'}
                       </h3>
                       <p className="mt-2 text-[14px] opacity-75 leading-relaxed">
                         {lang === 'en'
-                          ? 'Please keep your official receipt number for status tracking. Our commercial or compliance desk will contact you within 4 business hours.'
-                          : '请保存下方唯一官方回执编号用于进度查询。本公司商务/合规专员将在 4 个工作小时内与您取得联系。'}
+                          ? 'Keep the receipt private. It lets you check the progress of this request.'
+                          : '请妥善保管回执，凭此查询本次提交的进度。'}
                       </p>
                     </div>
                   </div>
@@ -347,10 +354,10 @@ export function InquirySection({
                 <form onSubmit={handleSubmit} className="space-y-5">
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div>
-                      <label className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
+                      <label htmlFor="hy-intake-contactName" className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
                         {lang === 'en' ? 'Full Name *' : '联系人姓名 *'}
                       </label>
-                      <input
+                      <input id="hy-intake-contactName"
                         type="text"
                         required
                         value={contactName}
@@ -363,10 +370,10 @@ export function InquirySection({
                       />
                     </div>
                     <div>
-                      <label className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
+                      <label htmlFor="hy-intake-companyName" className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
                         {lang === 'en' ? 'Company / Organization' : '所属企业 / 单位名称'}
                       </label>
-                      <input
+                      <input id="hy-intake-companyName"
                         type="text"
                         value={companyName}
                         onChange={(e) => setCompanyName(e.target.value)}
@@ -381,10 +388,10 @@ export function InquirySection({
 
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div>
-                      <label className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
+                      <label htmlFor="hy-intake-phone" className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
                         {lang === 'en' ? 'Phone / Mobile *' : '联系电话 *'}
                       </label>
-                      <input
+                      <input id="hy-intake-phone"
                         type="text"
                         required
                         value={phone}
@@ -397,10 +404,10 @@ export function InquirySection({
                       />
                     </div>
                     <div>
-                      <label className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
+                      <label htmlFor="hy-intake-email" className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
                         {lang === 'en' ? 'Business Email' : '电子邮箱'}
                       </label>
-                      <input
+                      <input id="hy-intake-email"
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
@@ -415,7 +422,7 @@ export function InquirySection({
 
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div>
-                      <label className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
+                      <label htmlFor="hy-intake-productInterest" className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
                         {category === 'complaint'
                           ? lang === 'en'
                             ? 'Related Notice / Batch No.'
@@ -424,7 +431,7 @@ export function InquirySection({
                             ? 'Product & Grade of Interest'
                             : '意向产品与牌号'}
                       </label>
-                      <input
+                      <input id="hy-intake-productInterest" readOnly={category === 'inquiry' && !!selection}
                         type="text"
                         value={productInterest}
                         onChange={(e) => setProductInterest(e.target.value)}
@@ -444,7 +451,7 @@ export function InquirySection({
                       />
                     </div>
                     <div>
-                      <label className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
+                      <label htmlFor="hy-intake-quantityOrBudget" className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
                         {category === 'complaint'
                           ? lang === 'en'
                             ? 'Priority Level'
@@ -453,7 +460,7 @@ export function InquirySection({
                             ? 'Estimated Volume / Delivery'
                             : '预计采购量 / 交付要求'}
                       </label>
-                      <input
+                      <input id="hy-intake-quantityOrBudget"
                         type="text"
                         value={quantityOrBudget}
                         onChange={(e) => setQuantityOrBudget(e.target.value)}
@@ -475,7 +482,7 @@ export function InquirySection({
                   </div>
 
                   <div>
-                    <label className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
+                    <label htmlFor="hy-intake-message" className="block text-[12px] font-semibold uppercase tracking-wider opacity-75 mb-2">
                       {category === 'complaint'
                         ? lang === 'en'
                           ? 'Detailed Description *'
@@ -484,7 +491,7 @@ export function InquirySection({
                           ? 'Technical Requirements / Inquiry Details *'
                           : '具体技术指标需求或询价说明 *'}
                     </label>
-                    <textarea
+                    <textarea id="hy-intake-message"
                       required
                       rows={4}
                       value={message}
@@ -506,7 +513,7 @@ export function InquirySection({
                   </div>
 
                   {error && (
-                    <div className="flex items-center gap-2 border border-amber-600/40 bg-amber-600/10 px-4 py-3 text-[13px] text-amber-500">
+                    <div role="alert" className="flex items-center gap-2 border border-amber-600/40 bg-amber-600/10 px-4 py-3 text-[13px] text-amber-500">
                       <ShieldAlert className="h-4 w-4 shrink-0" />
                       <span>{error}</span>
                     </div>
@@ -515,7 +522,7 @@ export function InquirySection({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
                     <span className="text-[12px] opacity-60">
                       {lang === 'en'
-                        ? 'Encrypted submission · Instant receipt number generated'
+                        ? 'A receipt is issued after submission.'
                         : '数据直入企业统一线索库 · 自动生成唯一回执编号'}
                     </span>
                     <button

@@ -1,5 +1,6 @@
 import React from 'react'
 import type { Payload } from 'payload'
+import {pendingLink,pendingWork} from './pendingInquiries'
 import { getUserSiteIds, isSuperAdmin, type TenantUser } from '../../access/tenantAccess'
 
 interface DashboardProps {
@@ -34,7 +35,8 @@ const THEME_META: Record<
 const ROLE_LABELS: Record<string, string> = {
   super_admin: '平台超级管理员',
   site_admin: '子公司管理员',
-  site_editor: '子公司内容编辑', business:'商务专员', hr:'招聘专员', compliance:'合规专员', procurement:'招采专员',
+  site_editor: '子公司内容编辑',
+   business:'商务专员', hr:'招聘专员', compliance:'合规专员', procurement:'招采专员',
 }
 
 const CATEGORY_LABELS: Record<string, { label: string; color: string; bg: string }> = {
@@ -76,7 +78,6 @@ export async function PlatformDashboard(props: DashboardProps) {
     productsRes,
     postsRes,
     pricesRes,
-    inquiriesRes,
     suppliersRes,
     certsRes,
   ] = await Promise.all([
@@ -116,14 +117,6 @@ export async function PlatformDashboard(props: DashboardProps) {
       depth: 0,
       overrideAccess: false, user:user as any,
     }),
-    (superAdmin || ['site_admin','business','compliance','hr'].includes(user.role || '')) ? payload.find({
-      collection: 'inquiries',
-      where: tenantWhere,
-      limit: 50,
-      sort: '-createdAt',
-      depth: 1,
-      overrideAccess: false, user:user as any,
-    }) : {docs:[],totalDocs:0},
     (superAdmin || ['site_admin','procurement'].includes(user.role || '')) ? payload.find({
       collection: 'suppliers',
       where: tenantWhere,
@@ -145,7 +138,9 @@ export async function PlatformDashboard(props: DashboardProps) {
   const products = productsRes.docs as any[]
   const posts = postsRes.docs as any[]
   const prices = pricesRes.docs as any[]
-  const inquiries = inquiriesRes.docs as any[]
+  const canReadLeads=superAdmin || ['site_admin','business','compliance','hr'].includes(user.role || '')
+  const pending=await pendingWork(payload,user,sites,canReadLeads)
+  const inquiries=pending.latest as any[]
   const suppliers = suppliersRes.docs as any[]
   const certificates = certsRes.docs as any[]
 
@@ -166,12 +161,7 @@ export async function PlatformDashboard(props: DashboardProps) {
     products.filter((d) => d._status === 'draft').length +
     posts.filter((d) => d._status === 'draft').length
 
-  const pendingInquiries = inquiries.filter(
-    (i) => i.status === 'new' || i.status === 'processing',
-  )
-  const inquiryCount = pendingInquiries.filter((i) => i.category === 'inquiry').length
-  const complaintCount = pendingInquiries.filter((i) => i.category === 'complaint').length
-  const careerCount = pendingInquiries.filter((i) => i.category === 'career').length
+  const [inquiryCount,complaintCount,careerCount]=pending.byCategory
 
   const resolveSiteId = (rel: any) =>
     typeof rel === 'object' && rel !== null ? String(rel.id) : String(rel ?? '')
@@ -217,7 +207,7 @@ export async function PlatformDashboard(props: DashboardProps) {
         <div className="hy-kpi-card">
           <div className="hy-kpi-label">已托管公司官网</div>
           <div className="hy-kpi-value">{sites.length}</div>
-          <div className="hy-kpi-meta">零代码复用 3 套大厂主题皮肤 · 支持双语与实时预览</div>
+          <div className="hy-kpi-meta">在授权范围内管理公司、双语内容与发布状态</div>
         </div>
         <div className="hy-kpi-card">
           <div className="hy-kpi-label">待审核 / 草稿内容</div>
@@ -230,11 +220,11 @@ export async function PlatformDashboard(props: DashboardProps) {
         </div>
         <div className="hy-kpi-card">
           <div className="hy-kpi-label">未闭环线索总数</div>
-          <div className="hy-kpi-value" style={{ color: pendingInquiries.length > 0 ? '#0052D9' : undefined }}>
-            {pendingInquiries.length}
+          <div className="hy-kpi-value" style={{ color: pending.total > 0 ? '#0052D9' : undefined }}>
+            {canReadLeads ? pending.total : '—'}
           </div>
           <div className="hy-kpi-meta">
-            商务询价 {inquiryCount} · 合规投诉 {complaintCount} · 招聘投递 {careerCount}
+            {canReadLeads ? <><a href={pendingLink()}>查看未闭环明细 →</a><br/>商务询价 {inquiryCount} · 合规投诉 {complaintCount} · 招聘投递 {careerCount}</> : '当前职责无权查看'}
           </div>
         </div>
         <div className="hy-kpi-card">
@@ -269,7 +259,7 @@ export async function PlatformDashboard(props: DashboardProps) {
           <div>
             <h2 className="hy-section-title">下属公司官网矩阵</h2>
             <p className="hy-section-desc">
-              一键打开独立官网前台、切换大厂皮肤或进入对应公司的页面区块与线索管理
+              打开公司官网，查看当前站点的页面、产品及授权待办。
             </p>
           </div>
           <a href="/admin/collections/sites" className="hy-link-more">
@@ -283,9 +273,7 @@ export async function PlatformDashboard(props: DashboardProps) {
             const siteIdStr = String(site.id)
             const sitePages = pages.filter((p) => resolveSiteId(p.site) === siteIdStr).length
             const siteProducts = products.filter((p) => resolveSiteId(p.site) === siteIdStr).length
-            const sitePendingLeads = pendingInquiries.filter(
-              (i) => resolveSiteId(i.site) === siteIdStr,
-            ).length
+            const sitePendingLeads=pending.bySite.get(siteIdStr)??0
 
             const mods = site.enabledModules || {}
             const activeMods = [
@@ -330,7 +318,7 @@ export async function PlatformDashboard(props: DashboardProps) {
                     <div>
                       <span>待办线索</span>
                       <strong style={{ color: sitePendingLeads > 0 ? '#0052D9' : undefined }}>
-                        {sitePendingLeads}
+                        {canReadLeads ? <a href={pendingLink(site.id)}>{sitePendingLeads}</a> : '—'}
                       </strong>
                     </div>
                   </div>
@@ -376,13 +364,13 @@ export async function PlatformDashboard(props: DashboardProps) {
       <div className="hy-section-block">
         <div className="hy-section-head">
           <div>
-            <h2 className="hy-section-title">最新线索与工单动态</h2>
+            <h2 className="hy-section-title">未闭环线索 · 最早待办优先</h2>
             <p className="hy-section-desc">
-              自动汇聚各公司前台提交的商务询价、合规投诉与招聘投递，支持回执号追踪闭环
+              仅显示当前职责可查看的未闭环线索，按创建时间从早到晚排列。
             </p>
           </div>
-          <a href="/admin/collections/inquiries" className="hy-link-more">
-            进入线索中心 →
+          <a href={pendingLink()} className="hy-link-more">
+            查看全部未闭环线索 →
           </a>
         </div>
 
@@ -390,7 +378,7 @@ export async function PlatformDashboard(props: DashboardProps) {
           <table className="hy-table">
             <thead>
               <tr>
-                <th>回执编号</th>
+                <th>工单编号</th>
                 <th>类别</th>
                 <th>所属公司</th>
                 <th>联系人 / 单位</th>
@@ -409,7 +397,7 @@ export async function PlatformDashboard(props: DashboardProps) {
                     : '—'
                 return (
                   <tr key={item.id}>
-                    <td className="hy-mono">{item.receiptNo}</td>
+                    <td className="hy-mono">#{item.id}</td>
                     <td>
                       <span
                         className="hy-cat-pill"
@@ -438,7 +426,7 @@ export async function PlatformDashboard(props: DashboardProps) {
               {inquiries.length === 0 && (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', padding: '24px', opacity: 0.65 }}>
-                    暂无线索记录
+                    {canReadLeads ? '当前没有未闭环线索' : '当前职责无权查看线索'}
                   </td>
                 </tr>
               )}

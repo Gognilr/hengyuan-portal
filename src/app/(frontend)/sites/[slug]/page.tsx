@@ -15,6 +15,7 @@ import {
 } from '@/lib/portal-data'
 import { getThemeTokens, resolveSiteHref } from '@/lib/themes'
 import { SiteHeader } from '@/components/SiteHeader'
+import { MaterialHome } from '@/components/pilot/MaterialHome'
 import { BlockRenderer } from '@/components/BlockRenderer'
 import { PriceTrendChart } from '@/components/IndustrialCharts'
 import { InquirySection } from '@/components/InquirySection'
@@ -99,10 +100,15 @@ export default async function SiteHomePage({
       }}
     >
       <LivePreviewListener enabled={Boolean(preview)} />
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={hasHeroSlider} />
+      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={site.slug === 'hytcl' && mods.products !== false ? false : hasHeroSlider} />
 
       <main>
-        {layoutBlocks.length > 0 ? (
+        {site.slug === 'hytcl' && mods.products !== false ? (
+          <>
+            <MaterialHome site={site} lang={lang} products={productsData.products} />
+            <BlockRenderer blocks={layoutBlocks.filter((b:any)=>b.blockType!=='heroSlider')} site={site} products={productsData.products} lang={lang}/>
+          </>
+        ) : layoutBlocks.length > 0 ? (
           <BlockRenderer
             blocks={layoutBlocks}
             site={site}

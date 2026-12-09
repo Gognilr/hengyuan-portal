@@ -31,6 +31,7 @@ const dirname = path.dirname(filename)
 const runtime = resolvePortalRuntime(process.env)
 
 export default buildConfig({
+  telemetry: false,
   admin: {
     user: Users.slug,
     importMap: {

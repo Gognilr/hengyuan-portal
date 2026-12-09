@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 const temp = mkdtempSync(path.join(os.tmpdir(), 'hy-s1-'))
+process.env.NEXT_PUBLIC_APP_URL = 'https://s1.example.invalid'
 process.env.DATABASE_URI = 'file:' + path.join(temp, 'fixture.db')
 process.env.PAYLOAD_SECRET = randomBytes(32).toString('hex')
 process.env.PORTAL_MEDIA_DIR = path.join(temp, 'uploads')

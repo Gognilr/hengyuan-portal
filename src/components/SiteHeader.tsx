@@ -37,6 +37,9 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
   const [results, setResults] = useState<any[]>([])
   const [searching, setSearching] = useState(false)
 
+  const [searchFailed,setSearchFailed]=useState(false)
+  const searchDialog=useRef<HTMLDialogElement>(null)
+  const searchTrigger=useRef<HTMLButtonElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -52,35 +55,30 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
   }, [overlayHero])
 
   useEffect(() => {
-    if (searchOpen) {
-      setTimeout(() => searchInputRef.current?.focus(), 60)
-    } else {
-      setQuery('')
-      setResults([])
-    }
+    if (!searchOpen) { setQuery(''); setResults([]); setSearchFailed(false); return }
+    const dialog=searchDialog.current
+    dialog?.showModal()
+    searchInputRef.current?.focus()
+    return ()=>{dialog?.close();searchTrigger.current?.focus()}
   }, [searchOpen])
 
   useEffect(() => {
-    const trimmed = query.trim()
-    if (!trimmed) {
-      setResults([])
-      return
-    }
-    const handle = setTimeout(async () => {
-      setSearching(true)
+    const trimmed=query.trim()
+    setResults([]);setSearchFailed(false);setSearching(!!trimmed)
+    if (!trimmed) return
+    const controller=new AbortController()
+    const handle=setTimeout(async()=>{
       try {
-        const res = await fetch(
-          `/api/search?site=${encodeURIComponent(site.slug)}&lang=${lang}&q=${encodeURIComponent(trimmed)}`,
-        )
-        const json = await res.json()
-        setResults(Array.isArray(json.results) ? json.results : [])
-      } catch {
-        setResults([])
-      } finally {
-        setSearching(false)
-      }
-    }, 220)
-    return () => clearTimeout(handle)
+        const params=new URLSearchParams({site:site.slug,lang,q:trimmed})
+        const response=await fetch('/api/search?'+params,{signal:controller.signal})
+        if (!response.ok) throw new Error('search unavailable')
+        const data=await response.json()
+        if (!Array.isArray(data.results)) throw new Error('invalid search result')
+        if (!controller.signal.aborted) setResults(data.results)
+      } catch {if (!controller.signal.aborted) setSearchFailed(true)}
+      finally {if (!controller.signal.aborted) setSearching(false)}
+    },220)
+    return ()=>{controller.abort();clearTimeout(handle)}
   }, [query, site.slug, lang])
 
   const buildLangSwitchHref = (targetLang: LocaleCode) => {
@@ -235,6 +233,8 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
             {mods.search !== false && (
               <button
                 type="button"
+                ref={searchTrigger}
+                aria-haspopup="dialog"
                 onClick={() => setSearchOpen(true)}
                 aria-label={lang === 'en' ? 'Search' : '全站搜索'}
                 className="inline-flex h-9 w-9 items-center justify-center border border-current/20 transition-colors hover:border-current/50"
@@ -326,7 +326,8 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
-              aria-label="Toggle menu"
+              aria-expanded={mobileOpen} aria-controls="hy-mobile-nav"
+              aria-label={lang==='en'?'Site menu':'站点菜单'}
               className="inline-flex h-9 w-9 items-center justify-center border border-current/20 lg:hidden"
             >
               {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -337,7 +338,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
         {/* 移动端抽屉导航 */}
         {mobileOpen && (
           <div
-            className="border-t lg:hidden px-6 py-6 space-y-4"
+            id="hy-mobile-nav" className="border-t lg:hidden px-6 py-6 space-y-4"
             style={{
               background: tokens.isDarkBase ? '#080D17' : '#FFFFFF',
               borderColor: tokens.isDarkBase ? 'rgba(148,163,184,0.18)' : '#E2E8F0',
@@ -387,12 +388,11 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
 
       {/* 全站实时搜索弹窗 */}
       {searchOpen && (
-        <div
-          className="fixed inset-0 z-[70] flex items-start justify-center bg-black/70 backdrop-blur-sm px-4 pt-24"
-          onClick={() => setSearchOpen(false)}
-        >
+        <dialog ref={searchDialog} aria-label={lang==='en'?'Site search':'站内搜索'}
+          onCancel={()=>setSearchOpen(false)} onClick={e=>{if(e.target===e.currentTarget)setSearchOpen(false)}}
+          className="fixed inset-0 m-0 h-dvh w-screen max-h-none max-w-none overflow-y-auto bg-transparent px-4 pt-24 backdrop:bg-black/70">
           <div
-            className="w-full max-w-2xl border shadow-2xl overflow-hidden"
+            className="mx-auto w-full max-w-2xl border shadow-2xl overflow-hidden"
             style={{
               background: tokens.isDarkBase ? '#0B1324' : '#FFFFFF',
               borderColor: tokens.isDarkBase ? 'rgba(148,163,184,0.25)' : '#CBD5E1',
@@ -403,7 +403,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
             <div className="flex items-center gap-3 border-b border-slate-500/20 px-5 py-4">
               <Search className="h-5 w-5 opacity-60 shrink-0" />
               <input
-                ref={searchInputRef}
+                aria-label={lang==='en'?'Search terms':'搜索关键词'} ref={searchInputRef}
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -417,7 +417,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
               <button
                 type="button"
                 onClick={() => setSearchOpen(false)}
-                className="p-1 opacity-60 hover:opacity-100"
+                aria-label={lang==='en'?'Close search':'关闭搜索'} className="p-1 opacity-60 hover:opacity-100"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -434,7 +434,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
                 <div className="py-8 text-center text-sm opacity-60">
                   {lang === 'en' ? 'Searching...' : '正在检索全站索引...'}
                 </div>
-              ) : results.length === 0 ? (
+              ) : searchFailed ? (<p role="alert" className="p-4">{lang==='en'?'Search temporarily unavailable. Try again.':'搜索暂不可用，请稍后重试。'}</p>) : results.length === 0 ? (
                 <div className="py-8 text-center text-sm opacity-60">
                   {lang === 'en' ? 'No matching records found.' : '未检索到匹配结果，请尝试更换关键词。'}
                 </div>
@@ -468,7 +468,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
               )}
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </>
   )

@@ -6,6 +6,7 @@ import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { zh } from '@payloadcms/translations/languages/zh'
 import { en } from '@payloadcms/translations/languages/en'
 import sharp from 'sharp'
+import { resolvePortalRuntime } from './portal-runtime'
 
 import { Sites } from './collections/Sites'
 import { Pages } from './collections/Pages'
@@ -27,6 +28,7 @@ import { Users } from './collections/Users'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
+const runtime = resolvePortalRuntime(process.env)
 
 export default buildConfig({
   admin: {
@@ -85,16 +87,14 @@ export default buildConfig({
     Users,
   ],
   editor: lexicalEditor(),
-  secret: process.env.PAYLOAD_SECRET || 'hengyuan-v2-local-dev-secret-2026',
+  secret: runtime.secret,
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
-  // 本地开发默认 SQLite 零依赖秒启；生产环境可直接切换 @payloadcms/db-postgres
   db: sqliteAdapter({
-    push: true,
-    client: {
-      url: process.env.DATABASE_URI || 'file:./data/hengyuan-platform.db',
-    },
+    migrationDir: path.resolve(dirname, 'migrations'),
+    push: runtime.profile === 'development',
+    client: { url: runtime.databaseUri },
   }),
   sharp,
 })

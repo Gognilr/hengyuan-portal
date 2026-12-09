@@ -9,59 +9,62 @@ importers:
   .:
     dependencies:
       '@payloadcms/db-sqlite':
-        specifier: ^3.28.0
+        specifier: 3.94.2
         version: 3.94.2(payload@3.94.2(graphql@16.15.0)(typescript@5.9.3))
       '@payloadcms/live-preview-react':
         specifier: 3.94.2
         version: 3.94.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@payloadcms/next':
-        specifier: ^3.28.0
+        specifier: 3.94.2
         version: 3.94.2(@types/react@19.3.3)(graphql@16.15.0)(monaco-editor@0.58.0)(next@15.5.29(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.94.2(graphql@16.15.0)(typescript@5.9.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
       '@payloadcms/richtext-lexical':
-        specifier: ^3.28.0
+        specifier: 3.94.2
         version: 3.94.2(@faceless-ui/modal@3.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@faceless-ui/scroll-info@2.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@payloadcms/next@3.94.2(@types/react@19.3.3)(graphql@16.15.0)(monaco-editor@0.58.0)(next@15.5.29(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.94.2(graphql@16.15.0)(typescript@5.9.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3))(@types/react@19.3.3)(monaco-editor@0.58.0)(next@15.5.29(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.94.2(graphql@16.15.0)(typescript@5.9.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       '@payloadcms/translations':
-        specifier: ^3.28.0
+        specifier: 3.94.2
         version: 3.94.2
+      libsql:
+        specifier: 0.4.7
+        version: 0.4.7
       lucide-react:
-        specifier: ^0.475.0
+        specifier: 0.475.0
         version: 0.475.0(react@19.3.1)
       next:
-        specifier: ^15.2.4
+        specifier: 15.5.29
         version: 15.5.29(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4)
       payload:
-        specifier: ^3.28.0
+        specifier: 3.94.2
         version: 3.94.2(graphql@16.15.0)(typescript@5.9.3)
       react:
-        specifier: ^19.0.0
+        specifier: 19.3.1
         version: 19.3.1
       react-dom:
-        specifier: ^19.0.0
+        specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
       sharp:
-        specifier: ^0.33.5
+        specifier: 0.33.5
         version: 0.33.5
     devDependencies:
       '@tailwindcss/postcss':
-        specifier: ^4.0.17
+        specifier: 4.3.5
         version: 4.3.5
       '@types/node':
-        specifier: ^22.13.0
+        specifier: 22.20.7
         version: 22.20.7
       '@types/react':
-        specifier: ^19.0.0
+        specifier: 19.3.3
         version: 19.3.3
       '@types/react-dom':
-        specifier: ^19.0.0
+        specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.3)
       tailwindcss:
-        specifier: ^4.0.17
+        specifier: 4.3.5
         version: 4.3.5
       tsx:
-        specifier: ^4.19.3
+        specifier: 4.23.15
         version: 4.23.15
       typescript:
-        specifier: ^5.8.2
+        specifier: 5.9.3
         version: 5.9.3
 
 packages:

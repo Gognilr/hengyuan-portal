@@ -1,0 +1,33 @@
+name: Portal V2 G0
+
+on:
+  push:
+    branches: ['v2-platform', 'work/hengyuan-v2-r1*']
+  pull_request:
+    branches: ['v2-platform', 'work/hengyuan-v2-r1']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  g0:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install pinned package manager
+        run: npm install --global pnpm@11.25.0
+      - name: Install from frozen portal lockfile
+        run: pnpm install --frozen-lockfile
+      - name: Verify clean boot, two-site content, typecheck, build and production HTTP
+        run: pnpm test:g0

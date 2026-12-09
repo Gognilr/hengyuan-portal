@@ -2,5 +2,9 @@ node_modules/
 .next/
 data/
 media/
-.env.local
+.demo/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
 *.log

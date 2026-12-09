@@ -7,30 +7,38 @@
     "dev": "next dev -H 127.0.0.1 -p 3000",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3000",
-    "seed": "tsx src/seed.ts",
     "generate:importmap": "payload generate:importmap",
-    "lint": "next lint"
+    "typecheck": "next typegen && tsc --noEmit --incremental false",
+    "db:init": "node --import tsx scripts/init-production.ts",
+    "seed:demo": "node --import tsx src/seed.ts",
+    "test:g0": "node scripts/run-g0-tests.mjs"
   },
   "dependencies": {
-    "@payloadcms/db-sqlite": "^3.28.0",
+    "@payloadcms/db-sqlite": "3.94.2",
     "@payloadcms/live-preview-react": "3.94.2",
-    "@payloadcms/next": "^3.28.0",
-    "@payloadcms/richtext-lexical": "^3.28.0",
-    "@payloadcms/translations": "^3.28.0",
-    "lucide-react": "^0.475.0",
-    "next": "^15.2.4",
-    "payload": "^3.28.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "sharp": "^0.33.5"
+    "@payloadcms/next": "3.94.2",
+    "@payloadcms/richtext-lexical": "3.94.2",
+    "@payloadcms/translations": "3.94.2",
+    "libsql": "0.4.7",
+    "lucide-react": "0.475.0",
+    "next": "15.5.29",
+    "payload": "3.94.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sharp": "0.33.5"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.0.17",
-    "@types/node": "^22.13.0",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
-    "tailwindcss": "^4.0.17",
-    "tsx": "^4.19.3",
-    "typescript": "^5.8.2"
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  },
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": "24.22.3",
+    "pnpm": "11.25.0"
   }
 }

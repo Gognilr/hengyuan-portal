@@ -1,4 +1,5 @@
 'use client'
+import {useIntakeFetch} from '@/lib/useIntakeFetch'
 
 import React, { useState } from 'react'
 import { CheckCircle2, Send, ShieldAlert } from 'lucide-react'
@@ -20,6 +21,7 @@ export function EmbeddedCustomForm({
   eyebrow?: string
   heading?: string
 }) {
+  const intakeFetch=useIntakeFetch()
   const tokens = getThemeTokens(theme)
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
@@ -38,7 +40,7 @@ export function EmbeddedCustomForm({
     setError('')
     setSubmitting(true)
     try {
-      const res = await fetch(`/api/custom-forms/${encodeURIComponent(form.slug)}/submit`, {
+      const res = await intakeFetch(`/api/custom-forms/${encodeURIComponent(form.slug)}/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ siteSlug, values }),

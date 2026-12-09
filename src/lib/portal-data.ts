@@ -1,3 +1,5 @@
+import { headers } from 'next/headers'
+import { permitsPreview } from '../access/preview'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { formatDateStr, parseLocale, type LocaleCode } from './format'
@@ -14,13 +16,16 @@ export async function getAllSites(locale: LocaleCode = 'zh') {
     },
     limit: 50,
     sort: 'createdAt',
-    overrideAccess: true,
+    overrideAccess: false,
   })
   return res.docs as any[]
 }
 
-export async function getSiteBySlug(slug: string, locale: LocaleCode = 'zh', preview = false) {
+export async function getSiteBySlug(slug: string, locale: LocaleCode = 'zh', preview?: string, page='home'): Promise<any> {
   const payload = await getPayload({ config })
+  // A preview is a short-lived capability AND a live authenticated site membership.
+  const user=preview?(await payload.auth({headers:await headers()})).user:null
+  if(preview && !user)return null
   const where: any = { slug: { equals: slug } }
   if (!preview) {
     where._status = { equals: 'published' }
@@ -28,21 +33,26 @@ export async function getSiteBySlug(slug: string, locale: LocaleCode = 'zh', pre
   const res = await payload.find({
     collection: 'sites',
     locale,
-    draft: preview,
+    draft: Boolean(preview),
     where,
     limit: 1,
-    overrideAccess: true,
+    overrideAccess: false, user, depth:0,
   })
-  return (res.docs[0] as any) || null
+  const site=res.docs[0]
+  if(preview && (!site || !permitsPreview(payload.secret,user,preview,{site:slug,page,lang:locale},site.id)))return null
+  return site || null
 }
 
 export async function getSitePage(
   siteId: string | number,
   pageSlug: string,
   locale: LocaleCode = 'zh',
-  preview = false,
+  preview?: string,
+  siteSlug?: string,
 ) {
   const payload = await getPayload({ config })
+  const user=preview?(await payload.auth({headers:await headers()})).user:null
+  if(preview && (!siteSlug || !permitsPreview(payload.secret,user,preview,{site:siteSlug,page:pageSlug,lang:locale},siteId)))return null
   const where: any =
     pageSlug === 'home'
       ? {
@@ -62,11 +72,11 @@ export async function getSitePage(
   const res = await payload.find({
     collection: 'pages',
     locale,
-    draft: preview,
+    draft: Boolean(preview), user,
     where,
     limit: 1,
     depth: 2,
-    overrideAccess: true,
+    overrideAccess: false, context:{publicSiteScope:siteId},
   })
   return (res.docs[0] as any) || null
 }
@@ -84,7 +94,7 @@ export async function getSiteRedirect(siteId: string | number, fromPath: string)
       ],
     },
     limit: 1,
-    overrideAccess: true,
+    overrideAccess: false, context:{publicSiteScope:siteId},
   })
   return (res.docs[0] as any) || null
 }
@@ -98,7 +108,7 @@ export async function getSiteProducts(siteId: string | number, locale: LocaleCod
       where: { site: { equals: siteId } },
       sort: 'sortOrder',
       limit: 50,
-      overrideAccess: true,
+      overrideAccess: false, context:{publicSiteScope:siteId},
     }),
     payload.find({
       collection: 'products',
@@ -109,7 +119,7 @@ export async function getSiteProducts(siteId: string | number, locale: LocaleCod
       sort: '-featured',
       limit: 100,
       depth: 2,
-      overrideAccess: true,
+      overrideAccess: false, context:{publicSiteScope:siteId},
     }),
   ])
 
@@ -137,7 +147,7 @@ export async function getProductBySlug(
     },
     limit: 1,
     depth: 2,
-    overrideAccess: true,
+    overrideAccess: false, context:{publicSiteScope:siteId},
   })
   return (res.docs[0] as any) || null
 }
@@ -151,7 +161,7 @@ export async function getSitePrices(siteId: string | number, locale: LocaleCode 
     sort: '-quotedAt',
     limit: 100,
     depth: 1,
-    overrideAccess: true,
+    overrideAccess: false, context:{publicSiteScope:siteId},
   })
 
   const now = Date.now()
@@ -181,7 +191,7 @@ export async function getSitePosts(siteId: string | number, locale: LocaleCode =
     sort: '-publishedAt',
     limit,
     depth: 2,
-    overrideAccess: true,
+    overrideAccess: false, context:{publicSiteScope:siteId},
   })
   return res.docs as any[]
 }
@@ -204,7 +214,7 @@ export async function getPostBySlug(
     },
     limit: 1,
     depth: 2,
-    overrideAccess: true,
+    overrideAccess: false, context:{publicSiteScope:siteId},
   })
   return (res.docs[0] as any) || null
 }
@@ -217,7 +227,7 @@ export async function getSiteJobs(siteId: string | number, locale: LocaleCode = 
     where: { site: { equals: siteId } },
     sort: '-deadline',
     limit: 50,
-    overrideAccess: true,
+    overrideAccess: false, context:{publicSiteScope:siteId},
   })
   const now = Date.now()
   return (res.docs as any[]).map((job) => {
@@ -236,7 +246,7 @@ export async function getSiteDocuments(siteId: string | number, locale: LocaleCo
     sort: '-publishedAt',
     limit: 100,
     depth: 1,
-    overrideAccess: true,
+    overrideAccess: false, context:{publicSiteScope:siteId},
   })
   return res.docs as any[]
 }
@@ -249,7 +259,7 @@ export async function getSiteCertificates(siteId: string | number, locale: Local
     where: { site: { equals: siteId } },
     sort: 'sortOrder',
     limit: 100,
-    overrideAccess: true,
+    overrideAccess: false, context:{publicSiteScope:siteId},
   })
   const now = Date.now()
   const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000
@@ -271,7 +281,7 @@ export async function getSiteFaqs(siteId: string | number, locale: LocaleCode = 
     where: { site: { equals: siteId } },
     sort: 'sortOrder',
     limit: 100,
-    overrideAccess: true,
+    overrideAccess: false, context:{publicSiteScope:siteId},
   })
   return res.docs as any[]
 }
@@ -285,7 +295,7 @@ export async function getSiteCustomForms(siteId: string | number, locale: Locale
       and: [{ site: { equals: siteId } }, { active: { equals: true } }],
     },
     limit: 20,
-    overrideAccess: true,
+    overrideAccess: false, context:{publicSiteScope:siteId},
   })
   return res.docs as any[]
 }
@@ -299,7 +309,7 @@ export async function getSiteIrReports(siteId: string | number, locale: LocaleCo
     sort: '-publishedAt',
     limit: 50,
     depth: 1,
-    overrideAccess: true,
+    overrideAccess: false, context:{publicSiteScope:siteId},
   })
   return res.docs as any[]
 }

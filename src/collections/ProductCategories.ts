@@ -19,13 +19,13 @@ export const ProductCategories: CollectionConfig = {
     description: '按公司维护产品大类，用于前台产品中心分类筛选与导航组织。',
   },
   access: {
-    read: tenantScopedRead(),
+    read: tenantScopedRead({ collection:'product-categories' }),
     create: tenantScopedCreate({ allowEditor: true }),
     update: tenantScopedWrite({ allowEditor: true }),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
-    beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
+    beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     {

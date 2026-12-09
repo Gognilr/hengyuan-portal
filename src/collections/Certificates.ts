@@ -20,13 +20,13 @@ export const Certificates: CollectionConfig = {
       '集中管理 ISO/IATF/CNAS 体系认证、危化生产许可、发明专利与 500 强荣誉；支持证书编号检索与有效期到期自动预警/隐藏。',
   },
   access: {
-    read: tenantScopedRead(),
+    read: tenantScopedRead({ collection:'certificates' }),
     create: tenantScopedCreate({ allowEditor: true }),
     update: tenantScopedWrite({ allowEditor: true }),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
-    beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
+    beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     {

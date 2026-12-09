@@ -1,5 +1,6 @@
+import { randomBytes } from 'node:crypto'
 import type { CollectionConfig } from 'payload'
-import { tenantPrivateRead, tenantScopedWrite } from '../access/tenantAccess'
+import { inboxAccess, immutableUnlessSuper, tenantScopedWrite } from '../access/tenantAccess'
 
 function generateReceiptNo(type: string) {
   const prefixMap: Record<string, string> = {
@@ -10,7 +11,7 @@ function generateReceiptNo(type: string) {
   const prefix = prefixMap[type] || 'HY'
   const now = new Date()
   const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
-  const rand = Math.floor(1000 + Math.random() * 9000)
+  const rand = randomBytes(16).toString('hex').toUpperCase()
   return `${prefix}-${ymd}-${rand}`
 }
 
@@ -28,9 +29,9 @@ export const Inquiries: CollectionConfig = {
       '全平台统一线索池：自动承接各子公司前台的商务询价、合规投诉与招聘简历投递，支持回执编号追踪、状态流转与多租户隔离处理。',
   },
   access: {
-    read: tenantPrivateRead,
-    create: () => true,
-    update: tenantScopedWrite({ allowEditor: true }),
+    read: inboxAccess('inquiries'),
+    create: () => false,
+    update: inboxAccess('inquiries'),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
@@ -48,7 +49,7 @@ export const Inquiries: CollectionConfig = {
       type: 'row',
       fields: [
         {
-          name: 'receiptNo',
+          name: 'receiptNo', access:{update:immutableUnlessSuper},
           type: 'text',
           label: '回执编号（系统自动生成）',
           required: true,
@@ -59,7 +60,7 @@ export const Inquiries: CollectionConfig = {
           },
         },
         {
-          name: 'site',
+          name: 'site', access:{update:immutableUnlessSuper},
           type: 'relationship',
           relationTo: 'sites',
           label: '所属公司站点',
@@ -67,7 +68,7 @@ export const Inquiries: CollectionConfig = {
           admin: { width: '35%' },
         },
         {
-          name: 'category',
+          name: 'category', access:{update:immutableUnlessSuper},
           type: 'select',
           label: '线索类别',
           required: true,
@@ -112,7 +113,7 @@ export const Inquiries: CollectionConfig = {
           admin: { width: '25%' },
         },
         {
-          name: 'phone',
+          name: 'phone', access:{update:immutableUnlessSuper},
           type: 'text',
           label: '联系电话',
           required: true,
@@ -177,7 +178,7 @@ export const Inquiries: CollectionConfig = {
       type: 'row',
       fields: [
         {
-          name: 'isAnonymous',
+          name: 'isAnonymous', access:{update:immutableUnlessSuper},
           type: 'checkbox',
           label: '匿名廉洁举报（前台加密提交）',
           defaultValue: false,

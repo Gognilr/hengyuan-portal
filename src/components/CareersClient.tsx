@@ -1,4 +1,5 @@
 'use client'
+import {useIntakeFetch} from '@/lib/useIntakeFetch'
 
 import React, { useState } from 'react'
 import { Briefcase, Calendar, CheckCircle2, Lock, MapPin, Send, X } from 'lucide-react'
@@ -12,6 +13,7 @@ interface CareersClientProps {
 }
 
 export function CareersClient({ site, jobs, lang }: CareersClientProps) {
+  const intakeFetch=useIntakeFetch()
   const tokens = getThemeTokens(site.theme)
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
@@ -41,7 +43,7 @@ export function CareersClient({ site, jobs, lang }: CareersClientProps) {
     setSubmitting(true)
 
     try {
-      const res = await fetch('/api/inquiries', {
+      const res = await intakeFetch('/api/inquiries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

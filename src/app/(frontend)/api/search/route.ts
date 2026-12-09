@@ -1,3 +1,4 @@
+import {resolvePublicSite} from '@/access/publicSite'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
@@ -9,18 +10,12 @@ export async function GET(req: Request) {
     const siteSlug = (searchParams.get('site') || '').trim()
     const lang = searchParams.get('lang') === 'en' ? 'en' : 'zh'
 
-    if (!q || !siteSlug) {
+    if (!q || q.length>120 || !siteSlug) {
       return NextResponse.json({ results: [] })
     }
 
     const payload = await getPayload({ config })
-    const siteRes = await payload.find({
-      collection: 'sites',
-      where: { slug: { equals: siteSlug } },
-      limit: 1,
-      overrideAccess: true,
-    })
-    const site = siteRes.docs[0]
+    const site=await resolvePublicSite(payload,{siteSlug},'search')
     if (!site) return NextResponse.json({ results: [] })
 
     const [productsRes, postsRes, pagesRes] = await Promise.all([
@@ -42,7 +37,7 @@ export async function GET(req: Request) {
           ],
         },
         limit: 8,
-        overrideAccess: true,
+        overrideAccess: false, context:{publicSiteScope:site.id},
       }),
       payload.find({
         collection: 'posts',
@@ -61,7 +56,7 @@ export async function GET(req: Request) {
           ],
         },
         limit: 8,
-        overrideAccess: true,
+        overrideAccess: false, context:{publicSiteScope:site.id},
       }),
       payload.find({
         collection: 'pages',
@@ -74,7 +69,7 @@ export async function GET(req: Request) {
           ],
         },
         limit: 5,
-        overrideAccess: true,
+        overrideAccess: false, context:{publicSiteScope:site.id},
       }),
     ])
 

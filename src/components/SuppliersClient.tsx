@@ -1,4 +1,5 @@
 'use client'
+import {useIntakeFetch} from '@/lib/useIntakeFetch'
 
 import React, { useState } from 'react'
 import { Building2, CheckCircle2, Lock, Send, ShieldAlert, ShieldCheck } from 'lucide-react'
@@ -6,6 +7,7 @@ import { getThemeTokens } from '@/lib/themes'
 import type { LocaleCode } from '@/lib/format'
 
 export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode }) {
+  const intakeFetch=useIntakeFetch()
   const tokens = getThemeTokens(site.theme)
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
@@ -43,7 +45,7 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
     setSrmErr('')
     setSrmLoading(true)
     try {
-      const res = await fetch('/api/suppliers', {
+      const res = await intakeFetch('/api/suppliers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -79,7 +81,7 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
     setWbErr('')
     setWbLoading(true)
     try {
-      const res = await fetch('/api/inquiries', {
+      const res = await intakeFetch('/api/inquiries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

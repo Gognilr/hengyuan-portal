@@ -20,13 +20,13 @@ export const IrReports: CollectionConfig = {
       '按站点模块开关启用（默认对恒源石化/马来西亚上市 HRC 开启，非上市子公司可关闭）：管理定期报告、公司治理制度与资本市场重大公告。',
   },
   access: {
-    read: tenantScopedRead(),
+    read: tenantScopedRead({ collection:'ir-reports' }),
     create: tenantScopedCreate({ allowEditor: true }),
     update: tenantScopedWrite({ allowEditor: true }),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
-    beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
+    beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     {

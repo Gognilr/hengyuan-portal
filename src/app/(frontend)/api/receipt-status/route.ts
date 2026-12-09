@@ -1,3 +1,7 @@
+import {withinBudget,slowDown} from '@/access/traffic'
+import {readJson} from '@/access/intake'
+import {verifyReceipt,privateHeaders,hiddenReceipt} from '@/access/receipt'
+import {resolvePublicSite} from '@/access/publicSite'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
@@ -20,83 +24,82 @@ function phoneMatches(storedPhone: string | undefined | null, last4: string): bo
   if (!storedPhone) return false
   const digits = storedPhone.replace(/\D/g, '')
   const inputDigits = last4.replace(/\D/g, '')
-  if (!inputDigits) return false
+  if (!/^\d{4}$/.test(last4)) return false
   return digits.endsWith(inputDigits)
 }
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json()
-    const receiptNo = String(body?.receiptNo || '').trim().toUpperCase()
-    const phoneLast4 = String(body?.phoneLast4 || '').trim()
-
-    if (!receiptNo) {
-      return NextResponse.json({ error: '请输入官方回执编号。' }, { status: 400 })
-    }
-
-    const payload = await getPayload({ config })
-
+    const body=await readJson(req,2048)
+    if(!body)return hiddenReceipt()
+    const payload=await getPayload({config})
+    const site=await resolvePublicSite(payload,{siteSlug:body.siteSlug},'selfService')
+    if(!site)return hiddenReceipt()
+    if(!withinBudget(site.id,'lookup'))return slowDown()
+    const receiptNo=verifyReceipt(payload.secret,site.id,body.receiptNo)
+    if(!receiptNo)return hiddenReceipt()
+    const phoneLast4=String(body.phoneLast4||'')
     // 1. 查询供应商入库申请 (SRM-)
     if (receiptNo.startsWith('SRM-')) {
       const res = await payload.find({
         collection: 'suppliers',
-        where: { receiptNo: { equals: receiptNo } },
+        where: { and:[{receiptNo:{equals:receiptNo}},{site:{equals:site.id}}] },
         limit: 1,
-        depth: 1,
+        depth: 0,
         overrideAccess: true,
       })
       const doc = res.docs[0] as any
       if (!doc) {
-        return NextResponse.json({ error: '未检索到对应回执编号，请核对后重试。' }, { status: 404 })
+        return hiddenReceipt()
       }
       if (!phoneMatches(doc.phone, phoneLast4)) {
-        return NextResponse.json({ error: '手机号后 4 位校验不匹配，无法查看进度。' }, { status: 403 })
+        return hiddenReceipt()
       }
       const st = SUPPLIER_STATUS_LABEL[doc.status] || SUPPLIER_STATUS_LABEL.pending
       return NextResponse.json({
         ok: true,
         record: {
-          receiptNo: doc.receiptNo,
+          receiptNo: doc.receiptNo.split('-').slice(0,2).join('-'),
           moduleType: 'supplier',
           typeLabelZh: '阳光供应链 · 供方入库申请',
           typeLabelEn: 'Supplier Registration',
-          companySite: typeof doc.site === 'object' ? doc.site?.shortName || doc.site?.name : '',
-          subject: doc.companyName,
+          companySite: site.shortName || site.name,
+          subject: '供方入库申请',
           statusZh: st.zh,
           statusEn: st.en,
           step: st.step,
-          reply: doc.reviewNote || '招采中心正在按标准流程审核您的准入资料。',
+          reply: '招采中心正在按标准流程审核您的准入资料。',
           createdAt: doc.createdAt,
           updatedAt: doc.updatedAt,
         },
-      })
+      },{headers:privateHeaders})
     }
 
     // 2. 查询零代码自定义表单记录 (FM-)
     if (receiptNo.startsWith('FM-')) {
       const res = await payload.find({
         collection: 'form-submissions',
-        where: { receiptNo: { equals: receiptNo } },
+        where: { and:[{receiptNo:{equals:receiptNo}},{site:{equals:site.id}}] },
         limit: 1,
-        depth: 1,
+        depth: 0,
         overrideAccess: true,
       })
       const doc = res.docs[0] as any
       if (!doc) {
-        return NextResponse.json({ error: '未检索到对应回执编号。' }, { status: 404 })
+        return hiddenReceipt()
       }
       if (doc.contactPhone && !phoneMatches(doc.contactPhone, phoneLast4)) {
-        return NextResponse.json({ error: '手机号后 4 位校验不匹配。' }, { status: 403 })
+        return hiddenReceipt()
       }
       const st = INQUIRY_STATUS_LABEL[doc.status] || INQUIRY_STATUS_LABEL.new
       return NextResponse.json({
         ok: true,
         record: {
-          receiptNo: doc.receiptNo,
+          receiptNo: doc.receiptNo.split('-').slice(0,2).join('-'),
           moduleType: 'form',
           typeLabelZh: '专项业务登记表单',
           typeLabelEn: 'Custom Business Form',
-          companySite: typeof doc.site === 'object' ? doc.site?.shortName || doc.site?.name : '',
+          companySite: site.shortName || site.name,
           subject: typeof doc.form === 'object' ? doc.form?.title : '专项登记',
           statusZh: st.zh,
           statusEn: st.en,
@@ -105,25 +108,25 @@ export async function POST(req: Request) {
           createdAt: doc.createdAt,
           updatedAt: doc.updatedAt,
         },
-      })
+      },{headers:privateHeaders})
     }
 
     // 3. 查询商务询价 / 廉洁投诉 / 招聘投递 (XJ- / TS- / ZP-)
     const res = await payload.find({
       collection: 'inquiries',
-      where: { receiptNo: { equals: receiptNo } },
+      where: { and:[{receiptNo:{equals:receiptNo}},{site:{equals:site.id}}] },
       limit: 1,
-      depth: 1,
+      depth: 0,
       overrideAccess: true,
     })
     const doc = res.docs[0] as any
     if (!doc) {
-      return NextResponse.json({ error: '未检索到对应回执编号，请检查编号拼写。' }, { status: 404 })
+      return hiddenReceipt()
     }
 
     // 匿名廉洁举报允许凭唯一回执号直接查询（无需手机校验），实名线索需核验手机号后 4 位
     if (!doc.isAnonymous && !phoneMatches(doc.phone, phoneLast4)) {
-      return NextResponse.json({ error: '手机号后 4 位校验不匹配，请核对提交时预留的电话。' }, { status: 403 })
+      return hiddenReceipt()
     }
 
     const st = INQUIRY_STATUS_LABEL[doc.status] || INQUIRY_STATUS_LABEL.new
@@ -137,12 +140,12 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ok: true,
       record: {
-        receiptNo: doc.receiptNo,
+        receiptNo: doc.receiptNo.split('-').slice(0,2).join('-'),
         moduleType: 'inquiry',
         typeLabelZh: cat.zh,
         typeLabelEn: cat.en,
-        companySite: typeof doc.site === 'object' ? doc.site?.shortName || doc.site?.name : '',
-        subject: doc.productInterest || doc.companyName || doc.contactName,
+        companySite: site.shortName || site.name,
+        subject: cat.zh,
         statusZh: st.zh,
         statusEn: st.en,
         step: st.step,
@@ -156,9 +159,9 @@ export async function POST(req: Request) {
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
       },
-    })
-  } catch (err: any) {
-    console.error('[API /api/receipt-status] Error:', err)
+    },{headers:privateHeaders})
+  } catch (err) {
+    console.error('[API /api/receipt-status] Error:')
     return NextResponse.json({ error: '进度查询异常，请稍后重试。' }, { status: 500 })
   }
 }

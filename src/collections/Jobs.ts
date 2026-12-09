@@ -19,13 +19,13 @@ export const Jobs: CollectionConfig = {
     description: '发布各公司社会招聘与校园招聘岗位；超过截止日期（deadline）的岗位将在前台自动锁定并禁止投递。',
   },
   access: {
-    read: tenantScopedRead(),
+    read: tenantScopedRead({ collection:'jobs' }),
     create: tenantScopedCreate({ allowEditor: true }),
     update: tenantScopedWrite({ allowEditor: true }),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
-    beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
+    beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     {

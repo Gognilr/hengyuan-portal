@@ -54,7 +54,7 @@ export function SupportCenterClient({
       const res = await fetch('/api/receipt-status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ receiptNo, phoneLast4 }),
+        body: JSON.stringify({ siteSlug:site.slug,receiptNo, phoneLast4 }),
       })
       const data = await res.json()
       if (!res.ok) {
@@ -107,8 +107,8 @@ export function SupportCenterClient({
               </p>
               <div className="mt-4 font-mono text-[12px]" style={{ color: mutedText }}>
                 {lang === 'en'
-                  ? 'Demo test code: XJ-20261208-1001 / Last 4: 8890'
-                  : '演示测试示例：回执号 XJ-20261208-1001 · 手机后四位 8890'}
+                  ? 'Paste the complete receipt from your confirmation. Do not share it.'
+                  : '请粘贴提交成功时的完整回执凭据，勿转发给他人。'}
               </div>
             </div>
 
@@ -130,7 +130,7 @@ export function SupportCenterClient({
                       required
                       value={receiptNo}
                       onChange={(e) => setReceiptNo(e.target.value)}
-                      placeholder="XJ-20261208-1001"
+                      placeholder={lang === 'en' ? 'Paste receipt' : '粘贴完整回执'}
                       className="w-full border bg-transparent px-4 py-2.5 font-mono text-[14px] outline-none focus:border-[#0052D9]"
                       style={{ borderColor: borderCol }}
                     />

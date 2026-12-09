@@ -29,11 +29,11 @@ export async function generateMetadata({
   const { slug, path } = await params
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
-  const preview = sp.preview === 'true'
-  const site = await getSiteBySlug(slug, lang, preview)
+  const preview = sp.preview
+  const site = await getSiteBySlug(slug, lang, preview, path.join('/'))
   if (!site) return { title: '页面未找到' }
   const pageSlug = path.join('/')
-  const page = await getSitePage(site.id, pageSlug, lang, preview)
+  const page = await getSitePage(site.id, pageSlug, lang, preview, slug)
   if (!page) return { title: site.shortName }
   return {
     title: page.seo?.metaTitle || `${page.title} | ${site.shortName}`,
@@ -51,10 +51,10 @@ export default async function CustomSiteSubpage({
   const { slug, path } = await params
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
-  const preview = sp.preview === 'true'
+  const preview = sp.preview
 
   const [site, allSites] = await Promise.all([
-    getSiteBySlug(slug, lang, preview),
+    getSiteBySlug(slug, lang, preview, path.join('/')),
     getAllSites(lang),
   ])
   if (!site) notFound()
@@ -73,7 +73,7 @@ export default async function CustomSiteSubpage({
 
   // 2. 加载自定义页面与区块编排
   const [page, productsData] = await Promise.all([
-    getSitePage(site.id, pageSlug, lang, preview),
+    getSitePage(site.id, pageSlug, lang, preview, slug),
     getSiteProducts(site.id, lang),
   ])
 
@@ -92,7 +92,7 @@ export default async function CustomSiteSubpage({
         color: tokens.pageText,
       }}
     >
-      <LivePreviewListener enabled={preview} />
+      <LivePreviewListener enabled={Boolean(preview)} />
       <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero />
 
       <main>

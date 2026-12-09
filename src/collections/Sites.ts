@@ -1,7 +1,9 @@
+import { issuePreview } from '../access/preview'
 import type { CollectionConfig } from 'payload'
 import {
   superAdminOnly,
   tenantScopedRead,
+  tenantVersionRead,
   tenantScopedWrite,
 } from '../access/tenantAccess'
 import { seoFields } from '../fields/seo'
@@ -21,10 +23,11 @@ export const Sites: CollectionConfig = {
     description:
       '零代码创建与管理集团及各子公司独立官网：配置主题皮肤、一级/二级下拉导航、启用模块、页脚备案与 SEO 元数据。',
     livePreview: {
-      url: ({ data, locale }) => {
-        const slug = data?.slug || 'hytcl'
+      url: ({ data, locale, req }) => {
+        const slug = data?.slug || ''
         const lang = locale?.code || 'zh'
-        return `${appBaseUrl}/sites/${slug}?preview=true&lang=${lang}`
+        const token=issuePreview(req.payload.secret,req.user,{site:slug,page:'home',lang})
+        return token && slug ? `${appBaseUrl}/sites/${slug}?preview=${token}&lang=${lang}` : ''
       },
     },
   },
@@ -33,7 +36,8 @@ export const Sites: CollectionConfig = {
     maxPerDoc: 20,
   },
   access: {
-    read: tenantScopedRead({ hasDrafts: true, isSiteCollection: true }),
+    readVersions:tenantVersionRead(true),
+    read: tenantScopedRead({ collection:'sites', hasDrafts: true, isSiteCollection: true }),
     create: superAdminOnly,
     update: tenantScopedWrite({ allowEditor: false, isSiteCollection: true }),
     delete: superAdminOnly,

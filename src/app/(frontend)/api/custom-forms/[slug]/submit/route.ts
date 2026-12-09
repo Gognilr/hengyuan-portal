@@ -1,3 +1,8 @@
+import {withinBudget,slowDown} from '@/access/traffic'
+import {saveIntake} from '@/access/saveIntake'
+import {readJson,invalid} from '@/access/intake'
+import {publicReceipt,privateHeaders} from '@/access/receipt'
+import {resolvePublicSite} from '@/access/publicSite'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
@@ -8,22 +13,18 @@ export async function POST(
 ) {
   try {
     const { slug } = await context.params
-    const body = await req.json()
-    const { siteSlug, values = {} } = body || {}
+    const body = await readJson(req)
+    if(!body || !body.values || typeof body.values!=='object' || Array.isArray(body.values))return invalid()
+    const { siteSlug, values = {} } = body as {siteSlug:string;values:Record<string,unknown>}
 
     const payload = await getPayload({ config })
 
-    const siteRes = await payload.find({
-      collection: 'sites',
-      where: { slug: { equals: siteSlug } },
-      limit: 1,
-      overrideAccess: true,
-    })
-    const site = siteRes.docs[0]
+    const site=await resolvePublicSite(payload,{siteSlug},'customForms')
     if (!site) {
       return NextResponse.json({ error: '未找到所属公司站点。' }, { status: 404 })
     }
 
+    if(!withinBudget(site.id,'intake'))return slowDown()
     const formRes = await payload.find({
       collection: 'custom-forms',
       where: {
@@ -34,13 +35,15 @@ export async function POST(
         ],
       },
       limit: 1,
-      overrideAccess: true,
+      overrideAccess: false,
     })
     const formDef = formRes.docs[0] as any
     if (!formDef) {
       return NextResponse.json({ error: '该自定义表单不存在或已关闭。' }, { status: 404 })
     }
 
+    const allowed=new Set((formDef.fields||[]).map((f:any)=>f.name))
+    if(Object.entries(values).some(([k,v])=>!allowed.has(k)||typeof v!=='string'||v.length>4000))return invalid()
     // 校验必填字段
     for (const f of formDef.fields || []) {
       if (f.required && !String(values[f.name] || '').trim()) {
@@ -54,9 +57,7 @@ export async function POST(
     )?.name
     const contactPhone = phoneKey ? String(values[phoneKey] || '').trim() : ''
 
-    const created = await payload.create({
-      collection: 'form-submissions',
-      data: {
+    const created = await saveIntake(payload, req, 'form-submissions', {
         receiptNo: '',
         site: site.id,
         form: formDef.id,
@@ -64,20 +65,18 @@ export async function POST(
         contactPhone,
         submissionData: values,
         publicReply: formDef.successMessage || '您的登记已受理，相关专员将尽快跟进。',
-      } as any,
-      overrideAccess: true,
-    })
+      })
 
     return NextResponse.json(
       {
         ok: true,
-        receiptNo: created.receiptNo,
+        receiptNo: publicReceipt(payload.secret,site.id,created.receiptNo),
         message: formDef.successMessage || '提交成功！',
       },
-      { status: 201 },
+      { status: 201,headers:privateHeaders },
     )
   } catch (err: any) {
-    console.error('[API /api/custom-forms/submit] Error:', err)
-    return NextResponse.json({ error: err?.message || '表单提交失败。' }, { status: 500 })
+    console.error('[API /api/custom-forms/submit] Error:')
+    return NextResponse.json({ error: '表单提交失败。' }, { status: 500 })
   }
 }

@@ -1,10 +1,16 @@
+import {withinBudget,slowDown} from '@/access/traffic'
+import {saveIntake} from '@/access/saveIntake'
+import {readJson,validTextFields,invalid} from '@/access/intake'
+import {publicReceipt,privateHeaders} from '@/access/receipt'
+import {resolvePublicSite} from '@/access/publicSite'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json()
+    const body = await readJson(req)
+    if(!body || !validTextFields(body,{siteSlug:128,contactName:120,companyName:200,phone:40,email:160,productInterest:240,quantityOrBudget:160,sourcePage:500,attachmentNote:200,message:8000,creditCode:64,qualifications:8000,supplyCategory:64,category:32})) return invalid()
     const {
       siteSlug,
       siteId,
@@ -15,7 +21,7 @@ export async function POST(req: Request) {
       phone,
       email,
       qualifications,
-    } = body || {}
+    } = body as Record<string,any>
 
     if (!companyName || !creditCode || !contactName || !phone || !qualifications) {
       return NextResponse.json(
@@ -25,24 +31,14 @@ export async function POST(req: Request) {
     }
 
     const payload = await getPayload({ config })
-    let resolvedSiteId = siteId
-    if (!resolvedSiteId && siteSlug) {
-      const siteRes = await payload.find({
-        collection: 'sites',
-        where: { slug: { equals: siteSlug } },
-        limit: 1,
-        overrideAccess: true,
-      })
-      resolvedSiteId = siteRes.docs[0]?.id
-    }
-
+    const site=await resolvePublicSite(payload,{siteSlug,siteId},'suppliers')
+    const resolvedSiteId=site?.id
     if (!resolvedSiteId) {
       return NextResponse.json({ error: '未找到目标公司站点。' }, { status: 404 })
     }
 
-    const created = await payload.create({
-      collection: 'suppliers',
-      data: {
+    if(!withinBudget(resolvedSiteId,'intake'))return slowDown()
+    const created = await saveIntake(payload, req, 'suppliers', {
         receiptNo: '',
         site: resolvedSiteId,
         status: 'pending',
@@ -53,22 +49,20 @@ export async function POST(req: Request) {
         phone: String(phone).trim(),
         email: email ? String(email).trim() : '',
         qualifications: String(qualifications).trim(),
-        reviewNote: '已受理您的供方入库资料，招采中心将在 3 个工作日内完成初步资质核验。',
-      } as any,
-      overrideAccess: true,
-    })
+
+      })
 
     return NextResponse.json(
       {
         ok: true,
-        id: created.id,
-        receiptNo: created.receiptNo,
+
+        receiptNo: publicReceipt(payload.secret,resolvedSiteId,created.receiptNo),
         status: created.status,
       },
-      { status: 201 },
+      { status: 201,headers:privateHeaders },
     )
   } catch (err: any) {
-    console.error('[API /api/suppliers] Error:', err)
+    console.error('[API /api/suppliers] Error:')
     return NextResponse.json(
       { error: err?.message || '供方入库申请提交失败，请稍后重试。' },
       { status: 500 },

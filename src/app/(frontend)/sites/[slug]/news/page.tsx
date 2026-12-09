@@ -26,7 +26,7 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site) return { title: '资讯与披露' }
+  if (!site || (site.enabledModules?.news === false && site.enabledModules?.procurement === false)) return { title: '资讯与披露' }
   return {
     title:
       lang === 'en'
@@ -50,7 +50,7 @@ export default async function SiteNewsPage({
     getSiteBySlug(slug, lang),
     getAllSites(lang),
   ])
-  if (!site) notFound()
+  if (!site || (site.enabledModules?.news === false && site.enabledModules?.procurement === false)) notFound()
   const tokens = getThemeTokens(site.theme)
 
   const posts = await getSitePosts(site.id, lang, 100)

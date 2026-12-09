@@ -19,13 +19,13 @@ export const Faqs: CollectionConfig = {
     description: '沉淀产品理化指标、送样与 COA 核验、槽车/吨袋物流、阳光招采及合规高频问答，提升 B2B 客户自助服务效率。',
   },
   access: {
-    read: tenantScopedRead(),
+    read: tenantScopedRead({ collection:'faqs' }),
     create: tenantScopedCreate({ allowEditor: true }),
     update: tenantScopedWrite({ allowEditor: true }),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
-    beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
+    beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     {

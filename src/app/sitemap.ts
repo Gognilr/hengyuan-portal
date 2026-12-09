@@ -22,28 +22,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         collection: 'sites',
         where: { _status: { equals: 'published' } },
         limit: 50,
-        overrideAccess: true,
+        overrideAccess: false,
       }),
       payload.find({
         collection: 'pages',
         where: { _status: { equals: 'published' } },
         limit: 200,
         depth: 1,
-        overrideAccess: true,
+        overrideAccess: false,
       }),
       payload.find({
         collection: 'products',
         where: { _status: { equals: 'published' } },
         limit: 200,
         depth: 1,
-        overrideAccess: true,
+        overrideAccess: false,
       }),
       payload.find({
         collection: 'posts',
         where: { _status: { equals: 'published' } },
         limit: 200,
         depth: 1,
-        overrideAccess: true,
+        overrideAccess: false,
       }),
     ])
 
@@ -52,9 +52,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       const mods = site.enabledModules || {}
       entries.push(
         { url: `${baseUrl}/sites/${slug}`, lastModified: new Date(site.updatedAt), priority: 0.95 },
-        { url: `${baseUrl}/sites/${slug}/products`, lastModified: new Date(site.updatedAt), priority: 0.9 },
-        { url: `${baseUrl}/sites/${slug}/news`, lastModified: new Date(site.updatedAt), priority: 0.8 },
-        { url: `${baseUrl}/sites/${slug}/careers`, lastModified: new Date(site.updatedAt), priority: 0.7 },
+        ...(mods.products !== false || mods.prices !== false ? [{ url: `${baseUrl}/sites/${slug}/products`, lastModified: new Date(site.updatedAt), priority: 0.9 }] : []),
+        ...(mods.news !== false || mods.procurement !== false ? [{ url: `${baseUrl}/sites/${slug}/news`, lastModified: new Date(site.updatedAt), priority: 0.8 }] : []),
+        ...(mods.careers !== false ? [{ url: `${baseUrl}/sites/${slug}/careers`, lastModified: new Date(site.updatedAt), priority: 0.7 }] : []),
       )
       if (mods.downloads !== false) {
         entries.push({ url: `${baseUrl}/sites/${slug}/downloads`, lastModified: new Date(site.updatedAt), priority: 0.8 })

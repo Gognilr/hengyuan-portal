@@ -322,6 +322,46 @@ try {
   )
   await p.update({ collection: 'custom-forms', id: doc.id, data: { active: false } })
   yes((await formRoute(body)).status === 404, 'withdrawn form unavailable')
+  const product = await p.create({
+    collection: 'products',
+    data: {
+      name: 'Synthetic Material',
+      slug: 'fixture-material',
+      seriesCode: 'FM',
+      summary: 'Test',
+      grades: [{ gradeCode: 'G2' }, { gradeCode: 'G1' }],
+      applications: [{ label: 'Synthetic Application' }],
+      site: a.id,
+      _status: 'published',
+    } as any,
+  })
+  const selection = {
+    productId: String(product.id),
+    gradeCodes: ['G1', 'G2'],
+    locale: 'zh',
+    applicationId: product.applications![0].id,
+  }
+  const selected = await intake(req({ ...contact, selection, productInterest: 'not canonical' }))
+  yes(selected.status === 201, 'selected published grades accepted')
+  const submitted = (await read('inquiries', actor('business'))).find((row: any) => row.selection)
+  yes(
+    submitted?.productInterest === 'Synthetic Material · G1 / G2' &&
+      submitted.selection.applicationLabel === 'Synthetic Application',
+    'validated order and application snapshot',
+  )
+  for (const wrong of [
+    { ...selection, gradeCodes: ['G2', 'G2'] },
+    { ...selection, gradeCodes: ['missing'] },
+    { ...selection, applicationId: 'unknown' },
+  ])
+    yes(
+      (await intake(req({ ...contact, selection: wrong }))).status === 400,
+      'invalid selected grades or use',
+    )
+  yes(
+    (await intake(req({ ...contact, category: 'complaint', selection }))).status === 400,
+    'non-business intake has no selection',
+  )
   const closed = await p.update({
     collection: 'sites',
     id: a.id,

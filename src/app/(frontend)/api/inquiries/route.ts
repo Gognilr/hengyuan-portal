@@ -1,3 +1,4 @@
+import {inquirySelection} from '@/access/inquirySelection'
 import {withinBudget,slowDown} from '@/access/traffic'
 import {saveIntake} from '@/access/saveIntake'
 import {readJson,validTextFields,invalid} from '@/access/intake'
@@ -63,6 +64,8 @@ export async function POST(req: Request) {
       }
     }
 
+    const selection=body.selection===undefined ? null : await inquirySelection(payload,resolvedSiteId,body.selection)
+    if(body.selection!==undefined && (category!=='inquiry'||!selection)) return invalid()
     const created = await saveIntake(payload, req, 'inquiries', {
         receiptNo: '',
         site: resolvedSiteId,
@@ -74,7 +77,8 @@ export async function POST(req: Request) {
         companyName: companyName ? String(companyName).trim() : '',
         phone: anonymousComplaint ? 'ANONYMOUS' : String(phone).trim(),
         email: email ? String(email).trim() : '',
-        productInterest: productInterest ? String(productInterest).trim() : '',
+        productInterest: selection ? selection.productName+' · '+selection.gradeCodes.join(' / ') : (productInterest ? String(productInterest).trim() : ''),
+        ...(selection ? {selection} : {}),
         quantityOrBudget: quantityOrBudget ? String(quantityOrBudget).trim() : '',
         sourcePage: sourcePage ? String(sourcePage).trim() : '',
         attachmentNote: attachmentNote ? String(attachmentNote).trim() : '',

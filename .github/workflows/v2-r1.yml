@@ -1,0 +1,43 @@
+name: Portal R1 integrated evidence
+on:
+  push:
+    branches: ['work/hengyuan-v2-r1-integration', 'work/hengyuan-v2-r1']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install pinned project dependencies
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile
+          python -m pip install reportlab==4.4.9
+          command -v pdftotext
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+      - name: S1 and T1 application, original PDF and price contract regressions
+        env:
+          NODE_ENV: test
+          PORTAL_PROFILE: development
+        run: |
+          node --import tsx tests/s1/policy.ts
+          node --import tsx tests/t1/originals.test.ts
+          node --import tsx tests/t1/routes.ts
+      - name: Backup/restore negative cases and real two-site old-release upgrade/rollback
+        run: |
+          python tests/r1/test_backup_portal.py
+          python tests/r1/restore_drill.py

@@ -8,7 +8,7 @@ permissions:
 jobs:
   rehearsal:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       CI: 'true'
       NEXT_TELEMETRY_DISABLED: '1'
@@ -41,7 +41,14 @@ jobs:
           node --import tsx tests/t1/routes.ts
           node --import tsx tests/x1/materials.test.ts
           node --import tsx tests/x1/claim.ts
+          node --import tsx tests/r1/sitemap.ts
       - name: Backup/restore negative cases and real two-site old-release upgrade/rollback
         run: |
           python tests/r1/test_backup_portal.py
           python tests/r1/restore_drill.py
+
+      - name: Real keyboard, bilingual mobile, commercial inquiry, and competing claim UI
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+          bash tests/x1/run.sh

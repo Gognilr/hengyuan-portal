@@ -159,6 +159,7 @@ export async function getSitePrices(siteId: string | number, locale: LocaleCode 
   const archived: any[] = []
 
   for (const item of res.docs as any[]) {
+    if (item.publicationState !== 'approved' || !item.sourceRef?.trim() || !(Date.parse(item.quotedAt) <= now)) continue
     const expired = item.validUntil ? new Date(item.validUntil).getTime() < now : false
     if (item.archived || expired) {
       archived.push({ ...item, isExpired: expired })

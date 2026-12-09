@@ -1,3 +1,4 @@
+import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook,
@@ -176,6 +177,7 @@ export const Posts: CollectionConfig = {
               type: 'array',
               label: '正式文件附件下载',
               fields: [
+                originalApproval,
                 {
                   type: 'row',
                   fields: [

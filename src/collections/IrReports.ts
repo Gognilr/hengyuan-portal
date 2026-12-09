@@ -1,3 +1,4 @@
+import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook,
@@ -29,6 +30,7 @@ export const IrReports: CollectionConfig = {
     beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
   },
   fields: [
+    originalApproval,
     {
       type: 'row',
       fields: [

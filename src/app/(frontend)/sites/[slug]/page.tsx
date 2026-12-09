@@ -171,7 +171,7 @@ export default async function SiteHomePage({
                 </Link>
               </div>
 
-              <PriceTrendChart prices={pricesData.active} theme={site.theme} lang={lang} />
+              <PriceTrendChart prices={[...pricesData.active,...pricesData.archived]} theme={site.theme} lang={lang} />
 
               <div
                 className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 border-t border-l"

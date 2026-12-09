@@ -1,3 +1,4 @@
+import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook,
@@ -29,6 +30,7 @@ export const Documents: CollectionConfig = {
     beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
   },
   fields: [
+    originalApproval,
     {
       type: 'row',
       fields: [
@@ -66,7 +68,7 @@ export const Documents: CollectionConfig = {
           name: 'version',
           type: 'text',
           label: '版本',
-          defaultValue: 'Rev 2026.1',
+
           admin: { width: '15%' },
         },
       ],
@@ -110,7 +112,7 @@ export const Documents: CollectionConfig = {
           name: 'fileSizeLabel',
           type: 'text',
           label: '文件大小标注',
-          defaultValue: 'PDF · 1.2 MB',
+
           admin: { width: '20%' },
         },
         {

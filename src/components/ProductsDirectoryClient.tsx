@@ -1,5 +1,6 @@
 'use client'
 
+import {OriginalDownload} from '@/components/OriginalDownload'
 import React, { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ArrowUpRight, FileText, Search, Clock, Archive } from 'lucide-react'
@@ -268,16 +269,7 @@ export function ProductsDirectoryClient({
                         className="mt-auto pt-7 flex flex-wrap items-center justify-between gap-4 border-t mt-7"
                         style={{ borderColor: borderCol }}
                       >
-                        <a
-                          href={`/api/tds/${prod.slug}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 border px-4 py-2 text-[12px] font-semibold transition-colors hover:opacity-80"
-                          style={{ borderColor: borderCol }}
-                        >
-                          <FileText className="h-3.5 w-3.5" />
-                          <span>{lang === 'en' ? 'Download TDS PDF' : '下载 TDS 技术手册'}</span>
-                        </a>
+                        <OriginalDownload row={prod} endpoint={`/api/tds/${encodeURIComponent(prod.slug)}`} siteSlug={site.slug} lang={lang} />
 
                         <Link
                           href={detailHref}
@@ -380,7 +372,7 @@ export function ProductsDirectoryClient({
 
             {/* 行情级交互价格趋势图 */}
             {activePrices.length > 0 && (
-              <PriceTrendChart prices={activePrices} theme={site.theme} lang={lang} />
+              <PriceTrendChart prices={[...activePrices,...archivedPrices]} theme={site.theme} lang={lang} />
             )}
 
             <div

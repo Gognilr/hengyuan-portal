@@ -27,6 +27,8 @@ jobs:
           npm install --global pnpm@11.25.0
           pnpm install --frozen-lockfile
           python -m pip install reportlab==4.4.9
+          sudo apt-get -qq update
+          sudo apt-get install -y --no-install-recommends poppler-utils fonts-dejavu-core
           command -v pdftotext
           test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
       - name: S1 and T1 application, original PDF and price contract regressions

@@ -1,0 +1,500 @@
+import React from 'react'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import type { Metadata } from 'next'
+import { ArrowLeft, CheckCircle2, Download, FileText, Package, ShieldCheck } from 'lucide-react'
+import {
+  formatDateStr,
+  getAllSites,
+  getProductBySlug,
+  getSiteBySlug,
+  getSitePrices,
+  parseLocale,
+} from '@/lib/portal-data'
+import { getThemeTokens, resolveMediaUrl, resolveSiteHref } from '@/lib/themes'
+import { SiteHeader } from '@/components/SiteHeader'
+import { SubpageHero } from '@/components/SubpageHero'
+import { ProductGradeInquiryButton } from '@/components/ProductGradeInquiryButton'
+import { InquirySection } from '@/components/InquirySection'
+import { SiteFooter } from '@/components/SiteFooter'
+
+export const dynamic = 'force-dynamic'
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string; productSlug: string }>
+  searchParams: Promise<{ lang?: string }>
+}): Promise<Metadata> {
+  const { slug, productSlug } = await params
+  const sp = await searchParams
+  const lang = parseLocale(sp.lang)
+  const site = await getSiteBySlug(slug, lang)
+  if (!site) return { title: '产品详情' }
+  const product = await getProductBySlug(site.id, productSlug, lang)
+  if (!product) return { title: site.shortName }
+  return {
+    title: product.seo?.metaTitle || `${product.name} | ${site.shortName}`,
+    description: product.seo?.metaDescription || product.summary || '',
+  }
+}
+
+export default async function ProductDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string; productSlug: string }>
+  searchParams: Promise<{ lang?: string }>
+}) {
+  const { slug, productSlug } = await params
+  const sp = await searchParams
+  const lang = parseLocale(sp.lang)
+
+  const [site, allSites] = await Promise.all([
+    getSiteBySlug(slug, lang),
+    getAllSites(lang),
+  ])
+  if (!site) notFound()
+
+  const [product, pricesData] = await Promise.all([
+    getProductBySlug(site.id, productSlug, lang),
+    getSitePrices(site.id, lang),
+  ])
+  if (!product) notFound()
+
+  const tokens = getThemeTokens(site.theme)
+  const isDark = tokens.isDarkBase
+  const borderCol = isDark ? tokens.borderDark : tokens.borderLight
+  const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
+
+  const imgSrc = resolveMediaUrl(product.image, product.imageUrl)
+  const grades: any[] = product.grades || []
+  const specMatrix: any[] = product.specMatrix || []
+  const applications: any[] = product.applications || []
+  const highlights: any[] = product.highlights || []
+
+  const relatedPrices = pricesData.active.filter((pr) => {
+    const pid = typeof pr.product === 'object' && pr.product !== null ? pr.product.id : pr.product
+    return String(pid) === String(product.id)
+  })
+
+  const tdsHref =
+    product.tdsFile && typeof product.tdsFile === 'object' && product.tdsFile.url
+      ? product.tdsFile.url
+      : `/api/tds/${product.slug}`
+
+  const defaultInterest = `${product.name}${grades[0]?.gradeCode ? ` · ${grades[0].gradeCode}` : ''}`
+
+  return (
+    <div
+      className="min-h-screen"
+      style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}
+    >
+      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero />
+
+      <main>
+        <SubpageHero
+          site={site}
+          lang={lang}
+          eyebrow={`${product.seriesCode} · ${product.standardCode || (lang === 'en' ? 'INDUSTRIAL SPECIFICATION' : '工业技术规格')}`}
+          title={product.name}
+          summary={product.subtitle || product.summary}
+          imageUrl={imgSrc}
+          breadcrumbs={[
+            {
+              label: lang === 'en' ? 'Products' : '产品中心',
+              href: resolveSiteHref(site.slug, '/products', lang),
+            },
+            { label: product.seriesCode || product.name },
+          ]}
+        />
+
+        {/* 产品概览与主图双栏 */}
+        <section
+          className="py-16 lg:py-24 border-b"
+          style={{
+            backgroundColor: isDark ? tokens.surfaceDark : '#FFFFFF',
+            borderColor: borderCol,
+          }}
+        >
+          <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
+            <div className="mb-8">
+              <Link
+                href={resolveSiteHref(site.slug, '/products', lang)}
+                className="inline-flex items-center gap-2 text-[13px] font-semibold hover:opacity-100 opacity-75"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>{lang === 'en' ? 'Back to Product Center' : '返回产品中心'}</span>
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+              <div className="lg:col-span-6">
+                <div
+                  className="relative aspect-[16/10] w-full overflow-hidden border"
+                  style={{ borderColor: borderCol }}
+                >
+                  <img src={imgSrc} alt={product.name} className="h-full w-full object-cover" />
+                </div>
+
+                {/* 技术资料下载盒 */}
+                <div
+                  className="mt-6 border p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  style={{
+                    borderColor: borderCol,
+                    backgroundColor: isDark ? tokens.surfaceDarkAlt : tokens.surfaceLightAlt,
+                  }}
+                >
+                  <div className="flex items-start gap-3.5">
+                    <FileText
+                      className="h-6 w-6 shrink-0 mt-0.5"
+                      style={{ color: isDark ? tokens.accent : tokens.primary }}
+                    />
+                    <div>
+                      <div className="text-[14px] font-bold">
+                        {product.tdsTitle || `${product.seriesCode} TDS 技术数据手册`}
+                      </div>
+                      <div className="mt-1 text-[12px] font-mono" style={{ color: mutedText }}>
+                        {product.tdsVersion || 'Rev 2026.1'} · PDF
+                        {product.sdsAvailable ? ' · 含 MSDS 安全说明书支持' : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <a
+                    href={tdsHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-[13px] font-semibold text-white shrink-0 hover:brightness-110 transition-all"
+                    style={{ backgroundColor: tokens.primary }}
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>{lang === 'en' ? 'Download TDS PDF' : '下载 TDS 手册'}</span>
+                  </a>
+                </div>
+              </div>
+
+              <div className="lg:col-span-6 space-y-8">
+                <div>
+                  <div
+                    className="text-[12px] font-semibold uppercase tracking-[0.2em] mb-3"
+                    style={{ color: mutedText }}
+                  >
+                    {lang === 'en' ? 'TECHNICAL OVERVIEW' : '产品技术概述'}
+                  </div>
+                  <p className="text-[15px] leading-[1.85]" style={{ color: isDark ? '#CBD5E1' : '#334155' }}>
+                    {product.summary}
+                  </p>
+                </div>
+
+                {applications.length > 0 && (
+                  <div>
+                    <div
+                      className="text-[12px] font-semibold uppercase tracking-[0.2em] mb-3"
+                      style={{ color: mutedText }}
+                    >
+                      {lang === 'en' ? 'TARGET APPLICATIONS' : '典型应用领域'}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {applications.map((app, i) => (
+                        <span
+                          key={i}
+                          className="border px-3.5 py-1.5 text-[13px] font-medium"
+                          style={{
+                            borderColor: borderCol,
+                            backgroundColor: isDark ? tokens.surfaceDarkAlt : '#F8FAFC',
+                          }}
+                        >
+                          {app.label}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {highlights.length > 0 && (
+                  <div className="border-t pt-6 space-y-4" style={{ borderColor: borderCol }}>
+                    <div
+                      className="text-[12px] font-semibold uppercase tracking-[0.2em]"
+                      style={{ color: mutedText }}
+                    >
+                      {lang === 'en' ? 'KEY PERFORMANCE ADVANTAGES' : '核心工艺与性能优势'}
+                    </div>
+                    {highlights.map((h, i) => (
+                      <div key={i} className="flex items-start gap-3">
+                        <CheckCircle2
+                          className="h-5 w-5 shrink-0 mt-0.5"
+                          style={{ color: isDark ? tokens.accent : tokens.primary }}
+                        />
+                        <div>
+                          <div className="text-[15px] font-bold">{h.title}</div>
+                          {h.detail && (
+                            <p className="mt-1 text-[14px] leading-relaxed" style={{ color: mutedText }}>
+                              {h.detail}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-4 pt-2">
+                  <ProductGradeInquiryButton
+                    productInterest={defaultInterest}
+                    label={lang === 'en' ? 'Request Sample & Quotation' : '一键带入此产品询价 / 申样'}
+                    primaryColor={tokens.primary}
+                  />
+                  {product.standardCode && (
+                    <span
+                      className="inline-flex items-center gap-1.5 text-[12px] font-mono"
+                      style={{ color: mutedText }}
+                    >
+                      <ShieldCheck className="h-4 w-4" style={{ color: tokens.accent }} />
+                      {lang === 'en' ? 'Standard: ' : '执行标准：'}
+                      {product.standardCode}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 多牌号技术参数对比矩阵表（深浅主题完全一致） */}
+        {specMatrix.length > 0 && (
+          <section
+            className="py-20 lg:py-24 border-b"
+            style={{
+              backgroundColor: isDark ? tokens.surfaceDarkAlt : tokens.surfaceLightAlt,
+              borderColor: borderCol,
+            }}
+          >
+            <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+                <div>
+                  <div className="flex items-center gap-3 mb-3">
+                    <span
+                      className="h-[2px] w-8"
+                      style={{ backgroundColor: isDark ? tokens.accent : tokens.primary }}
+                    />
+                    <span
+                      className="text-[12px] font-semibold uppercase tracking-[0.2em]"
+                      style={{ color: mutedText }}
+                    >
+                      {lang === 'en' ? 'MULTI-GRADE COMPARISON MATRIX' : '多牌号理化指标对比矩阵'}
+                    </span>
+                  </div>
+                  <h2 className="text-[28px] lg:text-[36px] font-bold">
+                    {lang === 'en' ? 'Typical Technical Specifications by Grade' : '各牌号技术参数对照表'}
+                  </h2>
+                </div>
+                <p className="text-[13px]" style={{ color: mutedText }}>
+                  {lang === 'en'
+                    ? 'Click any grade column button below to prefill your inquiry form.'
+                    : '点击任意牌号列中的「询此牌号」按钮，即可自动带入下方商务询价表单。'}
+                </p>
+              </div>
+
+              <div
+                className="overflow-x-auto border shadow-sm"
+                style={{
+                  borderColor: borderCol,
+                  backgroundColor: isDark ? '#080D17' : '#FFFFFF',
+                }}
+              >
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr
+                      className="text-white"
+                      style={{ backgroundColor: isDark ? '#111C33' : tokens.surfaceDark }}
+                    >
+                      <th className="px-6 py-5 text-[13px] font-semibold tracking-wider border-r border-white/15">
+                        {lang === 'en' ? 'Property / Indicator' : '检测指标'}
+                      </th>
+                      <th className="px-5 py-5 text-[13px] font-semibold tracking-wider border-r border-white/15">
+                        {lang === 'en' ? 'Unit' : '单位'}
+                      </th>
+                      <th className="px-5 py-5 text-[13px] font-semibold tracking-wider border-r border-white/15">
+                        {lang === 'en' ? 'Test Method' : '检测标准/方法'}
+                      </th>
+                      {grades.map((g, gIdx) => (
+                        <th
+                          key={gIdx}
+                          className="px-6 py-5 border-r border-white/15 last:border-r-0 min-w-[180px]"
+                        >
+                          <div className="font-mono text-[16px] font-bold text-white">
+                            {g.gradeCode}
+                          </div>
+                          {g.gradeTag && (
+                            <div className="mt-1 text-[11px] font-normal text-slate-300">
+                              {g.gradeTag}
+                            </div>
+                          )}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y text-[14px]" style={{ borderColor: borderCol }}>
+                    {specMatrix.map((row, rIdx) => (
+                      <tr
+                        key={rIdx}
+                        style={{
+                          borderColor: borderCol,
+                          backgroundColor:
+                            rIdx % 2 === 0
+                              ? isDark
+                                ? '#080D17'
+                                : '#FFFFFF'
+                              : isDark
+                                ? '#0C1425'
+                                : '#F8FAFC',
+                        }}
+                      >
+                        <td
+                          className="px-6 py-4 font-semibold border-r"
+                          style={{ borderColor: borderCol }}
+                        >
+                          {row.indicator}
+                        </td>
+                        <td
+                          className="px-5 py-4 font-mono text-[13px] border-r"
+                          style={{ borderColor: borderCol, color: mutedText }}
+                        >
+                          {row.unit || '—'}
+                        </td>
+                        <td
+                          className="px-5 py-4 font-mono text-[12px] border-r"
+                          style={{ borderColor: borderCol, color: mutedText }}
+                        >
+                          {row.method || '—'}
+                        </td>
+                        {grades.map((_, gIdx) => (
+                          <td
+                            key={gIdx}
+                            className="px-6 py-4 font-mono text-[15px] font-bold tabular-nums border-r last:border-r-0"
+                            style={{
+                              borderColor: borderCol,
+                              color: isDark ? '#F8FAFC' : '#0F172A',
+                            }}
+                          >
+                            {row.gradeValues?.[gIdx]?.value || '—'}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+
+                    <tr
+                      className="border-t-2"
+                      style={{
+                        borderColor: borderCol,
+                        backgroundColor: isDark ? '#0E172B' : '#F1F5F9',
+                      }}
+                    >
+                      <td
+                        colSpan={3}
+                        className="px-6 py-4 text-[13px] font-semibold border-r"
+                        style={{ borderColor: borderCol, color: mutedText }}
+                      >
+                        {lang === 'en' ? 'Direct Grade Selection' : '选定目标牌号快速询价'}
+                      </td>
+                      {grades.map((g, gIdx) => (
+                        <td
+                          key={gIdx}
+                          className="px-6 py-4 border-r last:border-r-0"
+                          style={{ borderColor: borderCol }}
+                        >
+                          <ProductGradeInquiryButton
+                            productInterest={`${product.name} · ${g.gradeCode}`}
+                            label={lang === 'en' ? `Quote ${g.gradeCode}` : `询此牌号`}
+                            primaryColor={isDark ? tokens.accent : tokens.primary}
+                            variant="outline"
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
+                {product.packaging && (
+                  <div
+                    className="lg:col-span-6 border p-7"
+                    style={{
+                      borderColor: borderCol,
+                      backgroundColor: isDark ? '#080D17' : '#FFFFFF',
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 text-[13px] font-bold uppercase tracking-wider mb-3">
+                      <Package
+                        className="h-4 w-4"
+                        style={{ color: isDark ? tokens.accent : tokens.primary }}
+                      />
+                      <span>{lang === 'en' ? 'Packaging & Logistics' : '包装、交付与储运规范'}</span>
+                    </div>
+                    <p className="text-[14px] leading-[1.8]" style={{ color: mutedText }}>
+                      {product.packaging}
+                    </p>
+                  </div>
+                )}
+
+                {relatedPrices.length > 0 && (
+                  <div
+                    className="lg:col-span-6 border p-7"
+                    style={{
+                      borderColor: borderCol,
+                      backgroundColor: isDark ? '#080D17' : '#FFFFFF',
+                    }}
+                  >
+                    <div className="text-[13px] font-bold uppercase tracking-wider mb-4">
+                      {lang === 'en' ? 'Active Reference Quotations' : '本产品当期有效参考报价'}
+                    </div>
+                    <div className="divide-y" style={{ borderColor: borderCol }}>
+                      {relatedPrices.map((pr) => (
+                        <div
+                          key={pr.id}
+                          style={{ borderColor: borderCol }}
+                          className="py-3 flex items-center justify-between gap-4"
+                        >
+                          <div>
+                            <div className="text-[14px] font-semibold">{pr.gradeName}</div>
+                            <div className="text-[12px]" style={{ color: mutedText }}>
+                              {pr.tradeTerm} · {lang === 'en' ? 'Valid' : '有效至'}{' '}
+                              {formatDateStr(pr.validUntil, lang)}
+                            </div>
+                          </div>
+                          <div
+                            className="font-mono text-[20px] font-bold tabular-nums shrink-0"
+                            style={{ color: isDark ? tokens.accent : tokens.primary }}
+                          >
+                            {pr.currency === 'USD' ? '$' : '¥'}
+                            {Number(pr.price).toLocaleString()}
+                            <span className="text-[12px] font-normal" style={{ color: mutedText }}>
+                              /{pr.unit}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {site.enabledModules?.inquiries !== false && (
+          <InquirySection
+            site={site}
+            lang={lang}
+            defaultProductInterest={defaultInterest}
+            sourcePage={`/sites/${site.slug}/products/${product.slug}`}
+          />
+        )}
+      </main>
+
+      <SiteFooter site={site} allSites={allSites} lang={lang} />
+    </div>
+  )
+}

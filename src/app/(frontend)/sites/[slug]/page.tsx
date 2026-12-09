@@ -1,0 +1,441 @@
+import React from 'react'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import type { Metadata } from 'next'
+import { ArrowRight, ArrowUpRight, Calendar, Clock, FileText } from 'lucide-react'
+import {
+  formatDateStr,
+  getAllSites,
+  getSiteBySlug,
+  getSitePage,
+  getSitePosts,
+  getSitePrices,
+  getSiteProducts,
+  parseLocale,
+} from '@/lib/portal-data'
+import { getThemeTokens, resolveSiteHref } from '@/lib/themes'
+import { SiteHeader } from '@/components/SiteHeader'
+import { BlockRenderer } from '@/components/BlockRenderer'
+import { PriceTrendChart } from '@/components/IndustrialCharts'
+import { InquirySection } from '@/components/InquirySection'
+import { SiteFooter } from '@/components/SiteFooter'
+import { LivePreviewListener } from '@/components/LivePreviewListener'
+
+export const dynamic = 'force-dynamic'
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ lang?: string; preview?: string }>
+}): Promise<Metadata> {
+  const { slug } = await params
+  const sp = await searchParams
+  const lang = parseLocale(sp.lang)
+  const preview = sp.preview === 'true'
+  const site = await getSiteBySlug(slug, lang, preview)
+  if (!site) return { title: '站点未找到' }
+  const homePage = await getSitePage(site.id, 'home', lang, preview)
+
+  return {
+    title: homePage?.seo?.metaTitle || site.seo?.metaTitle || `${site.name}`,
+    description:
+      homePage?.seo?.metaDescription || site.seo?.metaDescription || site.tagline || '',
+    keywords: homePage?.seo?.metaKeywords || site.seo?.metaKeywords || '',
+  }
+}
+
+export default async function SiteHomePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ lang?: string; preview?: string }>
+}) {
+  const { slug } = await params
+  const sp = await searchParams
+  const lang = parseLocale(sp.lang)
+  const preview = sp.preview === 'true'
+
+  const [site, allSites] = await Promise.all([
+    getSiteBySlug(slug, lang, preview),
+    getAllSites(lang),
+  ])
+
+  if (!site) notFound()
+
+  const tokens = getThemeTokens(site.theme)
+  const isDark = tokens.isDarkBase
+  const borderCol = isDark ? tokens.borderDark : tokens.borderLight
+  const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
+  const mods = site.enabledModules || {}
+
+  const [homePage, productsData, pricesData, posts] = await Promise.all([
+    getSitePage(site.id, 'home', lang, preview),
+    mods.products !== false ? getSiteProducts(site.id, lang) : Promise.resolve({ categories: [], products: [] }),
+    mods.prices !== false ? getSitePrices(site.id, lang) : Promise.resolve({ active: [], archived: [] }),
+    mods.news !== false || mods.procurement !== false
+      ? getSitePosts(site.id, lang, 6)
+      : Promise.resolve([]),
+  ])
+
+  const layoutBlocks = Array.isArray(homePage?.layout) ? homePage.layout : []
+  const hasHeroSlider = layoutBlocks.some((b: any) => b.blockType === 'heroSlider')
+
+  const newsPosts = posts.filter(
+    (p) => p.category === 'company_news' || p.category === 'industry_news',
+  )
+  const tenderPosts = posts.filter(
+    (p) => p.category === 'procurement' || p.category === 'disclosure',
+  )
+
+  return (
+    <div
+      className="min-h-screen"
+      style={{
+        backgroundColor: tokens.pageBg,
+        color: tokens.pageText,
+      }}
+    >
+      <LivePreviewListener enabled={preview} />
+      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={hasHeroSlider} />
+
+      <main>
+        {layoutBlocks.length > 0 ? (
+          <BlockRenderer
+            blocks={layoutBlocks}
+            site={site}
+            products={productsData.products}
+            lang={lang}
+          />
+        ) : (
+          <section className="relative h-[85vh] min-h-[600px] flex items-end bg-[#080D17] text-white">
+            <img
+              src={site.coverImageUrl || '/images/hero-group-hq.jpg'}
+              alt={site.name}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#080D17]/90 via-[#080D17]/65 to-transparent" />
+            <div className="relative z-10 mx-auto w-full max-w-[1440px] px-6 pb-20 lg:px-10">
+              <div className="text-[12px] font-semibold uppercase tracking-[0.2em] text-slate-300 mb-4">
+                {site.industrySector || site.domain}
+              </div>
+              <h1 className="text-[42px] lg:text-[56px] font-bold leading-tight max-w-3xl">
+                {site.name}
+              </h1>
+              {site.tagline && (
+                <p className="mt-5 text-[17px] text-slate-200 max-w-2xl">{site.tagline}</p>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* 当期参考报价速览 + 高端走势折线图（与站点主视觉完全统一） */}
+        {mods.prices !== false && pricesData.active.length > 0 && (
+          <section
+            className="w-full py-20 lg:py-24 border-b"
+            style={{
+              backgroundColor: isDark ? tokens.surfaceDark : tokens.surfaceLightAlt,
+              borderColor: borderCol,
+              color: isDark ? '#F8FAFC' : '#0F172A',
+            }}
+          >
+            <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+                <div>
+                  <div className="flex items-center gap-3 mb-3">
+                    <span className="h-[2px] w-8" style={{ backgroundColor: tokens.accent }} />
+                    <span
+                      className="text-[12px] font-semibold uppercase tracking-[0.2em]"
+                      style={{ color: mutedText }}
+                    >
+                      {lang === 'en' ? 'LIVE REFERENCE PRICING' : '当期参考报价快览'}
+                    </span>
+                  </div>
+                  <h2 className="text-[30px] lg:text-[38px] font-bold">
+                    {lang === 'en' ? 'Active Benchmark Quotations' : '核心牌号挂牌参考价与走势'}
+                  </h2>
+                </div>
+                <Link
+                  href={resolveSiteHref(site.slug, '/products#pricing', lang)}
+                  className="inline-flex items-center gap-2 text-[13px] font-semibold hover:underline"
+                  style={{ color: isDark ? tokens.accent : tokens.primary }}
+                >
+                  <span>
+                    {lang === 'en'
+                      ? 'View All Quotations & Expired Archive'
+                      : '查看全部报价与历史归档'}
+                  </span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+
+              <PriceTrendChart prices={pricesData.active} theme={site.theme} lang={lang} />
+
+              <div
+                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 border-t border-l"
+                style={{
+                  borderColor: borderCol,
+                  backgroundColor: isDark ? tokens.surfaceDarkAlt : '#FFFFFF',
+                }}
+              >
+                {pricesData.active.slice(0, 4).map((pr) => (
+                  <div
+                    key={pr.id}
+                    className="flex flex-col justify-between border-r border-b p-7"
+                    style={{ borderColor: borderCol }}
+                  >
+                    <div>
+                      <div
+                        className="flex items-center justify-between gap-2 text-[11px] font-mono"
+                        style={{ color: mutedText }}
+                      >
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          {lang === 'en' ? 'Valid' : '有效期至'} {formatDateStr(pr.validUntil, lang)}
+                        </span>
+                        <span className="font-bold">{pr.currency}</span>
+                      </div>
+                      <h3 className="mt-3 text-[16px] font-bold leading-snug">{pr.gradeName}</h3>
+                      <div
+                        className="mt-5 font-mono text-[30px] font-bold leading-none tabular-nums"
+                        style={{ color: isDark ? tokens.accent : tokens.primary }}
+                      >
+                        {pr.currency === 'USD' ? '$' : '¥'}
+                        {Number(pr.price).toLocaleString()}
+                        <span className="ml-1 text-[13px] font-normal" style={{ color: mutedText }}>
+                          /{pr.unit}
+                        </span>
+                      </div>
+                      {pr.tradeTerm && (
+                        <div className="mt-3 text-[12px]" style={{ color: mutedText }}>
+                          {pr.tradeTerm}
+                        </div>
+                      )}
+                    </div>
+
+                    <div
+                      className="mt-6 pt-4 border-t flex items-center justify-between"
+                      style={{ borderColor: borderCol }}
+                    >
+                      <span
+                        className="text-[11px] truncate max-w-[170px]"
+                        style={{ color: mutedText }}
+                      >
+                        {pr.note || ''}
+                      </span>
+                      <a
+                        href="#inquiry"
+                        className="text-[12px] font-semibold shrink-0 hover:underline"
+                        style={{ color: isDark ? tokens.accent : tokens.primary }}
+                      >
+                        {lang === 'en' ? 'Quote →' : '询价 →'}
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 财报级双栏信息披露：新闻动态 + 招采与公示（与站点主视觉完全统一） */}
+        {(mods.news !== false || mods.procurement !== false) && posts.length > 0 && (
+          <section
+            className="w-full py-24 lg:py-28 border-b"
+            style={{
+              backgroundColor: isDark ? tokens.surfaceDarkAlt : '#FFFFFF',
+              borderColor: borderCol,
+              color: isDark ? '#F8FAFC' : '#0F172A',
+            }}
+          >
+            <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-14">
+                <div>
+                  <div className="flex items-center gap-3 mb-3.5">
+                    <span
+                      className="h-[2px] w-8"
+                      style={{ backgroundColor: isDark ? tokens.accent : tokens.primary }}
+                    />
+                    <span
+                      className="text-[12px] font-semibold uppercase tracking-[0.2em]"
+                      style={{ color: mutedText }}
+                    >
+                      {lang === 'en'
+                        ? 'NEWSROOM & OFFICIAL DISCLOSURES'
+                        : '企业动态 · 招采公告 · 信息披露'}
+                    </span>
+                  </div>
+                  <h2 className="text-[32px] lg:text-[42px] font-bold">
+                    {lang === 'en'
+                      ? 'Latest News & Official Announcements'
+                      : '最新动态与公开披露'}
+                  </h2>
+                </div>
+                <Link
+                  href={resolveSiteHref(site.slug, '/news', lang)}
+                  className="inline-flex items-center gap-2 border px-6 py-3 text-[13px] font-semibold transition-colors shrink-0"
+                  style={{
+                    borderColor: isDark ? 'rgba(255,255,255,0.28)' : '#0F172A',
+                    color: isDark ? '#FFFFFF' : '#0F172A',
+                  }}
+                >
+                  <span>{lang === 'en' ? 'Enter News & Disclosure Center' : '进入全部资讯与招采中心'}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
+                {/* 左栏：新闻与行业动态 */}
+                <div className="lg:col-span-6">
+                  <div
+                    className="flex items-center justify-between border-b-2 pb-3 mb-2"
+                    style={{ borderColor: isDark ? tokens.primary : '#0F172A' }}
+                  >
+                    <h3 className="text-[16px] font-bold tracking-wide">
+                      {lang === 'en' ? 'Corporate & Industry News' : '公司新闻与国际动态'}
+                    </h3>
+                    <Link
+                      href={resolveSiteHref(site.slug, '/news?tab=news', lang)}
+                      className="text-[12px] font-semibold hover:underline"
+                      style={{ color: mutedText }}
+                    >
+                      {lang === 'en' ? 'More →' : '更多 →'}
+                    </Link>
+                  </div>
+
+                  <div className="divide-y" style={{ borderColor: borderCol }}>
+                    {(newsPosts.length > 0 ? newsPosts : posts).slice(0, 3).map((post) => (
+                      <Link
+                        key={post.id}
+                        href={resolveSiteHref(site.slug, `/news/${post.slug}`, lang)}
+                        style={{ borderColor: borderCol }}
+                        className="group block py-6"
+                      >
+                        <div
+                          className="flex items-center gap-3 text-[12px] font-mono tabular-nums"
+                          style={{ color: mutedText }}
+                        >
+                          <Calendar className="h-3.5 w-3.5" />
+                          <span>{formatDateStr(post.publishedAt, lang)}</span>
+                          <span
+                            className="font-sans font-semibold px-2 py-0.5 text-[11px] text-white"
+                            style={{ backgroundColor: tokens.primary }}
+                          >
+                            {post.category === 'industry_news'
+                              ? lang === 'en'
+                                ? 'Industry'
+                                : '国际动态'
+                              : lang === 'en'
+                                ? 'News'
+                                : '公司新闻'}
+                          </span>
+                        </div>
+                        <h4 className="mt-3 text-[18px] font-bold leading-snug group-hover:text-[#38BDF8] transition-colors">
+                          {post.title}
+                        </h4>
+                        <p
+                          className="mt-2 text-[14px] leading-[1.75] line-clamp-2"
+                          style={{ color: mutedText }}
+                        >
+                          {post.summary}
+                        </p>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 右栏：招采公告与合规公示 */}
+                <div className="lg:col-span-6">
+                  <div
+                    className="flex items-center justify-between border-b-2 pb-3 mb-2"
+                    style={{ borderColor: tokens.accent }}
+                  >
+                    <h3 className="text-[16px] font-bold tracking-wide">
+                      {lang === 'en'
+                        ? 'Procurement Tenders & ESG Disclosures'
+                        : '招采公告 · 中标结果 · 合规公示'}
+                    </h3>
+                    <Link
+                      href={resolveSiteHref(site.slug, '/news?tab=procurement', lang)}
+                      className="text-[12px] font-semibold hover:underline"
+                      style={{ color: mutedText }}
+                    >
+                      {lang === 'en' ? 'More →' : '更多 →'}
+                    </Link>
+                  </div>
+
+                  <div className="divide-y" style={{ borderColor: borderCol }}>
+                    {(tenderPosts.length > 0 ? tenderPosts : posts).slice(0, 4).map((post) => (
+                      <Link
+                        key={post.id}
+                        href={resolveSiteHref(site.slug, `/news/${post.slug}`, lang)}
+                        style={{ borderColor: borderCol }}
+                        className="group flex items-start justify-between gap-4 py-5"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                            <span
+                              className="px-2 py-0.5 font-sans font-semibold text-white"
+                              style={{
+                                backgroundColor:
+                                  post.category === 'procurement' ? '#D97706' : '#334155',
+                              }}
+                            >
+                              {post.category === 'procurement'
+                                ? lang === 'en'
+                                  ? 'Tender'
+                                  : '招采公告'
+                                : lang === 'en'
+                                  ? 'Disclosure'
+                                  : '合规公示'}
+                            </span>
+                            {post.noticeCode && (
+                              <span
+                                className="px-2 py-0.5 font-semibold border"
+                                style={{ borderColor: borderCol, color: mutedText }}
+                              >
+                                {post.noticeCode}
+                              </span>
+                            )}
+                            <span className="tabular-nums" style={{ color: mutedText }}>
+                              {formatDateStr(post.publishedAt, lang)}
+                            </span>
+                          </div>
+                          <h4 className="text-[16px] font-bold leading-snug group-hover:text-[#38BDF8] transition-colors">
+                            {post.title}
+                          </h4>
+                          {post.attachments?.length > 0 && (
+                            <div
+                              className="inline-flex items-center gap-1 text-[12px]"
+                              style={{ color: mutedText }}
+                            >
+                              <FileText className="h-3.5 w-3.5" />
+                              <span>{lang === 'en' ? 'PDF Attachment Included' : '附正式 PDF 规范/公示文件'}</span>
+                            </div>
+                          )}
+                        </div>
+                        <ArrowUpRight
+                          className="h-4 w-4 shrink-0 mt-1 group-hover:text-[#38BDF8]"
+                          style={{ color: mutedText }}
+                        />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 双栏在线询价与联系区块 */}
+        {mods.inquiries !== false && (
+          <InquirySection site={site} lang={lang} sourcePage={`/sites/${site.slug}`} />
+        )}
+      </main>
+
+      <SiteFooter site={site} allSites={allSites} lang={lang} />
+    </div>
+  )
+}

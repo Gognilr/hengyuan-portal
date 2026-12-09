@@ -1,0 +1,203 @@
+import type { CollectionConfig } from 'payload'
+import { tenantPrivateRead, tenantScopedWrite } from '../access/tenantAccess'
+
+function generateReceiptNo(type: string) {
+  const prefixMap: Record<string, string> = {
+    inquiry: 'XJ',
+    complaint: 'TS',
+    career: 'ZP',
+  }
+  const prefix = prefixMap[type] || 'HY'
+  const now = new Date()
+  const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+  const rand = Math.floor(1000 + Math.random() * 9000)
+  return `${prefix}-${ymd}-${rand}`
+}
+
+export const Inquiries: CollectionConfig = {
+  slug: 'inquiries',
+  labels: {
+    singular: '线索记录',
+    plural: '询价 / 投诉 / 简历线索',
+  },
+  admin: {
+    group: '线索中心',
+    useAsTitle: 'receiptNo',
+    defaultColumns: ['receiptNo', 'category', 'site', 'contactName', 'companyName', 'status', 'createdAt'],
+    description:
+      '全平台统一线索池：自动承接各子公司前台的商务询价、合规投诉与招聘简历投递，支持回执编号追踪、状态流转与多租户隔离处理。',
+  },
+  access: {
+    read: tenantPrivateRead,
+    create: () => true,
+    update: tenantScopedWrite({ allowEditor: true }),
+    delete: tenantScopedWrite({ allowEditor: false }),
+  },
+  hooks: {
+    beforeValidate: [
+      ({ data }) => {
+        if (data && !data.receiptNo) {
+          data.receiptNo = generateReceiptNo(data.category || 'inquiry')
+        }
+        return data
+      },
+    ],
+  },
+  fields: [
+    {
+      type: 'row',
+      fields: [
+        {
+          name: 'receiptNo',
+          type: 'text',
+          label: '回执编号（系统自动生成）',
+          required: true,
+          unique: true,
+          admin: {
+            width: '30%',
+            readOnly: true,
+          },
+        },
+        {
+          name: 'site',
+          type: 'relationship',
+          relationTo: 'sites',
+          label: '所属公司站点',
+          required: true,
+          admin: { width: '35%' },
+        },
+        {
+          name: 'category',
+          type: 'select',
+          label: '线索类别',
+          required: true,
+          defaultValue: 'inquiry',
+          admin: { width: '20%' },
+          options: [
+            { label: '商务询价', value: 'inquiry' },
+            { label: '质量与合规投诉', value: 'complaint' },
+            { label: '人才招聘投递', value: 'career' },
+          ],
+        },
+        {
+          name: 'status',
+          type: 'select',
+          label: '处理状态',
+          required: true,
+          defaultValue: 'new',
+          admin: { width: '15%' },
+          options: [
+            { label: '待受理', value: 'new' },
+            { label: '跟进处理中', value: 'processing' },
+            { label: '已闭环办结', value: 'resolved' },
+            { label: '已归档', value: 'archived' },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'row',
+      fields: [
+        {
+          name: 'contactName',
+          type: 'text',
+          label: '联系人 / 投递人姓名',
+          required: true,
+          admin: { width: '25%' },
+        },
+        {
+          name: 'companyName',
+          type: 'text',
+          label: '客户公司 / 毕业院校',
+          admin: { width: '25%' },
+        },
+        {
+          name: 'phone',
+          type: 'text',
+          label: '联系电话',
+          required: true,
+          admin: { width: '25%' },
+        },
+        {
+          name: 'email',
+          type: 'email',
+          label: '电子邮箱',
+          admin: { width: '25%' },
+        },
+      ],
+    },
+    {
+      type: 'row',
+      fields: [
+        {
+          name: 'productInterest',
+          type: 'text',
+          label: '意向产品 / 牌号 / 应聘岗位',
+          admin: { width: '50%' },
+        },
+        {
+          name: 'quantityOrBudget',
+          type: 'text',
+          label: '预计采购量 / 批次信息',
+          admin: { width: '25%', placeholder: '如 500 吨/月' },
+        },
+        {
+          name: 'sourcePage',
+          type: 'text',
+          label: '来源页面路径',
+          admin: { width: '25%' },
+        },
+      ],
+    },
+    {
+      name: 'message',
+      type: 'textarea',
+      label: '需求说明 / 投诉详情 / 个人简介',
+      required: true,
+    },
+    {
+      type: 'row',
+      fields: [
+        {
+          name: 'attachment',
+          type: 'upload',
+          relationTo: 'media',
+          label: '关联附件（简历/技术规格书/凭证）',
+          admin: { width: '50%' },
+        },
+        {
+          name: 'attachmentNote',
+          type: 'text',
+          label: '附件文件名 / 备注',
+          admin: { width: '50%' },
+        },
+      ],
+    },
+    {
+      type: 'row',
+      fields: [
+        {
+          name: 'isAnonymous',
+          type: 'checkbox',
+          label: '匿名廉洁举报（前台加密提交）',
+          defaultValue: false,
+          admin: { width: '40%' },
+        },
+        {
+          name: 'publicReply',
+          type: 'text',
+          label: '对外进度回复（客户凭回执编号自助查询可见）',
+          admin: { width: '60%' },
+        },
+      ],
+    },
+    {
+      name: 'internalNotes',
+      type: 'textarea',
+      label: '内部跟进与处理记录（仅后台可见）',
+      admin: {
+        description: '供商务、品控或 HR 团队记录回访进度与闭环结果。',
+      },
+    },
+  ],
+}

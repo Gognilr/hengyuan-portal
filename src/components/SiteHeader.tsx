@@ -1,0 +1,475 @@
+'use client'
+
+import React, { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { usePathname, useSearchParams } from 'next/navigation'
+import {
+  ChevronDown,
+  Globe,
+  Menu,
+  Search,
+  X,
+  ArrowUpRight,
+  Building2,
+} from 'lucide-react'
+import { getThemeTokens, resolveMediaUrl, resolveSiteHref } from '@/lib/themes'
+import type { LocaleCode } from '@/lib/format'
+
+interface SiteHeaderProps {
+  site: any
+  allSites: any[]
+  lang: LocaleCode
+  /** 是否覆盖在 100vh 首屏大图上方（默认 true） */
+  overlayHero?: boolean
+}
+
+export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHeaderProps) {
+  const tokens = getThemeTokens(site.theme)
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+
+  const [scrolled, setScrolled] = useState(!overlayHero)
+  const [openDropdown, setOpenDropdown] = useState<number | null>(null)
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [siteMenuOpen, setSiteMenuOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<any[]>([])
+  const [searching, setSearching] = useState(false)
+
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (!overlayHero) {
+      setScrolled(true)
+      return
+    }
+    const onScroll = () => setScrolled(window.scrollY > 48)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [overlayHero])
+
+  useEffect(() => {
+    if (searchOpen) {
+      setTimeout(() => searchInputRef.current?.focus(), 60)
+    } else {
+      setQuery('')
+      setResults([])
+    }
+  }, [searchOpen])
+
+  useEffect(() => {
+    const trimmed = query.trim()
+    if (!trimmed) {
+      setResults([])
+      return
+    }
+    const handle = setTimeout(async () => {
+      setSearching(true)
+      try {
+        const res = await fetch(
+          `/api/search?site=${encodeURIComponent(site.slug)}&lang=${lang}&q=${encodeURIComponent(trimmed)}`,
+        )
+        const json = await res.json()
+        setResults(Array.isArray(json.results) ? json.results : [])
+      } catch {
+        setResults([])
+      } finally {
+        setSearching(false)
+      }
+    }, 220)
+    return () => clearTimeout(handle)
+  }, [query, site.slug, lang])
+
+  const buildLangSwitchHref = (targetLang: LocaleCode) => {
+    const params = new URLSearchParams(searchParams?.toString() || '')
+    if (targetLang === 'en') {
+      params.set('lang', 'en')
+    } else {
+      params.delete('lang')
+    }
+    const qs = params.toString()
+    return qs ? `${pathname}?${qs}` : pathname || `/sites/${site.slug}`
+  }
+
+  const navItems: any[] = Array.isArray(site.navigation) ? site.navigation : []
+  const mods = site.enabledModules || {}
+  const logoUrl = site.logo ? resolveMediaUrl(site.logo, '') : ''
+
+  const solidHeader = scrolled || openDropdown !== null || siteMenuOpen
+  const textColor = solidHeader ? tokens.navScrolledText : '#FFFFFF'
+
+  const handleEnterMenu = (idx: number) => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+    setOpenDropdown(idx)
+    setSiteMenuOpen(false)
+  }
+
+  const handleLeaveMenu = () => {
+    closeTimerRef.current = setTimeout(() => setOpenDropdown(null), 160)
+  }
+
+  return (
+    <>
+      <header
+        className="fixed inset-x-0 top-0 z-50 transition-colors duration-150"
+        style={{
+          backgroundColor: solidHeader ? tokens.navScrolledBg : 'transparent',
+          backgroundImage: solidHeader
+            ? 'none'
+            : 'linear-gradient(180deg, rgba(6, 12, 24, 0.78) 0%, rgba(6, 12, 24, 0.30) 68%, rgba(6, 12, 24, 0) 100%)',
+          color: textColor,
+          backdropFilter: solidHeader ? 'blur(14px)' : undefined,
+          borderBottom: solidHeader
+            ? `1px solid ${tokens.navScrolledBorder}`
+            : '1px solid rgba(255,255,255,0.12)',
+        }}
+      >
+        <div className="mx-auto flex h-20 max-w-[1440px] items-center justify-between px-6 lg:px-10">
+          {/* 左侧品牌标识 */}
+          <Link
+            href={resolveSiteHref(site.slug, '/', lang)}
+            className="flex items-center gap-3.5 group"
+          >
+            {logoUrl ? (
+              <img src={logoUrl} alt={site.shortName} className="h-9 w-auto object-contain" />
+            ) : (
+              <div
+                className="flex h-10 w-10 items-center justify-center text-sm font-bold tracking-widest text-white transition-transform duration-300 group-hover:scale-[1.03]"
+                style={{
+                  background: `linear-gradient(135deg, ${tokens.primary} 0%, ${tokens.accent} 145%)`,
+                }}
+              >
+                {site.logoMonogram || 'HY'}
+              </div>
+            )}
+            <div className="flex flex-col">
+              <span className="text-[17px] font-bold tracking-wide leading-tight">
+                {site.shortName}
+              </span>
+              <span
+                className="text-[10px] font-medium uppercase tracking-[0.18em] mt-0.5"
+                style={{ opacity: solidHeader ? 0.65 : 0.78 }}
+              >
+                {site.domain}
+              </span>
+            </div>
+          </Link>
+
+          {/* 中部一级导航与二级下拉 */}
+          <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
+            {navItems.map((item, idx) => {
+              const hasChildren = Array.isArray(item.children) && item.children.length > 0
+              const isOpen = openDropdown === idx
+              const resolvedHref = resolveSiteHref(site.slug, item.href, lang)
+
+              return (
+                <div
+                  key={idx}
+                  className="relative"
+                  onMouseEnter={() => (hasChildren ? handleEnterMenu(idx) : setOpenDropdown(null))}
+                  onMouseLeave={handleLeaveMenu}
+                >
+                  <Link
+                    href={resolvedHref}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[14px] font-medium tracking-wide transition-opacity hover:opacity-80"
+                  >
+                    <span>{item.label}</span>
+                    {hasChildren && (
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                      />
+                    )}
+                  </Link>
+
+                  {hasChildren && isOpen && (
+                    <div
+                      className="absolute left-0 top-full pt-2 w-[360px]"
+                      onMouseEnter={() => handleEnterMenu(idx)}
+                      onMouseLeave={handleLeaveMenu}
+                    >
+                      <div
+                        className="shadow-2xl border p-3"
+                        style={{
+                          background: tokens.isDarkBase ? '#0B1324' : '#FFFFFF',
+                          borderColor: tokens.isDarkBase
+                            ? 'rgba(148,163,184,0.22)'
+                            : '#E2E8F0',
+                          color: tokens.isDarkBase ? '#F8FAFC' : '#0F172A',
+                        }}
+                      >
+                        <div className="divide-y divide-slate-500/15">
+                          {item.children.map((child: any, cIdx: number) => (
+                            <Link
+                              key={cIdx}
+                              href={resolveSiteHref(site.slug, child.href, lang)}
+                              onClick={() => setOpenDropdown(null)}
+                              className="group/item flex items-start justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-[#0052D9]/8"
+                            >
+                              <div>
+                                <div className="text-[14px] font-semibold group-hover/item:text-[#0052D9] transition-colors">
+                                  {child.label}
+                                </div>
+                                {child.description && (
+                                  <div className="mt-1 text-[12px] leading-relaxed opacity-65">
+                                    {child.description}
+                                  </div>
+                                )}
+                              </div>
+                              <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 opacity-40 group-hover/item:opacity-100 group-hover/item:text-[#0052D9] transition-all" />
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </nav>
+
+          {/* 右侧工具区：搜索、中英切换、集团矩阵、移动端菜单 */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            {mods.search !== false && (
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label={lang === 'en' ? 'Search' : '全站搜索'}
+                className="inline-flex h-9 w-9 items-center justify-center border border-current/20 transition-colors hover:border-current/50"
+              >
+                <Search className="h-4 w-4" />
+              </button>
+            )}
+
+            {mods.bilingual !== false && (
+              <Link
+                href={buildLangSwitchHref(lang === 'zh' ? 'en' : 'zh')}
+                className="inline-flex h-9 items-center gap-1.5 border border-current/20 px-3 text-[12px] font-semibold tracking-wider transition-colors hover:border-current/50"
+              >
+                <Globe className="h-3.5 w-3.5" />
+                <span>{lang === 'zh' ? 'EN' : '中文'}</span>
+              </Link>
+            )}
+
+            {/* 集团多站快捷切换 */}
+            <div className="relative hidden sm:block">
+              <button
+                type="button"
+                onClick={() => setSiteMenuOpen((v) => !v)}
+                className="inline-flex h-9 items-center gap-1.5 px-3 text-[12px] font-semibold tracking-wide text-white transition-opacity hover:opacity-90"
+                style={{ backgroundColor: tokens.primary }}
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                <span>{lang === 'en' ? 'Group Sites' : '集团矩阵'}</span>
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+
+              {siteMenuOpen && (
+                <div
+                  className="absolute right-0 top-full mt-2 w-72 border shadow-2xl p-2"
+                  style={{
+                    background: tokens.isDarkBase ? '#0B1324' : '#FFFFFF',
+                    borderColor: tokens.isDarkBase ? 'rgba(148,163,184,0.22)' : '#E2E8F0',
+                    color: tokens.isDarkBase ? '#F8FAFC' : '#0F172A',
+                  }}
+                >
+                  <div className="px-3 py-2 text-[11px] font-semibold uppercase tracking-widest opacity-55">
+                    {lang === 'en' ? 'Hengyuan Portal Network' : '恒源多站门户成员官网'}
+                  </div>
+                  {allSites.map((item) => (
+                    <Link
+                      key={item.slug}
+                      href={`/sites/${item.slug}${lang === 'en' ? '?lang=en' : ''}`}
+                      onClick={() => setSiteMenuOpen(false)}
+                      className="flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors hover:bg-[#0052D9]/10"
+                    >
+                      <div>
+                        <div className="font-semibold flex items-center gap-2">
+                          <span>{item.shortName}</span>
+                          {item.slug === site.slug && (
+                            <span
+                              className="text-[10px] px-1.5 py-0.5 text-white"
+                              style={{ backgroundColor: tokens.primary }}
+                            >
+                              {lang === 'en' ? 'Current' : '当前'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] opacity-60">{item.domain}</div>
+                      </div>
+                      <ArrowUpRight className="h-3.5 w-3.5 opacity-50" />
+                    </Link>
+                  ))}
+                  <div className="mt-1 border-t border-slate-500/15 pt-1 flex items-center justify-between px-3 py-2 text-[12px]">
+                    <Link
+                      href="/"
+                      onClick={() => setSiteMenuOpen(false)}
+                      className="font-medium hover:underline"
+                    >
+                      {lang === 'en' ? 'Portal Hub' : '平台总览页'}
+                    </Link>
+                    <Link
+                      href="/admin"
+                      onClick={() => setSiteMenuOpen(false)}
+                      className="font-semibold"
+                      style={{ color: tokens.primary }}
+                    >
+                      {lang === 'en' ? 'CMS Admin →' : '统一后台 →'}
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMobileOpen((v) => !v)}
+              aria-label="Toggle menu"
+              className="inline-flex h-9 w-9 items-center justify-center border border-current/20 lg:hidden"
+            >
+              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+
+        {/* 移动端抽屉导航 */}
+        {mobileOpen && (
+          <div
+            className="border-t lg:hidden px-6 py-6 space-y-4"
+            style={{
+              background: tokens.isDarkBase ? '#080D17' : '#FFFFFF',
+              borderColor: tokens.isDarkBase ? 'rgba(148,163,184,0.18)' : '#E2E8F0',
+              color: tokens.isDarkBase ? '#F8FAFC' : '#0F172A',
+            }}
+          >
+            {navItems.map((item, idx) => (
+              <div key={idx} className="space-y-2 border-b border-slate-500/15 pb-3">
+                <Link
+                  href={resolveSiteHref(site.slug, item.href, lang)}
+                  onClick={() => setMobileOpen(false)}
+                  className="block text-[16px] font-semibold"
+                >
+                  {item.label}
+                </Link>
+                {Array.isArray(item.children) && item.children.length > 0 && (
+                  <div className="pl-3 space-y-1.5">
+                    {item.children.map((child: any, cIdx: number) => (
+                      <Link
+                        key={cIdx}
+                        href={resolveSiteHref(site.slug, child.href, lang)}
+                        onClick={() => setMobileOpen(false)}
+                        className="block text-[13px] opacity-75"
+                      >
+                        {child.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+            <div className="flex flex-wrap gap-3 pt-2 text-xs">
+              {allSites.map((s) => (
+                <Link
+                  key={s.slug}
+                  href={`/sites/${s.slug}${lang === 'en' ? '?lang=en' : ''}`}
+                  onClick={() => setMobileOpen(false)}
+                  className="border border-current/20 px-3 py-1.5 font-medium"
+                >
+                  {s.shortName}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* 全站实时搜索弹窗 */}
+      {searchOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-start justify-center bg-black/70 backdrop-blur-sm px-4 pt-24"
+          onClick={() => setSearchOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl border shadow-2xl overflow-hidden"
+            style={{
+              background: tokens.isDarkBase ? '#0B1324' : '#FFFFFF',
+              borderColor: tokens.isDarkBase ? 'rgba(148,163,184,0.25)' : '#CBD5E1',
+              color: tokens.isDarkBase ? '#F8FAFC' : '#0F172A',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 border-b border-slate-500/20 px-5 py-4">
+              <Search className="h-5 w-5 opacity-60 shrink-0" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={
+                  lang === 'en'
+                    ? `Search ${site.shortName} products, grades, tenders, news...`
+                    : `搜索 ${site.shortName} 的产品牌号、招采编号、新闻动态...`
+                }
+                className="w-full bg-transparent text-[15px] outline-none placeholder:opacity-50"
+              />
+              <button
+                type="button"
+                onClick={() => setSearchOpen(false)}
+                className="p-1 opacity-60 hover:opacity-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="max-h-[420px] overflow-y-auto p-4">
+              {!query.trim() ? (
+                <div className="py-8 text-center text-sm opacity-60">
+                  {lang === 'en'
+                    ? 'Enter keywords such as Needle Coke, X-Coker, Maleic Anhydride, Isobutane, or Tender No.'
+                    : '输入关键词快速检索，例如：针状焦、接头焦、顺酐、异丁烷、碳五、招标编号'}
+                </div>
+              ) : searching ? (
+                <div className="py-8 text-center text-sm opacity-60">
+                  {lang === 'en' ? 'Searching...' : '正在检索全站索引...'}
+                </div>
+              ) : results.length === 0 ? (
+                <div className="py-8 text-center text-sm opacity-60">
+                  {lang === 'en' ? 'No matching records found.' : '未检索到匹配结果，请尝试更换关键词。'}
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-500/15">
+                  {results.map((r, i) => (
+                    <Link
+                      key={i}
+                      href={r.href}
+                      onClick={() => setSearchOpen(false)}
+                      className="flex items-start justify-between gap-4 px-3 py-3.5 transition-colors hover:bg-[#0052D9]/10"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="px-2 py-0.5 text-[11px] font-semibold text-white"
+                            style={{ backgroundColor: tokens.primary }}
+                          >
+                            {r.badge}
+                          </span>
+                          <span className="text-[14px] font-semibold">{r.title}</span>
+                        </div>
+                        {r.subtitle && (
+                          <p className="mt-1 text-[12px] opacity-65 line-clamp-1">{r.subtitle}</p>
+                        )}
+                      </div>
+                      <ArrowUpRight className="h-4 w-4 shrink-0 opacity-50 mt-1" />
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}

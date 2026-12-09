@@ -1,0 +1,36 @@
+{
+  "name": "hengyuan-platform-v2",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 3000",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1 -p 3000",
+    "seed": "tsx src/seed.ts",
+    "generate:importmap": "payload generate:importmap",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "@payloadcms/db-sqlite": "^3.28.0",
+    "@payloadcms/live-preview-react": "3.94.2",
+    "@payloadcms/next": "^3.28.0",
+    "@payloadcms/richtext-lexical": "^3.28.0",
+    "@payloadcms/translations": "^3.28.0",
+    "lucide-react": "^0.475.0",
+    "next": "^15.2.4",
+    "payload": "^3.28.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.17",
+    "@types/node": "^22.13.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tailwindcss": "^4.0.17",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

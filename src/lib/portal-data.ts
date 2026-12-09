@@ -1,0 +1,305 @@
+import { getPayload } from 'payload'
+import config from '@payload-config'
+import { formatDateStr, parseLocale, type LocaleCode } from './format'
+
+export { formatDateStr, parseLocale, type LocaleCode }
+
+export async function getAllSites(locale: LocaleCode = 'zh') {
+  const payload = await getPayload({ config })
+  const res = await payload.find({
+    collection: 'sites',
+    locale,
+    where: {
+      _status: { equals: 'published' },
+    },
+    limit: 50,
+    sort: 'createdAt',
+    overrideAccess: true,
+  })
+  return res.docs as any[]
+}
+
+export async function getSiteBySlug(slug: string, locale: LocaleCode = 'zh', preview = false) {
+  const payload = await getPayload({ config })
+  const where: any = { slug: { equals: slug } }
+  if (!preview) {
+    where._status = { equals: 'published' }
+  }
+  const res = await payload.find({
+    collection: 'sites',
+    locale,
+    draft: preview,
+    where,
+    limit: 1,
+    overrideAccess: true,
+  })
+  return (res.docs[0] as any) || null
+}
+
+export async function getSitePage(
+  siteId: string | number,
+  pageSlug: string,
+  locale: LocaleCode = 'zh',
+  preview = false,
+) {
+  const payload = await getPayload({ config })
+  const where: any =
+    pageSlug === 'home'
+      ? {
+          and: [
+            { site: { equals: siteId } },
+            { or: [{ isHome: { equals: true } }, { slug: { equals: 'home' } }] },
+          ],
+        }
+      : {
+          and: [{ site: { equals: siteId } }, { slug: { equals: pageSlug } }],
+        }
+
+  if (!preview) {
+    where.and.push({ _status: { equals: 'published' } })
+  }
+
+  const res = await payload.find({
+    collection: 'pages',
+    locale,
+    draft: preview,
+    where,
+    limit: 1,
+    depth: 2,
+    overrideAccess: true,
+  })
+  return (res.docs[0] as any) || null
+}
+
+export async function getSiteRedirect(siteId: string | number, fromPath: string) {
+  const payload = await getPayload({ config })
+  const normalized = fromPath.startsWith('/') ? fromPath : `/${fromPath}`
+  const res = await payload.find({
+    collection: 'redirects',
+    where: {
+      and: [
+        { site: { equals: siteId } },
+        { from: { equals: normalized } },
+        { active: { equals: true } },
+      ],
+    },
+    limit: 1,
+    overrideAccess: true,
+  })
+  return (res.docs[0] as any) || null
+}
+
+export async function getSiteProducts(siteId: string | number, locale: LocaleCode = 'zh') {
+  const payload = await getPayload({ config })
+  const [categoriesRes, productsRes] = await Promise.all([
+    payload.find({
+      collection: 'product-categories',
+      locale,
+      where: { site: { equals: siteId } },
+      sort: 'sortOrder',
+      limit: 50,
+      overrideAccess: true,
+    }),
+    payload.find({
+      collection: 'products',
+      locale,
+      where: {
+        and: [{ site: { equals: siteId } }, { _status: { equals: 'published' } }],
+      },
+      sort: '-featured',
+      limit: 100,
+      depth: 2,
+      overrideAccess: true,
+    }),
+  ])
+
+  return {
+    categories: categoriesRes.docs as any[],
+    products: productsRes.docs as any[],
+  }
+}
+
+export async function getProductBySlug(
+  siteId: string | number,
+  productSlug: string,
+  locale: LocaleCode = 'zh',
+) {
+  const payload = await getPayload({ config })
+  const res = await payload.find({
+    collection: 'products',
+    locale,
+    where: {
+      and: [
+        { site: { equals: siteId } },
+        { slug: { equals: productSlug } },
+        { _status: { equals: 'published' } },
+      ],
+    },
+    limit: 1,
+    depth: 2,
+    overrideAccess: true,
+  })
+  return (res.docs[0] as any) || null
+}
+
+export async function getSitePrices(siteId: string | number, locale: LocaleCode = 'zh') {
+  const payload = await getPayload({ config })
+  const res = await payload.find({
+    collection: 'prices',
+    locale,
+    where: { site: { equals: siteId } },
+    sort: '-quotedAt',
+    limit: 100,
+    depth: 1,
+    overrideAccess: true,
+  })
+
+  const now = Date.now()
+  const active: any[] = []
+  const archived: any[] = []
+
+  for (const item of res.docs as any[]) {
+    const expired = item.validUntil ? new Date(item.validUntil).getTime() < now : false
+    if (item.archived || expired) {
+      archived.push({ ...item, isExpired: expired })
+    } else {
+      active.push({ ...item, isExpired: false })
+    }
+  }
+
+  return { active, archived }
+}
+
+export async function getSitePosts(siteId: string | number, locale: LocaleCode = 'zh', limit = 50) {
+  const payload = await getPayload({ config })
+  const res = await payload.find({
+    collection: 'posts',
+    locale,
+    where: {
+      and: [{ site: { equals: siteId } }, { _status: { equals: 'published' } }],
+    },
+    sort: '-publishedAt',
+    limit,
+    depth: 2,
+    overrideAccess: true,
+  })
+  return res.docs as any[]
+}
+
+export async function getPostBySlug(
+  siteId: string | number,
+  postSlug: string,
+  locale: LocaleCode = 'zh',
+) {
+  const payload = await getPayload({ config })
+  const res = await payload.find({
+    collection: 'posts',
+    locale,
+    where: {
+      and: [
+        { site: { equals: siteId } },
+        { slug: { equals: postSlug } },
+        { _status: { equals: 'published' } },
+      ],
+    },
+    limit: 1,
+    depth: 2,
+    overrideAccess: true,
+  })
+  return (res.docs[0] as any) || null
+}
+
+export async function getSiteJobs(siteId: string | number, locale: LocaleCode = 'zh') {
+  const payload = await getPayload({ config })
+  const res = await payload.find({
+    collection: 'jobs',
+    locale,
+    where: { site: { equals: siteId } },
+    sort: '-deadline',
+    limit: 50,
+    overrideAccess: true,
+  })
+  const now = Date.now()
+  return (res.docs as any[]).map((job) => {
+    const isExpired = job.deadline ? new Date(job.deadline).getTime() < now : false
+    const canApply = job.status === 'open' && !isExpired
+    return { ...job, isExpired, canApply }
+  })
+}
+
+export async function getSiteDocuments(siteId: string | number, locale: LocaleCode = 'zh') {
+  const payload = await getPayload({ config })
+  const res = await payload.find({
+    collection: 'documents',
+    locale,
+    where: { site: { equals: siteId } },
+    sort: '-publishedAt',
+    limit: 100,
+    depth: 1,
+    overrideAccess: true,
+  })
+  return res.docs as any[]
+}
+
+export async function getSiteCertificates(siteId: string | number, locale: LocaleCode = 'zh') {
+  const payload = await getPayload({ config })
+  const res = await payload.find({
+    collection: 'certificates',
+    locale,
+    where: { site: { equals: siteId } },
+    sort: 'sortOrder',
+    limit: 100,
+    overrideAccess: true,
+  })
+  const now = Date.now()
+  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000
+  return (res.docs as any[])
+    .map((c) => {
+      const validTime = c.validUntil ? new Date(c.validUntil).getTime() : null
+      const isExpired = validTime !== null && validTime < now
+      const isExpiringSoon = validTime !== null && !isExpired && validTime <= now + thirtyDaysMs
+      return { ...c, isExpired, isExpiringSoon }
+    })
+    .filter((c) => !(c.isExpired && c.hideWhenExpired))
+}
+
+export async function getSiteFaqs(siteId: string | number, locale: LocaleCode = 'zh') {
+  const payload = await getPayload({ config })
+  const res = await payload.find({
+    collection: 'faqs',
+    locale,
+    where: { site: { equals: siteId } },
+    sort: 'sortOrder',
+    limit: 100,
+    overrideAccess: true,
+  })
+  return res.docs as any[]
+}
+
+export async function getSiteCustomForms(siteId: string | number, locale: LocaleCode = 'zh') {
+  const payload = await getPayload({ config })
+  const res = await payload.find({
+    collection: 'custom-forms',
+    locale,
+    where: {
+      and: [{ site: { equals: siteId } }, { active: { equals: true } }],
+    },
+    limit: 20,
+    overrideAccess: true,
+  })
+  return res.docs as any[]
+}
+
+export async function getSiteIrReports(siteId: string | number, locale: LocaleCode = 'zh') {
+  const payload = await getPayload({ config })
+  const res = await payload.find({
+    collection: 'ir-reports',
+    locale,
+    where: { site: { equals: siteId } },
+    sort: '-publishedAt',
+    limit: 50,
+    depth: 1,
+    overrideAccess: true,
+  })
+  return res.docs as any[]
+}

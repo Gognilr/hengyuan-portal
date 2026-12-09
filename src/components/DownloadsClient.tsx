@@ -1,5 +1,6 @@
 'use client'
 
+import {OriginalDownload} from '@/components/OriginalDownload'
 import React, { useMemo, useState } from 'react'
 import { Download, FileText, Search } from 'lucide-react'
 import { getThemeTokens } from '@/lib/themes'
@@ -29,12 +30,6 @@ export function DownloadsClient({
 
   const [cat, setCat] = useState('all')
   const [keyword, setKeyword] = useState('')
-  const [counts, setCounts] = useState<Record<string, number>>(() => {
-    const map: Record<string, number> = {}
-    for (const d of documents) map[String(d.id)] = Number(d.downloadCount) || 0
-    return map
-  })
-
   const filtered = useMemo(() => {
     const q = keyword.trim().toLowerCase()
     return documents.filter((d) => {
@@ -114,7 +109,7 @@ export function DownloadsClient({
         >
           {filtered.map((doc) => {
             const catLabel = DOC_CATS[doc.category] || DOC_CATS.tds
-            const dlCount = counts[String(doc.id)] ?? Number(doc.downloadCount ?? 0)
+
             return (
               <div
                 key={doc.id}
@@ -130,7 +125,7 @@ export function DownloadsClient({
                       {lang === 'en' ? catLabel.en : catLabel.zh}
                     </span>
                     <span className="font-mono text-[11px]" style={{ color: mutedText }}>
-                      {doc.version}
+                      {doc.originalApproval?.revision || '—'}
                     </span>
                   </div>
                   <div className="font-mono text-[12px] font-semibold" style={{ color: mutedText }}>
@@ -152,36 +147,19 @@ export function DownloadsClient({
                         </p>
                       )}
                       <div className="mt-2 flex flex-wrap gap-4 text-[11px] font-mono" style={{ color: mutedText }}>
-                        <span>{doc.fileSizeLabel || 'PDF'}</span>
+                        <span>{'PDF'}</span>
                         <span>
                           {lang === 'en' ? 'Updated: ' : '发布：'}
                           {formatDateStr(doc.publishedAt, lang)}
                         </span>
-                        <span className="tabular-nums">
-                          {lang === 'en' ? `Downloads: ${dlCount}` : `累计下载：${dlCount} 次`}
-                        </span>
+
                       </div>
                     </div>
                   </div>
                 </div>
 
                 <div className="lg:col-span-3 flex lg:justify-end">
-                  <a
-                    href={`/api/documents/${doc.id}/download`}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() =>
-                      setCounts((prev) => ({
-                        ...prev,
-                        [String(doc.id)]: (prev[String(doc.id)] || 0) + 1,
-                      }))
-                    }
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-[13px] font-semibold text-white hover:brightness-110 transition-all"
-                    style={{ backgroundColor: tokens.primary }}
-                  >
-                    <Download className="h-4 w-4" />
-                    <span>{lang === 'en' ? 'Download PDF' : '下载查阅 PDF'}</span>
-                  </a>
+                  <OriginalDownload row={doc} endpoint={`/api/documents/${doc.id}/download`} siteSlug={site.slug} lang={lang} />
                 </div>
               </div>
             )

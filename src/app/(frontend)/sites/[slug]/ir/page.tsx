@@ -1,3 +1,4 @@
+import {OriginalDownload} from '@/components/OriginalDownload'
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -228,16 +229,7 @@ export default async function SiteIrPage({
                     </div>
 
                     <div className="lg:col-span-2 flex lg:justify-end">
-                      <a
-                        href={`/api/ir-pdf/${rep.id}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-2 px-5 py-2.5 text-[13px] font-semibold text-white hover:brightness-110"
-                        style={{ backgroundColor: tokens.primary }}
-                      >
-                        <Download className="h-4 w-4" />
-                        <span>{lang === 'en' ? 'PDF' : '下载报告'}</span>
-                      </a>
+                      <OriginalDownload row={rep} endpoint={`/api/ir-pdf/${rep.id}`} siteSlug={site.slug} lang={lang} />
                     </div>
                   </div>
                 )

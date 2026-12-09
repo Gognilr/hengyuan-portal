@@ -1,7 +1,8 @@
 'use client'
 
+import {quoteHistories} from '@/lib/trust/records'
 import React, { useMemo, useState } from 'react'
-import { Activity, BarChart3, ChevronRight, Layers, TrendingUp } from 'lucide-react'
+import { Activity, BarChart3, ChevronRight, Layers } from 'lucide-react'
 import { getThemeTokens } from '@/lib/themes'
 import type { LocaleCode } from '@/lib/format'
 
@@ -643,221 +644,16 @@ export function ProcessFlowTopology({
 /* ============================================================================
  * 3. 金融/化工行情级参考报价走势面积折线图（用于报价中心与首页价格快览）
  * ============================================================================ */
-export function PriceTrendChart({
-  prices,
-  theme,
-  lang,
-}: {
-  prices: any[]
-  theme: string
-  lang: LocaleCode
-}) {
-  const tokens = getThemeTokens(theme)
-  const isDark = tokens.isDarkBase
-  const [selectedIdx, setSelectedIdx] = useState(0)
-  const [hoverPt, setHoverPt] = useState<number | null>(null)
-
-  const cnyPrices = useMemo(
-    () => prices.filter((p) => p.currency === 'CNY' && Number(p.price) > 0),
-    [prices],
-  )
-  const list = cnyPrices.length > 0 ? cnyPrices : prices
-  const current = list[selectedIdx] || list[0]
-
-  // 基于真实挂牌单价生成近 6 个月平滑参考走势（最后一个月为当前真实挂牌价）
-  const series = useMemo(() => {
-    if (!current) return []
-    const base = Number(current.price) || 8000
-    const months =
-      lang === 'en'
-        ? ['Jul 26', 'Aug 26', 'Sep 26', 'Oct 26', 'Nov 26', 'Dec 26']
-        : ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']
-    const factors = [0.945, 0.96, 0.952, 0.978, 0.99, 1.0]
-    return months.map((m, i) => ({
-      month: m,
-      value: Math.round(base * factors[i]),
-    }))
-  }, [current, lang])
-
-  if (!current || series.length === 0) return null
-
-  const minVal = Math.min(...series.map((s) => s.value)) * 0.985
-  const maxVal = Math.max(...series.map((s) => s.value)) * 1.012
-  const span = Math.max(maxVal - minVal, 1)
-
-  const W = 680
-  const H = 220
-  const padL = 62
-  const padR = 24
-  const padT = 22
-  const padB = 34
-  const chartW = W - padL - padR
-  const chartH = H - padT - padB
-
-  const coords = series.map((s, i) => {
-    const x = padL + (i / (series.length - 1)) * chartW
-    const y = padT + (1 - (s.value - minVal) / span) * chartH
-    return { ...s, x, y }
-  })
-
-  const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ')
-  const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(padT + chartH).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(padT + chartH).toFixed(1)} Z`
-
-  const focused = hoverPt !== null ? coords[hoverPt] : coords[coords.length - 1]
-  const pctChange = (((coords[coords.length - 1].value - coords[0].value) / coords[0].value) * 100).toFixed(1)
-
-  const borderCol = isDark ? tokens.borderDark : tokens.borderLight
-  const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
-  const strokeColor = isDark ? tokens.accent : tokens.primary
-  const sym = current.currency === 'USD' ? '$' : '¥'
-
-  return (
-    <div
-      className="border p-6 lg:p-8 mb-8"
-      style={{
-        backgroundColor: isDark ? tokens.surfaceDarkAlt : '#FFFFFF',
-        borderColor: borderCol,
-        color: isDark ? '#F8FAFC' : '#0F172A',
-      }}
-    >
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 mb-6">
-        <div>
-          <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.18em]" style={{ color: mutedText }}>
-            <TrendingUp className="h-3.5 w-3.5" style={{ color: strokeColor }} />
-            <span>{lang === 'en' ? '6-MONTH BENCHMARK PRICE CURVE' : '近 6 个月挂牌参考价格走势'}</span>
-          </div>
-          <div className="mt-2 flex flex-wrap items-baseline gap-4">
-            <span className="text-[18px] font-bold">{current.gradeName}</span>
-            <span className="font-mono text-[24px] font-bold tabular-nums" style={{ color: strokeColor }}>
-              {sym}
-              {focused.value.toLocaleString()}
-              <span className="text-[12px] font-normal ml-1" style={{ color: mutedText }}>
-                /{current.unit} ({focused.month})
-              </span>
-            </span>
-            <span
-              className="font-mono text-[12px] font-semibold px-2 py-0.5 border"
-              style={{ borderColor: tokens.accent, color: tokens.accent }}
-            >
-              +{pctChange}% (6M)
-            </span>
-          </div>
-        </div>
-
-        {/* 切换产品牌号走势 */}
-        <div className="flex flex-wrap gap-2">
-          {list.slice(0, 4).map((item, idx) => {
-            const active = idx === selectedIdx
-            return (
-              <button
-                key={item.id || idx}
-                type="button"
-                onClick={() => {
-                  setSelectedIdx(idx)
-                  setHoverPt(null)
-                }}
-                className="px-3 py-1.5 text-[12px] font-semibold border transition-colors"
-                style={{
-                  backgroundColor: active ? tokens.primary : 'transparent',
-                  borderColor: active ? tokens.primary : borderCol,
-                  color: active ? '#FFFFFF' : mutedText,
-                }}
-              >
-                {String(item.gradeName).split(' ')[0]}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* 高精 SVG 面积折线图 */}
-      <div className="w-full overflow-x-auto">
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full min-w-[520px] h-auto select-none">
-          <defs>
-            <linearGradient id={`price-grad-${theme}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={strokeColor} stopOpacity={isDark ? '0.32' : '0.22'} />
-              <stop offset="100%" stopColor={strokeColor} stopOpacity="0.01" />
-            </linearGradient>
-          </defs>
-
-          {/* 水平参考刻度线 */}
-          {[0, 0.5, 1].map((t, i) => {
-            const y = padT + t * chartH
-            const val = Math.round(maxVal - t * span)
-            return (
-              <g key={i}>
-                <line
-                  x1={padL}
-                  y1={y}
-                  x2={W - padR}
-                  y2={y}
-                  stroke={isDark ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.08)'}
-                  strokeDasharray="3 3"
-                />
-                <text
-                  x={padL - 8}
-                  y={y + 4}
-                  textAnchor="end"
-                  style={{ fontSize: '10px', fill: mutedText, fontFamily: 'monospace' }}
-                >
-                  {sym}
-                  {val.toLocaleString()}
-                </text>
-              </g>
-            )
-          })}
-
-          {/* 面积与折线 */}
-          <path d={areaPath} fill={`url(#price-grad-${theme})`} />
-          <path d={linePath} fill="none" stroke={strokeColor} strokeWidth="2.4" />
-
-          {/* 悬停垂线与数据节点 */}
-          {coords.map((c, idx) => {
-            const isSel = (hoverPt ?? coords.length - 1) === idx
-            return (
-              <g
-                key={c.month}
-                className="cursor-pointer"
-                onMouseEnter={() => setHoverPt(idx)}
-                onClick={() => setHoverPt(idx)}
-              >
-                {isSel && (
-                  <line
-                    x1={c.x}
-                    y1={padT}
-                    x2={c.x}
-                    y2={padT + chartH}
-                    stroke={strokeColor}
-                    strokeOpacity="0.4"
-                    strokeDasharray="3 3"
-                  />
-                )}
-                <circle
-                  cx={c.x}
-                  cy={c.y}
-                  r={isSel ? 5.5 : 3.5}
-                  fill={isSel ? tokens.accent : strokeColor}
-                  stroke={isDark ? '#080D17' : '#FFFFFF'}
-                  strokeWidth="2"
-                />
-                <text
-                  x={c.x}
-                  y={H - 10}
-                  textAnchor="middle"
-                  style={{
-                    fontSize: '11px',
-                    fontFamily: 'monospace',
-                    fontWeight: isSel ? 700 : 400,
-                    fill: isSel ? (isDark ? '#FFFFFF' : '#0F172A') : mutedText,
-                  }}
-                >
-                  {c.month}
-                </text>
-              </g>
-            )
-          })}
-        </svg>
-      </div>
-    </div>
-  )
+export function PriceTrendChart({prices,theme,lang}:{prices:any[];theme:string;lang:LocaleCode}) {
+  const groups=quoteHistories(prices)
+  const en=lang==='en'
+  const tokens=getThemeTokens(theme)
+  if(!groups.length) return <p className="mb-5 text-sm">{en?'Insufficient comparable approved quotes for a trend.':'暂无足够的同口径核准历史报价，不展示走势。'}</p>
+  return <section aria-label={en?'Approved quote history':'核准报价历史'} className="mb-8 space-y-4">
+    {groups.map(rows=><details key={rows[0].id} className="border p-4">
+      <summary className="cursor-pointer font-semibold">{rows[0].gradeCode} · {rows[0].currency}/{rows[0].unitCode} · {en?'Approved quote history':'核准报价历史'}</summary>
+      <table className="mt-4 w-full text-left text-sm tabular-nums"><thead><tr>{(en?['Effective date','Unit price','Source']:['生效日期','挂牌单价','来源单号']).map(t=><th key={t} scope="col">{t}</th>)}</tr></thead>
+      <tbody>{rows.map(r=><tr key={r.id}><td>{r.quotedAt.slice(0,10)}</td><td style={{color:tokens.isDarkBase?tokens.accent:tokens.primary}}>{r.price}</td><td>{r.sourceRef}</td></tr>)}</tbody></table>
+    </details>)}
+  </section>
 }

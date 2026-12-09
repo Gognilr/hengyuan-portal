@@ -1,4 +1,5 @@
-import type { CollectionConfig } from 'payload'
+import {quoteFields, ensureQuoteApproval} from '../lib/trust/approval'
+import type { CollectionConfig, Where } from 'payload'
 import {
   enforceTenantSiteHook,
   tenantScopedCreate,
@@ -19,15 +20,17 @@ export const Prices: CollectionConfig = {
     description: '发布人工挂牌与指导参考报价；超过有效期（validUntil）的报价将在前台自动归档，不再作为当期有效报价展示。',
   },
   access: {
-    read: tenantScopedRead(),
+    read: tenantScopedRead({collection: 'prices', publicFilter: (): Where => ({and: [{publicationState: {equals:'approved'}},{sourceRef: {exists:true}},{quotedAt: {less_than_equal: new Date().toISOString()}}]})}),
     create: tenantScopedCreate({ allowEditor: true }),
     update: tenantScopedWrite({ allowEditor: true }),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
+    beforeChange: [ensureQuoteApproval],
     beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
   },
   fields: [
+    ...quoteFields,
     {
       type: 'row',
       fields: [

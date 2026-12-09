@@ -1,3 +1,4 @@
+import {OriginalDownload} from '@/components/OriginalDownload'
 import React from 'react'
 import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, Award, Check, FileText } from 'lucide-react'
@@ -329,15 +330,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
                               </div>
 
                               <div className="flex items-center gap-4">
-                                <a
-                                  href={`/api/tds/${prod.slug}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1 text-[12px] font-semibold hover:opacity-100 opacity-75 transition-opacity"
-                                >
-                                  <FileText className="h-3.5 w-3.5" />
-                                  <span>TDS PDF</span>
-                                </a>
+                                <OriginalDownload row={prod} endpoint={`/api/tds/${encodeURIComponent(prod.slug)}`} siteSlug={site.slug} lang={lang} />
                                 <Link
                                   href={detailHref}
                                   className="inline-flex items-center gap-1 text-[13px] font-semibold transition-colors"

@@ -1,3 +1,4 @@
+import {OriginalDownload} from '@/components/OriginalDownload'
 import React from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -188,37 +189,8 @@ export default async function PostDetailPage({
                 </div>
                 <div className="space-y-3">
                   {attachments.map((att, idx) => {
-                    const url =
-                      att.file && typeof att.file === 'object' && att.file.url
-                        ? att.file.url
-                        : att.externalUrl || `/api/notice-pdf/${post.slug}`
                     return (
-                      <a
-                        key={att.id || idx}
-                        href={url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center justify-between gap-4 border px-5 py-4 transition-colors hover:border-[#0052D9]"
-                        style={{
-                          borderColor: borderCol,
-                          backgroundColor: isDark ? '#080D17' : '#FFFFFF',
-                        }}
-                      >
-                        <div className="flex items-center gap-3">
-                          <FileText
-                            className="h-5 w-5 shrink-0"
-                            style={{ color: isDark ? tokens.accent : tokens.primary }}
-                          />
-                          <span className="text-[14px] font-semibold">{att.title}</span>
-                        </div>
-                        <span
-                          className="inline-flex items-center gap-1.5 text-[12px] font-semibold shrink-0"
-                          style={{ color: isDark ? tokens.accent : tokens.primary }}
-                        >
-                          <Download className="h-4 w-4" />
-                          <span>{lang === 'en' ? 'Download PDF' : '下载查阅'}</span>
-                        </span>
-                      </a>
+                      <OriginalDownload row={att} endpoint={`/api/notice-pdf/${encodeURIComponent(post.slug)}`} siteSlug={site.slug} lang={lang} key={att.id} attachment={att.id} label={att.title} />
                     )
                   })}
                 </div>

@@ -1,3 +1,4 @@
+import {OriginalDownload} from '@/components/OriginalDownload'
 import React from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -79,11 +80,6 @@ export default async function ProductDetailPage({
     return String(pid) === String(product.id)
   })
 
-  const tdsHref =
-    product.tdsFile && typeof product.tdsFile === 'object' && product.tdsFile.url
-      ? product.tdsFile.url
-      : `/api/tds/${product.slug}`
-
   const defaultInterest = `${product.name}${grades[0]?.gradeCode ? ` · ${grades[0].gradeCode}` : ''}`
 
   return (
@@ -156,21 +152,10 @@ export default async function ProductDetailPage({
                         {product.tdsTitle || `${product.seriesCode} TDS 技术数据手册`}
                       </div>
                       <div className="mt-1 text-[12px] font-mono" style={{ color: mutedText }}>
-                        {product.tdsVersion || 'Rev 2026.1'} · PDF
-                        {product.sdsAvailable ? ' · 含 MSDS 安全说明书支持' : ''}
-                      </div>
+                        </div>
                     </div>
                   </div>
-                  <a
-                    href={tdsHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-[13px] font-semibold text-white shrink-0 hover:brightness-110 transition-all"
-                    style={{ backgroundColor: tokens.primary }}
-                  >
-                    <Download className="h-4 w-4" />
-                    <span>{lang === 'en' ? 'Download TDS PDF' : '下载 TDS 手册'}</span>
-                  </a>
+                  <OriginalDownload row={product} endpoint={`/api/tds/${encodeURIComponent(product.slug)}`} siteSlug={site.slug} lang={lang} />
                 </div>
               </div>
 

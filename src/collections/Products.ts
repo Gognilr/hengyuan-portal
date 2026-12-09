@@ -1,3 +1,4 @@
+import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook,
@@ -34,6 +35,7 @@ export const Products: CollectionConfig = {
     beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
   },
   fields: [
+    originalApproval,
     {
       type: 'tabs',
       tabs: [
@@ -273,7 +275,7 @@ export const Products: CollectionConfig = {
                   name: 'tdsVersion',
                   type: 'text',
                   label: '版本号',
-                  defaultValue: 'Rev 2026.1',
+
                   admin: { width: '25%' },
                 },
                 {
@@ -289,7 +291,7 @@ export const Products: CollectionConfig = {
               name: 'tdsFile',
               type: 'upload',
               relationTo: 'media',
-              label: '上传正式 PDF 手册（可选，未上传时系统可自动生成标准 TDS PDF）',
+              label: '上传正式 PDF 手册（仅允许核准原件）',
             },
           ],
         },

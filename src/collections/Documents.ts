@@ -1,3 +1,4 @@
+import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook,
@@ -15,9 +16,9 @@ export const Documents: CollectionConfig = {
   admin: {
     group: '资料与资质',
     useAsTitle: 'title',
-    defaultColumns: ['title', 'docCode', 'site', 'category', 'version', 'downloadCount'],
+    defaultColumns: ['title', 'docCode', 'site', 'category', 'publishedAt'],
     description:
-      '统一托管各公司 TDS 技术数据手册、MSDS 安全说明书、ESG 可持续发展报告、企业画册与合规制度文件，自动统计前台下载次数。',
+      '统一托管各公司 TDS 技术数据手册、MSDS 安全说明书、ESG 可持续发展报告、企业画册与合规制度文件。',
   },
   access: {
     read: tenantScopedRead(),
@@ -29,6 +30,7 @@ export const Documents: CollectionConfig = {
     beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
   },
   fields: [
+    originalApproval,
     {
       type: 'row',
       fields: [
@@ -66,7 +68,7 @@ export const Documents: CollectionConfig = {
           name: 'version',
           type: 'text',
           label: '版本',
-          defaultValue: 'Rev 2026.1',
+
           admin: { width: '15%' },
         },
       ],
@@ -110,15 +112,15 @@ export const Documents: CollectionConfig = {
           name: 'fileSizeLabel',
           type: 'text',
           label: '文件大小标注',
-          defaultValue: 'PDF · 1.2 MB',
+
           admin: { width: '20%' },
         },
         {
           name: 'downloadCount',
           type: 'number',
-          label: '累计下载次数',
+          label: '旧版历史计数（非实时下载统计）',
+          admin: { readOnly: true },
           defaultValue: 0,
-          admin: { width: '20%' },
         },
       ],
     },

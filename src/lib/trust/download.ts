@@ -1,0 +1,28 @@
+import { getPayload } from 'payload'
+import config from '@payload-config'
+import {resolvePublicSite} from '@/access/publicSite'
+import {privateMediaDir} from '@/access/mediaStorage'
+import {hasOriginal,relId} from './records'
+import {serveOriginal,unavailable} from './original-response'
+
+export async function downloadOriginal(req:Request, collection:'products'|'documents'|'ir-reports'|'posts', key:string) {
+  const query=new URL(req.url).searchParams
+  const siteSlug=query.get('site')
+  if(!siteSlug || !key) return unavailable()
+  const module={products:'products', documents:'downloads', 'ir-reports':'investorRelations', posts:undefined} as const
+  const payload=await getPayload({config})
+  const site=await resolvePublicSite(payload,{siteSlug},module[collection])
+  if(!site) return unavailable()
+  const bySlug=collection==='products'||collection==='posts'
+  const results=await payload.find({collection,overrideAccess:false,depth:0,limit:2,
+    where:{and:[{site:{equals:site.id}},{[bySlug?'slug':'id']:{equals:key}},...(bySlug?[{_status:{equals:'published'}}]:[])]}})
+  if(results.docs.length!==1) return unavailable()
+  const record:any=results.docs[0]
+  if(collection==='posts' && !await resolvePublicSite(payload,{siteSlug,siteId:site.id},['procurement','disclosure'].includes(record.category)?'procurement':'news')) return unavailable()
+  const row=collection==='posts'?record.attachments?.find((r:any)=>r.id===query.get('attachment')):record
+  const relation=collection==='products'?row?.tdsFile:row?.file
+  if(!hasOriginal(row?.originalApproval) || relId(relation)!==row.originalApproval.mediaId) return unavailable()
+  // Private PDFs are not anonymously enumerable. Only the already approved owner's exact ID is resolved.
+  const media=await payload.find({collection:'media',where:{and:[{id:{equals:relId(relation)}},{site:{equals:site.id}}]},limit:1,depth:0,overrideAccess:true})
+  return serveOriginal(row,relation,media.docs[0],site.id,privateMediaDir())
+}

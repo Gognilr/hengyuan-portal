@@ -147,7 +147,7 @@ export async function getSitePrices(siteId: string | number, locale: LocaleCode 
   const res = await payload.find({
     collection: 'prices',
     locale,
-    where: { site: { equals: siteId } },
+    where: { and: [{ site: { equals: siteId } },{publicationState:{equals:'approved'}},{quotedAt:{less_than_equal:new Date().toISOString()}}] },
     sort: '-quotedAt',
     limit: 100,
     depth: 1,
@@ -159,6 +159,7 @@ export async function getSitePrices(siteId: string | number, locale: LocaleCode 
   const archived: any[] = []
 
   for (const item of res.docs as any[]) {
+    if (item.publicationState !== 'approved' || !item.sourceRef?.trim() || !(Date.parse(item.quotedAt) <= now)) continue
     const expired = item.validUntil ? new Date(item.validUntil).getTime() < now : false
     if (item.archived || expired) {
       archived.push({ ...item, isExpired: expired })

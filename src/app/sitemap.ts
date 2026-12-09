@@ -1,18 +1,11 @@
 import type { MetadataRoute } from 'next'
 import { getPayload, type Payload, type Where } from 'payload'
 import config from '@payload-config'
+import {portalPublicOrigin} from '@/lib/server/publicOrigin'
 import {liveSite,moduleEnabled,type Module} from '@/access/publicSite'
 import type {Site} from '@/payload-types'
 export const dynamic='force-dynamic'
 
-function originForSitemap(){
-  const raw=process.env.NEXT_PUBLIC_APP_URL
-  if(!raw)throw Error('PORTAL_SITEMAP_ORIGIN_REQUIRED')
-  const u=new URL(raw)
-  const localHttp=u.protocol==='http:'&&process.env.PORTAL_PROFILE!=='production'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname)
-  if((u.protocol!=='https:'&&!localHttp)||u.username||u.password||u.search||u.hash||u.pathname!=='/')throw Error('PORTAL_SITEMAP_ORIGIN_INVALID')
-  return u.origin
-}
 type Row={id:number|string;slug?:string|null;updatedAt:string;site?:unknown;isHome?:boolean|null;enabledModules?:Site['enabledModules']}
 type Collection='sites'|'pages'|'products'|'posts'
 const pageSize=50
@@ -37,7 +30,7 @@ function segment(value:string|undefined|null,nested=false) {
   return parts.map(encodeURIComponent).join('/')
 }
 export default async function sitemap():Promise<MetadataRoute.Sitemap> {
-  const base=originForSitemap(),p=await getPayload({config}),out:MetadataRoute.Sitemap=[{url:base+'/',priority:1}],seen=new Set([base+'/'])
+  const base=portalPublicOrigin(),p=await getPayload({config}),out:MetadataRoute.Sitemap=[{url:base+'/',priority:1}],seen=new Set([base+'/'])
   function add(path:string,doc:Row,priority:number) {
     const url=base+path
     if(seen.has(url))return // CMS home/static routes have one canonical entry.

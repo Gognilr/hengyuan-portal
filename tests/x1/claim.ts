@@ -7,7 +7,8 @@ import {randomBytes} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 const dir=mkdtempSync(join(tmpdir(),'hy-x1-claim-'))
 Object.assign(process.env,{NODE_ENV:'production',PORTAL_PROFILE:'production',PAYLOAD_SECRET:randomBytes(32).toString('hex'),DATABASE_URI:pathToFileURL(join(dir,'case.sqlite')).href,PORTAL_MEDIA_DIR:join(dir,'media'),NEXT_TELEMETRY_DISABLED:'1'})
-const base='http://fixture.invalid'
+const base='https://fixture.invalid'
+process.env.NEXT_PUBLIC_APP_URL=base
 execFileSync(process.execPath,['--import','tsx','scripts/init-production.ts'],{env:process.env,stdio:'pipe'})
 const [{getPayload},{default:config},{POST:claim},{POST:track},{publicReceipt}]=await Promise.all([
     import('payload'),import('../../src/payload.config'),import('../../src/app/(frontend)/api/inquiries/[id]/claim/route'),import('../../src/app/(frontend)/api/receipt-status/route'),import('../../src/access/receipt')])
@@ -24,7 +25,7 @@ try{
  const w1=await actor('Agent A','business',a.id),w2=await actor('Agent B','business',a.id),outsider=await actor('Other site','business',b.id),hr=await actor('HR','hr',a.id),compliance=await actor('Audit','compliance',a.id),editor=await actor('Editor','site_editor',a.id)
  const add=(site:number,category:'inquiry'|'complaint'|'career',status:'new'|'processing'='new')=>p.create({collection:'inquiries',data:{receiptNo:'',site,category,status,contactName:'Synthetic',phone:'00000001234',message:'Synthetic only'}})
  const row=await add(a.id,'inquiry'),career=await add(a.id,'career'),complaint=await add(a.id,'complaint'),old=await add(a.id,'inquiry','processing')
- const go=(id:number,token?:string,tag='claim',origin=base,body?:string)=>claim(new Request(base+'/api/inquiries/'+id+'/claim',{method:'POST',headers:{origin,'X-Portal-Action':tag,...(token?{authorization:'JWT '+token}:{})},body}),{params:Promise.resolve({id:String(id)})})
+ const go=(id:number,token?:string,tag='claim',origin=base,body?:string)=>claim(new Request('http://127.0.0.1:3100/api/inquiries/'+id+'/claim',{method:'POST',headers:{origin,'X-Portal-Action':tag,...(token?{authorization:'JWT '+token}:{})},body}),{params:Promise.resolve({id:String(id)})})
  assert.equal((await go(row.id)).status,401)
  assert.equal((await go(row.id,w1.token,'')).status,403)
  assert.equal((await go(row.id,w1.token,'claim','http://other.invalid')).status,403)
@@ -40,6 +41,8 @@ try{
  const moved=await actor('Moved employee','business',a.id),onlyA=await add(a.id,'inquiry')
  await p.update({collection:'users',id:moved.user.id,data:{sites:[b.id]}})
  assert.equal((await go(onlyA.id,moved.token)).status,404)
+ const emptyStream=await add(a.id,'inquiry')
+ assert.equal((await go(emptyStream.id,w1.token,'claim',base,'')).status,200)
  const start=Date.now()
  const outcomes=await Promise.all([go(row.id,w1.token),go(row.id,w2.token)])
  assert.deepEqual(outcomes.map(r=>r.status).sort(),[200,409])

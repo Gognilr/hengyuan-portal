@@ -16,9 +16,9 @@ export const Documents: CollectionConfig = {
   admin: {
     group: '资料与资质',
     useAsTitle: 'title',
-    defaultColumns: ['title', 'docCode', 'site', 'category', 'version', 'downloadCount'],
+    defaultColumns: ['title', 'docCode', 'site', 'category', 'publishedAt'],
     description:
-      '统一托管各公司 TDS 技术数据手册、MSDS 安全说明书、ESG 可持续发展报告、企业画册与合规制度文件，自动统计前台下载次数。',
+      '统一托管各公司 TDS 技术数据手册、MSDS 安全说明书、ESG 可持续发展报告、企业画册与合规制度文件。',
   },
   access: {
     read: tenantScopedRead(),
@@ -118,9 +118,9 @@ export const Documents: CollectionConfig = {
         {
           name: 'downloadCount',
           type: 'number',
-          label: '累计下载次数',
+          label: '旧版历史计数（非实时下载统计）',
+          admin: { readOnly: true },
           defaultValue: 0,
-          admin: { width: '20%' },
         },
       ],
     },

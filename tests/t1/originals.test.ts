@@ -13,7 +13,7 @@ test('original bytes preserved and all seventy rows, symbols and units survive e
  try {
   execFileSync('python',['tests/t1/make-pdf.py',d])
   const src=await readFile(join(d,'source.pdf'))
-  const media={id:17,site:1,visibility:'private',mimeType:'application/pdf',filename:'source.pdf'}
+  const media={id:17,site:1,purpose:'editorial',visibility:'private',mimeType:'application/pdf',filename:'source.pdf'}
   const approval={mediaId:17,revision:'A2',issuedAt:'2020-01-12',sha256:createHash('sha256').update(src).digest('hex')}
   const response=await serveOriginal({originalApproval:approval},17,media,1,d)
   assert.equal(response.status,200)
@@ -23,7 +23,7 @@ test('original bytes preserved and all seventy rows, symbols and units survive e
   const lines=execFileSync('pdftotext',['-layout',join(d,'served.pdf'),'-'],{encoding:'utf8'}).split(/[\n\f]/).map(s=>s.trim().replace(/\s+/g,' ')).filter(Boolean)
   assert.equal(lines.length,70)
   assert.deepEqual(lines,(await readFile(join(d,'expected.txt'),'utf8')).trimEnd().split('\n'))
-  for(const changed of [{site:9},{id:22},{visibility:'public'},{filename:'missing.pdf'},{mimeType:'image/png'}])
+  for(const changed of [{site:9},{purpose:'career'},{id:22},{visibility:'public'},{filename:'missing.pdf'},{mimeType:'image/png'}])
     assert.equal((await serveOriginal({originalApproval:approval},17,{...media,...changed},1,d)).status,404)
   assert.equal((await serveOriginal({originalApproval:approval},23,media,1,d)).status,404)
   assert.equal((await serveOriginal({originalApproval:{...approval,sha256:'f'.repeat(64)}},17,media,1,d)).status,404)

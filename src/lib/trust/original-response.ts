@@ -8,7 +8,7 @@ export const unavailable = () => new Response('Approved original unavailable / æ
 export async function serveOriginal(row:any, relation:any, media:any, siteId:string|number, dir:string) {
   const a=row?.originalApproval
   if (!hasOriginal(a) || relId(relation)!==a.mediaId || media?.id!==a.mediaId ||
-      relId(media.site)!==siteId || media.visibility!=='private' || media.mimeType!=='application/pdf' ||
+      relId(media.site)!==siteId || media.visibility!=='private' || media.purpose!=='editorial' || media.mimeType!=='application/pdf' ||
       !media.filename || basename(media.filename)!==media.filename || /[\\/\x00-\x1f]/.test(media.filename)) return unavailable()
   try {
     const f=await open(join(dir, media.filename), constants.O_RDONLY|constants.O_NOFOLLOW)

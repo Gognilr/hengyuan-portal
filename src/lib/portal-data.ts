@@ -147,7 +147,7 @@ export async function getSitePrices(siteId: string | number, locale: LocaleCode 
   const res = await payload.find({
     collection: 'prices',
     locale,
-    where: { site: { equals: siteId } },
+    where: { and: [{ site: { equals: siteId } },{publicationState:{equals:'approved'}},{quotedAt:{less_than_equal:new Date().toISOString()}}] },
     sort: '-quotedAt',
     limit: 100,
     depth: 1,

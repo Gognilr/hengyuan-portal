@@ -1,10 +1,11 @@
+import { randomBytes } from 'node:crypto'
 import type { CollectionConfig } from 'payload'
-import { tenantPrivateRead, tenantScopedWrite } from '../access/tenantAccess'
+import { inboxAccess, immutableUnlessSuper, tenantScopedWrite } from '../access/tenantAccess'
 
 function generateSupplierReceipt() {
   const now = new Date()
   const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
-  const rand = Math.floor(1000 + Math.random() * 9000)
+  const rand = randomBytes(16).toString('hex').toUpperCase()
   return `SRM-${ymd}-${rand}`
 }
 
@@ -22,9 +23,9 @@ export const Suppliers: CollectionConfig = {
       '统一受理各公司阳光供应链潜在供应商的在线注册与准入申请，支持资质审查、状态流转与回执进度自助查询。',
   },
   access: {
-    read: tenantPrivateRead,
-    create: () => true,
-    update: tenantScopedWrite({ allowEditor: true }),
+    read: inboxAccess('suppliers'),
+    create: () => false,
+    update: inboxAccess('suppliers'),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
@@ -42,7 +43,7 @@ export const Suppliers: CollectionConfig = {
       type: 'row',
       fields: [
         {
-          name: 'receiptNo',
+          name: 'receiptNo', access:{update:immutableUnlessSuper},
           type: 'text',
           label: '供方入库回执编号',
           required: true,
@@ -50,7 +51,7 @@ export const Suppliers: CollectionConfig = {
           admin: { width: '30%', readOnly: true },
         },
         {
-          name: 'site',
+          name: 'site', access:{update:immutableUnlessSuper},
           type: 'relationship',
           relationTo: 'sites',
           label: '申请入库目标公司',
@@ -119,7 +120,7 @@ export const Suppliers: CollectionConfig = {
           admin: { width: '33%' },
         },
         {
-          name: 'phone',
+          name: 'phone', access:{update:immutableUnlessSuper},
           type: 'text',
           label: '联系电话',
           required: true,

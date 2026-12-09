@@ -21,13 +21,13 @@ export const Documents: CollectionConfig = {
       '统一托管各公司 TDS 技术数据手册、MSDS 安全说明书、ESG 可持续发展报告、企业画册与合规制度文件。',
   },
   access: {
-    read: tenantScopedRead(),
+    read: tenantScopedRead({ collection:'documents' }),
     create: tenantScopedCreate({ allowEditor: true }),
     update: tenantScopedWrite({ allowEditor: true }),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
-    beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
+    beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     originalApproval,

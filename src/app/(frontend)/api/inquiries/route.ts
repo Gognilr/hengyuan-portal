@@ -1,10 +1,16 @@
+import {withinBudget,slowDown} from '@/access/traffic'
+import {saveIntake} from '@/access/saveIntake'
+import {readJson,validTextFields,invalid} from '@/access/intake'
+import {publicReceipt,privateHeaders} from '@/access/receipt'
+import {resolvePublicSite} from '@/access/publicSite'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json()
+    const body = await readJson(req)
+    if(!body || !validTextFields(body,{siteSlug:128,contactName:120,companyName:200,phone:40,email:160,productInterest:240,quantityOrBudget:160,sourcePage:500,attachmentNote:200,message:8000,creditCode:64,qualifications:8000,supplyCategory:64,category:32})) return invalid()
     const {
       siteSlug,
       siteId,
@@ -20,7 +26,7 @@ export async function POST(req: Request) {
       jobId,
       isAnonymous = false,
       message,
-    } = body || {}
+    } = body as Record<string,any>
 
     const anonymousComplaint = category === 'complaint' && Boolean(isAnonymous)
 
@@ -33,28 +39,18 @@ export async function POST(req: Request) {
 
     const payload = await getPayload({ config })
 
-    let resolvedSiteId = siteId
-    if (!resolvedSiteId && siteSlug) {
-      const siteRes = await payload.find({
-        collection: 'sites',
-        where: { slug: { equals: siteSlug } },
-        limit: 1,
-        overrideAccess: true,
-      })
-      resolvedSiteId = siteRes.docs[0]?.id
-    }
-
+    const site=await resolvePublicSite(payload,{siteSlug,siteId},(category==='career'?'careers':'inquiries'))
+    const resolvedSiteId=site?.id
     if (!resolvedSiteId) {
       return NextResponse.json({ error: '未找到对应的公司站点，请刷新页面后重试。' }, { status: 404 })
     }
 
+    if(!withinBudget(resolvedSiteId,'intake'))return slowDown()
     // 招聘投递时强制校验岗位有效期，过期或已关闭岗位禁止投递
+    if(!['inquiry','career','complaint'].includes(category) || typeof isAnonymous!=='boolean' || (category==='career'&&!jobId))return invalid()
     if (category === 'career' && jobId) {
-      const job = await payload.findByID({
-        collection: 'jobs',
-        id: jobId,
-        overrideAccess: true,
-      })
+      const jobs=await payload.find({collection:'jobs',where:{and:[{id:{equals:jobId}},{site:{equals:resolvedSiteId}}]},depth:0,limit:1,overrideAccess:false})
+      const job=jobs.docs[0]
       if (!job) {
         return NextResponse.json({ error: '对应招聘岗位不存在。' }, { status: 404 })
       }
@@ -67,9 +63,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const created = await payload.create({
-      collection: 'inquiries',
-      data: {
+    const created = await saveIntake(payload, req, 'inquiries', {
         receiptNo: '',
         site: resolvedSiteId,
         category: ['inquiry', 'complaint', 'career'].includes(category) ? category : 'inquiry',
@@ -86,23 +80,21 @@ export async function POST(req: Request) {
         attachmentNote: attachmentNote ? String(attachmentNote).trim() : '',
         isAnonymous: anonymousComplaint,
         message: String(message).trim(),
-      } as any,
-      overrideAccess: true,
-    })
+      })
 
     return NextResponse.json(
       {
         ok: true,
-        id: created.id,
-        receiptNo: created.receiptNo,
-        category: created.category,
+
+        receiptNo: publicReceipt(payload.secret,resolvedSiteId,created.receiptNo),
+        category,
       },
-      { status: 201 },
+      { status: 201,headers:privateHeaders },
     )
   } catch (err: any) {
-    console.error('[API /api/inquiries] Error:', err)
+    console.error('[API /api/inquiries] Error:')
     return NextResponse.json(
-      { error: err?.message || '提交失败，请稍后重试。' },
+      { error: '提交失败，请稍后重试。' },
       { status: 500 },
     )
   }

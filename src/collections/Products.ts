@@ -4,6 +4,7 @@ import {
   enforceTenantSiteHook,
   tenantScopedCreate,
   tenantScopedRead,
+  tenantVersionRead,
   tenantScopedWrite,
 } from '../access/tenantAccess'
 import { seoFields } from '../fields/seo'
@@ -26,13 +27,14 @@ export const Products: CollectionConfig = {
     maxPerDoc: 20,
   },
   access: {
-    read: tenantScopedRead({ hasDrafts: true }),
+    readVersions:tenantVersionRead(false),
+    read: tenantScopedRead({ collection:'products', hasDrafts: true }),
     create: tenantScopedCreate({ allowEditor: true }),
     update: tenantScopedWrite({ allowEditor: true }),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
-    beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
+    beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     originalApproval,

@@ -27,7 +27,7 @@ export const Prices: CollectionConfig = {
   },
   hooks: {
     beforeChange: [ensureQuoteApproval],
-    beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
+    beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     ...quoteFields,

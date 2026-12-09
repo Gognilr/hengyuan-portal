@@ -33,10 +33,10 @@ export async function generateMetadata({
   const { slug } = await params
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
-  const preview = sp.preview === 'true'
-  const site = await getSiteBySlug(slug, lang, preview)
+  const preview = sp.preview
+  const site = await getSiteBySlug(slug, lang, preview, 'home')
   if (!site) return { title: '站点未找到' }
-  const homePage = await getSitePage(site.id, 'home', lang, preview)
+  const homePage = await getSitePage(site.id, 'home', lang, preview, slug)
 
   return {
     title: homePage?.seo?.metaTitle || site.seo?.metaTitle || `${site.name}`,
@@ -56,10 +56,10 @@ export default async function SiteHomePage({
   const { slug } = await params
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
-  const preview = sp.preview === 'true'
+  const preview = sp.preview
 
   const [site, allSites] = await Promise.all([
-    getSiteBySlug(slug, lang, preview),
+    getSiteBySlug(slug, lang, preview, 'home'),
     getAllSites(lang),
   ])
 
@@ -72,7 +72,7 @@ export default async function SiteHomePage({
   const mods = site.enabledModules || {}
 
   const [homePage, productsData, pricesData, posts] = await Promise.all([
-    getSitePage(site.id, 'home', lang, preview),
+    getSitePage(site.id, 'home', lang, preview, slug),
     mods.products !== false ? getSiteProducts(site.id, lang) : Promise.resolve({ categories: [], products: [] }),
     mods.prices !== false ? getSitePrices(site.id, lang) : Promise.resolve({ active: [], archived: [] }),
     mods.news !== false || mods.procurement !== false
@@ -98,7 +98,7 @@ export default async function SiteHomePage({
         color: tokens.pageText,
       }}
     >
-      <LivePreviewListener enabled={preview} />
+      <LivePreviewListener enabled={Boolean(preview)} />
       <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={hasHeroSlider} />
 
       <main>

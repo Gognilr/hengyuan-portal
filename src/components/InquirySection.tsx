@@ -1,4 +1,5 @@
 'use client'
+import {useIntakeFetch} from '@/lib/useIntakeFetch'
 
 import React, { useEffect, useState } from 'react'
 import { CheckCircle2, Copy, Mail, MapPin, Phone, Send, ShieldAlert } from 'lucide-react'
@@ -20,6 +21,7 @@ export function InquirySection({
   defaultCategory = 'inquiry',
   sourcePage = '',
 }: InquirySectionProps) {
+  const intakeFetch=useIntakeFetch()
   const tokens = getThemeTokens(site.theme)
   const [category, setCategory] = useState<'inquiry' | 'complaint' | 'career'>(defaultCategory)
   const [contactName, setContactName] = useState('')
@@ -59,7 +61,7 @@ export function InquirySection({
     setSubmitting(true)
 
     try {
-      const res = await fetch('/api/inquiries', {
+      const res = await intakeFetch('/api/inquiries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -26,7 +26,7 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site) return { title: '人才招聘' }
+  if (!site || (site.enabledModules?.careers === false)) return { title: '人才招聘' }
   return {
     title: lang === 'en' ? `Careers | ${site.shortName}` : `人才招聘 | ${site.shortName}`,
   }
@@ -47,7 +47,7 @@ export default async function SiteCareersPage({
     getSiteBySlug(slug, lang),
     getAllSites(lang),
   ])
-  if (!site) notFound()
+  if (!site || (site.enabledModules?.careers === false)) notFound()
   const tokens = getThemeTokens(site.theme)
 
   const jobs = await getSiteJobs(site.id, lang)

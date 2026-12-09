@@ -28,7 +28,7 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site) return { title: '产品中心' }
+  if (!site || (site.enabledModules?.products === false && site.enabledModules?.prices === false)) return { title: '产品中心' }
   return {
     title: lang === 'en' ? `Products & Pricing | ${site.shortName}` : `产品中心与参考报价 | ${site.shortName}`,
     description: site.tagline || site.overview || '',
@@ -51,7 +51,7 @@ export default async function SiteProductsPage({
     getAllSites(lang),
   ])
 
-  if (!site) notFound()
+  if (!site || (site.enabledModules?.products === false && site.enabledModules?.prices === false)) notFound()
   const tokens = getThemeTokens(site.theme)
 
   const [{ categories, products }, { active, archived }] = await Promise.all([

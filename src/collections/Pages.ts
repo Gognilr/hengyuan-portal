@@ -1,8 +1,10 @@
+import { issuePreview } from '../access/preview'
 import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook,
   tenantScopedCreate,
   tenantScopedRead,
+  tenantVersionRead,
   tenantScopedWrite,
 } from '../access/tenantAccess'
 import { pageBlocks } from '../fields/pageBlocks'
@@ -24,27 +26,15 @@ export const Pages: CollectionConfig = {
       '支持为每家公司自由创建首页、关于我们、研发创新、ESG 可持续发展、联系我们及各类专题页，拖拽大厂级区块积木实时预览。',
     livePreview: {
       url: async ({ data, locale, req }) => {
-        let siteSlug = 'hytcl'
-        if (data?.site) {
-          if (typeof data.site === 'object' && data.site.slug) {
-            siteSlug = data.site.slug
-          } else {
-            try {
-              const siteDoc = await req.payload.findByID({
-                collection: 'sites',
-                id: data.site,
-                depth: 0,
-              })
-              if (siteDoc?.slug) siteSlug = siteDoc.slug
-            } catch {
-              // ignore lookup errors during draft creation
-            }
-          }
-        }
+        const siteId= typeof data?.site==='object' ? data.site?.id : data?.site
+        if(!siteId || !req.user) return ''
+        const site=await req.payload.findByID({collection:'sites',id:siteId,user:req.user,overrideAccess:false,depth:0})
+        const siteSlug=site.slug
         const lang = locale?.code || 'zh'
         const isHome = Boolean(data?.isHome) || data?.slug === 'home'
         const pagePath = isHome ? '' : `/${data?.slug || ''}`
-        return `${appBaseUrl}/sites/${siteSlug}${pagePath}?preview=true&lang=${lang}`
+        const token=issuePreview(req.payload.secret,req.user,{site:siteSlug,page:isHome?'home':data.slug,lang})
+        return token ? `${appBaseUrl}/sites/${siteSlug}${pagePath}?preview=${token}&lang=${lang}` : ''
       },
     },
   },
@@ -53,13 +43,14 @@ export const Pages: CollectionConfig = {
     maxPerDoc: 20,
   },
   access: {
-    read: tenantScopedRead({ hasDrafts: true }),
+    readVersions:tenantVersionRead(false),
+    read: tenantScopedRead({ collection:'pages', hasDrafts: true }),
     create: tenantScopedCreate({ allowEditor: true }),
     update: tenantScopedWrite({ allowEditor: true }),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
-    beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
+    beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     {

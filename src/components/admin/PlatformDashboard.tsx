@@ -34,7 +34,7 @@ const THEME_META: Record<
 const ROLE_LABELS: Record<string, string> = {
   super_admin: '平台超级管理员',
   site_admin: '子公司管理员',
-  site_editor: '子公司内容编辑',
+  site_editor: '子公司内容编辑', business:'商务专员', hr:'招聘专员', compliance:'合规专员', procurement:'招采专员',
 }
 
 const CATEGORY_LABELS: Record<string, { label: string; color: string; bg: string }> = {
@@ -61,6 +61,7 @@ export async function PlatformDashboard(props: DashboardProps) {
   const superAdmin = isSuperAdmin(user)
   const allowedSiteIds = getUserSiteIds(user)
 
+  if(!superAdmin && allowedSiteIds.length===0) return null
   const siteWhere: any = superAdmin
     ? {}
     : { id: { in: allowedSiteIds.length > 0 ? allowedSiteIds : [-1] } }
@@ -85,57 +86,57 @@ export async function PlatformDashboard(props: DashboardProps) {
       limit: 50,
       locale: 'zh',
       sort: 'createdAt',
-      overrideAccess: true,
+      overrideAccess: false, user:user as any,
     }),
     payload.find({
       collection: 'pages',
       where: tenantWhere,
       limit: 200,
       depth: 0,
-      overrideAccess: true,
+      overrideAccess: false, user:user as any,
     }),
     payload.find({
       collection: 'products',
       where: tenantWhere,
       limit: 200,
       depth: 0,
-      overrideAccess: true,
+      overrideAccess: false, user:user as any,
     }),
     payload.find({
       collection: 'posts',
       where: tenantWhere,
       limit: 200,
       depth: 0,
-      overrideAccess: true,
+      overrideAccess: false, user:user as any,
     }),
     payload.find({
       collection: 'prices',
       where: tenantWhere,
       limit: 200,
       depth: 0,
-      overrideAccess: true,
+      overrideAccess: false, user:user as any,
     }),
-    payload.find({
+    (superAdmin || ['site_admin','business','compliance','hr'].includes(user.role || '')) ? payload.find({
       collection: 'inquiries',
       where: tenantWhere,
       limit: 50,
       sort: '-createdAt',
       depth: 1,
-      overrideAccess: true,
-    }),
-    payload.find({
+      overrideAccess: false, user:user as any,
+    }) : {docs:[],totalDocs:0},
+    (superAdmin || ['site_admin','procurement'].includes(user.role || '')) ? payload.find({
       collection: 'suppliers',
       where: tenantWhere,
       limit: 100,
       depth: 0,
-      overrideAccess: true,
-    }),
+      overrideAccess: false, user:user as any,
+    }) : {docs:[],totalDocs:0},
     payload.find({
       collection: 'certificates',
       where: tenantWhere,
       limit: 100,
       depth: 0,
-      overrideAccess: true,
+      overrideAccess: false, user:user as any,
     }),
   ])
 

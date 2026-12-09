@@ -19,13 +19,13 @@ export const Redirects: CollectionConfig = {
     description: '保障旧版官网迁移与 SEO 权重无损继承：将旧路径自动 301/302 跳转至新版页面。',
   },
   access: {
-    read: tenantScopedRead(),
+    read: tenantScopedRead({ collection:'redirects', publicFilter:{active:{equals:true}} }),
     create: tenantScopedCreate({ allowEditor: false }),
     update: tenantScopedWrite({ allowEditor: false }),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
-    beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
+    beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     {

@@ -47,6 +47,10 @@ export const Users: CollectionConfig = {
       options: [
         { label: '平台超级管理员（全站统管）', value: 'super_admin' },
         { label: '子公司管理员（管理绑定公司站点与全部模块）', value: 'site_admin' },
+        { label: '商务线索专员', value: 'business' },
+        { label: '招聘专员', value: 'hr' },
+        { label: '合规投诉专员', value: 'compliance' },
+        { label: '供方准入专员', value: 'procurement' },
         { label: '子公司内容编辑（维护绑定公司页面、产品与资讯）', value: 'site_editor' },
       ],
     },

@@ -1,7 +1,8 @@
+import { randomBytes } from 'node:crypto'
 import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook,
-  tenantPrivateRead,
+  inboxAccess, immutableUnlessSuper,
   tenantScopedCreate,
   tenantScopedRead,
   tenantScopedWrite,
@@ -21,13 +22,13 @@ export const CustomForms: CollectionConfig = {
       '零代码扩展新业务收集场景：在后台自由编排字段生成表单（如展会预约、客户满意度调研、小试送样登记、培训报名），并可一键嵌入任意页面区块。',
   },
   access: {
-    read: tenantScopedRead(),
+    read: tenantScopedRead({ collection:'custom-forms', publicFilter:{active:{equals:true}} }),
     create: tenantScopedCreate({ allowEditor: true }),
     update: tenantScopedWrite({ allowEditor: true }),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
-    beforeValidate: [({ data, req }) => enforceTenantSiteHook({ data, req })],
+    beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     {
@@ -168,7 +169,7 @@ export const CustomForms: CollectionConfig = {
 function generateFormReceipt() {
   const now = new Date()
   const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
-  const rand = Math.floor(1000 + Math.random() * 9000)
+  const rand = randomBytes(16).toString('hex').toUpperCase()
   return `FM-${ymd}-${rand}`
 }
 
@@ -185,9 +186,9 @@ export const FormSubmissions: CollectionConfig = {
     description: '自动汇集所有通过「零代码表单引擎」收集到的前台业务数据，支持状态跟进与回执号进度查询。',
   },
   access: {
-    read: tenantPrivateRead,
-    create: () => true,
-    update: tenantScopedWrite({ allowEditor: true }),
+    read: inboxAccess('form-submissions'),
+    create: () => false,
+    update: inboxAccess('form-submissions'),
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
@@ -205,7 +206,7 @@ export const FormSubmissions: CollectionConfig = {
       type: 'row',
       fields: [
         {
-          name: 'receiptNo',
+          name: 'receiptNo', access:{update:immutableUnlessSuper},
           type: 'text',
           label: '回执编号',
           required: true,
@@ -213,7 +214,7 @@ export const FormSubmissions: CollectionConfig = {
           admin: { width: '25%', readOnly: true },
         },
         {
-          name: 'site',
+          name: 'site', access:{update:immutableUnlessSuper},
           type: 'relationship',
           relationTo: 'sites',
           label: '所属公司站点',
@@ -221,7 +222,7 @@ export const FormSubmissions: CollectionConfig = {
           admin: { width: '25%' },
         },
         {
-          name: 'form',
+          name: 'form', access:{update:immutableUnlessSuper},
           type: 'relationship',
           relationTo: 'custom-forms',
           label: '来源表单',
@@ -243,7 +244,7 @@ export const FormSubmissions: CollectionConfig = {
       ],
     },
     {
-      name: 'contactPhone',
+      name: 'contactPhone', access:{update:immutableUnlessSuper},
       type: 'text',
       label: '核验手机号（用于前台回执进度查询）',
     },

@@ -1,4 +1,5 @@
 import React from 'react'
+import overview from './overview.module.css'
 import Link from 'next/link'
 import {
   ArrowRight,
@@ -26,9 +27,9 @@ export default async function PlatformOverviewPage({
   return (
     <div className="min-h-screen bg-[#080D17] text-white">
       {/* 顶部透明极简集团控制条 */}
-      <header className="fixed inset-x-0 top-0 z-50 border-b border-white/12 bg-[#080D17]/80 backdrop-blur-md">
-        <div className="mx-auto flex h-20 max-w-[1440px] items-center justify-between px-6 lg:px-10">
-          <Link href="/" className="flex items-center gap-3.5">
+      <header className={overview.header + ' fixed inset-x-0 top-0 z-50 border-b border-white/12 bg-[#080D17]/80 backdrop-blur-md'}>
+        <div className={overview.bar + ' mx-auto flex h-20 max-w-[1440px] items-center justify-between px-6 lg:px-10'}>
+          <Link href="/" className={overview.brand + ' flex items-center gap-3.5'}>
             <div className="flex h-10 w-10 items-center justify-center bg-gradient-to-br from-[#0B2D5B] to-[#0052D9] text-sm font-bold tracking-widest text-white">
               HY
             </div>
@@ -42,7 +43,7 @@ export default async function PlatformOverviewPage({
             </div>
           </Link>
 
-          <div className="flex items-center gap-3">
+          <div className={overview.nav + ' flex items-center gap-3'}>
             <Link
               href={lang === 'zh' ? '/?lang=en' : '/'}
               className="inline-flex h-9 items-center gap-1.5 border border-white/20 px-3.5 text-[12px] font-semibold tracking-wider text-white/90 hover:border-white"
@@ -238,7 +239,7 @@ export default async function PlatformOverviewPage({
                       </Link>
                     </div>
 
-                    <div className="mt-6 flex items-center justify-between gap-4">
+                    <div className={overview.cardActions + ' mt-6 flex items-center justify-between gap-4'}>
                       <Link
                         href={siteHref}
                         className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 text-[13px] font-semibold tracking-wider text-white transition-all hover:brightness-110"

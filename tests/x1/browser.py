@@ -27,6 +27,23 @@ with sync_playwright() as pw:
   en=lang=='en';ctx=b.new_context(viewport={'width':width,'height':900},reduced_motion='reduce',locale='en' if en else 'zh-CN')
   p=boot(ctx); q='?lang=en' if en else ''
   if zoom!=100: ctx.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='200%')")
+  # The public platform overview is a different renderer than the carbon pilot home.
+  # Check the button *text* and keyboard target as well as root geometry: a clipped
+  # fixed header may not contribute to document.scrollWidth.
+  overview=p.goto(base+'/'+q,wait_until='networkidle');assert overview.status==200
+  if width==390:
+   no_wide(p);assert p.evaluate('document.documentElement.scrollWidth <= 390')
+   links=[p.locator('header a').nth(1),p.locator('header a').nth(2),
+          p.get_by_role('link',name='Visit Official Site' if en else '进入独立官网',exact=True).first,
+          p.get_by_role('link',name='Configure' if en else '后台配置',exact=True).first]
+   for control in links:
+    expect(control).to_be_visible(); control.focus();expect(control).to_be_focused()
+    geom=control.evaluate("""a=>{const r=a.getBoundingClientRect(),t=document.createRange();t.selectNodeContents(a);const fragments=[...t.getClientRects()].filter(z=>z.width>0);return {left:r.left,right:r.right,height:r.height,fit:fragments.every(z=>z.left>=-1&&z.right<=innerWidth+1),target:a.href}}""")
+    assert geom['left']>=-1 and geom['right']<=width+1 and geom['height']>=44 and geom['fit'] and geom['target'].startswith(base+'/'),geom
+   # Keyboard activates the genuine switch and corresponding official site.
+   links[0].focus();p.keyboard.press('Enter');expect(p.locator('header')).to_contain_text('Unified CMS Admin' if not en else '进入统一总控后台')
+   p.goto(base+'/'+q,wait_until='networkidle');links[2].focus();p.keyboard.press('Enter');p.wait_for_url('**/sites/**')
+   record(f'{lang}/{width}/{zoom}: platform overview fits, full CTA labels focus and activate')
   resp=p.goto(base+'/sites/hytcl'+q,wait_until='domcontentloaded');assert resp.status==200
   expect(p.locator('html')).to_have_attribute('lang','en' if en else 'zh-CN')
   primary=p.get_by_role('link',name='Find by application' if en else '按用途选材');expect(primary).to_be_visible()

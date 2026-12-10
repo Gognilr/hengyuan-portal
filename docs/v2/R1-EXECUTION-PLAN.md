@@ -32,6 +32,10 @@ R1 最终候选用真实浏览器逐路由和角色实拍，覆盖现有公开�
 - [S1 权限范围与实测](S1-ACCEPTANCE.md) · [T1 原件与报价](evidence/T1.md) · [X1 实际业务路径](evidence/X1.md) · [R1 双站升级与旧版还原](evidence/R1.md) · [R1 运维手册和现场签核](R1-OFFLINE-RECOVERY.md) · [全页实拍范围](X1-SCREENSHOT-MATRIX.md)。
 - 不在验收范围内：将公司正式原件、报价和图片认定为已获授权；变更生产数据或域名；用测试恢复速度承诺生产 RPO/RTO；扩建集团/瑞来（E1）。
 
-本轮产品候选 `ae59a6c94d235f0f37aad2e39e4487756097977d`：[生产构建和 HTTP](https://github.com/Gognilr/hengyuan-portal/actions/runs/48501480550) · [权限、报价、认领、恢复、逐站地图和生产浏览器完整流程](https://github.com/Gognilr/hengyuan-portal/actions/runs/48501480643)。图册和本次验收以相同产品源码为准；若后续产品代码改变，必须针对新 SHA 复跑，不能只更新文档状态。
+首轮碳材产品候选 `ae59a6c94d235f0f37aad2e39e4487756097977d`：[生产构建和 HTTP](https://github.com/Gognilr/hengyuan-portal/actions/runs/48501480550) · [权限、报价、认领、恢复、逐站地图和生产浏览器完整流程](https://github.com/Gognilr/hengyuan-portal/actions/runs/48501480643)。图册和本次验收以相同产品源码为准；若后续产品代码改变，必须针对新 SHA 复跑，不能只更新文档状态。
 
 **隔离软件门已通过，不作生产投产签字。** 已发布站与内容逐站稳定翻页，53 个模拟站点及单站超过 200 项产品可见性正确；原有 50 站/200 项上限不再截断清单。图册以固定产品 SHA 实拍、单列覆盖范围；若验收提交只补文档，两者产品源码和静态资源须一致。
+
+### 图册扩大覆盖后的平台总览复验
+
+逐页实拍另发现根路由 `/?lang=en` 在 390 CSS px、200% 字号时横向溢出。此前碳材选材流程的四组合并不覆盖这个页面。窄修产品提交 [f9ea6910](https://github.com/Gognilr/hengyuan-portal/commit/f9ea6910d132f64258f716fa5d7fec4771a5137b) 将平台总览及按钮文字纳入同一个浏览器门；[回归范围和观察](evidence/X1.md#平台总览补充回归)。最终图册与验收分支均以同一通过 G0 和 R1 的固定提交为准，不使用首次实拍替代修后截图。

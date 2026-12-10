@@ -1,0 +1,8 @@
+/* Category actions must remain legible when the visitor doubles text size. */
+.categories {display:flex; flex-wrap:wrap; gap:0 .5rem; min-width:0}
+.category {min-width:0; max-width:100%; min-height:44px; white-space:normal; overflow-wrap:anywhere; text-align:start}
+@media (max-width:40rem) {
+  .categories {display:grid; grid-template-columns:minmax(0,1fr); gap:.15rem}
+  .categories .category {width:100%; padding:.55rem .25rem}
+  .categories .category > span {inset-inline:0}
+}

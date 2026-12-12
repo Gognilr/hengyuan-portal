@@ -1,0 +1,135 @@
+{
+  "base": "site-plan.example.json",
+  "operation": "Set or add this single JSON Pointer on a fresh copy. Empty media grant list. Assert the indicated primary issue and zero changes to stored pages.",
+  "cases": [
+    {
+      "id": "N01",
+      "phase": "schema",
+      "pointer": "/site/role",
+      "value": "super_admin",
+      "expect": "FORMAT"
+    },
+    {
+      "id": "N02",
+      "phase": "schema",
+      "pointer": "/site/modules",
+      "value": [
+        "products",
+        "products"
+      ],
+      "expect": "FORMAT"
+    },
+    {
+      "id": "N03",
+      "phase": "schema",
+      "pointer": "/pages/0/blocks/0/motion",
+      "value": "unknown",
+      "expect": "FORMAT"
+    },
+    {
+      "id": "N04",
+      "phase": "schema",
+      "pointer": "/pages/1/slug",
+      "value": "../work",
+      "expect": "FORMAT"
+    },
+    {
+      "id": "N05",
+      "phase": "schema",
+      "pointer": "/pages/0/blocks/1/limit",
+      "value": 13,
+      "expect": "FORMAT"
+    },
+    {
+      "id": "N06",
+      "phase": "schema",
+      "pointer": "/site/name",
+      "value": "   ",
+      "expect": "FORMAT"
+    },
+    {
+      "id": "N07",
+      "phase": "schema",
+      "pointer": "/pages/0/blocks/0/script",
+      "value": "example",
+      "expect": "FORMAT"
+    },
+    {
+      "id": "N08",
+      "phase": "semantic",
+      "pointer": "/navigation/0/to",
+      "value": "unknown",
+      "expect": "BAD_TARGET"
+    },
+    {
+      "id": "N09",
+      "phase": "semantic",
+      "pointer": "/pages/0/role",
+      "value": "standard",
+      "expect": "HOME_COUNT"
+    },
+    {
+      "id": "N10",
+      "phase": "semantic",
+      "pointer": "/pages/1/key",
+      "value": "home",
+      "expect": "DUPLICATE_KEY"
+    },
+    {
+      "id": "N11",
+      "phase": "semantic",
+      "pointer": "/pages/0/blocks/1/key",
+      "value": "lead",
+      "expect": "DUPLICATE_KEY"
+    },
+    {
+      "id": "N12",
+      "phase": "semantic",
+      "pointer": "/site/catalogMode",
+      "value": "compare",
+      "expect": "MODULE_OFF"
+    },
+    {
+      "id": "N13",
+      "phase": "semantic",
+      "pointer": "/pages/0/blocks/0/mediaKey",
+      "value": "other-site",
+      "expect": "MEDIA_SCOPE"
+    },
+    {
+      "id": "N14",
+      "phase": "semantic",
+      "pointer": "/pages/0/blocks/1/items/0/to",
+      "value": "other",
+      "expect": "BAD_REFERENCE"
+    },
+    {
+      "id": "N15",
+      "phase": "semantic",
+      "pointer": "/pages/0/blocks/1",
+      "value": {
+        "key": "products",
+        "type": "contentList",
+        "variant": "rows",
+        "title": "产品",
+        "source": "products",
+        "limit": 4
+      },
+      "expect": "MODULE_OFF"
+    },
+    {
+      "id": "N16",
+      "phase": "semantic",
+      "pointer": "/pages/2/slug",
+      "value": "work",
+      "expect": "PATH_TAKEN"
+    },
+    {
+      "id": "N17",
+      "phase": "semantic",
+      "pointer": "/pages/1/slug",
+      "value": "products",
+      "expect": "RESERVED_PATH"
+    }
+  ]
+}

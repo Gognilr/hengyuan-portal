@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "1.0",
+  "site": {
+    "name": "砾川空间事务所",
+    "shortName": "砾川空间",
+    "slug": "gravel-studio",
+    "starterKey": "services",
+    "primaryLocale": "zh",
+    "locales": [
+      "zh"
+    ],
+    "theme": "editorial-gallery",
+    "catalogMode": "standard",
+    "modules": []
+  },
+  "pages": [
+    {
+      "key": "home",
+      "slug": "home",
+      "title": "砾川空间事务所",
+      "role": "home",
+      "leadMode": "story",
+      "blocks": [
+        {
+          "key": "lead",
+          "type": "intro",
+          "variant": "text",
+          "title": "让光走进日常",
+          "body": "一间研究居住空间与自然光的虚构设计事务所。",
+          "target": "work",
+          "motion": "off"
+        },
+        {
+          "key": "projects",
+          "type": "contentList",
+          "variant": "rows",
+          "title": "精选项目",
+          "source": "manual",
+          "limit": 3,
+          "items": [
+            {
+              "label": "南庭阅览室",
+              "to": "work"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "work",
+      "slug": "work",
+      "title": "项目档案",
+      "role": "standard",
+      "leadMode": "none",
+      "blocks": [
+        {
+          "key": "story",
+          "type": "richText",
+          "variant": "reading",
+          "title": "南庭阅览室",
+          "body": "设计练习。利用檐口控制午后的光线，在庭院边缘保留一排可阅读的窗座。"
+        }
+      ]
+    },
+    {
+      "key": "contact",
+      "slug": "contact",
+      "title": "联系",
+      "role": "contact",
+      "leadMode": "none",
+      "blocks": [
+        {
+          "key": "studio",
+          "type": "contactInfo",
+          "variant": "inline",
+          "title": "项目沟通",
+          "body": "虚构演练用联系地址 studio@example.invalid"
+        }
+      ]
+    }
+  ],
+  "navigation": [
+    {
+      "label": "首页",
+      "to": "home"
+    },
+    {
+      "label": "项目",
+      "to": "work"
+    },
+    {
+      "label": "联系",
+      "to": "contact"
+    }
+  ]
+}

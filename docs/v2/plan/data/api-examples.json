@@ -1,0 +1,647 @@
+{
+  "version": "1.0",
+  "status": "拟建接口离线样本，不能作为实际服务调用结果",
+  "instructions": [
+    "按 caseId 顺序阅读，全部数据仅限虚构夹具。准备一个超管，站点创建成功后为站管及编辑分配该站，三个登录态独立管理。",
+    "ID、事件、快照和初始 revision 都是约定的夹具值。联调时按上一步实际结果替换，v2-site-8 代表第 8 步的站点版本。相同用户同键同参返回原对象。",
+    "仅验证请求与响应结构。GET 的 null 表示无请求体。真实凭证和登录态不在样本中。第 7、8 步假定由开发者确认演练用资料，无外部发布。",
+    "候选示例的路径基于当前页面稳定键和锁定版本，保存时须重查区块身份。响应示例展示本例必需字段。"
+  ],
+  "cases": [
+    {
+      "caseId": "API-01",
+      "name": "预检新站结构，未写入",
+      "actor": "super_admin",
+      "method": "POST",
+      "path": "/api/builder/v1/plans/validate",
+      "request": {
+        "plan": {
+          "schemaVersion": "1.0",
+          "site": {
+            "name": "砾川空间事务所",
+            "shortName": "砾川空间",
+            "slug": "gravel-studio",
+            "starterKey": "services",
+            "primaryLocale": "zh",
+            "locales": [
+              "zh"
+            ],
+            "theme": "editorial-gallery",
+            "catalogMode": "standard",
+            "modules": []
+          },
+          "pages": [
+            {
+              "key": "home",
+              "slug": "home",
+              "title": "砾川空间事务所",
+              "role": "home",
+              "leadMode": "story",
+              "blocks": [
+                {
+                  "key": "lead",
+                  "type": "intro",
+                  "variant": "text",
+                  "title": "让光走进日常",
+                  "body": "一间研究居住空间与自然光的虚构设计事务所。",
+                  "target": "work",
+                  "motion": "off"
+                },
+                {
+                  "key": "projects",
+                  "type": "contentList",
+                  "variant": "rows",
+                  "title": "精选项目",
+                  "source": "manual",
+                  "limit": 3,
+                  "items": [
+                    {
+                      "label": "南庭阅览室",
+                      "to": "work"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "key": "work",
+              "slug": "work",
+              "title": "项目档案",
+              "role": "standard",
+              "leadMode": "none",
+              "blocks": [
+                {
+                  "key": "story",
+                  "type": "richText",
+                  "variant": "reading",
+                  "title": "南庭阅览室",
+                  "body": "设计练习。利用檐口控制午后的光线，在庭院边缘保留一排可阅读的窗座。"
+                }
+              ]
+            },
+            {
+              "key": "contact",
+              "slug": "contact",
+              "title": "联系",
+              "role": "contact",
+              "leadMode": "none",
+              "blocks": [
+                {
+                  "key": "studio",
+                  "type": "contactInfo",
+                  "variant": "inline",
+                  "title": "项目沟通",
+                  "body": "虚构演练用联系地址 studio@example.invalid"
+                }
+              ]
+            }
+          ],
+          "navigation": [
+            {
+              "label": "首页",
+              "to": "home"
+            },
+            {
+              "label": "项目",
+              "to": "work"
+            },
+            {
+              "label": "联系",
+              "to": "contact"
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "result": {
+        "issues": [],
+        "summary": {
+          "pages": 3,
+          "topLevelNavigation": 3,
+          "modules": [],
+          "canCreate": true
+        }
+      }
+    },
+    {
+      "caseId": "API-02",
+      "name": "首次创建三页草稿",
+      "actor": "super_admin",
+      "method": "POST",
+      "path": "/api/builder/v1/sites",
+      "request": {
+        "requestId": "studio_001",
+        "plan": {
+          "schemaVersion": "1.0",
+          "site": {
+            "name": "砾川空间事务所",
+            "shortName": "砾川空间",
+            "slug": "gravel-studio",
+            "starterKey": "services",
+            "primaryLocale": "zh",
+            "locales": [
+              "zh"
+            ],
+            "theme": "editorial-gallery",
+            "catalogMode": "standard",
+            "modules": []
+          },
+          "pages": [
+            {
+              "key": "home",
+              "slug": "home",
+              "title": "砾川空间事务所",
+              "role": "home",
+              "leadMode": "story",
+              "blocks": [
+                {
+                  "key": "lead",
+                  "type": "intro",
+                  "variant": "text",
+                  "title": "让光走进日常",
+                  "body": "一间研究居住空间与自然光的虚构设计事务所。",
+                  "target": "work",
+                  "motion": "off"
+                },
+                {
+                  "key": "projects",
+                  "type": "contentList",
+                  "variant": "rows",
+                  "title": "精选项目",
+                  "source": "manual",
+                  "limit": 3,
+                  "items": [
+                    {
+                      "label": "南庭阅览室",
+                      "to": "work"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "key": "work",
+              "slug": "work",
+              "title": "项目档案",
+              "role": "standard",
+              "leadMode": "none",
+              "blocks": [
+                {
+                  "key": "story",
+                  "type": "richText",
+                  "variant": "reading",
+                  "title": "南庭阅览室",
+                  "body": "设计练习。利用檐口控制午后的光线，在庭院边缘保留一排可阅读的窗座。"
+                }
+              ]
+            },
+            {
+              "key": "contact",
+              "slug": "contact",
+              "title": "联系",
+              "role": "contact",
+              "leadMode": "none",
+              "blocks": [
+                {
+                  "key": "studio",
+                  "type": "contactInfo",
+                  "variant": "inline",
+                  "title": "项目沟通",
+                  "body": "虚构演练用联系地址 studio@example.invalid"
+                }
+              ]
+            }
+          ],
+          "navigation": [
+            {
+              "label": "首页",
+              "to": "home"
+            },
+            {
+              "label": "项目",
+              "to": "work"
+            },
+            {
+              "label": "联系",
+              "to": "contact"
+            }
+          ]
+        }
+      },
+      "status": 201,
+      "result": {
+        "siteId": "8",
+        "state": "ready",
+        "revision": 1,
+        "pageIds": {
+          "home": "41",
+          "work": "42",
+          "contact": "43"
+        },
+        "editPath": "/admin/collections/sites/8"
+      }
+    },
+    {
+      "caseId": "API-03",
+      "name": "原键同参重试，不增加文档",
+      "actor": "super_admin",
+      "method": "POST",
+      "path": "/api/builder/v1/sites",
+      "request": {
+        "requestId": "studio_001",
+        "plan": {
+          "schemaVersion": "1.0",
+          "site": {
+            "name": "砾川空间事务所",
+            "shortName": "砾川空间",
+            "slug": "gravel-studio",
+            "starterKey": "services",
+            "primaryLocale": "zh",
+            "locales": [
+              "zh"
+            ],
+            "theme": "editorial-gallery",
+            "catalogMode": "standard",
+            "modules": []
+          },
+          "pages": [
+            {
+              "key": "home",
+              "slug": "home",
+              "title": "砾川空间事务所",
+              "role": "home",
+              "leadMode": "story",
+              "blocks": [
+                {
+                  "key": "lead",
+                  "type": "intro",
+                  "variant": "text",
+                  "title": "让光走进日常",
+                  "body": "一间研究居住空间与自然光的虚构设计事务所。",
+                  "target": "work",
+                  "motion": "off"
+                },
+                {
+                  "key": "projects",
+                  "type": "contentList",
+                  "variant": "rows",
+                  "title": "精选项目",
+                  "source": "manual",
+                  "limit": 3,
+                  "items": [
+                    {
+                      "label": "南庭阅览室",
+                      "to": "work"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "key": "work",
+              "slug": "work",
+              "title": "项目档案",
+              "role": "standard",
+              "leadMode": "none",
+              "blocks": [
+                {
+                  "key": "story",
+                  "type": "richText",
+                  "variant": "reading",
+                  "title": "南庭阅览室",
+                  "body": "设计练习。利用檐口控制午后的光线，在庭院边缘保留一排可阅读的窗座。"
+                }
+              ]
+            },
+            {
+              "key": "contact",
+              "slug": "contact",
+              "title": "联系",
+              "role": "contact",
+              "leadMode": "none",
+              "blocks": [
+                {
+                  "key": "studio",
+                  "type": "contactInfo",
+                  "variant": "inline",
+                  "title": "项目沟通",
+                  "body": "虚构演练用联系地址 studio@example.invalid"
+                }
+              ]
+            }
+          ],
+          "navigation": [
+            {
+              "label": "首页",
+              "to": "home"
+            },
+            {
+              "label": "项目",
+              "to": "work"
+            },
+            {
+              "label": "联系",
+              "to": "contact"
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "result": {
+        "siteId": "8",
+        "state": "ready",
+        "revision": 1,
+        "pageIds": {
+          "home": "41",
+          "work": "42",
+          "contact": "43"
+        },
+        "editPath": "/admin/collections/sites/8"
+      }
+    },
+    {
+      "caseId": "API-04",
+      "name": "读取本人请求进度",
+      "actor": "super_admin",
+      "method": "GET",
+      "path": "/api/builder/v1/requests/studio_001",
+      "request": null,
+      "status": 200,
+      "result": {
+        "siteId": "8",
+        "state": "ready",
+        "revision": 1,
+        "pageIds": {
+          "home": "41",
+          "work": "42",
+          "contact": "43"
+        },
+        "editPath": "/admin/collections/sites/8",
+        "step": "complete",
+        "retryable": false
+      }
+    },
+    {
+      "caseId": "API-05",
+      "name": "编辑项目页标题",
+      "actor": "site_editor",
+      "method": "PATCH",
+      "path": "/api/builder/v1/pages/42/draft",
+      "request": {
+        "requestId": "work_edit_001",
+        "baseRevision": 1,
+        "locale": "zh",
+        "changes": {
+          "title": "空间与日常"
+        }
+      },
+      "status": 200,
+      "result": {
+        "revision": 2,
+        "issues": []
+      }
+    },
+    {
+      "caseId": "API-06",
+      "name": "另一会话提交旧版本，内容不生效",
+      "actor": "site_editor",
+      "method": "PATCH",
+      "path": "/api/builder/v1/pages/42/draft",
+      "request": {
+        "requestId": "work_edit_002",
+        "baseRevision": 1,
+        "locale": "zh",
+        "changes": {
+          "title": "曾经的标题"
+        }
+      },
+      "status": 409,
+      "result": {
+        "code": "STALE",
+        "retryable": false,
+        "issues": [
+          {
+            "path": "/baseRevision",
+            "code": "STALE",
+            "message": "页面有更新，请核对差异",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "API-07",
+      "name": "隔离样例已确认，仅做本机首发检查",
+      "actor": "site_admin",
+      "method": "POST",
+      "path": "/api/builder/v1/sites/8/check",
+      "request": {
+        "scope": "first",
+        "targets": [
+          {
+            "kind": "site",
+            "id": "8"
+          },
+          {
+            "kind": "page",
+            "id": "41"
+          },
+          {
+            "kind": "page",
+            "id": "42"
+          },
+          {
+            "kind": "page",
+            "id": "43"
+          }
+        ],
+        "locales": [
+          "zh"
+        ]
+      },
+      "status": 200,
+      "result": {
+        "canPublish": true,
+        "revisionSet": {
+          "site/8": 1,
+          "page/41": 1,
+          "page/42": 2,
+          "page/43": 1
+        },
+        "issues": []
+      }
+    },
+    {
+      "caseId": "API-08",
+      "name": "在隔离实例执行已通过检查的首发",
+      "actor": "site_admin",
+      "method": "POST",
+      "path": "/api/builder/v1/sites/8/publish",
+      "request": {
+        "requestId": "publish_001",
+        "scope": "first",
+        "targets": [
+          {
+            "kind": "site",
+            "id": "8"
+          },
+          {
+            "kind": "page",
+            "id": "41"
+          },
+          {
+            "kind": "page",
+            "id": "42"
+          },
+          {
+            "kind": "page",
+            "id": "43"
+          }
+        ],
+        "locales": [
+          "zh"
+        ],
+        "revisionSet": {
+          "site/8": 1,
+          "page/41": 1,
+          "page/42": 2,
+          "page/43": 1
+        }
+      },
+      "status": 200,
+      "result": {
+        "eventId": "91",
+        "visitorPath": "/sites/gravel-studio",
+        "objects": [
+          {
+            "id": "8",
+            "kind": "site",
+            "state": "published",
+            "revision": 2
+          },
+          {
+            "id": "41",
+            "kind": "page",
+            "state": "published",
+            "revision": 2
+          },
+          {
+            "id": "42",
+            "kind": "page",
+            "state": "published",
+            "revision": 3
+          },
+          {
+            "id": "43",
+            "kind": "page",
+            "state": "published",
+            "revision": 2
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "API-09",
+      "name": "保存外观草稿，不改变公开内容",
+      "actor": "site_admin",
+      "method": "PATCH",
+      "path": "/api/builder/v1/sites/8/draft",
+      "request": {
+        "requestId": "studio_002",
+        "baseRevision": 2,
+        "changes": {
+          "theme": "enterprise-navy",
+          "themeVersion": 1,
+          "colorMode": "inherit"
+        }
+      },
+      "status": 200,
+      "result": {
+        "revision": 3,
+        "issues": []
+      }
+    },
+    {
+      "caseId": "API-10",
+      "name": "从此前的站点版本恢复外观到新草稿",
+      "actor": "site_admin",
+      "method": "POST",
+      "path": "/api/builder/v1/sites/8/restore",
+      "request": {
+        "requestId": "studio_003",
+        "scope": "appearance",
+        "objectId": "8",
+        "versionId": "v2-site-8",
+        "baseRevision": 3
+      },
+      "status": 200,
+      "result": {
+        "revision": 4,
+        "diff": [
+          {
+            "path": "/theme",
+            "before": "enterprise-navy",
+            "after": "editorial-gallery"
+          }
+        ],
+        "issues": []
+      }
+    },
+    {
+      "caseId": "API-11",
+      "name": "离线候选，仅改项目索引样式",
+      "actor": "site_editor",
+      "method": "POST",
+      "path": "/api/builder/v1/assist/preview",
+      "request": {
+        "mode": "revise",
+        "brief": "仅把精选项目换作图廊",
+        "sourceKeys": [],
+        "target": {
+          "siteId": "8",
+          "pageId": "41",
+          "blockKey": "projects",
+          "baseRevision": 2
+        },
+        "allowPaths": [
+          "/layout/1/variant"
+        ]
+      },
+      "status": 200,
+      "result": {
+        "candidateId": "proposal-7",
+        "baseRevision": 2,
+        "diff": [
+          {
+            "path": "/layout/1/variant",
+            "before": "rows",
+            "after": "gallery"
+          }
+        ],
+        "issues": [],
+        "unverified": [],
+        "estimatedCost": 0
+      }
+    },
+    {
+      "caseId": "API-12",
+      "name": "逐项采用，仅生成首页新草稿",
+      "actor": "site_editor",
+      "method": "POST",
+      "path": "/api/builder/v1/assist/apply",
+      "request": {
+        "requestId": "studio_004",
+        "candidateId": "proposal-7",
+        "baseRevision": 2,
+        "selectedPaths": [
+          "/layout/1/variant"
+        ]
+      },
+      "status": 200,
+      "result": {
+        "revision": 3,
+        "issues": []
+      }
+    }
+  ]
+}

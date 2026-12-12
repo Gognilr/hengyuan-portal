@@ -1,0 +1,523 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hengyuan V2 · 可移植建站意图 v1.0（提案）",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "site": {
+      "$ref": "#/$defs/site"
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/page"
+      },
+      "minItems": 1,
+      "maxItems": 24
+    },
+    "navigation": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/nav"
+      },
+      "minItems": 0,
+      "maxItems": 12
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "site",
+    "pages",
+    "navigation"
+  ],
+  "$defs": {
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "\\S"
+        },
+        "to": {
+          "$ref": "#/$defs/key"
+        }
+      },
+      "required": [
+        "label",
+        "to"
+      ]
+    },
+    "nav": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "\\S"
+        },
+        "to": {
+          "$ref": "#/$defs/key"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "minItems": 0,
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "label",
+        "to"
+      ]
+    },
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "shortName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "\\S"
+        },
+        "slug": {
+          "$ref": "#/$defs/key"
+        },
+        "starterKey": {
+          "type": "string",
+          "enum": [
+            "blank",
+            "brand",
+            "catalog",
+            "services"
+          ]
+        },
+        "primaryLocale": {
+          "const": "zh"
+        },
+        "locales": {
+          "enum": [
+            [
+              "zh"
+            ],
+            [
+              "zh",
+              "en"
+            ]
+          ]
+        },
+        "theme": {
+          "type": "string",
+          "enum": [
+            "enterprise-navy",
+            "industrial-blue-dark",
+            "modern-chemical",
+            "editorial-gallery"
+          ]
+        },
+        "catalogMode": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "compare"
+          ]
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "products",
+              "prices",
+              "news",
+              "procurement",
+              "careers",
+              "inquiries",
+              "search",
+              "downloads",
+              "certificates",
+              "footprint",
+              "suppliers",
+              "selfService",
+              "customForms",
+              "investorRelations"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 14,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "name",
+        "shortName",
+        "slug",
+        "starterKey",
+        "primaryLocale",
+        "locales",
+        "theme",
+        "catalogMode",
+        "modules"
+      ]
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "slug": {
+          "type": "string",
+          "pattern": "^(?=[^/]{1,48}(?:/[^/]{1,48}){0,3}$)[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*){0,3}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "home",
+            "standard",
+            "contact",
+            "feature"
+          ]
+        },
+        "leadMode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "story",
+            "finder",
+            "split",
+            "gallery",
+            "none"
+          ]
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/block"
+          },
+          "minItems": 0,
+          "maxItems": 24
+        }
+      },
+      "required": [
+        "key",
+        "slug",
+        "title",
+        "role",
+        "leadMode",
+        "blocks"
+      ]
+    },
+    "block": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "$ref": "#/$defs/key"
+            },
+            "type": {
+              "const": "intro"
+            },
+            "variant": {
+              "type": "string",
+              "enum": [
+                "text",
+                "split"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "\\S"
+            },
+            "body": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600,
+              "pattern": "\\S"
+            },
+            "mediaKey": {
+              "$ref": "#/$defs/key"
+            },
+            "target": {
+              "$ref": "#/$defs/key"
+            },
+            "motion": {
+              "type": "string",
+              "enum": [
+                "off",
+                "reveal",
+                "strata",
+                "ribbon"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "type",
+            "variant",
+            "title"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "$ref": "#/$defs/key"
+            },
+            "type": {
+              "const": "richText"
+            },
+            "variant": {
+              "type": "string",
+              "enum": [
+                "reading"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "\\S"
+            },
+            "body": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 6000,
+              "pattern": "\\S"
+            },
+            "motion": {
+              "type": "string",
+              "enum": [
+                "off",
+                "reveal",
+                "strata",
+                "ribbon"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "type",
+            "variant",
+            "body"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "$ref": "#/$defs/key"
+            },
+            "type": {
+              "const": "mediaFigure"
+            },
+            "variant": {
+              "type": "string",
+              "enum": [
+                "wide",
+                "portrait"
+              ]
+            },
+            "mediaKey": {
+              "$ref": "#/$defs/key"
+            },
+            "alt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "pattern": "\\S"
+            },
+            "body": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240,
+              "pattern": "\\S"
+            },
+            "motion": {
+              "type": "string",
+              "enum": [
+                "off",
+                "reveal",
+                "strata",
+                "ribbon"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "type",
+            "variant",
+            "mediaKey",
+            "alt"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "$ref": "#/$defs/key"
+            },
+            "type": {
+              "const": "contentList"
+            },
+            "variant": {
+              "type": "string",
+              "enum": [
+                "rows",
+                "gallery"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "manual",
+                "pages",
+                "products",
+                "news",
+                "procurement"
+              ]
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/item"
+              },
+              "minItems": 1,
+              "maxItems": 12
+            },
+            "motion": {
+              "type": "string",
+              "enum": [
+                "off",
+                "reveal",
+                "strata",
+                "ribbon"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "type",
+            "variant",
+            "title",
+            "source",
+            "limit"
+          ],
+          "if": {
+            "properties": {
+              "source": {
+                "const": "manual"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "items"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "items"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "$ref": "#/$defs/key"
+            },
+            "type": {
+              "const": "contactInfo"
+            },
+            "variant": {
+              "type": "string",
+              "enum": [
+                "inline",
+                "columns"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "body": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600,
+              "pattern": "\\S"
+            },
+            "motion": {
+              "type": "string",
+              "enum": [
+                "off",
+                "reveal",
+                "strata",
+                "ribbon"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "type",
+            "variant",
+            "title",
+            "body"
+          ]
+        }
+      ]
+    }
+  }
+}

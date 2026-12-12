@@ -1,3 +1,5 @@
+import { liveSite } from '../access/publicSite'
+import type { Site } from '@/payload-types'
 import { headers } from 'next/headers'
 import { permitsPreview } from '../access/preview'
 import { getPayload } from 'payload'
@@ -6,19 +8,34 @@ import { formatDateStr, parseLocale, type LocaleCode } from './format'
 
 export { formatDateStr, parseLocale, type LocaleCode }
 
-export async function getAllSites(locale: LocaleCode = 'zh') {
+type DirectoryEntry = Pick<Site,
+  'id' | 'slug' | 'name' | 'shortName' | 'domain' | 'theme' | 'industrySector' |
+  'tagline' | 'overview' | 'coverImageUrl' | 'enabledModules'>
+
+export async function getAllSites(locale: LocaleCode = 'zh'): Promise<DirectoryEntry[]> {
   const payload = await getPayload({ config })
-  const res = await payload.find({
-    collection: 'sites',
-    locale,
-    where: {
-      _status: { equals: 'published' },
-    },
-    limit: 50,
-    sort: 'createdAt',
-    overrideAccess: false,
-  })
-  return res.docs as any[]
+  // The directory and the site switcher share this public projection. Do not ship
+  // each company's nested navigation, contact details and media to every header.
+  const sites: DirectoryEntry[] = []
+  for (let page = 1; ; page++) {
+    const result = await payload.find({
+      collection: 'sites',
+      locale,
+      where: liveSite,
+      overrideAccess: false,
+      depth: 0,
+      page,
+      limit: 50,
+      sort: ['createdAt', 'id'],
+      select: {
+        slug: true, name: true, shortName: true, domain: true, theme: true,
+        industrySector: true, tagline: true, overview: true, coverImageUrl: true,
+        enabledModules: true,
+      },
+    })
+    sites.push(...result.docs)
+    if (!result.hasNextPage) return sites
+  }
 }
 
 export async function getSiteBySlug(slug: string, locale: LocaleCode = 'zh', preview?: string, page='home'): Promise<any> {

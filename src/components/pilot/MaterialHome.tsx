@@ -19,7 +19,7 @@ export function MaterialHome({site,lang,products}: {site:{slug:string;shortName?
   return <header className={styles.hero} lang={en?'en':'zh-CN'}>
     <div className={styles.shell}><div className={styles.eyebrow}>{site.shortName||site.name}<span aria-hidden="true"> / </span>{en?'Material selection':'材料选型'}</div>
       <div className={styles.heroGrid}><div><h1>{en?'Carbon materials for your application':'从用途开始，选择碳材料'}</h1>
-        <p className={styles.lede}>{en?'Find a material by application, compare grade specifications and check the approved data sheet before you enquire.':'按应用筛选材料，对照牌号参数，核对核准资料后再询价。'}</p>
+        <p className={styles.lede}>{en?'Find a material by application, compare grade specifications and view approved technical data sheets.':'按应用筛选材料，对照牌号参数，查阅核准的技术资料。'}</p>
         <a href={catalogueHref(site.slug,lang)+'#material-finder'} className={styles.action}>{en?'Find by application':'按用途选材'} <ArrowDownRight aria-hidden="true" size={18}/></a></div>
         <figure className={styles.drawing}><SectionDrawing/><figcaption>{en?'LAYER STUDY / Concept illustration':'层构图 / 设计示意，非实物图'}</figcaption></figure>
       </div>

@@ -47,6 +47,17 @@ with sync_playwright() as pw:
   resp=p.goto(base+'/sites/hytcl'+q,wait_until='domcontentloaded');assert resp.status==200
   expect(p.locator('html')).to_have_attribute('lang','en' if en else 'zh-CN')
   primary=p.get_by_role('link',name='Find by application' if en else '按用途选材');expect(primary).to_be_visible()
+  expect(p.locator('#inquiry form')).to_have_count(0)
+  expect(p.get_by_role('heading',name='Old homepage inquiry promotion' if en else '旧版首页询价推广')).to_have_count(0)
+  expect(p.get_by_role('link',name='Original product directory' if en else '原产品目录',exact=True)).to_have_attribute('href','/sites/hytcl/products'+q)
+  contact=p.locator('main #inquiry').get_by_role('link',name='View contact details' if en else '查看联系方式')
+  expect(contact).to_have_attribute('href','/sites/hytcl/contact'+q)
+  if zoom==100:
+   contact.click();expect(p.get_by_role('heading',level=1)).to_have_text('Contact (synthetic)' if en else '联系我们（合成）')
+   expect(p.locator('#inquiry form')).to_have_count(1)
+   p.goto(base+'/sites/hytcl'+q+'#inquiry',wait_until='domcontentloaded')
+   expect(contact).to_be_visible()
+  record(f'{lang}/{width}/{zoom}: homepage contact replaces promotion; primary product and legacy contact remain')
   no_wide(p);snap(p,f'{lang}-{width}-{zoom}-home')
   search=p.get_by_role('button',name='Search' if en else '全站搜索',exact=True)
   expect(search).to_be_enabled(timeout=45000);search.focus();p.keyboard.press('Enter');expect(p.get_by_role('dialog')).to_be_visible();p.keyboard.press('Escape');expect(p.get_by_role('dialog')).to_have_count(0);expect(search).to_be_focused()

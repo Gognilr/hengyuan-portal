@@ -17,6 +17,14 @@ try {
  const opts={user:admin,overrideAccess:false}
  const site=await db.create({collection:'sites',...opts,data:{slug:'hytcl',theme:'industrial-blue-dark',domain:'hytcl.example.invalid',name:'恒源碳材 · 合成验收',shortName:'碳材验收站',_status:'published',siteStatus:'active'}})
  await db.update({collection:'sites',id:site.id,...opts,locale:'en',data:{name:'Carbon materials · synthetic pilot',shortName:'Materials pilot',_status:'published'}})
+ const landscape=await db.create({collection:'pages',...opts,locale:'zh',data:{site:site.id,slug:'home',title:'验收首页',isHome:true,_status:'published',layout:[
+  {blockType:'ctaBanner',heading:'旧版首页询价推广',primaryLabel:'原立即询价入口',primaryHref:'#inquiry',secondaryLabel:'原产品目录',secondaryHref:'/products'},
+ ]}})
+ await db.update({collection:'pages',id:landscape.id,...opts,locale:'en',data:{title:'Pilot home',_status:'published',layout:landscape.layout!.map(block=>({
+  ...block,heading:'Old homepage inquiry promotion',primaryLabel:'Old request a quote',secondaryLabel:'Original product directory',
+ }))}})
+ const contact=await db.create({collection:'pages',...opts,locale:'zh',data:{site:site.id,slug:'contact',title:'联系我们（合成）',_status:'published'}})
+ await db.update({collection:'pages',id:contact.id,...opts,locale:'en',data:{title:'Contact (synthetic)',_status:'published'}})
  await db.create({collection:'users',...opts,data:{email:'desk-x1@example.invalid',displayName:'试点商务经办',role:'business' as any,password,sites:[site.id]}})
  await db.create({collection:'users',...opts,data:{email:'peer-x1@example.invalid',displayName:'第二位试点经办',role:'business' as any,password,sites:[site.id]}})
  execFileSync('python',['tests/t1/make-pdf.py',dir])

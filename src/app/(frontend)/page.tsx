@@ -105,8 +105,8 @@ export default async function PlatformOverviewPage({
 
             <p className="mt-6 max-w-2xl text-[16px] lg:text-[17px] leading-[1.8] text-slate-200/90">
               {lang === 'en'
-                ? 'Zero-code multi-site creation, three bespoke industrial visual themes, bilingual localization, multi-grade technical spec matrices, centralized procurement & lead tracking — unified in a single enterprise control plane.'
-                : '彻底对标国内针状焦与能源化工头部大厂设计标准，沉淀三套高质感工业主题皮肤，实现零代码新建公司官网、可视化拖拽编排、多租户权限隔离、中英双语与实时分屏预览。'}
+                ? 'Find the company site you need for corporate information, product documentation, procurement notices and contact details.'
+                : '从这里进入各公司官网，查阅企业动态、产品资料、招采公告和联系方式。各站保留独立栏目与业务入口。'}
             </p>
 
             <div className="mt-10 flex flex-wrap items-center gap-4">

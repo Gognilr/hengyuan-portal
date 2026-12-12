@@ -18,7 +18,7 @@ import { SiteHeader } from '@/components/SiteHeader'
 import { MaterialHome } from '@/components/pilot/MaterialHome'
 import { BlockRenderer } from '@/components/BlockRenderer'
 import { PriceTrendChart } from '@/components/IndustrialCharts'
-import { InquirySection } from '@/components/InquirySection'
+import { homepageContactBlocks } from '@/lib/homepage-contact'
 import { SiteFooter } from '@/components/SiteFooter'
 import { LivePreviewListener } from '@/components/LivePreviewListener'
 
@@ -72,8 +72,9 @@ export default async function SiteHomePage({
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
   const mods = site.enabledModules || {}
 
-  const [homePage, productsData, pricesData, posts] = await Promise.all([
+  const [homePage, contactPage, productsData, pricesData, posts] = await Promise.all([
     getSitePage(site.id, 'home', lang, preview, slug),
+    getSitePage(site.id, 'contact', lang, undefined, slug),
     mods.products !== false ? getSiteProducts(site.id, lang) : Promise.resolve({ categories: [], products: [] }),
     mods.prices !== false ? getSitePrices(site.id, lang) : Promise.resolve({ active: [], archived: [] }),
     mods.news !== false || mods.procurement !== false
@@ -81,7 +82,9 @@ export default async function SiteHomePage({
       : Promise.resolve([]),
   ])
 
-  const layoutBlocks = Array.isArray(homePage?.layout) ? homePage.layout : []
+  const contactLabel = lang === 'en' ? 'Contact us' : '联系我们'
+  const contactHref = contactPage ? '/contact' : '#inquiry'
+  const layoutBlocks = homepageContactBlocks(homePage?.layout || [], contactHref, contactLabel)
   const hasHeroSlider = layoutBlocks.some((b: any) => b.blockType === 'heroSlider')
 
   const newsPosts = posts.filter(
@@ -232,11 +235,11 @@ export default async function SiteHomePage({
                         {pr.note || ''}
                       </span>
                       <a
-                        href="#inquiry"
+                        href={resolveSiteHref(site.slug, contactHref, lang)}
                         className="text-[12px] font-semibold shrink-0 hover:underline"
                         style={{ color: isDark ? tokens.accent : tokens.primary }}
                       >
-                        {lang === 'en' ? 'Quote →' : '询价 →'}
+                        {contactLabel} →
                       </a>
                     </div>
                   </div>
@@ -435,10 +438,19 @@ export default async function SiteHomePage({
           </section>
         )}
 
-        {/* 双栏在线询价与联系区块 */}
-        {mods.inquiries !== false && (
-          <InquirySection site={site} lang={lang} sourcePage={`/sites/${site.slug}`} />
-        )}
+        {/* Keep bookmarked /#inquiry URLs useful without putting intake on the home page. */}
+        <section id="inquiry" aria-labelledby="home-contact-heading" className="scroll-mt-28 border-t py-8"
+          style={{ borderColor: borderCol }}>
+          <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-3 px-6 lg:px-10">
+            <h2 id="home-contact-heading" className="text-lg font-semibold">{contactLabel}</h2>
+            {site.contact?.phone && <span className="break-words" style={{ color: mutedText }}>{site.contact.phone}</span>}
+            {site.contact?.email && <span className="break-all" style={{ color: mutedText }}>{site.contact.email}</span>}
+            {contactPage && <Link className="inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-4"
+              href={resolveSiteHref(site.slug, '/contact', lang)}>
+              {lang === 'en' ? 'View contact details' : '查看联系方式'} <ArrowRight aria-hidden="true" className="h-4 w-4" />
+            </Link>}
+          </div>
+        </section>
       </main>
 
       <SiteFooter site={site} allSites={allSites} lang={lang} />

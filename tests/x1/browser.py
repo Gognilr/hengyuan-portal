@@ -61,6 +61,19 @@ with sync_playwright() as pw:
   no_wide(p);snap(p,f'{lang}-{width}-{zoom}-home')
   search=p.get_by_role('button',name='Search' if en else '全站搜索',exact=True)
   expect(search).to_be_enabled(timeout=45000);search.focus();p.keyboard.press('Enter');expect(p.get_by_role('dialog')).to_be_visible();p.keyboard.press('Escape');expect(p.get_by_role('dialog')).to_have_count(0);expect(search).to_be_focused()
+  # A parent link remains navigable; the separate disclosure opens with the keyboard.
+  toggle=p.locator('header button[aria-controls="hy-sub-0"]' if width==1440 else 'header button[aria-controls="hy-mobile-nav"]')
+  expect(toggle).to_be_visible();toggle.focus();p.keyboard.press('Enter')
+  expect(toggle).to_have_attribute('aria-expanded','true')
+  selector='#hy-sub-0' if width==1440 else '#hy-mobile-nav'
+  child=p.locator(selector+' a[href*="pilot-coke"]').first
+  expect(child).to_be_visible();expect(child).to_have_attribute('href','/sites/hytcl/products/pilot-coke'+q)
+  p.keyboard.press('Tab')
+  if width==390:p.keyboard.press('Tab')
+  expect(child).to_be_focused();p.keyboard.press('Escape')
+  expect(toggle).to_be_focused();expect(toggle).to_have_attribute('aria-expanded','false')
+  assert p.locator('header div[aria-hidden=true]').first.evaluate('el => el.scrollHeight <= el.clientHeight + 1')
+  record(f'{lang}/{width}/{zoom}: keyboard disclosure, child links, Escape focus return and brand fit')
   primary.focus();p.keyboard.press('Enter');expect(p.get_by_role('heading',level=1)).to_have_text('Find a material' if en else '按用途选材')
   use='Graphite electrodes' if en else '石墨电极'
   p.get_by_label('Application' if en else '应用用途',exact=True).select_option(label=use)

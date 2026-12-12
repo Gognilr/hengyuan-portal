@@ -110,6 +110,7 @@ export default async function CustomSiteSubpage({
 
         <BlockRenderer
           blocks={layoutBlocks}
+          pageHeading={hasHeroSlider ? undefined : page.title}
           site={site}
           products={productsData.products}
           lang={lang}

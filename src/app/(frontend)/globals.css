@@ -6,11 +6,13 @@
     font-family: "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    font-size: 16px;
+    font-size: 100%;
+    scroll-padding-top: 100px;
   }
 
   body {
-    overflow-x: hidden;
+    overflow-x: clip;
+    overflow-wrap: anywhere;
   }
 
   .tabular-nums {
@@ -33,15 +35,39 @@
   background-size: 64px 64px;
 }
 
-@keyframes heroZoomSlow {
-  0% {
-    transform: scale(1.0);
-  }
-  100% {
-    transform: scale(1.06);
-  }
+/* Shared reading, navigation and retrieval patterns, scoped to the public app. */
+:where(a, button, select, summary) { cursor: pointer; }
+:where(button):disabled { cursor: not-allowed; }
+:where(main, footer, header, dialog) :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid #2363bf;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px white;
 }
+main :where(h1, h2, h3) { text-wrap: balance; }
+main :where(p, li) { text-wrap: pretty; }
+main :where(section, article, div, form, label, a, button) { min-width: 0; }
+main :where(input, select, textarea) { max-width: 100%; }
+main :where(button, a) > svg { flex-shrink: 0; }
+main :where(table, time) { font-variant-numeric: tabular-nums; }
 
-.animate-hero-zoom {
-  animation: heroZoomSlow 14s ease-out forwards;
+.hy-collection { padding-block: clamp(24px, 3.5vw, 56px); }
+.hy-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.hy-controls button { min-height: 44px; padding: 10px 16px; font-size: .87rem; line-height: 1.45; }
+.hy-controls button:hover { text-decoration: underline; text-underline-offset: .28em; }
+.hy-controls button[aria-pressed=true] { font-weight: 650; }
+.hy-count { margin-block: 16px; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.hy-literature article:hover h2 { text-decoration: underline; text-underline-offset: .24em; }
+.hy-literature article h2 { font-weight: 630; letter-spacing: -.015em; }
+.hy-footer > div { padding-block: clamp(30px, 4vw, 64px); }
+.hy-footer li a { display: inline-block; padding-block: 3px; }
+.hy-footer a:hover { text-decoration: underline; text-underline-offset: .25em; }
+@media (max-width: 48rem) {
+  main > section > div[class*="max-w-"] { padding-inline: 20px; }
+  .hy-controls { width: 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .hy-controls button { padding-inline: 8px; text-align: start; }
+  .hy-footer li a { min-height: 38px; }
+}
+@media(prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
 }

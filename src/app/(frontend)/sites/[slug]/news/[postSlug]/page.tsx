@@ -99,7 +99,7 @@ export default async function PostDetailPage({
           ]}
         />
 
-        <article className="py-16 lg:py-24">
+        <article className="py-8 lg:py-12">
           <div className="mx-auto max-w-4xl px-6 lg:px-10">
             <div
               className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b pb-6"
@@ -123,7 +123,7 @@ export default async function PostDetailPage({
                   {formatDateStr(post.publishedAt, lang)}
                 </span>
                 {post.deadline && (
-                  <span className="border border-amber-500/40 bg-amber-500/10 px-3 py-1 font-semibold text-amber-500">
+                  <span style={{color: isDark ? '#FCD58D' : '#904008'}} className="border border-amber-500/40 bg-amber-500/10 px-3 py-1 font-semibold">
                     {lang === 'en' ? 'Deadline: ' : '截止日期：'}
                     {formatDateStr(post.deadline, lang)}
                   </span>
@@ -141,7 +141,7 @@ export default async function PostDetailPage({
                 }}
               >
                 <div>
-                  <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-amber-500 mb-1">
+                  <div style={{color: isDark ? '#FCD58D' : '#904008'}} className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider mb-1">
                     <Link2 className="h-4 w-4" />
                     <span>
                       {lang === 'en'

@@ -9,10 +9,17 @@ function SectionDrawing() {
   return <svg aria-hidden="true" focusable="false" viewBox="0 0 560 345" preserveAspectRatio="xMidYMid meet">
     <defs><pattern id="hy-material-grid" patternUnits="userSpaceOnUse" width="26" height="26"><path d="M26 0H0V26" fill="none" stroke="currentColor" strokeOpacity=".1"/></pattern></defs>
     <rect width="560" height="345" fill="url(#hy-material-grid)"/>
-    <g fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
-      {Array.from({length:13},(_,i)=><path key={i} opacity={0.3+i*.049} transform={'translate(0 '+i*8+')'} d="M62 145 199 64 305 100 400 48 493 83 354 164 252 131 156 183Z"/>)}
-      <path d="M32 28h21m-21 0v21m495 267h-21m21 0v-21" opacity=".65"/>
-    </g></svg>
+    <g stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round">
+      {Array.from({ length: 12 }, (_, i) => (
+        <g key={i} transform={'translate(0 ' + (11 - i) * 11 + ')'}>
+          <path fill="#10233b" d="M32 123 182 36 307 78 401 21 520 63 364 156 243 112 148 168Z" />
+          <path fill="none" opacity={0.34 + i * .055} d="M32 123 148 168 243 112 364 156 520 63" />
+        </g>
+      ))}
+      <path fill="#265283" d="M32 123 182 36 307 78 401 21 520 63 364 156 243 112 148 168Z" />
+      <path fill="none" d="M148 168 307 78M243 112 401 21M32 304h21m-21 0v-21m490 21h-21m21 0v-21" />
+    </g>
+  </svg>
 }
 export function MaterialHome({site,lang,products}: {site:{slug:string;shortName?:string|null;name:string};lang:LocaleCode;products:Material[]}) {
   const en=lang==='en', uses=applicationFacets(products)

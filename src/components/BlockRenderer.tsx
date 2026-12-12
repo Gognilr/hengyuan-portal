@@ -14,10 +14,11 @@ interface BlockRendererProps {
   blocks: any[]
   site: any
   products?: any[]
+  pageHeading?: string
   lang: LocaleCode
 }
 
-export function BlockRenderer({ blocks, site, products = [], lang }: BlockRendererProps) {
+export function BlockRenderer({ blocks, site, products = [], lang, pageHeading }: BlockRendererProps) {
   const tokens = getThemeTokens(site.theme)
   const isDarkTheme = tokens.isDarkBase
   if (!Array.isArray(blocks) || blocks.length === 0) return null
@@ -48,7 +49,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
             return (
               <section
                 key={key}
-                className={`w-full py-20 lg:py-24 border-b ${
+                className={`w-full py-12 lg:py-16 border-b ${
                   isDark ? 'bg-industrial-grid-dark' : 'bg-industrial-grid-light'
                 }`}
                 style={{
@@ -59,7 +60,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
               >
                 <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
                   {(block.heading || block.eyebrow) && (
-                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-14">
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-9">
                       <div className="max-w-2xl">
                         {block.eyebrow && (
                           <div className="flex items-center gap-3 mb-3.5">
@@ -175,7 +176,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
             return (
               <section
                 key={key}
-                className="w-full py-24 lg:py-28 border-b"
+                className="w-full py-12 lg:py-20 border-b"
                 style={{
                   backgroundColor: sectionBg,
                   borderColor: borderCol,
@@ -183,7 +184,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
                 }}
               >
                 <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
-                  <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-14">
+                  <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-9">
                     <div className="max-w-2xl">
                       {block.eyebrow && (
                         <div className="flex items-center gap-3 mb-3.5">
@@ -371,7 +372,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
             return (
               <section
                 key={key}
-                className="w-full py-24 lg:py-28 border-b"
+                className="w-full py-12 lg:py-20 border-b"
                 style={{
                   backgroundColor: isDarkTheme ? tokens.surfaceDark : '#FFFFFF',
                   borderColor: borderCol,
@@ -487,6 +488,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
           }
 
           case 'editorialSplit': {
+            const sameTitle = index === 0 && pageHeading && pageHeading.trim() === block.heading?.trim()
             const imgSrc = resolveMediaUrl(block.image, block.imageUrl)
             const imgLeft = block.imagePosition === 'left'
             const paragraphs = String(block.body || '')
@@ -499,7 +501,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
             return (
               <section
                 key={key}
-                className="w-full py-24 lg:py-28 border-b"
+                className="w-full py-12 lg:py-20 border-b"
                 style={{
                   backgroundColor: isDarkTheme ? tokens.surfaceDarkAlt : tokens.surfaceLightAlt,
                   borderColor: borderCol,
@@ -523,9 +525,9 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
                           </span>
                         </div>
                       )}
-                      <h2 className="text-[32px] lg:text-[40px] font-bold leading-[1.2] tracking-tight">
+                      {!sameTitle && (<h2 className="text-[32px] lg:text-[40px] font-bold leading-[1.2] tracking-tight">
                         {block.heading}
-                      </h2>
+                      </h2>)}
 
                       <div
                         className="mt-6 space-y-4 text-[15px] leading-[1.85]"
@@ -593,7 +595,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
             return (
               <section
                 key={key}
-                className="w-full py-24 lg:py-28 border-b"
+                className="w-full py-12 lg:py-20 border-b"
                 style={{
                   backgroundColor: tokens.surfaceDark,
                   borderColor: tokens.borderDark,
@@ -651,7 +653,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
             return (
               <section
                 key={key}
-                className="w-full py-24 lg:py-28 border-b"
+                className="w-full py-12 lg:py-20 border-b"
                 style={{
                   backgroundColor: isDarkTheme ? tokens.surfaceDark : '#FFFFFF',
                   borderColor: borderCol,
@@ -736,7 +738,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
             return (
               <section
                 key={key}
-                className="relative w-full overflow-hidden py-24 lg:py-28 text-white"
+                className="relative w-full overflow-hidden py-12 lg:py-20 text-white"
               >
                 <img
                   src={imgSrc}
@@ -819,7 +821,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
             return (
               <section
                 key={key}
-                className="w-full py-20 lg:py-24 border-b"
+                className="w-full py-12 lg:py-16 border-b"
                 style={{
                   backgroundColor: isDarkTheme ? tokens.surfaceDark : tokens.surfaceLightAlt,
                   borderColor: isDarkTheme ? tokens.borderDark : tokens.borderLight,

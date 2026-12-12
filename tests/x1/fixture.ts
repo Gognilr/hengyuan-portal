@@ -15,8 +15,12 @@ try {
  const password=randomBytes(32).toString('hex')
  const admin=await db.create({collection:'users',data:{email:'admin-x1@example.invalid',displayName:'测试平台管理员',role:'super_admin',password}})
  const opts={user:admin,overrideAccess:false}
- const site=await db.create({collection:'sites',...opts,data:{slug:'hytcl',theme:'industrial-blue-dark',domain:'hytcl.example.invalid',name:'恒源碳材 · 合成验收',shortName:'碳材验收站',_status:'published',siteStatus:'active'}})
- await db.update({collection:'sites',id:site.id,...opts,locale:'en',data:{name:'Carbon materials · synthetic pilot',shortName:'Materials pilot',_status:'published'}})
+ const site=await db.create({collection:'sites',...opts,data:{slug:'hytcl',theme:'industrial-blue-dark',domain:'hytcl.example.invalid',name:'恒源碳材 · 合成验收',shortName:'碳材验收站',navigation:[
+   {label:'目录',href:'/products',children:[{label:'材料样品',href:'/products/pilot-coke'}]},
+ ],_status:'published',siteStatus:'active'}})
+ await db.update({collection:'sites',id:site.id,...opts,locale:'en',data:{name:'Carbon materials · synthetic pilot',shortName:'Materials pilot',
+   navigation:site.navigation!.map(item=>({...item,label:'Catalogue',children:item.children!.map(child=>({...child,label:'Material sample'}))})),
+   _status:'published'}})
  const landscape=await db.create({collection:'pages',...opts,locale:'zh',data:{site:site.id,slug:'home',title:'验收首页',isHome:true,_status:'published',layout:[
   {blockType:'ctaBanner',heading:'旧版首页询价推广',primaryLabel:'原立即询价入口',primaryHref:'#inquiry',secondaryLabel:'原产品目录',secondaryHref:'/products'},
  ]}})

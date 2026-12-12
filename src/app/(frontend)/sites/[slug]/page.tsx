@@ -297,7 +297,8 @@ export default async function SiteHomePage({
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
                 {/* 左栏：新闻与行业动态 */}
-                <div className="lg:col-span-6">
+                {mods.news !== false && (
+                <div className={mods.procurement === false ? 'lg:col-span-12' : 'lg:col-span-6'}>
                   <div
                     className="flex items-center justify-between border-b-2 pb-3 mb-2"
                     style={{ borderColor: isDark ? tokens.primary : '#0F172A' }}
@@ -315,7 +316,10 @@ export default async function SiteHomePage({
                   </div>
 
                   <div className="divide-y" style={{ borderColor: borderCol }}>
-                    {(newsPosts.length > 0 ? newsPosts : posts).slice(0, 3).map((post) => (
+                    {newsPosts.length === 0 && <p className="py-5 text-sm" style={{ color: mutedText }}>
+                      {lang === 'en' ? 'No news in the latest updates.' : '最近发布的信息中暂无新闻。'}
+                    </p>}
+                    {newsPosts.slice(0, 3).map((post) => (
                       <Link
                         key={post.id}
                         href={resolveSiteHref(site.slug, `/news/${post.slug}`, lang)}
@@ -341,7 +345,7 @@ export default async function SiteHomePage({
                                 : '公司新闻'}
                           </span>
                         </div>
-                        <h4 className="mt-3 text-[18px] font-bold leading-snug group-hover:text-[#38BDF8] transition-colors">
+                        <h4 className="mt-3 text-[18px] font-bold leading-snug group-hover:underline underline-offset-4 transition-colors">
                           {post.title}
                         </h4>
                         <p
@@ -355,8 +359,10 @@ export default async function SiteHomePage({
                   </div>
                 </div>
 
+                )}
                 {/* 右栏：招采公告与合规公示 */}
-                <div className="lg:col-span-6">
+                {mods.procurement !== false && (
+                <div className={mods.news === false ? 'lg:col-span-12' : 'lg:col-span-6'}>
                   <div
                     className="flex items-center justify-between border-b-2 pb-3 mb-2"
                     style={{ borderColor: tokens.accent }}
@@ -376,7 +382,10 @@ export default async function SiteHomePage({
                   </div>
 
                   <div className="divide-y" style={{ borderColor: borderCol }}>
-                    {(tenderPosts.length > 0 ? tenderPosts : posts).slice(0, 4).map((post) => (
+                    {tenderPosts.length === 0 && <p className="py-5 text-sm" style={{ color: mutedText }}>
+                      {lang === 'en' ? 'No notices in the latest updates.' : '最近发布的信息中暂无招采或公示。'}
+                    </p>}
+                    {tenderPosts.slice(0, 4).map((post) => (
                       <Link
                         key={post.id}
                         href={resolveSiteHref(site.slug, `/news/${post.slug}`, lang)}
@@ -389,7 +398,7 @@ export default async function SiteHomePage({
                               className="px-2 py-0.5 font-sans font-semibold text-white"
                               style={{
                                 backgroundColor:
-                                  post.category === 'procurement' ? '#D97706' : '#334155',
+                                  post.category === 'procurement' ? '#994512' : '#334155',
                               }}
                             >
                               {post.category === 'procurement'
@@ -412,7 +421,7 @@ export default async function SiteHomePage({
                               {formatDateStr(post.publishedAt, lang)}
                             </span>
                           </div>
-                          <h4 className="text-[16px] font-bold leading-snug group-hover:text-[#38BDF8] transition-colors">
+                          <h4 className="text-[16px] font-bold leading-snug group-hover:underline underline-offset-4 transition-colors">
                             {post.title}
                           </h4>
                           {post.attachments?.length > 0 && (
@@ -426,13 +435,14 @@ export default async function SiteHomePage({
                           )}
                         </div>
                         <ArrowUpRight
-                          className="h-4 w-4 shrink-0 mt-1 group-hover:text-[#38BDF8]"
+                          className="h-4 w-4 shrink-0 mt-1 group-hover:underline underline-offset-4"
                           style={{ color: mutedText }}
                         />
                       </Link>
                     ))}
                   </div>
                 </div>
+                )}
               </div>
             </div>
           </section>

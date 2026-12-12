@@ -1,34 +1,76 @@
-/* Keep the desktop masthead and cards intact. At narrow widths the brand
-   occupies its own row; both nav links and the full CTA names remain in flow. */
-@media (max-width: 640px) {
-  .header { position: relative; }
-  .bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-    height: auto;
-    padding: 10px clamp(12px, 4vw, 22px);
-  }
-  .brand { min-width: 0; gap: 10px; }
-  .brand > :first-child { flex: 0 0 40px; height: 40px; }
-  .brand > :last-child { min-width: 0; overflow-wrap: anywhere; }
-  .nav {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 8px;
-    min-width: 0;
-  }
-  .nav > a, .cardActions > a {
-    min-width: 0;
-    max-width: 100%;
-    min-height: 44px;
-    height: auto;
-    padding: 8px 12px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    justify-content: center;
-    text-align: center;
-  }
-  .nav > a svg, .cardActions > a svg { flex: none; width: 16px; height: 16px; }
-  .cardActions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.directory {
+  --ink: #102c50;
+  --muted: #53647b;
+  --line: #cdd5dd;
+  --gutter: clamp(18px, 5vw, 78px);
+  min-height: 100vh;
+  background: #f8f9fa;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.shell, .bar {
+  margin: auto;
+  width: min(calc(100% - 2 * var(--gutter)), 1360px);
+}
+.header { background: white; border-bottom: 1px solid var(--line); }
+.bar, .brand, .nav, .nav a, .entry, .entry a, .routes, .intro {
+  display: flex;
+  align-items: center;
+}
+.bar { min-height: 80px; justify-content: space-between; gap: 12px; }
+.brand { gap: 14px; font-size: 1.25rem; font-weight: 700; letter-spacing: .03em; }
+.brand span {
+  display: grid; place-items: center; flex: none;
+  width: 42px; height: 42px; background: var(--ink); color: white;
+  border-bottom: 3px solid #bd903c; font: 700 16px system-ui;
+}
+.nav { gap: 18px; font-size: .825rem; }
+.nav a, .entry a, .routes a, .bar > a { min-height: 44px; gap: 8px; }
+.nav a + a { color: var(--muted); }
+.directory svg { flex: none; }
+.directory a:hover { text-decoration: underline; text-underline-offset: .3em; }
+.intro { align-items: end; justify-content: space-between; gap: 20px; padding: clamp(36px,5vw,76px) 0 36px; }
+.kicker { font: 650 .75rem/1.6 system-ui; letter-spacing: .18em; text-transform: uppercase; }
+.kicker span { margin: 0 .45em; color: #996823; }
+.intro h1 { font-size: clamp(2.5rem,4.5vw,4.6rem); font-weight: 600; line-height: 1.13; letter-spacing: -.035em; margin-top: 14px; }
+.directory p { color: var(--muted); line-height: 1.75; font-size: .95rem; }
+.intro p { max-width: 42ch; padding-bottom: .2em; }
+.list {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 48px clamp(20px,2.2vw,38px);
+  padding-bottom: clamp(48px,7vw,104px);
+}
+.list article { display: flex; flex-direction: column; }
+.cover {
+  position: relative; display: block; overflow: hidden; isolation: isolate;
+  aspect-ratio: 1.72; background: var(--ink);
+}
+.cover img { height: 100%; width: 100%; object-fit: cover; transition: scale .55s; }
+.cover:hover img { scale: 1.04; }
+.cover span {
+  position: absolute; bottom: 0; left: 0; color: white; background: var(--brand);
+  padding: 11px 16px; font: 600 .85rem system-ui; letter-spacing: .08em;
+}
+.identity { margin: 24px 0 14px; }
+.identity h2 { font-size: clamp(1.55rem,2vw,2.2rem); font-weight: 650; line-height: 1.2; letter-spacing: -.02em; }
+.identity p { margin-top: .45em; font-size: .92rem; color: var(--ink); }
+.list article > p { margin-bottom: 20px; }
+.entry { margin-top: auto; justify-content: space-between; gap: 8px; padding: 8px 0; flex-wrap: wrap; }
+.entry a:first-child { color: var(--brand); font-size: 1rem; font-weight: 650; gap: 12px; }
+.entry a + a { color: var(--muted); font-size: .8rem; }
+.routes { flex-wrap: wrap; gap: 0 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; }
+.routes a, .directory footer a { display: inline-flex; align-items: center; }
+.directory footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; flex-wrap: wrap; }
+@media(max-width: 62rem) {
+  .list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .intro { flex-direction: column; align-items: start; gap: 12px; }
+}
+@media(max-width: 42rem) {
+  .list { grid-template-columns: minmax(0,1fr); gap: 36px; }
+  .header .bar { flex-wrap: wrap; padding: 10px 0; gap: 0 12px; }
+  .nav { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 0 10px; }
+  .intro { padding: 28px 0 24px; }
+  .intro h1:lang(en) { font-size: clamp(1.65rem,9vw,2.5rem); }
+  .cover { aspect-ratio: 2.15; }
+  .identity { margin-top: 18px; }
 }

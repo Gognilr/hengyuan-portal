@@ -293,7 +293,8 @@ export async function PlatformDashboard(props: DashboardProps) {
                 <div
                   className="hy-site-banner"
                   style={{
-                    background: `linear-gradient(120deg, ${themeInfo.bg} 0%, ${site.brandPrimary || themeInfo.accent} 100%)`,
+                    background: themeInfo.bg,
+                    borderTopColor: site.brandPrimary || themeInfo.accent,
                   }}
                 >
                   <div className="hy-site-banner-top">

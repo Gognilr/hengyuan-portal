@@ -74,9 +74,10 @@ export function ProductsDirectoryClient({
       >
         <div className="mx-auto max-w-[1440px] px-6 py-8 lg:px-10">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="hy-controls">
               <button
                 type="button"
+                aria-pressed={selectedCategory === 'all'}
                 onClick={() => setSelectedCategory('all')}
                 className="px-5 py-2.5 text-[13px] font-semibold tracking-wide border transition-colors"
                 style={{
@@ -103,6 +104,7 @@ export function ProductsDirectoryClient({
                   <button
                     key={cat.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setSelectedCategory(cat.slug)}
                     className="px-5 py-2.5 text-[13px] font-semibold tracking-wide border transition-colors"
                     style={{
@@ -127,7 +129,8 @@ export function ProductsDirectoryClient({
                 style={{ color: mutedText }}
               />
               <input
-                type="text"
+                type="search"
+                aria-label={lang === 'en' ? 'Product or grade code' : '产品名或牌号'}
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder={
@@ -148,8 +151,9 @@ export function ProductsDirectoryClient({
       </section>
 
       {/* 产品双列工业画报矩阵 */}
-      <section className="py-16 lg:py-24">
+      <section className="hy-collection hy-literature">
         <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
+          <p className="hy-count" role="status">{lang === 'en' ? 'Matching products: ' : '符合条件的产品：'}{filteredProducts.length}</p>
           {filteredProducts.length === 0 ? (
             <div
               className="border py-20 text-center"
@@ -159,7 +163,7 @@ export function ProductsDirectoryClient({
             </div>
           ) : (
             <div
-              className="grid grid-cols-1 lg:grid-cols-2 border-t border-l"
+              className="grid grid-cols-1 lg:grid-cols-2 gap-8"
               style={{ borderColor: borderCol }}
             >
               {filteredProducts.map((prod) => {
@@ -171,7 +175,7 @@ export function ProductsDirectoryClient({
                 return (
                   <article
                     key={prod.id}
-                    className="group flex flex-col border-r border-b"
+                    className="group flex flex-col border-b"
                     style={{
                       borderColor: borderCol,
                       backgroundColor: isDark ? tokens.surfaceDarkAlt : '#FFFFFF',
@@ -179,10 +183,10 @@ export function ProductsDirectoryClient({
                   >
                     <Link
                       href={detailHref}
-                      className="relative aspect-[16/9] w-full overflow-hidden bg-slate-950 block"
+                      className="relative aspect-[2/1] w-full overflow-hidden bg-slate-950 block"
                     >
                       <img
-                        src={imgSrc}
+                        src={imgSrc} loading="lazy"
                         alt={prod.name}
                         className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                       />
@@ -202,9 +206,9 @@ export function ProductsDirectoryClient({
                       </div>
                     </Link>
 
-                    <div className="flex flex-1 flex-col p-8">
+                    <div className="flex flex-1 flex-col py-6 px-2">
                       <Link href={detailHref}>
-                        <h2 className="text-[24px] font-bold transition-colors group-hover:text-[#38BDF8]">
+                        <h2 className="text-[24px] font-bold transition-colors ">
                           {prod.name}
                         </h2>
                       </Link>

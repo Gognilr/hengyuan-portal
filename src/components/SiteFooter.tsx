@@ -16,7 +16,7 @@ export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
 
   return (
     <footer
-      className="w-full border-t"
+      className="hy-footer w-full border-t"
       style={{
         backgroundColor: tokens.surfaceDarkAlt,
         borderColor: tokens.borderDark,
@@ -31,7 +31,7 @@ export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
               <div
                 className="flex h-11 w-11 items-center justify-center text-sm font-bold tracking-widest text-white"
                 style={{
-                  background: `linear-gradient(135deg, ${tokens.primary} 0%, ${tokens.accent} 150%)`,
+                  background: tokens.primary, borderBottom: '3px solid ' + tokens.accent,
                 }}
               >
                 {site.logoMonogram || 'HY'}
@@ -73,7 +73,7 @@ export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
           </div>
 
           {/* 快捷导航 */}
-          <div className="lg:col-span-4 grid grid-cols-2 gap-8">
+          <div className="lg:col-span-4 grid grid-cols-2 gap-5">
             <div>
               <div className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-400 mb-4">
                 {lang === 'en' ? 'Navigation' : '站内导航'}
@@ -187,12 +187,12 @@ export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
         {/* 底部备案与后台入口 */}
         <div className="mt-14 flex flex-col gap-4 border-t border-white/12 pt-7 text-[12px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <span>{site.footer?.copyright || `© 2026 ${site.name}`}</span>
+            <span>{site.footer?.copyright || `© ${new Date().getFullYear()} ${site.name}`}</span>
             {site.footer?.icp && <span>{site.footer.icp}</span>}
             {site.footer?.policeRecord && <span>{site.footer.policeRecord}</span>}
           </div>
           <div className="flex items-center gap-5">
-            <Link href="/" className="hover:text-white transition-colors">
+            <Link href={lang === 'en' ? '/?lang=en' : '/'} className="hover:text-white transition-colors">
               {lang === 'en' ? 'Platform Overview' : '多站平台总览'}
             </Link>
             <Link

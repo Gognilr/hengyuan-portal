@@ -20,16 +20,19 @@ interface SiteHeaderProps {
   site: any
   allSites: any[]
   lang: LocaleCode
-  /** 是否覆盖在 100vh 首屏大图上方（默认 true） */
+  /** Retained for callers rendering older CMS blocks; the masthead now stays in flow. */
   overlayHero?: boolean
 }
 
-export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHeaderProps) {
+export function SiteHeader({ site, allSites, lang }: SiteHeaderProps) {
   const tokens = getThemeTokens(site.theme)
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
-  const [scrolled, setScrolled] = useState(!overlayHero)
+  const header = useRef<HTMLElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
+  const nav = useRef<HTMLElement>(null)
+  const [compact, setCompact] = useState(false)
   const [openDropdown, setOpenDropdown] = useState<number | null>(null)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [interactive,setInteractive]=useState(false)
@@ -47,15 +50,43 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    if (!overlayHero) {
-      setScrolled(true)
-      return
+    // CMS labels and the number of items vary by language and company. Measure
+    // intrinsic widths instead of assuming every navigation fits at 1024px.
+    const row = bar.current
+    const links = nav.current
+    if (!row || !links) return
+    const measure = () => {
+      const style = getComputedStyle(row)
+      const available = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      const required = links.scrollWidth + (row.firstElementChild?.scrollWidth || 0) +
+        (row.lastElementChild?.scrollWidth || 0) + 48
+      const small = row.clientWidth < 1024 || required > available
+      setCompact(small)
+      if (!small) setMobileOpen(false)
+      else setOpenDropdown(null)
     }
-    const onScroll = () => setScrolled(window.scrollY > 48)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [overlayHero])
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    observer.observe(links)
+    measure()
+    return () => observer.disconnect()
+  }, [site.slug, lang])
+
+  useEffect(() => {
+    const dismiss = (event: Event) => {
+      if (header.current?.contains(event.target as Node)) return
+      setOpenDropdown(null)
+      setSiteMenuOpen(false)
+      setMobileOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
+    }
+  }, [])
 
   useEffect(() => {
     if (!searchOpen) { setQuery(''); setResults([]); setSearchFailed(false); return }
@@ -99,8 +130,6 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
   const mods = site.enabledModules || {}
   const logoUrl = site.logo ? resolveMediaUrl(site.logo, '') : ''
 
-  const solidHeader = scrolled || openDropdown !== null || siteMenuOpen
-  const textColor = solidHeader ? tokens.navScrolledText : '#FFFFFF'
 
   const handleEnterMenu = (idx: number) => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
@@ -115,20 +144,27 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
   return (
     <>
       <header
-        className="fixed inset-x-0 top-0 z-50 transition-colors duration-150"
-        style={{
-          backgroundColor: solidHeader ? tokens.navScrolledBg : 'transparent',
-          backgroundImage: solidHeader
-            ? 'none'
-            : 'linear-gradient(180deg, rgba(6, 12, 24, 0.78) 0%, rgba(6, 12, 24, 0.30) 68%, rgba(6, 12, 24, 0) 100%)',
-          color: textColor,
-          backdropFilter: solidHeader ? 'blur(14px)' : undefined,
-          borderBottom: solidHeader
-            ? `1px solid ${tokens.navScrolledBorder}`
-            : '1px solid rgba(255,255,255,0.12)',
+        ref={header}
+        className={headerStyles.header}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return
+          const id = mobileOpen ? 'hy-mobile-nav' : siteMenuOpen ? 'hy-sites' :
+            openDropdown !== null ? 'hy-sub-' + openDropdown : null
+          if (id) {
+            header.current?.querySelector<HTMLButtonElement>('[aria-controls="' + id + '"]')?.focus()
+            setOpenDropdown(null)
+            setSiteMenuOpen(false)
+            setMobileOpen(false)
+          }
         }}
+        style={{
+          backgroundColor: tokens.isDarkBase ? tokens.surfaceDark : tokens.surfaceLight,
+          color: tokens.navScrolledText,
+          borderBottom: '1px solid ' + tokens.navScrolledBorder,
+          '--hy-accent': tokens.accent,
+        } as React.CSSProperties}
       >
-        <div className={headerStyles.bar+' mx-auto flex h-20 max-w-[1440px] items-center justify-between px-6 lg:px-10'}>
+        <div ref={bar} data-compact={compact} className={headerStyles.bar}>
           {/* 左侧品牌标识 */}
           <Link
             href={resolveSiteHref(site.slug, '/', lang)}
@@ -138,9 +174,9 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
               <img src={logoUrl} alt={site.shortName} className="h-9 w-auto object-contain" />
             ) : (
               <div
-                className="flex h-10 w-10 items-center justify-center text-sm font-bold tracking-widest text-white transition-transform duration-300 group-hover:scale-[1.03]"
+                aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center text-sm font-bold tracking-widest text-white transition-transform duration-300 group-hover:scale-[1.03]"
                 style={{
-                  background: `linear-gradient(135deg, ${tokens.primary} 0%, ${tokens.accent} 145%)`,
+                  background: tokens.primary, borderBottom: '3px solid ' + tokens.accent,
                 }}
               >
                 {site.logoMonogram || 'HY'}
@@ -152,7 +188,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
               </span>
               <span
                 className={headerStyles.domain+' text-[10px] font-medium uppercase tracking-[0.18em] mt-0.5'}
-                style={{ opacity: solidHeader ? 0.65 : 0.78 }}
+                style={{ opacity: 0.72 }}
               >
                 {site.domain}
               </span>
@@ -160,7 +196,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
           </Link>
 
           {/* 中部一级导航与二级下拉 */}
-          <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
+          <nav ref={nav} className={headerStyles.nav} aria-label={lang === 'en' ? 'Main' : '主导航'}>
             {navItems.map((item, idx) => {
               const hasChildren = Array.isArray(item.children) && item.children.length > 0
               const isOpen = openDropdown === idx
@@ -169,27 +205,33 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
               return (
                 <div
                   key={idx}
-                  className="relative"
+                  className={headerStyles.item}
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) setOpenDropdown(null)
+                  }}
                   onMouseEnter={() => (hasChildren ? handleEnterMenu(idx) : setOpenDropdown(null))}
-                  onMouseLeave={handleLeaveMenu}
+                  onMouseLeave={(event) => {
+                    if (!event.currentTarget.contains(document.activeElement)) handleLeaveMenu()
+                  }}
                 >
                   <Link
                     href={resolvedHref}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[14px] font-medium tracking-wide transition-opacity hover:opacity-80"
+                    aria-current={pathname === resolvedHref.split(/[?#]/)[0] && !resolvedHref.includes('#')
+                      ? 'page' : undefined}
                   >
-                    <span>{item.label}</span>
-                    {hasChildren && (
-                      <ChevronDown
-                        className={`h-3.5 w-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-                      />
-                    )}
+                    {item.label}
                   </Link>
+                  {hasChildren && (
+                    <button type="button" aria-expanded={isOpen} aria-controls={'hy-sub-' + idx}
+                      aria-label={item.label + (lang === 'en' ? ' submenu' : '子菜单')}
+                      onClick={() => isOpen ? setOpenDropdown(null) : handleEnterMenu(idx)}>
+                      <ChevronDown size={14} />
+                    </button>
+                  )}
 
                   {hasChildren && isOpen && (
                     <div
-                      className="absolute left-0 top-full pt-2 w-[360px]"
-                      onMouseEnter={() => handleEnterMenu(idx)}
-                      onMouseLeave={handleLeaveMenu}
+                      id={'hy-sub-' + idx} className={headerStyles.dropdown}
                     >
                       <div
                         className="shadow-2xl border p-3"
@@ -238,7 +280,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
                 type="button"
                 ref={searchTrigger} disabled={!interactive}
                 aria-haspopup="dialog"
-                onClick={() => setSearchOpen(true)}
+                onClick={() => { setMobileOpen(false); setSiteMenuOpen(false); setOpenDropdown(null); setSearchOpen(true) }}
                 aria-label={lang === 'en' ? 'Search' : '全站搜索'}
                 className="inline-flex h-9 w-9 items-center justify-center border border-current/20 transition-colors hover:border-current/50"
               >
@@ -257,10 +299,13 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
             )}
 
             {/* 集团多站快捷切换 */}
-            <div className="relative hidden sm:block">
+            <div className={headerStyles.sites} onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setSiteMenuOpen(false)
+            }}>
               <button
                 type="button"
-                onClick={() => setSiteMenuOpen((v) => !v)}
+                aria-controls="hy-sites" aria-expanded={siteMenuOpen}
+                onClick={() => { setMobileOpen(false); setOpenDropdown(null); setSiteMenuOpen((v) => !v) }}
                 className="inline-flex h-9 items-center gap-1.5 px-3 text-[12px] font-semibold tracking-wide text-white transition-opacity hover:opacity-90"
                 style={{ backgroundColor: tokens.primary }}
               >
@@ -271,7 +316,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
 
               {siteMenuOpen && (
                 <div
-                  className="absolute right-0 top-full mt-2 w-72 border shadow-2xl p-2"
+                  id="hy-sites" className={headerStyles.switcher + ' border p-2'}
                   style={{
                     background: tokens.isDarkBase ? '#0B1324' : '#FFFFFF',
                     borderColor: tokens.isDarkBase ? 'rgba(148,163,184,0.22)' : '#E2E8F0',
@@ -307,7 +352,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
                   ))}
                   <div className="mt-1 border-t border-slate-500/15 pt-1 flex items-center justify-between px-3 py-2 text-[12px]">
                     <Link
-                      href="/"
+                      href={lang === 'en' ? '/?lang=en' : '/'}
                       onClick={() => setSiteMenuOpen(false)}
                       className="font-medium hover:underline"
                     >
@@ -328,10 +373,10 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
 
             <button
               type="button"
-              onClick={() => setMobileOpen((v) => !v)}
+              onClick={() => { setSiteMenuOpen(false); setMobileOpen((v) => !v) }}
               aria-expanded={mobileOpen} aria-controls="hy-mobile-nav"
               aria-label={lang==='en'?'Site menu':'站点菜单'}
-              className="inline-flex h-9 w-9 items-center justify-center border border-current/20 lg:hidden"
+              className={headerStyles.trigger}
             >
               {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -341,7 +386,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
         {/* 移动端抽屉导航 */}
         {mobileOpen && (
           <div
-            id="hy-mobile-nav" className="border-t lg:hidden px-6 py-6 space-y-4"
+            id="hy-mobile-nav" className={headerStyles.panel}
             style={{
               background: tokens.isDarkBase ? '#080D17' : '#FFFFFF',
               borderColor: tokens.isDarkBase ? 'rgba(148,163,184,0.18)' : '#E2E8F0',
@@ -374,6 +419,9 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
               </div>
             ))}
             <div className="flex flex-wrap gap-3 pt-2 text-xs">
+              <Link href={lang === 'en' ? '/?lang=en' : '/'} onClick={() => setMobileOpen(false)}>
+                {lang === 'en' ? 'Company directory' : '成员企业'}
+              </Link>
               {allSites.map((s) => (
                 <Link
                   key={s.slug}
@@ -415,7 +463,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
                     ? `Search ${site.shortName} products, grades, tenders, news...`
                     : `搜索 ${site.shortName} 的产品牌号、招采编号、新闻动态...`
                 }
-                className="w-full bg-transparent text-[15px] outline-none placeholder:opacity-50"
+                className="min-w-0 w-full bg-transparent text-[15px] outline-none placeholder:opacity-50"
               />
               <button
                 type="button"
@@ -426,7 +474,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
               </button>
             </div>
 
-            <div className="max-h-[420px] overflow-y-auto p-4">
+            <div className="max-h-[min(420px,55dvh)] overflow-y-auto p-4" aria-live="polite">
               {!query.trim() ? (
                 <div className="py-8 text-center text-sm opacity-60">
                   {lang === 'en'

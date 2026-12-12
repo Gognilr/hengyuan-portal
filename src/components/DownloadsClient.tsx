@@ -41,7 +41,7 @@ export function DownloadsClient({
 
   return (
     <section
-      className="py-16 lg:py-24"
+      className="hy-collection"
       style={{
         backgroundColor: isDark ? tokens.surfaceDark : '#FFFFFF',
         color: isDark ? '#F8FAFC' : '#0F172A',
@@ -50,12 +50,13 @@ export function DownloadsClient({
       <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
         {/* 筛选条 */}
         <div
-          className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 border-b pb-6 mb-10"
+          className="flex flex-col lg:flex-row lg:items-center justify-between gap-5"
           style={{ borderColor: borderCol }}
         >
-          <div className="flex flex-wrap gap-2">
+          <div className="hy-controls">
             <button
               type="button"
+              aria-pressed={cat === 'all'}
               onClick={() => setCat('all')}
               className="px-4 py-2 text-[13px] font-semibold border transition-colors"
               style={{
@@ -72,6 +73,7 @@ export function DownloadsClient({
                 <button
                   key={key}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setCat(key)}
                   className="px-4 py-2 text-[13px] font-semibold border transition-colors"
                   style={{
@@ -92,7 +94,8 @@ export function DownloadsClient({
               style={{ color: mutedText }}
             />
             <input
-              type="text"
+              type="search"
+              aria-label={lang === 'en' ? 'Document title or code' : '文档名称或编号'}
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder={lang === 'en' ? 'Search document title or code...' : '检索文档名称或编号...'}
@@ -102,7 +105,7 @@ export function DownloadsClient({
           </div>
         </div>
 
-        {/* 资料表 */}
+        <p className="hy-count" role="status">{lang === 'en' ? 'Matching documents: ' : '符合条件的资料：'}{filtered.length}</p>
         <div
           className="divide-y border-t border-b"
           style={{ borderColor: borderCol }}

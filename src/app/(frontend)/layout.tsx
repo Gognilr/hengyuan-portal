@@ -3,10 +3,14 @@ import { headers } from 'next/headers'
 import type { Metadata } from 'next'
 import './globals.css'
 
-export const metadata: Metadata = {
-  title: '恒源多站门户平台 v2 · 现代能源化工与碳材料数字集群',
-  description:
-    '基于 Payload CMS 3 + Next.js 15 构建的企业级多站门户平台，统一托管恒源集团、恒源碳材、瑞来新材等成员企业双语独立官网。',
+export async function generateMetadata(): Promise<Metadata> {
+  const en = (await headers()).get('x-hy-page-language') === 'en'
+  return {
+    title: en ? 'Hengyuan | Company directory' : '恒源集团｜成员企业官网',
+    description: en
+      ? 'Browse Hengyuan company websites for products, news, procurement notices and contact details.'
+      : '访问恒源集团各成员企业官网，查阅产品资料、企业动态、招采公告和联系方式。',
+  }
 }
 
 export default async function FrontendLayout({ children }: { children: React.ReactNode }) {

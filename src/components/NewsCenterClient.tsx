@@ -30,7 +30,15 @@ export function NewsCenterClient({
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
-  const [tab, setTab] = useState<string>(initialTab)
+
+  const tabs = [
+    { key: 'all', zh: `全部信息 (${posts.length})`, en: `All Updates (${posts.length})` },
+    { key: 'news', zh: '公司与行业动态', en: 'News & Insights' },
+    { key: 'procurement', zh: '招采与中标公示', en: 'Procurement & Awards' },
+    { key: 'disclosure', zh: '合规与环保披露', en: 'ESG Disclosures' },
+  ].filter(item => item.key === 'all' ||
+    (item.key === 'news' ? site.enabledModules?.news !== false : site.enabledModules?.procurement !== false))
+  const [tab, setTab] = useState(tabs.some(item => item.key === initialTab) ? initialTab : 'all')
 
   const filtered = useMemo(() => {
     if (tab === 'all') return posts
@@ -42,16 +50,9 @@ export function NewsCenterClient({
     return posts.filter((p) => p.category === tab)
   }, [posts, tab])
 
-  const tabs = [
-    { key: 'all', zh: `全部信息 (${posts.length})`, en: `All Updates (${posts.length})` },
-    { key: 'news', zh: '公司与行业动态', en: 'News & Insights' },
-    { key: 'procurement', zh: '招采与中标公示', en: 'Procurement & Awards' },
-    { key: 'disclosure', zh: '合规与环保披露', en: 'ESG Disclosures' },
-  ]
-
   return (
     <section
-      className="py-14 lg:py-20"
+      className="hy-collection hy-literature"
       style={{
         backgroundColor: isDark ? tokens.surfaceDark : '#FFFFFF',
         color: isDark ? '#F8FAFC' : '#0F172A',
@@ -59,7 +60,7 @@ export function NewsCenterClient({
     >
       <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
         <div
-          className="flex flex-wrap items-center gap-2 border-b pb-6 mb-10"
+          className="hy-controls"
           style={{ borderColor: borderCol }}
         >
           {tabs.map((t) => {
@@ -68,6 +69,7 @@ export function NewsCenterClient({
               <button
                 key={t.key}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setTab(t.key)}
                 className="px-5 py-2.5 text-[13px] font-semibold tracking-wide border transition-colors"
                 style={{
@@ -86,6 +88,7 @@ export function NewsCenterClient({
           })}
         </div>
 
+        <p className="hy-count" role="status">{lang === 'en' ? 'Matching items: ' : '符合条件的信息：'}{filtered.length}</p>
         <div
           className="divide-y border-t border-b"
           style={{ borderColor: borderCol }}
@@ -100,7 +103,7 @@ export function NewsCenterClient({
               <article
                 key={post.id}
                 style={{ borderColor: borderCol }}
-                className="group grid grid-cols-1 lg:grid-cols-12 gap-6 py-8 items-start transition-colors hover:bg-[#0052D9]/5 px-2 lg:px-4"
+                className="group relative grid grid-cols-1 lg:grid-cols-12 gap-4 py-6 items-start transition-colors hover:bg-[#0052D9]/5 px-2 lg:px-4"
               >
                 <div className="lg:col-span-3 space-y-2">
                   <div className="flex items-center gap-2 text-[14px] font-mono font-semibold tabular-nums">
@@ -124,7 +127,7 @@ export function NewsCenterClient({
                     )}
                   </div>
                   {post.deadline && (
-                    <div className="text-[12px] text-amber-500 font-medium tabular-nums">
+                    <div className="text-[13px] font-medium tabular-nums" style={{color:isDark?'#FCD58D':'#904008'}}>
                       {lang === 'en' ? 'Deadline: ' : '截止日期：'}
                       {formatDateStr(post.deadline, lang)}
                     </div>
@@ -132,8 +135,8 @@ export function NewsCenterClient({
                 </div>
 
                 <div className="lg:col-span-7">
-                  <Link href={detailHref}>
-                    <h2 className="text-[20px] lg:text-[22px] font-bold leading-snug group-hover:text-[#38BDF8] transition-colors">
+                  <Link href={detailHref} className="after:absolute after:inset-0">
+                    <h2 className="text-[20px] lg:text-[22px] font-bold leading-snug  transition-colors">
                       {post.title}
                     </h2>
                   </Link>
@@ -153,7 +156,7 @@ export function NewsCenterClient({
                       </span>
                     )}
                     {hasRelated && (
-                      <span className="inline-flex items-center gap-1.5 font-medium text-amber-500">
+                      <span className="inline-flex items-center gap-1.5 font-medium" style={{color:isDark?'#FCD58D':'#904008'}}>
                         <Link2 className="h-3.5 w-3.5" />
                         {lang === 'en' ? 'Linked Award / Tender' : '已互链关联招标/中标公告'}
                       </span>
@@ -162,17 +165,9 @@ export function NewsCenterClient({
                 </div>
 
                 <div className="lg:col-span-2 flex lg:justify-end">
-                  <Link
-                    href={detailHref}
-                    className="inline-flex items-center gap-1.5 border px-4 py-2 text-[13px] font-semibold transition-colors"
-                    style={{
-                      borderColor: borderCol,
-                      color: isDark ? '#E2E8F0' : '#0F172A',
-                    }}
-                  >
-                    <span>{lang === 'en' ? 'Read More' : '查看全文'}</span>
-                    <ArrowUpRight className="h-4 w-4" />
-                  </Link>
+                  <span aria-hidden="true" className="inline-flex items-center gap-2 text-sm font-semibold">
+                    {lang === 'en' ? 'Read more' : '查看全文'}<ArrowUpRight size={16} />
+                  </span>
                 </div>
               </article>
             )

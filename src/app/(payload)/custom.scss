@@ -18,8 +18,8 @@
   justify-content: space-between;
   align-items: center;
   gap: 20px;
-  padding: 28px 32px;
-  background: linear-gradient(125deg, #080d17 0%, #0b2d5b 62%, #0052d9 100%);
+  padding: 22px 24px;
+  background: var(--hy-navy);
   color: #ffffff;
   border-radius: 4px;
   margin-bottom: 24px;
@@ -36,7 +36,7 @@
 
 .hy-dash-title {
   margin: 0;
-  font-size: 26px;
+  font-size: 23px;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: #ffffff;
@@ -397,4 +397,23 @@
 
 .hy-row-link:hover {
   text-decoration: underline;
+}
+
+/* Scoped to the Payload dashboard, not the collection editor or its preview. */
+.hy-dashboard {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  .hy-site-banner { border-top: 3px solid; }
+  .hy-sites-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 326px), 1fr)); }
+  .hy-kpi-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+  .hy-site-card, .hy-kpi-card, .hy-site-body { min-width: 0; }
+  .hy-site-actions { flex-wrap: wrap; }
+  .hy-site-btn, .hy-btn { min-height: 40px; }
+  .hy-table tbody tr:hover, .hy-table tbody tr:focus-within { background: var(--theme-elevation-100); }
+  :is(a,button):focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+  @media(max-width: 620px) {
+    .hy-dash-header { padding: 18px; }
+    .hy-section-head, .hy-dash-actions { align-items: start; flex-wrap: wrap; }
+    .hy-site-btn { min-height: 44px; }
+  }
 }

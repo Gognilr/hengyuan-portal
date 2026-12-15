@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动效工作室 · 纯代码主视觉</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eff2f7;font:16px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;color:#142942;overflow-wrap:anywhere}
+button,input,select{font:inherit;color:inherit;min-height:44px}
+button{border:none;background:none;cursor:pointer;padding:0 12px}
+button:hover{text-decoration:underline;text-underline-offset:6px}
+:focus-visible{outline:3px solid #fc9d3e;outline-offset:3px}
+nav,header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{padding:10px 4%;background:white;font-size:15px}
+nav strong{font-size:18px}
+nav div{display:flex;flex-wrap:wrap;gap:4px}
+nav button[aria-pressed=true]{color:white;background:#123962;border-radius:4px}
+#scene{position:relative;isolation:isolate;color:white;--line:#94dafe;--ink:#07192e;background:#07192e}
+#scene.p2{background:#090e18}
+#scene.p3{color:#143777;background:#f0f5ff;--line:#1a50bb;--ink:white}
+.wrap{margin:auto;width:min(86%,1400px)}
+canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+header{padding-block:26px}
+header b{font-size:clamp(1.3rem,2vw,2.1rem);letter-spacing:.07em;display:flex;align-items:center;gap:.45em}
+header span,footer{font-size:14px}
+section{display:flex;flex-direction:column;justify-content:center;min-height:clamp(430px,41vw,800px);width:48%;padding:4vw 0}
+h1{font-size:clamp(2.4rem,4.55vw,5.5rem);line-height:1.26;letter-spacing:.02em;margin:0;font-weight:650;white-space:pre-line}
+section p{font-size:clamp(1rem,1.3vw,1.33rem);max-width:22em;text-wrap:pretty;line-height:1.85;margin:1.5em 0}
+section button{padding:.86em 1.65em;align-self:flex-start;background:var(--line);color:var(--ink);font-weight:600;display:flex;gap:2em;align-items:center;border-radius:3px;margin-top:1.2em}
+footer{padding:14px 0 22px;border-top:1px solid currentColor}
+footer button{border:1px solid currentColor;min-width:108px;border-radius:24px}
+aside{padding:24px 0 40px}
+.row{align-items:flex-end}
+label{display:flex;gap:10px;flex-direction:column;font-size:14px;font-weight:600}
+input,select{border:1px solid #b3c1d3;border-radius:4px;background:white;padding:6px 12px}
+label:first-child{flex:1}
+input[type=range]{accent-color:#133b78;padding:0;min-width:180px}
+aside p{color:#51617a;font-size:14px}
+#next{border:1px solid #aebed4;border-radius:4px}
+@media(max-width:749px){
+nav{justify-content:center;font-size:14px;gap:6px}
+nav button{padding:0 8px}
+nav strong{display:none}
+header{padding:17px 0}
+header span{font-size:12px}
+.wrap{width:89%}
+section{width:100%;padding:2.5em 0 64vw;min-height:0}
+section p{margin:1em 0}
+h1{font-size:clamp(2.25rem,8vw,3.8rem)}
+footer{gap:4px;padding-block:12px}
+label{width:100%;min-width:0}
+.row{display:grid;grid-template-columns:100%}
+}
+</style>
+<body>
+<nav><strong>动效工作室</strong><div><button data-mode="1">光流地平线</button><button data-mode="2">层叠切面</button><button data-mode="3">纤维曲环</button></div><button id="static">查看静帧</button></nav>
+<main id="scene">
+<canvas aria-hidden="true"></canvas>
+<div class="wrap">
+<header><b><svg width="43" height="33" viewBox="0 0 44 34" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M1 24 11 4l10 20L31 4l11 20M1 31h41M12 24l9-19 10 19"/></svg><span id="brand" style="font-size:inherit">原维科技</span></b><span>虚构品牌　/　纯代码演示</span></header>
+<section><h1></h1><p id="lead"></p><button id="cta">切换视觉方案 <span aria-hidden="true">→</span></button></section>
+<footer><span id="caption"></span><button id="pause">暂停动效</button></footer>
+</div>
+</main>
+<aside class="wrap"><div class="row"><label>试换品牌名<input id="name" maxlength="24" value="原维科技"></label><label>播放速度<select id="speed"><option value=".5">舒缓</option><option value="1" selected>标准</option><option value="1.55">明快</option></select></label><label>跳至指定秒数并暂停 <output id="seconds">0.0 s</output><input type="range" min="0" max="24" step="0.05" value="0" id="time"></label><button id="next">从头播放</button></div>
+<p>画面由浏览器实时计算，无图片、视频、外部库或网络请求。移动指针可调整视角。减弱动态模式默认静止。这个页面用于对比视觉效果，网站工作室里也可以将它们应用到你自己的标题。</p></aside>
+<script src="motion.js"></script>
+<script>
+const $=id=>document.getElementById(id)
+const data=[
+ ['让复杂的信号\n变得清晰','从传感到分析，看见产线上的细微变化。','光流地平线　/　连续波面'],
+ ['深入每一层\n材料结构','用空间层次，呈现材料与结构的关系。','层叠切面　/　空间投影'],
+ ['从一根纤维\n探索材料的可能','从纤维结构出发，连接实验室与应用现场。','纤维曲环　/　参数曲线']
+]
+let playing=false,index=1
+const engine=SiteMotion.create(document.querySelector('canvas'),1,s=>{playing=s.running;$('pause').textContent=playing?'暂停动效':'播放动效';$('static').textContent=playing?'查看静帧':'恢复播放'})
+function show(n){
+ index=n
+ $('scene').className='p'+n
+ const [title,lead,desc]=data[n-1]
+ document.querySelector('h1').textContent=title
+ $('lead').textContent=lead;$('caption').textContent=desc
+ document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.mode===n)))
+ engine?.mode(n);$('time').value='0'
+}
+show(1)
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>show(+b.dataset.mode))
+$('pause').onclick=$('static').onclick=()=>engine?.play(!playing)
+$('cta').onclick=()=>show(index%3+1)
+$('next').onclick=()=>{engine?.seek(0);$('time').value=0;engine?.play(true)}
+$('speed').onchange=()=>engine?.rate(Number($('speed').value))
+window.setInterval(()=>{if(!engine)return;const sec=engine.currentTime();$('seconds').textContent=sec.toFixed(1)+' s';if(playing){$('time').max=String(Math.max(24,Math.ceil(sec)));$('time').value=String(sec)}},125)
+$('time').oninput=()=>{engine?.play(false);engine?.seek(Number($('time').value))}
+$('name').oninput=()=>{$('brand').textContent=$('name').value||'网站名称'}
+</script>
+</body></html>

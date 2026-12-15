@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>恒源多站平台｜D1-A 六套官网设计</title>
+<link rel="stylesheet" href="site.css">
+<style>
+body { --canvas:#f7f8f4; --ink:#172b2c; --muted:#4b5d59; --rule:#bdcbc2; --accent:#215f51; --wrap:min(calc(100% - 110px),1240px) }
+header.page-head { padding:19px 0; border-bottom:1px solid var(--rule) }
+.page-head .wrap { display:flex; justify-content:space-between; align-items:center; gap:22px }
+.page-head strong { font-size:15px; line-height:1.2 }
+.page-head a { font-size:14px; text-decoration:underline; text-underline-offset:4px }
+.lead { background:#e3eddf; padding:58px 0 55px; border-bottom:1px solid #9fb4a7 }
+.lead .wrap { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:30px; align-items:end }
+.lead .code { margin-bottom:18px }
+.lead h1 { font-size:clamp(2.3rem,5.7vw,5.1rem); line-height:1.07; letter-spacing:-.06em; font-weight:740 }
+.lead .intro { font-size:clamp(1rem,1.45vw,1.23rem); margin-bottom:10px; line-height:1.67; max-width:23em }
+.lead .note { color:#3f5650 }
+.controls { background:#fbfcf8; position:sticky; top:0; z-index:2; border-bottom:1px solid var(--rule); padding:9px 0 }
+.controls .wrap { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 26px }
+.controls nav,.modes { display:flex; align-items:center; flex-wrap:wrap; gap:4px 17px }
+.controls nav a { min-height:42px; display:inline-flex; align-items:center; border-bottom:2px solid transparent; font-size:14px; font-weight:640 }
+.controls nav a:hover { border-color:#28614f }
+.modes { gap:4px }
+.modes button { background:transparent; border:1px solid transparent; min-height:42px; padding:4px 12px; font-size:14px; font-weight:600; white-space:nowrap }
+.modes button[aria-pressed=true] { background:#21473d; border-color:#21473d; color:#fff }
+.modes button:hover { border-color:#21473d }
+.collection { padding:40px 0 57px; border-bottom:1px solid var(--rule); scroll-margin-top:90px }
+.collection > header { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:6px 20px; margin-bottom:19px }
+.collection > header h2 { font-size:clamp(1.6rem,3.4vw,3.15rem) }
+.collection > header p { font-size:15px; color:var(--muted) }
+.pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:25px }
+.board { border:1px solid #b4c3bc; background:#fbfcfa; padding:13px }
+.board > header { display:flex; align-items:end; justify-content:space-between; padding:3px 4px 13px; gap:12px }
+.board > header h3 { font-size:clamp(1.1rem,2vw,1.65rem); margin-top:2px; font-weight:700 }
+.code { font:650 13px/1.3 var(--latin); color:#285649; letter-spacing:.055em }
+.rank { color:#284a3d; border:1px solid #b4c9aa; background:#e6f0da; font-size:13px; padding:2px 9px; margin-bottom:2px }
+.shot { display:block; width:100%; position:relative; background:#e5e9e2; overflow:hidden }
+.shot img { display:block; object-fit:contain; height:auto; aspect-ratio:16/10; width:100%; transition:opacity 150ms ease }
+.shot:hover img { opacity:.91 }
+.board-text { padding:11px 5px 4px }
+.board-text p { font-size:15px; color:#3e5350 }
+.board-actions { display:flex; flex-wrap:wrap; gap:0 23px; margin-top:7px }
+.board-actions a { color:#245e4d; text-decoration:underline; text-underline-offset:5px; font-weight:620; font-size:14px; min-height:44px; display:inline-flex; align-items:center }
+.is-full .shot img { aspect-ratio:auto; object-fit:contain }
+.is-full .shot { line-height:0 }
+footer { padding:28px 0 44px }
+footer .wrap { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px }
+footer a { text-decoration:underline; text-underline-offset:5px; font-size:14px }
+footer nav { display:flex; flex-wrap:wrap; gap:18px }
+@media(max-width:960px) {
+  body { --wrap:calc(100% - 62px) }.controls .wrap { justify-content:space-between }.board-text p { min-height:3.15em }
+}
+@media(max-width:690px) {
+  body { --wrap:calc(100% - 36px) }.lead { padding:33px 0 32px }.lead .wrap { grid-template-columns:1fr; gap:16px }.lead h1 { font-size:clamp(2.3rem,11vw,4rem) }
+  .controls .wrap { display:block }.controls nav,.modes { justify-content:space-between; gap:0 }.modes button { padding-inline:6px; font-size:13px }
+  .pair { grid-template-columns:1fr; gap:17px }.collection { padding:28px 0 34px; scroll-margin-top:120px }.board-text p { min-height:0 }
+}
+@media(prefers-reduced-motion:reduce) { .shot img { transition:none } }
+</style>
+<body id="top">
+<a class="skip" href="#main">跳到设计对比</a>
+<header class="page-head"><div class="wrap"><strong>恒源多站建站平台</strong><span>评审记录（未归档）</span></div></header>
+<section class="lead"><div class="wrap"><div><p class="code">D1-A 创意评选</p><h1>三个官网，<br>六种表达。</h1></div><div><p class="intro">按公司比较首屏、产业与产品、新闻与专题。点击图面以原尺寸查看，或打开独立展示页。</p><p class="note">标志、摄影与示例文案用于本次设计评审。</p></div></div></section>
+<div class="controls"><div class="wrap">
+  <nav aria-label="切换公司"><a href="#group">恒源股份</a><a href="#carbon">恒源碳材料</a><a href="#ruilai">瑞来新材料</a></nav>
+  <div class="modes" role="group" aria-label="比较所选页面区域">
+    <button type="button" aria-pressed="true" data-mode="hero">首屏</button><button type="button" aria-pressed="false" data-mode="products">产业 / 产品</button><button type="button" aria-pressed="false" data-mode="stories">新闻 / 专题</button><button type="button" aria-pressed="false" data-mode="full">完整首页</button>
+  </div>
+</div></div>
+<main id="main" class="wrap">
+  <section class="collection" id="group"><header><h2>恒源股份</h2><p>集团全景与产业分流，或沿历史与人物认识集团。</p></header><div class="pair">
+    <article class="board" data-code="G-A" data-title="产业地平线">
+      <header><div><p class="code">G-A</p><h3>产业地平线</h3></div><span class="rank">首选</span></header>
+      <a class="shot" href="boards/G-A.png" target="_blank" rel="noopener" aria-label="放大 G-A 产业地平线 高清首页"><img src="boards/G-A-hero.jpg" width="1440" height="900" alt="恒源股份 产业地平线 首屏和导航"></a>
+      <div class="board-text"><p>航拍展开集团尺度，产业和成员入口接在主画面下方。</p><div class="board-actions"><a href="pages/G-A.html">浏览展示页</a><a href="boards/G-A.png" target="_blank" rel="noopener">高清整图 ↗</a></div></div>
+    </article>
+    <article class="board" data-code="G-B" data-title="工业年鉴">
+      <header><div><p class="code">G-B</p><h3>工业年鉴</h3></div></header>
+      <a class="shot" href="boards/G-B.png" target="_blank" rel="noopener" aria-label="放大 G-B 工业年鉴 高清首页"><img src="boards/G-B-hero.jpg" width="1440" height="900" alt="恒源股份 工业年鉴 首屏和导航"></a>
+      <div class="board-text"><p>纪实人物、可核实的年份与刊物档案构成集团叙事。</p><div class="board-actions"><a href="pages/G-B.html">浏览展示页</a><a href="boards/G-B.png" target="_blank" rel="noopener">高清整图 ↗</a></div></div>
+    </article>
+  </div></section>
+  <section class="collection" id="carbon"><header><h2>恒源碳材料</h2><p>一套将材料质感放在前面，一套将目录与规格放在前面。</p></header><div class="pair">
+    <article class="board" data-code="C-A" data-title="碳的断面">
+      <header><div><p class="code">C-A</p><h3>碳的断面</h3></div></header>
+      <a class="shot" href="boards/C-A.png" target="_blank" rel="noopener" aria-label="放大 C-A 碳的断面 高清首页"><img src="boards/C-A-hero.jpg" width="1440" height="900" alt="恒源碳材料 碳的断面 首屏和导航"></a>
+      <div class="board-text"><p>微距切面引出选材流程，分类清单和研究院延续同一调性。</p><div class="board-actions"><a href="pages/C-A.html">浏览展示页</a><a href="boards/C-A.png" target="_blank" rel="noopener">高清整图 ↗</a></div></div>
+    </article>
+    <article class="board" data-code="C-B" data-title="开放材料档案">
+      <header><div><p class="code">C-B</p><h3>开放材料档案</h3></div><span class="rank">首选</span></header>
+      <a class="shot" href="boards/C-B.png" target="_blank" rel="noopener" aria-label="放大 C-B 开放材料档案 高清首页"><img src="boards/C-B-hero.jpg" width="1440" height="900" alt="恒源碳材料 开放材料档案 首屏和导航"></a>
+      <div class="board-text"><p>白色展台、平齐的八类规格目录与双列资料工作区。</p><div class="board-actions"><a href="pages/C-B.html">浏览展示页</a><a href="boards/C-B.png" target="_blank" rel="noopener">高清整图 ↗</a></div></div>
+    </article>
+  </div></section>
+  <section class="collection" id="ruilai"><header><h2>瑞来新材料</h2><p>从顺酐样品讲业务，或用晶体形态建立鲜明的材料品牌。</p></header><div class="pair">
+    <article class="board" data-code="R-A" data-title="白昼实验室">
+      <header><div><p class="code">R-A</p><h3>白昼实验室</h3></div></header>
+      <a class="shot" href="boards/R-A.png" target="_blank" rel="noopener" aria-label="放大 R-A 白昼实验室 高清首页"><img src="boards/R-A-hero.jpg" width="1440" height="900" alt="瑞来新材料 白昼实验室 首屏和导航"></a>
+      <div class="board-text"><p>柔光实验摄影、四产品切换、现场与厂区导览。</p><div class="board-actions"><a href="pages/R-A.html">浏览展示页</a><a href="boards/R-A.png" target="_blank" rel="noopener">高清整图 ↗</a></div></div>
+    </article>
+    <article class="board" data-code="R-B" data-title="曲面与晶体">
+      <header><div><p class="code">R-B</p><h3>曲面与晶体</h3></div><span class="rank">首选</span></header>
+      <a class="shot" href="boards/R-B.png" target="_blank" rel="noopener" aria-label="放大 R-B 曲面与晶体 高清首页"><img src="boards/R-B-hero.jpg" width="1440" height="900" alt="瑞来新材料 曲面与晶体 首屏和导航"></a>
+      <div class="board-text"><p>侧边章节目次与光学曲面，延伸到展品、技术和媒体。</p><div class="board-actions"><a href="pages/R-B.html">浏览展示页</a><a href="boards/R-B.png" target="_blank" rel="noopener">高清整图 ↗</a></div></div>
+    </article>
+  </div></section>
+</main>
+<footer><div class="wrap"><span class="note">2026 年 12 月 12 日 · D1-A 概念设计</span><nav aria-label="关于设计评审"><a href="DESIGN.md">设计说明</a><span>参考研究（未归档）</span><a href="#top">回到顶部 ↑</a></nav></div></footer>
+<script>
+const modes = Array.from(document.querySelectorAll('[data-mode]'));
+const boards = Array.from(document.querySelectorAll('.board'));
+const label = {hero:'首屏和导航',products:'产业或产品展陈',stories:'新闻或专题区域',full:'完整首页'};
+for (const button of modes) {
+  button.addEventListener('click', () => {
+    const mode = button.dataset.mode;
+    document.body.classList.toggle('is-full', mode === 'full');
+    modes.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    for (const board of boards) {
+      const target = board.querySelector('.shot');
+      const image = target.querySelector('img');
+      const code = board.dataset.code;
+      const file = mode === 'full' ? `boards/${code}.png` : `boards/${code}-${mode}.jpg`;
+      target.href = file;
+      target.setAttribute('aria-label', `放大 ${code} ${board.dataset.title}${label[mode]}`);
+      image.src = file;
+      image.alt = `${board.dataset.title}${label[mode]}`;
+      if (mode === 'full') image.removeAttribute('height');
+      else image.height = 900;
+    }
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>瑞来新材料｜白昼实验室</title>
+<link rel="stylesheet" href="../site.css">
+<script src="../toggles.js" defer></script>
+<style>
+body { --canvas:#fafafa; --ink:#25324a; --muted:#495871; --rule:#ccd3e0; --accent:#443b86; --tail-bg:#e9eaf4; --tail-ink:#23304a }
+.head { background:#fafafa; border-bottom:1px solid #d6dfeb }
+.head .wrap { min-height:77px; display:flex; align-items:center; justify-content:space-between; gap:clamp(12px,2.5vw,41px) }
+.head .wordmark { letter-spacing:.04em; font-weight:770 }
+.head .emblem { border:0; border-block:2px solid #645aa8; transform:skew(-19deg); height:19px; width:23px }
+.head .emblem::after { height:1px; width:17px; border-bottom:0; border-color:#645aa8 }
+.head .external { border-left:1px solid var(--rule); padding-left:20px; min-height:44px; display:flex; align-items:center; font-size:14px; white-space:nowrap }
+.hero { min-height:620px; position:relative; display:flex; align-items:center; isolation:isolate; overflow:hidden; background:#eef0f5 }
+.hero > img,.hero::after { position:absolute; inset:0; height:100%; z-index:-2 }
+.hero > img { object-position:57% 55% }
+.hero::after { content:""; z-index:-1; background:linear-gradient(90deg,#fafafc 2%,#f9f9fbe8 25%,#f9f9fb90 44%,transparent 65%) }
+.hero .wrap { padding-block:65px }
+.hero .kick { color:#483d84 }
+.hero h1 { font:650 clamp(2.7rem,6vw,5.3rem)/1.13 var(--sans); letter-spacing:-.064em; margin:14px 0 19px }
+.hero .intro { max-width:20em }
+.hero .actions { margin-top:25px }
+.hero .button { background:#3f397f; border-color:#3f397f; color:#fff; border-radius:2px }
+.hero .caption { position:absolute; bottom:14px; right:max(20px,calc((100vw - 1280px) / 2)); background:#f8f8fbd9; padding:2px 8px; font-size:13px }
+.products .section-head { margin-bottom:22px }
+.product-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-bottom:1px solid #b6bed5; margin-bottom:30px }
+.product-tabs button { border:0; border-bottom:3px solid transparent; padding:10px 3px 12px; background:transparent; color:#46516c; font-weight:600; min-height:54px }
+.product-tabs button[aria-pressed=true] { color:#40368b; border-color:#564eb0 }
+.inventory { display:grid; grid-template-columns:minmax(0,1.33fr) minmax(0,1fr); gap:clamp(24px,6vw,98px); align-items:center }
+.inventory .specimen { aspect-ratio:16/9; position:relative; overflow:hidden; background:#e4e7f6 }
+.inventory .specimen figcaption { position:absolute; bottom:9px; left:11px; background:#f5f5fecf; padding:2px 7px; font-size:13px }
+.inventory h3 { font-size:clamp(1.6rem,3.2vw,3.1rem); margin:6px 0 12px; letter-spacing:-.03em }
+.inventory .chemical { position:absolute; inset:0; color:#41358c; display:grid; place-content:center; font:350 clamp(2.7rem,7vw,6rem)/1.1 var(--latin); letter-spacing:-.02em }
+.inventory .link { color:#413789; margin-top:11px }
+.labs { background:#e9ecf6 }
+.labs .wrap { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.28fr); gap:clamp(22px,7vw,100px); align-items:center }
+.labs .copy h2 { margin:9px 0 13px }
+.labs .copy :is(.link,.kick) { color:#443c8a }
+.labs .copy .link { margin-top:14px }
+.labs img { aspect-ratio:1.63 }
+.media .section-head { margin-bottom:26px }
+.briefs { display:grid; grid-template-columns:1fr 1fr; gap:28px 72px }
+.media-feature { margin-bottom:20px }
+.media-feature img { height:auto; aspect-ratio:16/7.4 }
+.media-feature figcaption { padding-top:13px }
+.media-feature h3 { font-size:24px; margin:5px 0 7px }
+.briefs .story-items .story-item summary { grid-template-columns:minmax(0,1fr) auto; row-gap:5px }
+.briefs .story-items .story-item small { grid-column:1/-1 }
+.briefs .story-items .story-item p { padding-left:0 }
+.guide { position:relative; isolation:isolate; min-height:310px; overflow:hidden; padding:30px; display:flex; flex-direction:column; justify-content:flex-end; color:#fff; background:#314466 }
+.guide img,.guide::after { position:absolute; inset:0; width:100%; height:100%; z-index:-2 }
+.guide::after { content:""; z-index:-1; background:linear-gradient(0deg,#1d2946eb,#1d29465e 56%,transparent) }
+.guide h3 { margin-bottom:5px }.guide p { color:#e8edfb }
+.guide .link { width:fit-content }.guide-body { padding:15px 0; color:var(--muted); border-bottom:1px solid var(--rule) }
+.service { border-top:1px solid var(--rule); display:grid; grid-template-columns:auto 1fr; gap:23px 42px; margin-top:64px; padding-top:24px; align-items:center }
+.service h3 { font-size:24px }
+.services-line { display:flex; flex-wrap:wrap; gap:0 25px; text-decoration:underline; text-underline-offset:5px; list-style:none; padding:0; margin:0 }
+.services-line a { display:inline-flex; min-height:44px; align-items:center }
+@media(max-width:860px) {
+  .head .navline,.head .external { display:none }.head .mobilemenu { display:block }
+  .hero { min-height:520px }.hero::after { background:linear-gradient(90deg,#f9f9fce6 2%,#f9f9fbe8 25%,#f9f9fb70 47%,transparent 79%) }
+}
+@media(max-width:630px) {
+  .head .wrap { min-height:67px }.hero { display:block; min-height:0; background:#f2f3f9 }
+  .hero .wrap { padding:43px 0 24px }.hero > img { position:static; aspect-ratio:1.75; object-position:65% 58%; z-index:0 }
+  .hero::after { display:none }.hero .caption { right:18px; bottom:7px }
+  .hero .actions { gap:5px 16px }.inventory,.labs .wrap,.briefs,.service { grid-template-columns:1fr }
+  .product-tabs { margin-bottom:20px }.service { margin-top:38px; gap:9px }.guide { min-height:239px; padding:21px }
+}
+
+/* R-A · 送审版 */
+
+.brand-sign { color:#5550a5 }
+.head .wordmark { letter-spacing:.02em }
+.hero h1 { line-height:1.2; letter-spacing:-.05em; font-weight:560; margin-block:18px 25px }
+.hero .intro { max-width:20em; color:#3b465d }
+.hero .wrap { padding-block:91px }
+.hero { min-height:clamp(600px,46vw,790px) }
+.hero .actions { gap:24px }
+.hero .button { background:#403b87; padding-inline:24px }
+.hero .actions .link { color:#36356c }
+.products .section-head { margin-bottom:36px }
+.products h2,.labs h2,.media h2 { font-weight:560 }
+.product-tabs button { font-size:18px; text-align:left; padding:12px 16px; display:flex; flex-wrap:wrap; gap:6px 18px; align-items:baseline }
+.product-tabs button span { display:block; color:#595e80; font:400 15px var(--latin) }
+.product-tabs button[aria-pressed=true] { background:#f1f1fa }
+.product-tabs button:hover { color:#36288a }
+.inventory .specimen { aspect-ratio:1.9 }
+.inventory .specimen img { object-position:52% 62% }
+.inventory h3 { margin-bottom:17px; font-weight:550 }
+.inventory p:not(.kick) { max-width:24em; line-height:1.95 }
+.inventory .link { margin-top:23px }
+.labs img { height:auto; aspect-ratio:1.39; object-position:48% 54% }
+.labs .copy h2 { margin-block:14px 25px; font-size:clamp(31px,3.55vw,56px); line-height:1.24 }
+.labs .copy .link { margin-top:18px }
+.labs .milestones { margin-top:30px; display:flex; align-items:center; gap:14px; color:#464380; padding-right:12%; font-size:15px }
+.milestones i { height:1px; background:#a19fc9; flex:1; min-width:14px }
+.media .section-head { margin-bottom:44px }
+.briefs { grid-template-columns:1.2fr 1fr; column-gap:clamp(24px,5vw,75px) }
+.media-feature figcaption { padding-top:23px }
+.media-feature h3 { font-size:clamp(23px,1.9vw,32px) }
+.guide { min-height:360px }
+.guide-body p { padding-bottom:10px }
+.tour-copy { margin-top:24px; display:flex; align-items:baseline; gap:18px; color:#3f4274 }
+.tour-copy strong { font:300 clamp(44px,4.7vw,69px)/1 var(--latin); font-variant-numeric:tabular-nums }
+.tour-copy span { font-size:16px; line-height:1.65 }
+.service { margin-top:44px }
+@media(max-width:980px){.head .navline,.head .external{display:none}.head .mobilemenu{display:block}.product-tabs button{display:block;text-align:center}.product-tabs button span{font-size:13px;margin-top:6px}.labs .milestones{padding:0}.hero::after{background:linear-gradient(90deg,#fafafd,#f9f9fbe3 34%,#f9f9fb10 95%)}.hero .intro{max-width:17em}}
+@media(max-width:740px){.hero .wrap{padding:55px 0 50px}.inventory,.labs .wrap,.briefs,.service{grid-template-columns:1fr}.briefs{gap:44px}.labs img{aspect-ratio:1.65}.product-tabs button{font-size:16px;padding:10px 3px}.product-tabs button span{display:none}.service{gap:17px}.guide{min-height:260px}.tour-copy strong{font-size:40px}}
+@media(max-width:630px){.hero{min-height:0}.hero h1{margin-block:12px 18px;font-size:clamp(39px,11.9vw,60px)}.hero .wrap{padding:41px 0 24px}.hero .intro{max-width:24em}.hero>img{height:auto;aspect-ratio:1.45;object-position:88% 51%}.hero .actions{gap:4px 17px}.hero .button{padding-inline:14px}.hero .actions a{font-size:15px}.media .section-head{margin-bottom:25px}.tour-copy{gap:14px}.tour-copy span{font-size:14px}.inventory .link{margin-top:13px}}
+
+</style>
+<body id="top">
+<a class="skip" href="#main">跳到正文</a>
+<header class="head"><div class="wrap">
+  <a class="wordmark" href="#top"><svg class="brand-sign" viewBox="0 0 44 40" aria-hidden="true"><path d="M5 30C21 3 44-3 36 17 27 38 3 44 7 26 12 7 37 24 40 32" stroke="currentColor" fill="none" stroke-width="4.8" stroke-linecap="round"/></svg>瑞来新材料</a>
+  <nav class="navline" aria-label="主导航"><a href="#products">产品与服务</a><a href="#technical">技术实力</a><a href="#media">媒体中心</a><a href="#tour">厂区导览</a><a href="#responsibility">社会责任</a></nav>
+  <a class="external" href="#contact">联系我们</a>
+  <details class="mobilemenu"><summary>菜单</summary><nav aria-label="移动主导航"><a href="#products">产品与服务</a><a href="#technical">技术实力</a><a href="#media">媒体中心</a><a href="#tour">厂区导览</a><a href="#responsibility">社会责任</a><a href="#contact">联系我们</a></nav></details>
+</div></header>
+<main id="main">
+  <section class="hero">
+    <div class="wrap"><p class="kick">瑞来新材料（山东）有限公司</p><h1>从一片晶体<br>走近瑞来</h1><p class="intro">从顺酐到碳五，走进实验室和生产园区，了解瑞来的四类产品。</p><div class="actions"><a class="button" href="#products">查看产品家族 <span aria-hidden="true">↓</span></a><a class="link" href="#tour">看厂区导览</a></div></div>
+    <img src="../assets/ra-daylab.webp" alt="白昼实验台上的玻璃容器与结晶形态示意"><p class="caption">实验场景示意</p>
+  </section>
+  <section class="wrap pad products" id="products">
+    <header class="section-head"><h2>产品家族</h2><p class="muted">选择产品，查看名称、形态与公开资料。</p></header>
+    <div data-choices>
+      <div class="product-tabs"><button type="button" aria-pressed="true" aria-controls="product-ma">顺酐<span lang="en">Maleic anhydride</span></button><button type="button" aria-pressed="false" aria-controls="product-is">异丁烷<span lang="en">Isobutane</span></button><button type="button" aria-pressed="false" aria-controls="product-pr">丙烷<span lang="en">Propane</span></button><button type="button" aria-pressed="false" aria-controls="product-c5">碳五<span lang="en">C5</span></button></div>
+      <article class="inventory" id="product-ma"><figure class="specimen"><img src="../assets/ruilai-flakes.webp" alt="白色片状结晶与样品皿示意"><figcaption>片状外观示意</figcaption></figure><div><p class="kick" lang="en">Maleic anhydride</p><h3>顺酐</h3><p class="intro muted">又称马来酸酐。图中的片状结晶用于说明材料的外观，具体规格请参阅产品档案。</p><a class="link" href="http://sdrlxc.com/category_product/tscp/sg/">查看产品档案 <span aria-hidden="true">↗</span></a></div></article>
+      <article class="inventory" id="product-is" hidden><figure class="specimen"><span class="chemical">C₄H₁₀</span><figcaption>化学式</figcaption></figure><div><p class="kick" lang="en">Isobutane</p><h3>异丁烷</h3><p class="intro muted">按品名查阅产品介绍，规格与安全资料以核准文件为准。</p><a class="link" href="http://sdrlxc.com/category_product/tscp/ydw/">查看产品档案 <span aria-hidden="true">↗</span></a></div></article>
+      <article class="inventory" id="product-pr" hidden><figure class="specimen"><span class="chemical">C₃H₈</span><figcaption>化学式</figcaption></figure><div><p class="kick" lang="en">Propane</p><h3>丙烷</h3><p class="intro muted">由产品档案查找公开介绍与可核对的资料。</p><a class="link" href="http://sdrlxc.com/category_product/tscp/bw/">查看产品档案 <span aria-hidden="true">↗</span></a></div></article>
+      <article class="inventory" id="product-c5" hidden><figure class="specimen"><span class="chemical">C₅</span><figcaption>分类简称</figcaption></figure><div><p class="kick" lang="en">C5</p><h3>碳五</h3><p class="intro muted">按原站分类查看介绍，具体组成与适用条件以正式资料为准。</p><a class="link" href="http://sdrlxc.com/category_product/tscp/tw/">查看产品档案 <span aria-hidden="true">↗</span></a></div></article>
+    </div>
+  </section>
+  <section class="labs pad" id="technical"><div class="wrap">
+    <div class="copy"><p class="kick">技术与质量</p><h2>看一份样品<br>如何留下记录</h2><p class="intro muted">从样品的编号、观察到记录归档，了解技术人员如何把一次实验变成可以查阅的资料。</p><div class="milestones"><span>取样</span><i></i><span>观察</span><i></i><span>记录</span></div><a class="link" href="http://sdrlxc.com/category_jishu/list_jscx/">浏览技术创新 <span aria-hidden="true">↗</span></a></div>
+    <img src="../assets/ruilai-research.webp" alt="工作人员在洁净的空间中观察玻璃实验器具的示意">
+  </div></section>
+  <section class="wrap pad media" id="media">
+    <header class="section-head"><h2>实验室与园区</h2><p class="note">媒体与导览示例</p></header>
+    <div class="briefs">
+      <div>
+        <figure class="media-feature"><img src="../assets/ruilai-vials.webp" alt="手套与成列的玻璃样品瓶，化工实验场景示意"><figcaption><p class="kick">公司新闻</p><h3>给每一份样品一个名字</h3><p class="muted">从样品瓶上的一枚标签，了解一次实验的来龙去脉。</p></figcaption></figure>
+        <div class="story-items">
+        <details class="story-item"><summary><small>企业专题</small><strong>认识顺酐与它的应用问题</strong><i class="expand" aria-hidden="true"></i></summary><p>对照产品名称和公开资料，读懂产品档案中的常用表述。</p></details>
+        <details class="story-item" id="responsibility"><summary><small>社会责任</small><strong>从安全、环保与质量看现场</strong><i class="expand" aria-hidden="true"></i></summary><p>安全、环境与质量，是从不同角度了解园区的三条线索。</p></details>
+      </div><a class="link" href="http://sdrlxc.com/category_news/">媒体中心 <span aria-hidden="true">↗</span></a></div>
+      <div id="tour">
+        <div class="guide"><img src="../assets/ruilai-park.webp" alt="现代化化工厂园区概览示意"><h3>厂区漫游</h3><p>园区日景 · 合成示意</p></div><div class="tour-copy"><strong>360°</strong><span>从园区全景出发，<br>沿着一条路线认识生产现场。</span></div>
+        <details class="guide-body"><summary class="link">查看导览方案 <span aria-hidden="true">+</span></summary><p>本图为场景示意。全景素材核准后提供手动加载、热点目录与键盘操作。保留静态导览和文字地址供低带宽用户使用。</p></details>
+      </div>
+    </div>
+    <div class="service"><h3>业务与联系</h3><ul class="services-line">
+      <li><a href="http://sdrlxc.com/category_product/cpjg/">产品价格</a></li><li><a href="http://sdrlxc.com/category_product/ylcg/">原料采购</a></li><li><a href="http://sdrlxc.com/category_product/wzcg/">物资采购</a></li><li><a href="http://sdrlxc.com/category_rencai/">人才战略</a></li><li><a href="http://sdrlxc.com/contactus/">联系我们</a></li>
+    </ul></div>
+  </section>
+</main>
+<footer class="tail" id="contact"><div class="wrap">
+  <div class="tail-grid">
+    <div class="tail-brand"><a class="wordmark" href="#top">瑞来新材料</a></div>
+    <nav aria-label="认识瑞来"><strong>认识瑞来</strong><a href="http://sdrlxc.com/category_about/jianjie/">公司简介</a><a href="#technical">技术实力</a><a href="#responsibility">社会责任</a></nav>
+    <nav aria-label="产品服务"><strong>产品服务</strong><a href="#products">产品档案</a><a href="http://sdrlxc.com/category_product/cpjg/">产品价格</a><a href="http://sdrlxc.com/category_product/">采购与服务</a></nav>
+    <nav aria-label="媒体与联系"><strong>媒体与联系</strong><a href="#media">媒体中心</a><a href="#tour">厂区漫游</a><a href="http://sdrlxc.com/contactus/">联系我们</a></nav>
+  </div>
+  <div class="tail-meta"><span>设计提案 · 标志为示意，图像为合成素材，报道为示例</span><a href="../index.html">六套方向对比</a></div>
+</div></footer>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>瑞来新材料｜曲面与晶体</title>
+<link rel="stylesheet" href="../site.css">
+<style>
+body { --canvas:#f3f2fb; --ink:#1d2061; --muted:#4e5477; --rule:#bfc0df; --accent:#322eb7; --tail-bg:#171949; --tail-ink:#f2f5ff; --wrap:min(calc(100% - 106px),1160px) }
+.rail { position:fixed; inset:0 auto 0 0; width:217px; z-index:2; background:#f4f2fc; border-right:1px solid #bfc0df; display:flex; flex-direction:column; justify-content:space-between; gap:20px; padding:33px 23px 23px; overflow-y:auto }
+.rail .wordmark { flex-direction:column; align-items:flex-start; gap:15px; font-weight:840; font-size:23px; letter-spacing:.015em }
+.rail .emblem { background:#332fc2; color:#fff; border:0; width:32px; height:32px; border-radius:50% 50% 0 50%; transform:rotate(-16deg) }
+.rail .emblem::after { content:""; border:0; border-top:2px solid #fff; width:18px; height:0; transform:rotate(-36deg) }
+.rail .nav { gap:0; display:grid; margin-top:43px; border-top:1px solid var(--rule) }
+.rail .nav a { min-height:51px; border-bottom:1px solid var(--rule); display:flex; align-items:center; justify-content:space-between; font-weight:650; font-size:15px }
+.rail .nav a:hover,.rail .company:hover { text-decoration:underline; text-underline-offset:5px }
+.rail .company { font-size:14px; display:block; font-weight:620 }
+.rail .mobilemenu { display:none }
+.stage { margin-left:217px }
+.hero { background:#0c1159; color:#f4f5ff; position:relative; isolation:isolate; min-height:684px; display:flex; align-items:center; overflow:hidden }
+.hero img,.hero::after { position:absolute; inset:0; width:100%; height:100%; z-index:-2 }
+.hero img { object-position:53% center }
+.hero::after { content:""; z-index:-1; background:linear-gradient(90deg,#0a0b52ee 0%,#111451b8 31%,#0a0b5241 47%,transparent 67%) }
+.hero .kick { color:#c6d6ff }
+.hero h1 { font-size:clamp(2.7rem,6.3vw,5.35rem); line-height:1.08; font-weight:770; letter-spacing:-.065em; margin:17px 0 22px }
+.hero .intro { max-width:19em; color:#e4e7fb }
+.hero .button { margin-top:24px; background:#e6e7ff; color:#221d73; border-color:#e6e7ff; min-width:170px }
+.hero .caption { position:absolute; bottom:18px; right:26px; font-size:13px; background:#141b62e0; color:#e5ebff; padding:3px 8px }
+.exhibits { background:#f3f2fb }
+.exhibits .section-head { border-bottom:1px solid #bfc0df; padding-bottom:28px; margin-bottom:30px }
+.exhibits .section-head .intro { max-width:22em; color:#505174 }
+.floor { display:grid; grid-template-columns:minmax(0,1.48fr) minmax(0,1fr); gap:27px }
+.focus-work { display:flex; flex-direction:column; justify-content:flex-end; position:relative; isolation:isolate; padding:30px; min-height:410px; background:#3529a3; color:#fff; overflow:hidden }
+.focus-work img,.focus-work::after { position:absolute; inset:0; z-index:-2 }
+.focus-work::after { content:""; z-index:-1; background:linear-gradient(0deg,#1c1969f8,#22297445 66%,transparent) }
+.focus-work h3 { font-size:clamp(2rem,4.35vw,3.8rem); margin:4px 0 8px; letter-spacing:-.04em }
+.focus-work p { color:#ebeaff }
+.focus-work .link { align-self:flex-start; margin-top:5px }
+.other { display:grid; border-top:1px solid #bfc0df; align-content:stretch }
+.other a { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 10px; align-content:center; min-height:108px; padding:14px 0; border-bottom:1px solid #bfc0df }
+.other strong { font-size:clamp(1.6rem,3vw,2.6rem); line-height:1.2; font-weight:680 }
+.other small { display:block; grid-column:1/-1; margin-top:8px; color:#4d4d78 }
+.other a:hover strong { text-decoration:underline; text-underline-offset:6px }
+.other .chev { align-self:center; color:#342bb1 }
+.work { background:#2f2ab0; color:#f4f4fd }
+.work .wrap { display:grid; grid-template-columns:minmax(0,1.38fr) minmax(0,1fr); gap:clamp(26px,5vw,69px); align-items:center }
+.work .copy p { max-width:20em }
+.work h2 { margin:10px 0 15px; font-size:clamp(2rem,4.05vw,3.8rem); line-height:1.08 }
+.work .link { margin-top:13px }
+.work img { height:auto; aspect-ratio:1.46; object-position:61% 49%; border:1px solid #b6b2ef }
+.work figcaption { font-size:13px; padding-top:9px; color:#eeedfe }
+.work .index-links { border-top:1px solid #aaa4e7; display:flex; flex-wrap:wrap; gap:0 13px; margin-top:18px }
+.work .index-links a { min-height:42px; display:inline-flex; gap:9px; align-items:center; font-weight:620; text-decoration:underline; text-underline-offset:4px }
+.media .section-head { margin-bottom:29px }
+.media .section-head h2 { font-size:clamp(2rem,4.5vw,4.1rem) }
+.media-grid { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); align-items:stretch; gap:31px }
+.map { position:relative; isolation:isolate; min-height:320px; overflow:hidden; padding:24px; display:flex; flex-direction:column; justify-content:flex-end; color:#fff; background:#334f73 }
+.map img,.map::after { position:absolute; inset:0; z-index:-2 }
+.map::after { content:""; z-index:-1; background:linear-gradient(0deg,#121d4cef,#1224462d 72%,transparent) }
+.map h3 { font-size:clamp(1.6rem,3vw,2.55rem); margin:6px 0 10px }
+.map p { color:#e9ecfc }
+.map .link { align-self:flex-start }
+.news-list .story-item summary { grid-template-columns:1fr auto; row-gap:6px }.news-list .story-item small { grid-column:1/-1 }
+.news-list .story-item p { padding-left:0 }
+.service { background:#e6e4f8; padding:24px 24px 16px; margin-top:38px }
+.service h3 { font-size:22px; margin-bottom:9px }
+.service a { text-decoration:underline; text-underline-offset:4px }
+.tail-grid { grid-template-columns:1.28fr 1fr 1fr 1fr; gap:21px }
+@media(max-width:1020px) {
+  body { --wrap:calc(100% - 64px) }.rail { position:relative; inset:auto; display:flex; overflow:visible; width:100%; min-height:68px; padding:10px 32px; flex-direction:row; align-items:center; border-right:0; border-bottom:1px solid var(--rule) }
+  .rail > div:first-child { display:contents }.rail .wordmark { flex-direction:row; align-items:center }.rail .nav,.rail .company { display:none }.rail .mobilemenu { display:block }.stage { margin-left:0 }
+  .hero { min-height:555px }
+}
+@media(max-width:650px) {
+  body { --wrap:calc(100% - 36px) }.rail { padding-inline:18px; gap:10px }.rail .wordmark { font-size:20px; gap:10px }
+  .hero { min-height:530px }.hero img { object-position:52% 56% }.hero::after { background:linear-gradient(90deg,#0a0b52f5,#11145abf 63%,#0a0b5244),linear-gradient(0deg,#0a0b5290,transparent) }.hero .caption { right:18px }
+  .floor,.work .wrap,.media-grid { grid-template-columns:1fr; gap:22px }
+  .work .copy { grid-row:1 }
+  .focus-work { min-height:300px; padding:20px }.other a { min-height:76px }
+  .media .map { padding:18px; min-height:270px }.tail-grid { grid-template-columns:1fr 1fr }
+}
+
+/* R-B · 送审版 */
+
+.brand-sign { color:#3930b1; width:48px; height:42px }
+.rail .nav a { font-weight:530; min-height:54px }
+.rail .nav a span { color:#6966ae }
+.rail .nav a:hover { color:#362b9d }
+.rail .company { border-top:1px solid var(--rule); padding-top:18px }
+.hero { min-height:clamp(668px,51vw,880px) }
+.hero img { object-position:50% 54% }
+.hero h1 { font-size:clamp(50px,6.3vw,112px); letter-spacing:-.049em; line-height:1.15; margin-block:15px 26px }
+.hero .intro { max-width:17em }
+.hero .kick { color:#d6ddff }
+.focus-work { padding:clamp(26px,3.2vw,53px); min-height:clamp(370px,31.5vw,522px) }
+.focus-work h3 { font-size:clamp(42px,4vw,64px) }
+.focus-work img { object-position:center 47% }
+.other { display:grid; grid-template-rows:repeat(3,1fr) }
+.other a { padding-left:13px }
+.other a:hover { background:#e6e4fa }
+.other .chev { font-size:28px; font-weight:300; align-self:center }
+.work { position:relative; isolation:isolate; overflow:hidden; background:#131669; padding:0 }
+.work .wrap { display:grid; grid-template-columns:1fr 1fr; gap:7%; min-height:clamp(440px,36vw,632px) }
+.work .copy { grid-column:1; grid-row:1; padding:78px 0 }
+.work figure { margin:0; grid-row:1; grid-column:2; position:absolute; inset:0 0 0 43%; z-index:-1 }
+.work img { height:100%; width:100%; object-position:50% 47%; border:0; mask-image:linear-gradient(to right,transparent 0%,#000 24%) }
+.work figcaption { position:absolute; bottom:14px; right:22px; padding:6px 12px; background:#0c105a; color:#d7d6ff }
+.work h2 { line-height:1.19; font-weight:560; margin:17px 0 24px }
+.work .copy p { color:#dedfff }
+.work .index-links { gap:0 24px; margin-top:32px; padding-top:10px; border-color:#9299e0 }
+.tour-wide { min-height:clamp(444px,37vw,740px); position:relative; isolation:isolate; color:#fff; display:flex; align-items:flex-end; padding-block:62px; background:#111650 }
+.tour-wide>img,.tour-wide::after { position:absolute; inset:0; width:100%; height:100%; z-index:-2 }
+.tour-wide::after { content:""; background:linear-gradient(0deg,#07102aeb,transparent 72%),linear-gradient(90deg,#05163886,transparent 68%); z-index:-1 }
+.tour-wide h2 { font-size:clamp(36px,4.6vw,78px); font-weight:550; margin-bottom:10px }
+.tour-wide .wrap { display:flex; justify-content:space-between; align-items:flex-end; gap:24px; flex-wrap:wrap }
+.tour-wide details { position:relative; width:min(100%,340px); border-block:1px solid #ffffff9e }
+.tour-wide summary { min-height:60px; display:flex; align-items:center; justify-content:space-between; gap:16px; font-size:17px }
+.tour-wide summary::after { content:"+"; font-size:24px }
+.tour-wide details[open] { background:#0e1847db; padding:0 16px 14px }
+.tour-wide details[open] summary::after { content:"−" }
+.tour-wide ol { margin:0 0 12px; padding-left:24px }
+.tour-wide small { font-size:14px; line-height:1.6 }
+.media { display:grid; grid-template-columns:.88fr 1.15fr; gap:0 6%; align-items:start }
+.media .section-head { display:block }
+.media .section-head h2 { margin-bottom:12px; font-weight:550; font-size:clamp(32px,3.5vw,55px) }
+.news-list .story-item summary { min-height:85px; padding-block:20px }
+.news-list .story-item strong { font-size:clamp(18px,1.6vw,24px); font-weight:540 }
+.news-list .story-item small { color:#524fa0 }
+.news-list .link { margin-top:18px }
+#business { grid-column:1/-1; padding:30px 0 0; background:transparent; margin-top:60px; display:flex; align-items:center; flex-wrap:wrap; gap:18px 56px; border-top:1px solid var(--rule) }
+#business h3 { margin-bottom:0 }
+@media (max-width:1020px){.hero{min-height:570px}.rail .brand-sign{width:36px;height:35px}.work figure{inset-inline-start:49%}.work img{object-position:47% 50%}.hero img{object-position:50% 50%}.work .wrap{gap:0}.work h2{font-size:34px}.media{gap:0 18px}.tour-wide .wrap{display:grid}}
+@media (max-width:710px){.work .wrap{display:flex;flex-direction:column;gap:0}.work .copy{order:-1;padding:50px 0 20px;width:100%}.work figure{position:relative;inset:auto;z-index:0;width:100%;padding-bottom:18px}.work img{mask-image:none;aspect-ratio:1.79;height:auto}.work figcaption{position:static;padding:10px 0;background:none}.media{display:block}.tour-wide{min-height:465px;padding-block:38px}.tour-wide>img{object-position:67% 50%}.other a{padding-left:0}.other .chev{font-size:23px}.hero h1{font-size:clamp(43px,11.9vw,62px)}#business{gap:11px}.hero{min-height:555px}.hero img{object-position:56% 50%}.hero::after{background:linear-gradient(90deg,#09094ff0,#0d135f87 62%,transparent),linear-gradient(0deg,#0d0e5150,transparent)}.hero .intro{max-width:15em}.guide-open{max-width:100%}}
+
+</style>
+<script src="../toggles.js" defer></script>
+<body id="top">
+<a class="skip" href="#main">跳到正文</a>
+<aside class="rail" aria-label="瑞来新材料导航">
+  <div>
+    <a class="wordmark" href="#top"><svg class="brand-sign" viewBox="0 0 44 40" aria-hidden="true"><path d="M5 30C21 3 44-3 36 17 27 38 3 44 7 26 12 7 37 24 40 32" stroke="currentColor" fill="none" stroke-width="4.8" stroke-linecap="round"/></svg><span>瑞来新材料<small lang="en">RUILAI MATERIALS</small></span></a>
+    <nav class="nav" aria-label="主导航"><a href="#products">产品档案 <span aria-hidden="true">›</span></a><a href="#technical">技术实力 <span aria-hidden="true">›</span></a><a href="#media">媒体中心 <span aria-hidden="true">›</span></a><a href="#tour">厂区漫游 <span aria-hidden="true">›</span></a><a href="#responsibility">社会责任 <span aria-hidden="true">›</span></a><a href="#contact">业务与联系 <span aria-hidden="true">›</span></a></nav>
+  </div>
+  <a class="company" href="http://sdrlxc.com/category_about/jianjie/">关于瑞来 ↗</a>
+  <details class="mobilemenu"><summary>菜单</summary><nav aria-label="移动主导航"><a href="#products">产品档案</a><a href="#technical">技术实力</a><a href="#media">媒体中心</a><a href="#tour">厂区漫游</a><a href="#responsibility">社会责任</a><a href="#contact">业务与联系</a></nav></details>
+</aside>
+<div class="stage">
+  <main id="main">
+    <section class="hero">
+      <img src="../assets/rb-crystal.webp" alt="一束折转的半透明晶体曲面，表达新材料的艺术概念">
+      <div class="wrap"><p class="kick">瑞来新材料</p><h1>材料的<br>另一种形态</h1><p class="intro">追随光的折射，从晶体的形态走进瑞来的产品世界。</p><a class="button" href="#products">探索产品档案 <span aria-hidden="true">↓</span></a></div>
+      <p class="caption">材料艺术图</p>
+    </section>
+    <section class="exhibits pad" id="products"><div class="wrap">
+      <header class="section-head"><h2>产品档案</h2><p class="intro">从顺酐、异丁烷、丙烷到碳五，按名称浏览四类产品。</p></header>
+      <div class="floor">
+        <article class="focus-work"><img src="../assets/ruilai-crystal.webp" alt="富有折射纹理的晶体意象，用于顺酐档案的场景示意"><p class="kick" lang="en">Maleic anhydride</p><h3>顺酐</h3><p>从产品形态与公开规格开始了解。</p><a class="link" href="http://sdrlxc.com/category_product/tscp/sg/">打开产品档案 <span aria-hidden="true">↗</span></a></article>
+        <nav class="other" aria-label="另外三类产品">
+          <a href="http://sdrlxc.com/category_product/tscp/ydw/"><strong>异丁烷</strong><span class="chev" aria-hidden="true">↗</span><small lang="en">Isobutane</small></a>
+          <a href="http://sdrlxc.com/category_product/tscp/bw/"><strong>丙烷</strong><span class="chev" aria-hidden="true">↗</span><small lang="en">Propane</small></a>
+          <a href="http://sdrlxc.com/category_product/tscp/tw/"><strong>碳五</strong><span class="chev" aria-hidden="true">↗</span><small lang="en">C5</small></a>
+        </nav>
+      </div>
+    </div></section>
+    <section class="work pad" id="technical"><div class="wrap">
+      <figure><img src="../assets/ruilai-optical.webp" alt="在夹具中的半透明材料试样与折射光影示意"><figcaption>光学试样 · 艺术示意</figcaption></figure>
+      <div class="copy"><p class="kick">技术与质量</p><h2>在光下，<br>观察材料</h2><p class="intro">一片试样，透过不同角度的光，呈现出不同的纹理。了解瑞来的技术创新与质量管理。</p><nav class="index-links" aria-label="技术资料去向"><a href="#products">材料档案</a><a href="http://sdrlxc.com/category_jishu/list_jscx/">技术创新 ↗</a><a href="http://sdrlxc.com/category_zeren/zlgl/">质量管理 ↗</a></nav></div>
+    </div></section>
+    <section id="tour" class="tour-wide">
+      <img src="../assets/ruilai-dusk.png" alt="蓝调时刻的工业园区与厂房，原创合成场景">
+      <div class="wrap"><div><h2>360° 厂区漫游</h2><p>园区夜景 · 合成示意</p></div>
+      <details class="guide-open" id="tour-note"><summary>查看导览路线</summary><ol><li>园区全景</li><li>生产装置与管廊</li><li>实验室与质量管理</li></ol><small>此处展示拟议路线。真实全景需另行拍摄并核准。</small></details></div>
+    </section>
+    <section class="wrap pad media" id="media">
+      <header class="section-head"><h2>瑞来纪事</h2><p class="note">媒体内容示例</p></header>
+      <div class="news-list"><div class="story-items">
+          <details class="story-item"><summary><small>公司新闻</small><strong>从控制室到生产现场的一天</strong><i class="expand" aria-hidden="true"></i></summary><p>一段随行记录，跟随不同岗位的工作人员观察园区的日常节奏。</p></details>
+          <details class="story-item"><summary><small>媒体专题</small><strong>从原料到材料的观察方法</strong><i class="expand" aria-hidden="true"></i></summary><p>薄片、晶体与光线，来自实验室的影像笔记。</p></details>
+          <details class="story-item" id="responsibility"><summary><small>社会责任</small><strong>现场安全、环保与质量</strong><i class="expand" aria-hidden="true"></i></summary><p>从环境管理、岗位协作和质量记录三个角度了解企业责任。</p></details>
+        </div><a class="link" href="http://sdrlxc.com/category_news/">媒体中心 <span aria-hidden="true">↗</span></a></div>
+
+      <div class="service" id="business"><h3>业务与联系</h3><ul class="inline-options"><li><a href="http://sdrlxc.com/category_product/cpjg/">产品价格</a></li><li><a href="http://sdrlxc.com/category_product/ylcg/">原料采购</a></li><li><a href="http://sdrlxc.com/category_product/wzcg/">物资采购</a></li><li><a href="http://sdrlxc.com/category_rencai/">人才战略</a></li><li><a href="http://sdrlxc.com/contactus/">联系我们</a></li></ul></div>
+    </section>
+  </main>
+  <footer class="tail" id="contact"><div class="wrap">
+    <div class="tail-grid">
+      <div class="tail-brand"><a class="wordmark" href="#top">瑞来新材料</a></div>
+      <nav aria-label="了解瑞来"><strong>了解瑞来</strong><a href="http://sdrlxc.com/category_about/jianjie/">公司简介</a><a href="#technical">技术实力</a><a href="#responsibility">社会责任</a></nav>
+      <nav aria-label="产品与业务"><strong>产品与业务</strong><a href="#products">产品档案</a><a href="#business">价格与采购</a><a href="http://sdrlxc.com/category_rencai/">人才战略</a></nav>
+      <nav aria-label="媒体联系"><strong>媒体与联系</strong><a href="#media">媒体中心</a><a href="#tour">厂区漫游</a><a href="http://sdrlxc.com/contactus/">联系我们</a></nav>
+    </div>
+    <div class="tail-meta"><span>设计提案 · 标志为示意，图像为合成素材，报道为示例</span><a href="../index.html">六套方向对比</a></div>
+  </div></footer>
+</div>
+</body>
+</html>

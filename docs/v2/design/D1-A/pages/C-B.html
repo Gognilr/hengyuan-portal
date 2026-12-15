@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>恒源碳材料｜开放材料档案</title>
+<link rel="stylesheet" href="../site.css">
+<script src="../toggles.js" defer></script>
+<style>
+body { --canvas:#f9fbfa; --ink:#18343d; --muted:#455e66; --rule:#bacbca; --accent:#176379; --tail-bg:#dceaea; --tail-ink:#18343d }
+.header { background:#f9fbfa; border-bottom:1px solid #cbdbdc }
+.header .wrap { min-height:80px; display:flex; align-items:center; justify-content:space-between; gap:14px }
+.header .wordmark { letter-spacing:.035em }
+.header .emblem { border:0; border-top:5px solid #266b80; border-bottom:5px solid #266b80; width:23px; height:23px; transform:skew(-17deg) }
+.header .emblem::after { border:0; border-top:2px solid #266b80; height:0; width:22px }
+.header .documents { padding-block:6px; min-height:42px; font-size:14px; letter-spacing:0; background:#e5efef; border:0 }
+.hero { position:relative; isolation:isolate; overflow:hidden; background:#e4eef0; text-align:center; padding:55px 18px 0; min-height:570px }
+.hero h1 { font-size:clamp(2.45rem,5.85vw,5.45rem); font-weight:660; letter-spacing:-.045em; margin:8px 0 13px }
+.hero .kick { margin-inline:auto }
+.hero .intro { margin:0 auto; color:#284b54 }
+.hero .actions { justify-content:center; margin:19px 0 0 }
+.hero .primary { background:#1f586c; border-color:#1f586c; color:#fff }
+.sample-stage { width:min(1050px,100%); margin:13px auto 0; position:relative; isolation:isolate }
+.sample-stage img { height:clamp(242px,30vw,418px); object-position:50% 70%; mix-blend-mode:multiply }
+.sample-stage figcaption { position:absolute; right:12px; bottom:10px; font-size:13px; color:#294c53; background:#e5f0ed; padding:2px 8px }
+.catalog { position:relative }
+.catalog .section-head { margin-bottom:29px }
+.switcher { display:flex; align-items:center; flex-wrap:wrap; gap:5px 25px; border-bottom:1px solid var(--rule) }
+.switcher button { border:0; border-block-end:3px solid transparent; min-height:53px; padding:8px 7px; background:transparent; color:var(--muted); font-weight:620 }
+.switcher [aria-pressed=true] { color:#124d62; border-color:#22738b }
+.catalog .data-table th,.catalog .data-table td { padding:13px 17px }
+.catalog .data-table thead { background:#e8f0f1 }
+.catalog .data-table tbody tr:hover { background:#edf3f4 }
+.catalog .data-table a { min-height:38px; display:inline-flex; align-items:center; text-decoration:underline; text-underline-offset:4px; font-weight:600 }
+.catalog .data-table td:nth-child(2) { color:var(--muted); font-size:15px }
+.catalog .data-table td:last-child { width:128px; font-size:14px; color:#285a69 }
+.compare { background:#dfeced }
+.compare .wrap { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.45fr); gap:clamp(35px,7vw,108px); align-items:center }
+.compare h2 { font-size:clamp(1.95rem,3.35vw,3.25rem); margin:10px 0 14px }
+.compare .photograph { --ratio:16/8.3; margin-top:22px }
+.sheet { background:#f9fbfa; border:1px solid #adbfbe; padding:18px 23px 20px }
+.sheet .kick { padding-bottom:13px; border-bottom:2px solid #266477 }
+.sheet .note { margin-top:13px }
+.publications .section-head { margin-bottom:30px }
+.mosaic { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,.9fr); gap:clamp(29px,5vw,75px) }
+.mosaic figure { align-self:start }
+.mosaic img { height:auto; aspect-ratio:16/8.5; object-position:50% 40% }
+.mosaic figcaption { margin-top:17px }
+.mosaic h3 { margin:4px 0 8px }
+.mosaic .link { color:#194f65 }
+.procure { border-top:1px solid var(--rule); margin-top:62px; padding-top:29px }
+.procure h3 { display:flex; align-items:center; margin-bottom:20px; font-size:25px }
+.procure nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px }
+.procure a { display:flex; align-items:center; background:#edf4f4; border-block-start:2px solid #387b88; min-height:65px; padding:11px 17px; font-weight:625 }
+.procure a:hover { text-decoration:underline; text-underline-offset:5px }
+@media(max-width:850px) {
+  .header .navline,.header .documents { display:none }.header .mobilemenu { display:block }.hero { min-height:0 }.hero .intro { max-width:25em }
+}
+@media(max-width:620px) {
+  .header .wrap { min-height:68px }.hero { padding-top:38px }.hero .actions { gap:9px }.sample-stage { margin-top:9px }.sample-stage img { height:210px }
+  .catalog .data-table th,.catalog .data-table td { padding:9px 5px; line-height:1.45 }
+  .catalog .data-table th { font-size:14px }.catalog .data-table td:nth-child(2) { font-size:13px }.catalog .data-table td:last-child { width:56px; font-size:13px }
+  .compare .wrap,.mosaic { grid-template-columns:1fr }.sheet { padding:13px }
+  .procure { margin-top:37px }.procure nav { grid-template-columns:1fr 1fr }.procure a { padding-inline:11px }
+}
+
+/* C-B · 送审版 */
+
+.header .brand-sign { color:#22677a; width:33px }
+.hero { background:#eff5f4; padding:clamp(46px,4vw,76px) 0 0; min-height:0 }
+.hero h1 { letter-spacing:-.047em; font-weight:610; line-height:1.24; margin:7px 0 11px }
+.hero .intro { padding:0 18px; max-width:38em }
+.hero .actions { margin-top:24px }
+.hero .actions .button { min-width:164px; gap:12px }
+.sample-stage { width:min(100%,1580px); margin:0 auto; isolation:auto }
+.sample-stage img { height:clamp(260px,27vw,452px); mix-blend-mode:multiply; object-position:50% 65%; mask-image:linear-gradient(to bottom,transparent,#000 25%,#000 86%,transparent) }
+.sample-stage figcaption { position:static; display:grid; grid-template-columns:repeat(5,1fr); justify-items:center; padding:0 3% 38px; background:none; color:#294952; font-size:15px; transform:translateY(-10px) }
+.sample-stage figcaption span::before { content:""; display:block; width:1px; height:21px; margin:0 auto 11px; background:#79a2a7 }
+#catalog { display:grid; grid-template-columns:minmax(0,.77fr) minmax(0,1.9fr); gap:48px }
+.catalog .section-head { display:block; margin:0 }
+.catalog .section-head h2 { font-weight:570; line-height:1.25; margin-bottom:21px; max-width:5em }
+.catalog .section-head p { max-width:17em }
+.catalog .section-head a { margin-top:23px; color:#195c72 }
+.catalog .data-table th,.catalog .data-table td { padding:10px 14px }
+.catalog .data-table td:last-child { width:103px }
+.catalog tbody th { font-weight:580 }
+.catalog tr:focus-within { background:#ebf2f4 }
+.sheet { border:0; padding:30px; background:#fcfdfc; border-top:3px solid #246471 }
+.sheet .kick { border-bottom:1px solid #adc3c6; font-size:17px }
+.sheet .data-table { font-family:var(--latin),var(--sans); font-size:16px; width:100% }
+.sheet .data-table th,.sheet .data-table td { padding:16px 6px }
+.sheet .data-table tr :nth-child(n+3) { text-align:right; white-space:nowrap }
+.sheet .data-table td:nth-child(2) { white-space:nowrap }
+.sheet .data-table small { display:block; font-weight:400; font-size:13px; color:#486165 }
+.sheet .note { line-height:1.65; margin-bottom:8px }
+.compare .photograph img { height:auto }
+.publications .section-head h2,.compare h2 { font-weight:570 }
+.mosaic { align-items:start; min-height:0 }
+#research { display:grid; grid-template-rows:auto auto }
+#research img { width:100%; height:auto; aspect-ratio:16/8.75; object-position:50% 45% }
+#research figcaption { margin-top:0; padding-top:23px }
+#research h3 { margin:6px 0 12px }
+.mosaic .story-item summary { min-height:94px; grid-template-columns:1fr auto; row-gap:3px; padding-block:20px }
+.mosaic .story-item small { grid-column:1/-1; color:#2d6874 }
+.mosaic .story-item p { padding-left:0 }
+.procure { clear:both; margin-top:clamp(50px,6.3vw,94px); padding-top:36px; border-top:1px solid #94adb1 }
+.procure a { min-height:76px }
+@media(max-width:980px){#catalog{grid-template-columns:1fr;gap:21px}.catalog .section-head h2,.catalog .section-head p{max-width:none}.header .navline,.header .documents{display:none}.header .mobilemenu{display:block}.compare .wrap{grid-template-columns:1fr 1.6fr;gap:23px}.sheet{padding:18px}}
+@media(max-width:750px){.hero h1{font-size:clamp(30px,8.7vw,55px);padding:5px 10px}.hero .actions .button{min-width:0}.sample-stage img{height:auto;aspect-ratio:2.24;object-position:center bottom}.sample-stage figcaption{padding:0 2.5% 16px;transform:none;font-size:12px}.sample-stage figcaption span::before{height:10px;margin-bottom:6px}.compare .wrap,.mosaic{grid-template-columns:1fr;gap:28px}.sheet{padding:15px}.compare .photograph{margin-top:20px}.sheet .data-table{font-size:14px}.sheet .data-table th,.sheet .data-table td{padding:14px 4px}.catalog .data-table th,.catalog .data-table td{padding:11px 5px}.catalog .data-table td:last-child{width:66px}.procure nav{grid-template-columns:1fr 1fr}.procure a{min-height:62px;padding-inline:12px}.catalog .section-head a{margin-top:10px}.mosaic .story-item summary{min-height:73px}.hero .intro{max-width:23em}.catalog .section-head h2{margin-bottom:8px}.sheet .note{font-size:13px}}
+@media(max-width:450px){.sheet .data-table{table-layout:fixed}.sheet .data-table tr :nth-child(1){width:32%}.sheet .data-table tr :nth-child(2){width:22%}.sheet .data-table tr :nth-child(n+3){width:23%}.sheet .data-table th,.sheet .data-table td{font-size:13px;padding:12px 2px}.catalog .data-table td:nth-child(2){font-size:13px}.hero .kick{font-size:13px}.sheet{padding:12px}.sample-stage figcaption{font-size:11px}}
+
+</style>
+<body id="top">
+<a class="skip" href="#main">跳到正文</a>
+<header class="header"><div class="wrap">
+  <a class="wordmark" href="#top"><svg class="brand-sign" viewBox="0 0 44 40" aria-hidden="true"><path fill="currentColor" d="M2 12 22 2l20 10-20 10L2 12Zm0 8 5-2.5 15 7.4 15-7.4 5 2.5-20 10Zm0 8 5-2.5 15 7.4 15-7.4 5 2.5-20 10Z"/></svg>恒源碳材料</a>
+  <nav class="navline" aria-label="主导航">
+    <details class="navdrop"><summary>材料目录</summary><nav aria-label="材料目录入口"><a href="#catalog" data-select="name-b">按品名查找</a><a href="#catalog" data-select="use-b">按用途查找</a><a href="#parameters">规格对照</a></nav></details>
+    <a href="#research">碳材料研究院</a><a href="#news">新闻与公示</a><a href="#procurement">采购中心</a><a href="#contact">销售与联系</a>
+  </nav>
+  <a class="button documents" href="#parameters">技术资料 <span aria-hidden="true">↗</span></a>
+  <details class="mobilemenu"><summary>菜单</summary><nav aria-label="移动主导航"><a href="#catalog">材料目录</a><a href="#parameters">技术资料</a><a href="#research">碳材料研究院</a><a href="#news">新闻与公示</a><a href="#procurement">采购中心</a><a href="#contact">销售与联系</a><a href="https://en.hytcl.cn/" lang="en">English</a></nav></details>
+</div></header>
+<main id="main">
+  <section class="hero">
+    <p class="kick">恒源碳材料产品中心</p><h1>从样品读懂碳材料</h1><p class="intro">按品名查规格，按用途找材料。浏览八类产品和检测资料。</p>
+    <div class="actions"><a class="button primary" href="#catalog" data-select="name-b">按品名查找</a><a class="button" href="#catalog" data-select="use-b">按用途查找</a></div>
+    <figure class="sample-stage"><img src="../assets/cb-samples.webp" alt="白色展台上的块料、粉体、毡材、颗粒和石墨试样示意"><figcaption aria-label="材料形态示意"><span>块材</span><span>粉体</span><span>毡材</span><span>颗粒</span><span>柱状试样</span></figcaption></figure>
+  </section>
+  <section id="catalog" class="wrap pad catalog">
+    <header class="section-head"><h2>材料目录</h2><p class="muted">从产品类别进入资料页。需要比较两份资料时，先核对指标、方法和单位。</p><a href="#parameters" class="link">查看规格对照 ↓</a></header>
+    <div data-choices>
+      <div class="switcher"><button aria-pressed="true" type="button" aria-controls="name-b">按品名查找</button><button aria-pressed="false" type="button" aria-controls="use-b">按用途查找</button></div>
+      <div id="name-b">
+        <table class="data-table" aria-label="八类材料">
+          <thead><tr><th scope="col">产品分类</th><th scope="col">分类说明</th><th scope="col">产品目录</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">针状焦（生焦）</th><td>生焦品种与原料说明</td><td><a href="https://www.hytcl.cn/SALE/PRODUCT/zzj1/" aria-label="查看针状焦生焦目录">查看 ↗</a></td></tr>
+            <tr><th scope="row">针状焦（熟焦）</th><td>煅后产品与检测指标</td><td><a href="https://www.hytcl.cn/SALE/PRODUCT/zzj2/" aria-label="查看针状焦熟焦目录">查看 ↗</a></td></tr>
+            <tr><th scope="row">针状焦（其他副产品）</th><td>其他副产品分类</td><td><a href="https://www.hytcl.cn/SALE/PRODUCT/zzj3/" aria-label="查看针状焦其他副产品目录">查看 ↗</a></td></tr>
+            <tr><th scope="row">化工产品</th><td>化工产品名称与说明</td><td><a href="https://www.hytcl.cn/SALE/PRODUCT/hgcp1/" aria-label="查看化工产品目录">查看 ↗</a></td></tr>
+            <tr><th scope="row">中间相沥青</th><td>沥青类产品资料</td><td><a href="https://www.hytcl.cn/SALE/PRODUCT/zjxlq/" aria-label="查看中间相沥青目录">查看 ↗</a></td></tr>
+            <tr><th scope="row">等静压石墨</th><td>块材与石墨制品</td><td><a href="https://www.hytcl.cn/SALE/PRODUCT/djysm/" aria-label="查看等静压石墨目录">查看 ↗</a></td></tr>
+            <tr><th scope="row">碳纤维毡</th><td>毡材系列</td><td><a href="https://www.hytcl.cn/SALE/PRODUCT/txwz/" aria-label="查看碳纤维毡目录">查看 ↗</a></td></tr>
+            <tr><th scope="row">负极材料</th><td>电池负极材料</td><td><a href="https://www.hytcl.cn/SALE/PRODUCT/fjcl/" aria-label="查看负极材料目录">查看 ↗</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="use-b" hidden><table class="data-table" aria-label="按用途查材料">
+        <thead><tr><th scope="col">用途</th><th scope="col">材料线索</th><th scope="col">原站资料</th></tr></thead>
+        <tbody><tr><th scope="row">石墨电极与接头</th><td>油系针状焦、接头焦</td><td><a href="https://www.hytcl.cn/jiance/" aria-label="查看石墨电极与接头检测资料">查看 ↗</a></td></tr><tr><th scope="row">电池负极</th><td>负极材料产品系列</td><td><a href="https://www.hytcl.cn/SALE/PRODUCT/fjcl/" aria-label="查看电池负极产品目录">查看 ↗</a></td></tr></tbody>
+      </table><p class="note">用途示例，正式目录由核准的产品关系生成。</p></div>
+    </div>
+  </section>
+  <section id="parameters" class="compare pad"><div class="wrap">
+    <div><p class="kick">技术资料</p><h2>规格对照</h2><p class="muted">横向比较两个样本，先确认单位和检测方法一致。</p><figure class="photograph"><img src="../assets/carbon-shapes.webp" alt="圆柱与棱柱形状的石墨类试样示意"></figure></div>
+    <div class="sheet">
+      <p class="kick">示范样本对照表（虚构数据）</p>
+      <table class="data-table">
+        <thead><tr><th scope="col">检测项目</th><th scope="col">单位</th><th scope="col">样本 A</th><th scope="col">样本 B</th></tr></thead>
+        <tbody>
+        <tr><th scope="row">指标一<small>方法 A</small></th><td>U₁</td><td>0</td><td>未提供</td></tr>
+        <tr><th scope="row">指标二<small>方法 B</small></th><td>U₂</td><td>≤ 2</td><td>1–3</td></tr>
+        <tr><th scope="row">指标三<small>方法 C</small></th><td>U₃</td><td>3.20</td><td>3.05</td></tr>
+        </tbody>
+      </table>
+      <p class="note">单位、数值与方法仅供阅读演示。实际产品以正式检测报告为准。</p>
+      <a class="link" href="https://www.hytcl.cn/jiance/">检测报告 <span aria-hidden="true">↗</span></a>
+    </div>
+  </div></section>
+  <section id="news" class="wrap pad publications">
+    <header class="section-head"><h2>研究院与企业动态</h2><p class="note">选稿示例</p></header>
+    <div class="mosaic">
+      <figure id="research"><img src="../assets/carbon-research.webp" alt="佩戴防护眼镜的研究人员操作仪器的场景示意"><figcaption><p class="kick">碳材料研究院</p><h3>在显微镜下，观察材料的纹理</h3><p class="muted">从制样到观察，了解研究人员如何记录材料的微观结构。</p><a class="link" href="https://www.hytcl.cn/TECH/ACADEMY/">浏览研究方向 <span aria-hidden="true">↗</span></a></figcaption></figure>
+      <div class="story-items">
+        <details class="story-item"><summary><small>公司新闻</small><strong>从现场到实验室的材料记录</strong><i class="expand" aria-hidden="true"></i></summary><p>从样本标签与批次出发，阅读一份材料的观察记录。</p></details>
+        <details class="story-item"><summary><small>技术与服务</small><strong>怎样对照两份产品资料</strong><i class="expand" aria-hidden="true"></i></summary><p>先核对材料、条件与单位，再比较同一指标。</p></details>
+        <details class="story-item"><summary><small>公示公告</small><strong>按发布日期查公开公告</strong><i class="expand" aria-hidden="true"></i></summary><p>按发布日期查找公告及随附资料。</p></details>
+      </div>
+    </div>
+    <div id="procurement" class="procure"><h3>采购中心</h3><nav aria-label="采购四个方向"><a href="https://www.hytcl.cn/PURCHASE/MATERIAL/">原料采购 <span class="chev" aria-hidden="true">↗</span></a><a href="https://www.hytcl.cn/PURCHASE/GOODS/">物资采购 <span class="chev" aria-hidden="true">↗</span></a><a href="https://www.hytcl.cn/PURCHASE/CAIGOU/">采购招投标 <span class="chev" aria-hidden="true">↗</span></a><a href="https://www.hytcl.cn/PURCHASE/COOPERATE/">交流合作 <span class="chev" aria-hidden="true">↗</span></a></nav></div>
+  </section>
+</main>
+<footer class="tail" id="contact"><div class="wrap">
+  <div class="tail-grid">
+    <div class="tail-brand"><a class="wordmark" href="#top">恒源碳材料</a></div>
+    <nav aria-label="产品"><strong>找材料</strong><a href="#catalog" data-select="name-b">按品名查找</a><a href="#catalog" data-select="use-b">按用途查找</a><a href="#parameters">技术资料</a></nav>
+    <nav aria-label="公司"><strong>了解企业</strong><a href="https://www.hytcl.cn/ABOUT/">企业简介</a><a href="#research">碳材料研究院</a><a href="#news">新闻与公示</a></nav>
+    <nav aria-label="服务"><strong>业务与联系</strong><a href="#procurement">采购中心</a><a href="https://www.hytcl.cn/SALE/BUY/">产品咨询</a><a href="https://www.hytcl.cn/CONTACT/">联系方式</a><a href="https://en.hytcl.cn/" lang="en">English</a></nav>
+  </div>
+  <div class="tail-meta"><span>设计提案 · 标志为示意，图像为合成素材，报道为示例</span><a href="../index.html">六套方向对比</a></div>
+</div></footer>
+</body>
+</html>

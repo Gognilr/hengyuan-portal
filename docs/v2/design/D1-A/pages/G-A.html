@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>恒源股份｜产业地平线</title>
+<link rel="stylesheet" href="../site.css">
+<style>
+body { --canvas:#faf9f5; --ink:#152838; --muted:#4b5e68; --rule:#c7ced0; --tail-bg:#102435; --accent:#9a7040 }
+.utility { background:#142b3d; color:#e6ebeb; font-size:13px }
+.utility .wrap { min-height:36px; display:flex; align-items:center; justify-content:space-between; gap:12px }
+.utility a { color:inherit; text-decoration:underline; text-underline-offset:3px }
+.head { background:#fcfcfa; color:#183044 }
+.head-inner { min-height:82px; display:flex; justify-content:space-between; align-items:center; gap:30px }
+.head .emblem { color:#7e623c }
+.hero { position:relative; isolation:isolate; min-height:612px; display:flex; flex-direction:column; justify-content:flex-end; color:#fff; background:#11283d }
+.hero > img, .hero::after { position:absolute; inset:0; width:100%; height:100%; z-index:-2 }
+.hero > img { object-position:58% 57% }
+.hero::after { content:""; z-index:-1; background:linear-gradient(90deg,#0a2032e8, #0b21338c 43%,#0b213300 79%),linear-gradient(0deg,#0c2233a5,transparent 31%) }
+.hero-copy { padding:103px 0 77px }
+.hero .kick { display:inline-block; border-top:2px solid #e2bd81; padding-top:12px; color:#f1d7a9 }
+.hero h1 { margin:19px 0 22px; font-size:clamp(2.65rem,6.2vw,5.45rem); letter-spacing:-.04em; font-weight:720; line-height:1.08 }
+.hero p { color:#e8edee }
+.hero .button { background:#f7f3e9; color:#152b3c; margin-top:29px; border-color:#f7f3e9 }
+.hero-strip { border-top:1px solid #b6c3ce80; background:#0e2339a6 }
+.hero-strip .wrap { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
+.hero-strip a { min-height:70px; display:flex; align-items:center; gap:8px; padding:0 20px; border-right:1px solid #b6c3ce70; font-size:16px; font-weight:600 }
+.hero-strip a:first-child { border-left:1px solid #b6c3ce70 }
+.hero-strip a:hover { background:#1d3f54 }
+.head-label { color:#765431; font-size:15px; font-weight:700; display:block; margin-bottom:10px }
+.sectors { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:42px; align-items:stretch }
+.sector-main { position:relative; min-height:420px; isolation:isolate; display:flex; align-items:flex-end; color:white; padding:34px; background:#213846 }
+.sector-main img,.sector-main::after { position:absolute; inset:0; z-index:-2 }
+.sector-main::after { content:""; z-index:-1; background:linear-gradient(0deg,#0d2132eb 0%,#0d21322b 62%,transparent 85%) }
+.sector-main p { max-width:26em; margin-top:8px; color:#e8edef }
+.index { border-top:1px solid var(--rule); display:grid; align-content:center; margin:0 }
+.index div { padding:26px 0 28px; border-bottom:1px solid var(--rule) }
+.index dt { font-size:26px; font-weight:720; letter-spacing:-.03em }
+.index dd { color:var(--muted); margin:5px 0 2px }
+.crossing { background:#192f42; color:#f7f4ea; display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); align-items:stretch }
+.crossing .copy { margin-left:max(64px,calc((100vw - 1280px) / 2)); padding:70px 37px 64px 0 }
+.crossing h2 { font-size:clamp(1.9rem,3.5vw,3.35rem); margin:13px 0 16px }
+.crossing p { color:#dce4e9 }
+.crossing .inline-options { margin-top:21px; color:#e7cb9c }
+.crossing img { min-height:360px; max-height:450px; object-position:50% 51% }
+.press { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:54px }
+.press-feature .photograph { --ratio:16 / 8.5 }
+.press-feature figcaption { padding-top:20px }
+.press-feature h3 { margin:7px 0 12px }
+.journal-band { padding:18px 21px; margin-top:24px; display:flex; align-items:center; min-height:74px; gap:15px; justify-content:space-between; background:#ede8db }
+.journal-band a { font-size:15px }
+@media (max-width:850px) {
+  .head .navline { display:none }.head .mobilemenu { display:block }
+  .hero-copy { padding:76px 0 61px }.hero { min-height:520px }
+  .sectors,.press { gap:28px; grid-template-columns:1fr 1fr }
+  .sector-main { min-height:345px }.crossing .copy { margin-left:36px }
+}
+@media (max-width:620px) {
+  .utility { display:none }.head-inner { min-height:67px; gap:12px }
+  .hero { min-height:0 }.hero-copy { padding:68px 0 54px }
+  .hero::after { background:linear-gradient(90deg,#0a2032ef,#0a20327d 85%),linear-gradient(0deg,#0a2032bb,transparent 65%) }
+  .hero-strip a { padding:5px; min-height:57px; font-size:13px }.hero-strip .chev { display:none }
+  .sectors,.press,.crossing { grid-template-columns:1fr }
+  .index div { padding-block:13px }.sector-main { min-height:295px; padding:22px }
+  .crossing .copy { margin:0; padding:43px 18px }.crossing img { min-height:0; max-height:none; aspect-ratio:3 / 2 }
+}
+
+/* G-A · 送审版 */
+
+.head .wordmark { font-weight:780 }
+.head-inner { min-height:80px }
+.utility .wrap { min-height:32px }
+.hero { min-height:clamp(620px,47vw,770px); justify-content:space-between }
+.hero-copy { margin-block:auto; padding-block:89px 70px }
+.hero > img { object-position:65% 31% }
+.hero::after { background:linear-gradient(90deg,#071e33ed,#0e223680 43%,transparent 75%),linear-gradient(0deg,#06192f96,transparent 33%) }
+.hero h1 { letter-spacing:-.045em; line-height:1.13 }
+.hero .intro { max-width:27em }
+.hero-strip { backdrop-filter:blur(10px); background:#091e32a1 }
+.hero-strip a { min-height:76px; font-size:18px; padding-inline:26px }
+.hero-strip .chev { color:#f5d59e }
+.sectors { grid-template-columns:1.36fr 1fr; gap:16px }
+.sector-main { min-height:clamp(410px,32vw,525px); padding:36px }
+.sector-main h3 { font-size:clamp(28px,3.2vw,47px); font-weight:600 }
+.sector-main img { object-position:54% 50% }
+.sector-main::after { background:linear-gradient(0deg,#071a2df7,#0c2840a8 29%,transparent 73%) }
+.sector-main .link { color:#ffdfa7; margin-top:10px }
+.members { display:flex; align-items:center; padding:28px 0 0; gap:22px 4vw; flex-wrap:wrap }
+.members strong { font-size:20px }
+.members a { display:inline-flex; align-items:center; color:#314c5a; min-height:44px }
+.members a:last-child { margin-left:auto; color:#785320 }
+.members a:hover { text-decoration:underline; text-underline-offset:5px }
+.news-intro { max-width:30em }
+.press-feature .photograph img { height:auto; object-position:45% 57% }
+.journal-band { background:#e9e5d9; margin-top:30px; padding:17px 23px; min-height:144px; justify-content:flex-start }
+.journal-band .book { width:87px; height:111px; padding:10px; background:linear-gradient(#10273666,#10273611),url(../assets/group-archive.webp) 45% center/cover; box-shadow:3px 4px 8px #27303231; color:white; font:630 19px/1.2 var(--serif); flex:none }
+.journal-band strong { display:block; font-size:22px }
+.journal-band p { font-size:14px; color:#545c59 }
+@media(max-width:950px){.head .navline{display:none}.head .mobilemenu{display:block}.members a:last-child{margin-left:0}.hero-strip a{font-size:16px}.sector-main{padding:24px}.journal-band{padding:15px}.crossing .copy{margin-left:36px}.crossing img{max-height:none}}
+@media(max-width:680px){.sectors,.press,.crossing{grid-template-columns:1fr}.crossing .copy{margin:0;padding:40px 20px}.crossing img{height:auto;min-height:0}.hero-strip a{padding:4px 0;justify-content:center;font-size:14px;min-height:58px}.hero-strip .chev{display:none}.hero{min-height:544px}.hero-copy{padding:64px 0 88px}.hero h1{font-size:clamp(37px,11.5vw,58px)}.hero>img{object-position:79% 45%}.hero::after{background:linear-gradient(90deg,#092037de,#0b213665 85%),linear-gradient(0deg,#0c223366,transparent)}.sector-main{min-height:315px}.members{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px}.members strong,.members a:last-child{grid-column:1/-1}.head-inner{min-height:68px}}
+
+</style>
+<script src="../toggles.js" defer></script>
+<body id="top">
+<a class="skip" href="#main">跳到正文</a>
+<div class="utility"><div class="wrap"><span>山东恒源石油化工股份有限公司</span><a href="https://es.hyshjt.com/" lang="en">English</a></div></div>
+<header class="head"><div class="wrap head-inner">
+  <a class="wordmark" href="#top"><svg class="brand-sign" viewBox="0 0 44 40" aria-hidden="true"><path fill="#193e56" d="M1 35 13 6h9L10 35zm21 0L34 6h9L31 35z"/><path fill="#b4864f" d="m11 25 3-7 18-3-3 7Z"/></svg><span>恒源股份<small lang="en">HENGYUAN</small></span></a>
+  <nav class="navline" aria-label="主导航">
+    <a href="#about">走进恒源</a>
+    <details class="navdrop"><summary>产业布局</summary><nav aria-label="产业布局"><a href="#industry">全部产业</a><a href="#refining">石油化工</a><a href="#carbon">先进碳材料</a><a href="#related">成员企业</a></nav></details>
+    <a href="#news">新闻与期刊</a><a href="#global">恒源国际</a><a href="#responsibility">社会责任</a><a href="#services">业务中心</a>
+  </nav>
+  <details class="mobilemenu"><summary>菜单</summary><nav aria-label="移动主导航"><a href="#about">走进恒源</a><a href="#industry">产业布局</a><a href="#news">新闻与期刊</a><a href="#global">恒源国际与社会责任</a><a href="#services">业务中心</a><a href="https://es.hyshjt.com/" lang="en">English</a></nav></details>
+</div></header>
+<main id="main">
+  <section class="hero" aria-labelledby="hero-title">
+    <img src="../assets/ga-horizon.webp" alt="沿岸炼化装置群的蓝调航拍示意">
+    <div class="wrap hero-copy">
+      <p class="kick">恒源股份 · 始于 1970 年</p>
+      <h1 id="hero-title">从石油化工<br>到先进材料</h1>
+      <p class="intro">从山东临邑出发，沿着炼化产业链，探索碳材料的新用途。</p>
+      <a class="button" href="#industry">查看产业布局 <span aria-hidden="true">↓</span></a>
+    </div>
+    <nav class="hero-strip" aria-label="产业与业务快捷入口"><div class="wrap">
+      <a href="#refining">石油化工 <span class="chev" aria-hidden="true">↘</span></a>
+      <a href="#carbon">先进碳材料 <span class="chev" aria-hidden="true">↘</span></a>
+      <a href="#related">成员企业 <span class="chev" aria-hidden="true">↘</span></a>
+    </div></nav>
+  </section>
+  <section class="wrap pad" id="industry">
+    <header class="section-head" id="about"><div><span class="head-label">产业布局</span><h2>恒源的两条产业主线</h2></div><p class="intro muted">一座炼化园区，连接两条产业线。沿着原料的去向，认识集团的石油化工与碳材料业务。</p></header>
+    <div class="sectors">
+      <article class="sector-main" id="refining">
+        <img src="../assets/group-refining.webp" alt="炼化塔和银色储罐示意">
+        <div><h3>石油化工</h3><p>从原料、生产装置到下游业务，了解集团的产业起点。</p><a class="link" href="https://www.hyshjt.com/list-19-1.html">查看产业板块 <span aria-hidden="true">↗</span></a></div>
+      </article>
+      <article class="sector-main" id="carbon">
+        <img src="../assets/carbon-fibre.webp" alt="碳纤维毡的结构示意">
+        <div><h3>先进碳材料</h3><p>从针状焦到石墨制品与负极材料。</p><a class="link" href="https://www.hytcl.cn/">进入恒源碳材料 <span aria-hidden="true">↗</span></a></div>
+      </article>
+    </div>
+    <nav id="related" class="members" aria-label="部分成员企业和产业"><strong>成员与产业</strong><a href="https://www.hytcl.cn/">恒源碳材料 ↗</a><a href="https://www.hyshjt.com/list-23-1.html">恒源塑编 ↗</a><a href="https://www.hyshjt.com/list-24-1.html">恒源建材 ↗</a><a href="https://www.hyshjt.com/list-22-1.html">恒源玉器 ↗</a><a href="https://www.hyshjt.com/list-19-1.html">完整产业目录 ↗</a></nav>
+  </section>
+  <section class="crossing" id="global">
+    <div class="copy"><span class="kick">恒源国际</span><h2>从园区到海外</h2><p class="intro">从本地生产到海外协作，阅读恒源的国际业务动态，了解不同地区的产业联系。</p>
+   <ul class="inline-options"><li><a class="link" href="https://www.hyshjt.com/list-31-1.html">海外动态 <span aria-hidden="true">↗</span></a></li><li id="responsibility"><a class="link" href="#safety">社会责任</a></li></ul></div>
+    <img src="../assets/group-logistics.webp" alt="工业物流码头与远处的装卸设施示意">
+  </section>
+  <section id="news" class="wrap pad">
+    <header class="section-head"><h2>新闻与期刊</h2><p class="note">选稿示例</p></header>
+    <div class="press">
+      <figure class="press-feature">
+        <div class="photograph"><img src="../assets/group-walk.webp" alt="工程人员穿过炼化装置通道的场景示意"></div>
+        <figcaption><p class="kick">产业专题</p><h3>走过管廊，读懂一座工厂</h3><p class="muted">从交接班到现场巡检，沿一条管廊，认识装置之间的联系。</p></figcaption>
+      </figure>
+      <div>
+        <div class="story-items">
+          <details class="story-item"><summary><small>公司新闻</small><strong>装置运行背后的协作</strong><i class="expand" aria-hidden="true"></i></summary><p>一份班组记录，串起中控室与现场人员同一天的工作。</p></details>
+          <details class="story-item"><summary><small>海外动态</small><strong>一批原料的港口旅程</strong><i class="expand" aria-hidden="true"></i></summary><p>从靠泊、装卸到转运，记录港口和工厂之间的协作。</p></details>
+          <details class="story-item" id="safety"><summary><small>安全环保</small><strong>厂区的日常安全工作</strong><i class="expand" aria-hidden="true"></i></summary><p>沿着日常工作路线，了解现场人员如何记录装置状态、传递信息。</p></details>
+        </div>
+        <div class="journal-band" id="journal"><div class="book" aria-hidden="true">恒源<br>期刊</div><div><strong>恒源期刊</strong><p>从历期刊物中，阅读企业与员工的故事。</p><a class="link" href="https://www.hyshjt.com/list-17-1.html">浏览往期刊物 ↗</a></div></div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="tail" id="services"><div class="wrap">
+  <div class="tail-grid">
+    <div class="tail-brand"><a class="wordmark" href="#top"><i class="emblem" aria-hidden="true"></i>恒源股份</a></div>
+    <nav aria-label="了解恒源"><strong>了解恒源</strong><a href="#industry">产业布局</a><a href="#global">恒源国际</a><a href="#responsibility">社会责任</a></nav>
+    <nav aria-label="业务"><strong>业务中心</strong><a href="https://www.hyshjt.com/list-34-1.html">产品咨询</a><a href="https://www.hyshjt.com/list-35-1.html">原料采购</a><a href="https://www.hyshjt.com/list-36-1.html">物资采购</a></nav>
+    <nav aria-label="联系"><strong>公众联系</strong><a href="https://www.hyshjt.com/list-39-1.html">人才需求</a><a href="https://www.hyshjt.com/list-42-1.html">联系我们</a><a href="https://www.hyshjt.com/list-70-1.html">投诉建议</a></nav>
+  </div>
+  <div class="tail-meta"><span>设计提案 · 标志为示意，图像为合成素材，报道为示例</span><a href="../index.html">六套方向对比</a></div>
+</div></footer>
+</body>
+</html>

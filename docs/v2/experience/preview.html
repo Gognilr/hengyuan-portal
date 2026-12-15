@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>恒源 · 三站设计样稿</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#dce1e8;font:1rem/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#142942;overflow-wrap:anywhere}
+button,a,summary{font:inherit;color:inherit;text-decoration:none;cursor:pointer}
+button{border:0;background:none;padding:0;text-align:inherit}
+button,a{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:.65em}
+:focus-visible{outline:3px solid #e57922;outline-offset:3px;box-shadow:0 0 0 3px white}
+h1,h2,h3,p{margin:0;text-wrap:pretty}h1,h2,h3{line-height:1.22}
+#bar{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;background:#202632;color:white;padding:0 2.4%;font-size:14px}
+#bar>span{color:#d8dfe8;font-size:13px}
+#bar>div{display:flex;gap:4px}
+#bar button{padding:0 14px;color:#c7cfdc;border-bottom:3px solid transparent}
+#bar [aria-pressed=true]{color:white;border-color:#94ceff;background:#ffffff14}
+#bar button:hover{background:#ffffff20}
+#view{container-type:inline-size;margin:auto;background:white;width:100%;max-width:2100px;--nav:#102d53;--accent:#b88742;--action:#123b70;--body:#425773;--paper:#f0f4f8}
+#view.phone{max-width:390px}
+#view.c{--nav:#101e31;--accent:#70ceff;--action:#0053b4;--body:#44556b;--paper:#f1f5f8}
+#view.r{--nav:#122753;--accent:#ec9249;--action:#174abe;--body:#475d79;--paper:#edf4fc}
+main{color:var(--nav)}
+.wrap{width:min(86%,1344px);margin:auto}
+header .wrap,header nav,.brand,.links,.tail,.headline,.industry,.intro{display:flex;align-items:center}
+header{background:#fff;color:var(--nav);position:relative;z-index:2}
+header .wrap{min-height:clamp(72px,6cqw,94px);gap:3cqw;justify-content:space-between}
+.brand{font-size:clamp(1.25rem,1.65cqw,1.65rem);font-weight:750;gap:.5em;letter-spacing:.04em}
+.brand svg{width:1.8em;flex:none;color:var(--action)}
+:lang(en) .brand{letter-spacing:-.03em}
+header nav{gap:2.6cqw;font-weight:550}
+header a:hover,header button:hover,.news:hover{color:var(--action);text-decoration:underline;text-underline-offset:.45em}
+#language{font-weight:600;gap:.45em;min-width:44px}
+#menu{display:none}
+.tail{gap:20px}
+.hero{isolation:isolate;position:relative}
+.hero h1{font-size:clamp(2.75rem,5.25cqw,5.6rem);font-weight:650;letter-spacing:.012em;line-height:1.18}
+:lang(en) .hero h1{letter-spacing:-.04em;font-size:clamp(2.5rem,5cqw,5.6rem);line-height:1.04}
+.hero p{font-size:clamp(1rem,1.32cqw,1.375rem);max-width:29em;line-height:1.7;margin-top:1.35em}
+.hero a,.action{font-weight:600;border-bottom:2px solid var(--accent);gap:1.65em;justify-content:space-between;padding:8px 0}
+.hero a{margin-top:2em}
+.hero a:hover,.action:hover,.industry:hover{border-color:currentColor}
+.arr{width:1.55em;height:1.4em;flex:none;transition:transform 180ms ease}
+a:hover .arr,button:hover .arr{transform:translateX(4px)}
+.g .hero,.c .hero{color:white;background:#071e39}
+.hero img{object-fit:cover;height:100%;width:100%;position:absolute;inset:0;z-index:-2}
+.g .hero:before,.c .hero:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(4,26,55,.94),rgba(4,26,55,.70) 39%,rgba(4,26,55,.1) 78%),linear-gradient(0deg,#041c38de,transparent 35%)}
+.g .copy{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:clamp(450px,38cqw,690px);padding:5.8cqw 0 5cqw;width:60%}
+.g .hero p{color:#edeff5}
+.tracks{display:grid;grid-template-columns:repeat(3,1fr);gap:2cqw;padding-bottom:1.5cqw}
+.tracks button{border-top:2px solid #ffffff69;justify-content:space-between;padding:1.2em 0;letter-spacing:.02em}
+.tracks button[aria-pressed=true]{border-color:#f1c784;font-weight:700}
+.tracks span{border:1px solid currentColor;width:.6em;height:.6em;border-radius:100%}
+.tracks [aria-pressed=true] span{background:#f1c784;border-color:#f1c784}
+.c .hero{background:#080e18}
+.c .hero img{width:66%;margin-left:auto;object-position:46% center}
+.c .hero:before{background:linear-gradient(90deg,#080e18 34%,#080e18c9 45%,transparent 73%)}
+.c .copy{width:50%;min-height:clamp(445px,37cqw,650px);padding:7cqw 0}
+.c .hero h1{font-size:clamp(2.45rem,4.4cqw,4.95rem)}
+.c .hero p{color:#d1dfed;max-width:23em}
+.c .hero a,.r .hero a{padding:.87em 1.4em;background:var(--accent);color:#0a1c30;border:0;border-radius:3px}
+.c .hero a:hover,.r .hero a:hover{box-shadow:0 0 0 2px currentColor,0 0 0 4px var(--accent)}
+.uses{background:#122238;color:white}
+.uses .wrap{display:flex;align-items:center;gap:2.5cqw;padding:1.1em 0;flex-wrap:wrap}
+.uses span{color:#b4cbe0;margin-right:auto}
+.uses button{gap:1.5cqw;border-bottom:2px solid transparent}
+.uses button[aria-pressed=true]{color:var(--accent);border-color:currentColor}
+.r .hero{background:#eef5ff}
+.r .hero .wrap{display:grid;grid-template-columns:46% 54%;align-items:center}
+.r .copy{padding:6cqw 3.5cqw 6cqw 0}
+.r .hero h1{font-size:clamp(2.5rem,4.25cqw,5rem);color:var(--action)}
+.r .hero p{color:#334f70}
+.r .hero a{color:white;background:var(--action)}
+.r .hero img{width:54%;left:auto;clip-path:polygon(15% 0,100% 0,100% 100%,0 100%)}
+.r .hero:after{content:"";position:absolute;right:53.8%;bottom:0;height:22%;width:1cqw;background:var(--accent);transform:skewX(-11deg);transform-origin:bottom}
+section[id],footer{scroll-margin:82px}
+.content{padding-block:clamp(56px,6cqw,100px)}
+.content h2{font-size:clamp(2rem,3cqw,3.5rem);font-weight:630;letter-spacing:-.025em}
+.content p,.sub{color:var(--body);line-height:1.85}
+.content h2+p{margin-top:1.1em}
+.headline{justify-content:space-between;gap:1em;flex-wrap:wrap;margin-bottom:2.6em}
+.intro{align-items:flex-start;gap:8%}
+.intro>div:first-child{width:37%}
+.intro>div:last-child{flex:1}
+.industry,.news{width:100%;justify-content:space-between;gap:1em;padding:1.4em .2em;text-align:left;border-bottom:1px solid #cbd6e1}
+.industry:first-child{border-top:2px solid var(--nav)}
+.industry strong{font-size:clamp(1.22rem,1.68cqw,1.75rem)}
+.industry span{margin-left:auto;color:var(--body)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:5%;align-items:center}
+.split img{display:block;width:100%;aspect-ratio:1.64;object-fit:cover}
+.split h3{font-size:clamp(1.45rem,2cqw,2.4rem)}
+.split p{margin-block:1em}
+.light{background:var(--paper)}
+.news{font-size:1.12rem}
+details{border-top:1px solid #aebdd1}summary{font-size:1.28rem;font-weight:600;min-height:44px;padding:1em 0;cursor:pointer}summary::marker{color:var(--action)}details p{padding:0 0 1.5em}#news{border-top:1px solid #cbd6e1}
+.news time{color:var(--body);font-size:.875rem;flex:none}
+table{width:100%;text-align:left;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid #c4cfdb;padding:1em .75em}
+thead{background:#152a42;color:white}
+.compare{margin-top:2em}
+.compare p{margin-top:1em;font-size:.94rem}
+footer{background:var(--nav);color:white;padding-block:3.6em}
+footer h2{margin-bottom:1em}
+footer p{color:#d1dfed}
+footer .links{flex-wrap:wrap;gap:2em;border-top:1px solid #ffffff40;margin-top:2em;padding-top:1em}
+footer button:hover{text-decoration:underline}
+footer a{margin-left:auto}
+@container(max-width:980px){
+.wrap{width:89%}header nav{display:none}
+#menu{display:inline-flex;min-width:44px}
+header .wrap{flex-wrap:wrap;gap:0}
+header nav.open{order:3;display:grid;gap:0;width:100%;padding-bottom:1em}
+header nav a{justify-content:flex-start;border-top:1px solid #d5dfeb}
+.g .copy{width:74%}
+.c .copy{width:60%}
+}
+@container(max-width:720px){
+.wrap{width:calc(100% - 40px)}
+header .wrap{min-height:66px}
+.brand{font-size:1.05rem}.tail{gap:4px}
+.g .copy,.c .copy{width:100%;padding:3.4em 0;min-height:0}
+.g .copy{padding-bottom:7em}
+.g .hero:before{background:linear-gradient(180deg,#061e3aea,#061e3ac2 60%,#061e3a66 74%,#061e3aef)}
+.g .hero img{object-position:54% center}
+.hero a{margin-top:1.5em}
+.tracks{gap:12px;padding-bottom:.6em}
+.tracks button{font-size:.89rem;align-items:flex-start;text-align:left;justify-content:flex-start}
+.tracks span{display:none}
+.c .copy{padding-bottom:54cqw}
+.c .hero img{width:100%;height:64cqw;top:auto}
+.c .hero:before{background:linear-gradient(0deg,transparent 46cqw,#080e18 64cqw)}
+.uses .wrap{display:grid;gap:0}
+.uses button{justify-content:space-between}
+.r .hero .wrap,.intro,.split{display:block}
+.r .copy{padding:3em 0 2.5em}
+.r .hero img{display:block;position:relative;width:100%;height:65cqw;clip-path:polygon(0 15%,100% 0,100% 100%,0 100%)}
+.r .hero:after{display:none}
+.intro>div:first-child{width:100%;margin-bottom:2em}
+.split img{margin-bottom:2em}
+.news,.industry{flex-wrap:wrap;gap:.5em}
+.news time{width:100%}
+.industry span{margin-left:0}
+.headline{margin-bottom:1.7em}
+td,th{padding:.8em .4em}
+footer .links{gap:.7em}
+}
+@media(max-width:850px){#bar{position:relative;justify-content:center}#bar>span{display:none}#bar:before{content:'样稿';font-size:12px;color:#d8dfe8}#bar button{padding-inline:5px}}
+@media(max-width:520px){#bar>div:last-child{display:none}}
+@media(prefers-reduced-motion:reduce){.arr{transition:none}}
+
+#bar>span{display:flex;gap:.6em;align-items:center}
+#bar>span a{text-decoration:underline;text-underline-offset:4px}
+#bar>span a:hover{color:white}
+@media(max-width:850px){#bar>span{display:none}}
+body:has(dialog[open]){overflow:hidden}
+#view :where(.wrap,.content) *{min-width:0}
+.visual{position:relative;display:block;overflow:hidden;isolation:isolate;background:#d4e1e9}
+.visual img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;transition:transform .7s cubic-bezier(.2,.65,.28,1)}
+.visual.gridshot img{width:202%;height:202%;left:-1%;top:-1%;max-width:none}
+.visual.right img{left:-101%}
+.visual.low img{top:-101%}
+.visual.gridshot img{transform-origin:25% 25%}
+.visual.gridshot.right img{transform-origin:75% 25%}
+.visual.gridshot.low img{transform-origin:25% 75%}
+.visual.gridshot.right.low img{transform-origin:75% 75%}
+@media(hover:hover){button:hover .visual img,a:hover .visual img{transform:scale(1.045)}}
+:where(.headline,.kicker,.more,.switches,.service,.meta,.edition,.footgrid,.paths,.tools){display:flex;align-items:center;gap:1em;flex-wrap:wrap}
+.headline{margin-bottom:clamp(1.45em,2.7cqw,3.4em)}
+.headline p,.intro p,.sub,.desc,.more{font-size:clamp(1rem,1.18cqw,1.25rem)}
+.headline p{max-width:35em}
+.meta,.kicker{font-size:.94rem;letter-spacing:.01em;font-weight:550;line-height:1.5}
+.meta time{font-weight:400;font-variant-numeric:tabular-nums}
+.meta{color:var(--body);gap:.6em 1.4em}
+.meta b{color:var(--action)}
+.circ{width:48px;min-width:48px!important;height:48px;display:grid;place-items:center;border-radius:50%;border:1px solid currentColor;flex-shrink:0;transition:background .25s,color .25s}
+.circ .arr{width:23px}
+.circ:hover,button:hover>.circ{color:white;background:var(--action)}
+.more{justify-content:space-between;font-weight:600;color:var(--action);border-bottom:1px solid currentColor;padding:.62em 0;gap:2em}
+.kicker:before{content:"";width:22px;height:3px;background:var(--accent)}
+.switches{gap:.4em 1.6em}
+.switches button{color:var(--body);padding:.45em 0;border-bottom:3px solid transparent;font-size:1.03rem}
+.switches button[aria-pressed=true]{border-color:var(--action);color:var(--action);font-weight:700}
+.switches button:hover{color:var(--action)}
+.spectrum{display:flex;gap:6px;min-height:clamp(420px,35cqw,580px);color:white}
+.sector{position:relative;isolation:isolate;flex:1;display:flex;align-items:flex-end;padding:2.3cqw;transition:flex .55s cubic-bezier(.22,.78,.25,1);background:#09213b}
+.sector.current{flex:2.4}
+.sector .visual,.veil,.backdrop>.visual{position:absolute;inset:0;z-index:-2}
+.veil{z-index:-1;background:linear-gradient(0deg,#031831f5,rgba(3,23,48,.68) 29%,#09182b08 74%)}
+.sector:not(.current) .veil{background:linear-gradient(0deg,#031831ee,#09223c40)}
+.sector button{width:100%;justify-content:space-between;align-items:flex-end;gap:12px;line-height:1.27;text-align:left}
+.sector button:not([aria-pressed=true]):after{position:absolute;inset:0;content:""}
+.sector button strong{font-size:clamp(1.35rem,1.95cqw,2.45rem);font-weight:600}
+.sector.current button strong{font-size:clamp(1.8rem,2.7cqw,3.5rem)}
+.sector .circ{font-weight:300;font-size:1.55rem}
+.sector h3{font-size:inherit}
+.sector p{color:white;max-width:26em;margin-block:.8em}
+.sector a{color:#ffe3ac;border-bottom:1px solid #edc483}
+.sector>div{width:100%}
+.sector .circ:hover,.sector button:hover .circ{background:white;color:var(--nav)}
+.editorial{display:grid;grid-template-columns:1.15fr 1fr;gap:4cqw}
+.feature,.sideStory,.columnStory,.cover,.read{display:block;text-align:left;width:100%}
+.feature .visual{aspect-ratio:1.85}
+.feature .meta,.columnStory .meta{margin:1.5em 0 .9em}
+.storytitle{display:block;font-weight:650;line-height:1.37;letter-spacing:-.01em;text-wrap:pretty;font-size:clamp(1.28rem,1.62cqw,1.95rem)}
+.feature .storytitle{font-size:clamp(1.7rem,2.25cqw,2.7rem)}
+.brief{display:block;margin-top:.85em;color:var(--body);font-size:1.025rem;line-height:1.85}
+.sideStory{display:grid;grid-template-columns:35% 1fr;gap:1.8cqw;align-items:center;padding:1.65cqw 0;border-top:1px solid #c6d3e0}
+.sideStory:first-child{padding-top:0;border:0}
+.sideStory .visual{aspect-ratio:1.36}
+.sideStory .meta{margin-bottom:.7em;font-size:.9rem}
+.sideStory .storytitle{font-size:clamp(1.15rem,1.45cqw,1.8rem)}
+.feature:hover .storytitle,.sideStory:hover .storytitle,.columnStory:hover .storytitle{color:var(--action);text-decoration:underline;text-underline-offset:.2em}
+.backdrop{position:relative;isolation:isolate;color:white;background:#0d2540}
+.backdrop .veil{background:linear-gradient(90deg,#04192ff2 0%,#031c37c9 36%,#06224008 82%)}
+.backdrop p{color:#edf4fc;max-width:28em;margin:1.4em 0 2em;line-height:1.8;font-size:clamp(1rem,1.25cqw,1.35rem)}
+.backdrop .more{color:white}
+.backdrop .wrap{padding-block:clamp(70px,8cqw,135px)}
+.backdrop .text{width:50%}
+.backdrop h2{font-size:clamp(2rem,3.45cqw,4.1rem);line-height:1.26}
+.backdrop .kicker{margin-bottom:1.5em}
+.edition{position:relative;background:#eef3f9;padding:clamp(40px,5cqw,90px);justify-content:space-evenly;gap:3em}
+.edition>div{flex:1;max-width:42em}
+.cover{position:relative;isolation:isolate;width:31%;aspect-ratio: .755;box-shadow:2px 4px 0 #a7b6c2,8px 9px 0 #fff,12px 24px 42px #1f3b5a39;color:white;padding:1.65cqw;transform:rotate(-5deg);transition:transform .35s;background:#102c4d}
+.cover:hover{transform:rotate(0deg)}
+.cover .visual{position:absolute;inset:0;z-index:-2}
+.cover .veil{background:linear-gradient(0deg,#0c2248da,transparent 60%,#0b254666)}
+.cover b{position:absolute;inset:7% 6% auto;font:600 clamp(1.5rem,4cqw,5rem)/1.1 SimSun,serif}
+.cover small{position:absolute;inset:auto 7% 6%;font-size:clamp(.875rem,1.33cqw,1.6rem)}
+.edition h2,.edition p{margin:1.2rem 0}
+.catalog{display:grid;grid-template-columns:1.14fr 1fr;align-items:center;gap:5cqw}
+.catalog .visual{aspect-ratio:1.31}
+.catalog h2{font-size:clamp(2.4rem,4.2cqw,5rem);margin:.5em 0 .34em}
+.catalog .kicker{color:var(--body)}
+.catalog p{font-size:1.08rem}
+.specs{display:grid;grid-template-columns:1fr 1fr;gap:2em;margin:2em 0;border-top:1px solid #c6d3df;padding-top:1.35em}
+.specs dt{color:var(--body)}
+.specs dd{margin:.24em 0 0;font-size:clamp(1.25rem,1.9cqw,2.25rem);font-weight:600;line-height:1.32}
+.solid{background:var(--action);color:white;padding:.9em 1.5em;font-weight:600;gap:1.35em;border-radius:3px}
+.solid:hover{background:#102643}
+.tools{gap:1em 2em}
+.c .catalog{padding-block:3.25cqw}
+.c .compare{margin:0;padding:2em;background:#f0f5fb}
+.c .compare td{text-align:right}
+.c .compare table th:not(:first-child){text-align:right}
+.c .compare[hidden]{display:none}
+.c .compare h3{margin-bottom:1em;font-size:1.5rem}
+.c .compare p{font-size:1rem}
+.navigator{display:flex;gap:.6em;align-items:center}
+.navigator button:first-child svg{rotate:180deg}
+.navigator span{padding:0 .6em;font-variant-numeric:tabular-nums}
+#featurebox{background:#0a1423;color:#fff}
+#featurebox .wrap{display:grid;grid-template-columns:42% 1fr;gap:5cqw;padding-block:5.4cqw;align-items:center}
+#featurebox .visual{aspect-ratio:1.35;order:2}
+#featurebox .meta,#featurebox .meta b{color:var(--accent)}
+#featurebox .storytitle{font-size:clamp(1.7rem,2.65cqw,3.1rem);margin:.6em 0}
+#featurebox p{color:#d6e2f0}
+#featurebox .more{color:white;margin-top:1.2em}
+#featurebox .navigator{margin-top:2em}
+.c .headline{margin-bottom:1em}
+.c .switches{border-top:1px solid #cfdae9;padding-top:.6em}
+.c .switches button[aria-pressed=true]{border-color:#1064ad}
+.sequence{display:grid;grid-template-columns:repeat(4,1fr);gap:2em;margin-top:2em}
+.sequence button{flex-direction:column;align-items:flex-start;gap:.75em;text-align:left;justify-content:flex-start;padding:1.6em 0;border-top:2px solid var(--nav)}
+.sequence b{font-size:clamp(1.2rem,1.62cqw,1.95rem)}
+.sequence button:hover{color:var(--action);border-color:var(--accent)}
+.sequence svg.symbol{width:42px;height:42px;stroke:var(--action);margin-bottom:1em}
+.sequence .arr{margin-top:auto}
+.r .catalog{background:#eef5ff;gap:4cqw;padding-right:5cqw;grid-template-columns:1.06fr 1fr}
+.r .catalog .visual{min-height:100%;aspect-ratio:1.14;clip-path:polygon(0 0,100% 0,85% 100%,0 100%)}
+.r .catalog>div{padding-block:3em}
+.r .catalog h2{color:var(--action)}
+.r .catalog .kicker{font-weight:600}
+.r .switches{margin:0 0 1.8em}
+.r .switches button{font-size:1.23rem}
+.journal{display:grid;grid-template-columns:1.46fr 1fr 1fr;gap:2.45cqw;align-items:start}
+.columnStory .visual{aspect-ratio:1.24}
+.columnStory:first-child .visual{aspect-ratio:1.8}
+.columnStory>.more{margin-top:1.4em}
+.columnStory:first-child .storytitle{font-size:clamp(1.5rem,2.05cqw,2.5rem)}
+.r .backdrop .veil{background:linear-gradient(90deg,#032980ec,#083480bb 41%,#014bb40a)}
+.r .backdrop{margin-inline:auto;width:min(95%,1650px)}
+.r .backdrop .wrap{padding-block:6cqw}
+.paths{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:5cqw}
+.paths>.visual{aspect-ratio:1.6}
+.paths p{margin:1em 0}
+.paths .switches{margin-top:1em}
+footer .footgrid{display:grid;grid-template-columns:1.55fr 1fr 1fr;align-items:start;gap:2em}
+.footgrid a,.footgrid button{display:flex;justify-content:flex-start;text-align:left;margin:0;min-height:44px;color:#e4eef9}
+.footgrid b{display:block;font-size:1.12rem;margin-bottom:.65em}
+.footgrid a:hover{color:white;text-decoration:underline}
+footer h2{display:flex;flex-wrap:wrap;gap:.5em;align-items:center;margin-bottom:.5em}
+footer h2 svg{width:44px}
+footer small{display:block;color:#c0d1e6;margin-top:2em}
+dialog{width:min(800px,94vw);max-height:89dvh;border:0;padding:0;color:var(--nav);background:white;overscroll-behavior:contain}
+dialog::backdrop{background:#06162ade}
+#view.phone dialog{max-width:min(390px,94vw)}
+dialog .body{padding:clamp(20px,4cqw,60px)}
+dialog .visual{aspect-ratio:2.1}
+dialog h2{font-size:clamp(1.65rem,2.5cqw,2.55rem);line-height:1.38;margin:.55em 0 1em}
+dialog p{font-size:1.1rem;line-height:1.97;color:#34485f}
+dialog .tools{margin-top:1.7em;border-top:1px solid #d3dfeb;padding-top:1em}
+dialog .close{position:sticky;top:0;background:white;border-bottom:1px solid #d5dfe9;padding:.55em 1.5em;display:flex;align-items:center;justify-content:space-between;gap:10px;z-index:3;font-size:.93rem}
+dialog .close button{font-size:1.7rem;width:44px;background:#eef4fa;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){
+@keyframes showItem{from{opacity:.4;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+#featurebox .wrap,.catalog,.sector .copytext,dialog[open] .body{animation:showItem .34s ease-out}
+}
+@media(prefers-reduced-motion:reduce){.visual img,.sector,.cover{transition:none!important}}
+@container(max-width:1000px){
+.spectrum .sector button{flex-wrap:wrap}
+.spectrum .circ{width:44px;min-width:44px!important;height:44px}
+.editorial{grid-template-columns:1fr 1fr}
+.sideStory{grid-template-columns:28% 1fr}
+.sideStory .visual{aspect-ratio:.83}
+.sequence{grid-template-columns:1fr 1fr}
+.journal{grid-template-columns:1fr 1fr}
+.columnStory:first-child{grid-column:1/-1}
+}
+@container(max-width:740px){
+.editorial,.paths,.journal,.catalog,.r .catalog,#featurebox .wrap,footer .footgrid{display:grid;grid-template-columns:100%;gap:1.8em}
+.spectrum{display:grid;grid-template-columns:100%;gap:4px}
+.sector{padding:1.2em 1.4em;min-height:106px}
+.sector.current{min-height:364px}
+.sector .veil{background:linear-gradient(0deg,#061932fc 0%,#07203bb0 58%,transparent)}
+.sector button{align-items:center}
+.sideStory{grid-template-columns:30% 1fr;padding:1.3em 0;gap:1em}
+.sideStory .visual{aspect-ratio:.85}
+.edition{padding-inline:1.4em}
+.cover{width:62%;min-width:0}
+.cover b{font-size:7cqw}
+.c .compare{padding:1em .6em}
+.c .catalog{padding-block:1.8em}
+.headline,.tools{gap:.9em}
+.catalog .visual,.r .catalog .visual{min-height:0;aspect-ratio:1.47;clip-path:none}
+.r .catalog{padding:0;gap:0}
+.r .catalog>div{padding:1.6em 1.25em}
+.r .switches button{font-size:1rem}
+.switches{gap:.5em 1em}
+#featurebox .wrap{padding-block:2em 3em}
+#featurebox .visual{order:-1;aspect-ratio:1.7}
+.r .backdrop{width:100%}
+.r .backdrop .wrap,.backdrop .wrap{padding-block:4.2em}
+.backdrop .text{width:100%}
+.backdrop .veil,.r .backdrop .veil{background:#041c40bf}
+.sequence{gap:1em}
+.sequence button{padding-block:1em}
+.columnStory .visual{aspect-ratio:1.7}
+.paths>.visual{order:-1}
+}
+@container(max-width:480px){.sequence{grid-template-columns:100%}.sequence button{display:grid;grid-template-columns:44px 1fr;align-items:center}.sequence .sub{grid-column:1/-1}.sequence .arr{display:none}.sequence svg.symbol{margin:0}.specs{gap:.8em}.g .editorial .meta{font-size:.85rem}}
+
+#view{font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+#view :is(h1,h2,h3,.storytitle){text-wrap:balance}
+#view header nav{font-size:clamp(1rem,1.25cqw,1.125rem)}
+#view .brand{letter-spacing:.015em}
+#view .sector:not(.current) .visual.right.low img{object-position:84% center}
+#view .sector .visual.low:not(.right) img{object-position:24% center}
+#view .sector .visual.right:not(.low) img{object-position:78% center}
+#view .visual.low img{object-position:center 75%}
+#view .visual:not(.low).gridshot img{object-position:center 25%}
+#view .catalog .visual.low img{object-position:25% 75%}
+#view .catalog .visual.right:not(.low) img{object-position:75% 25%}
+#view #featurebox .visual.right.low img{object-position:75% 75%}
+#view dialog .body .visual{min-height:0}
+#view dialog .body .sideStory .visual{aspect-ratio:1.35}
+#view .more{max-width:100%}
+#view .footgrid a{line-height:1.5}
+#view .newsbar{display:flex;justify-content:space-between;gap:1em;align-items:center;flex-wrap:wrap}
+#view .newsbar button{padding:0;color:#a9dfff}
+#view .newsbar button:hover{text-decoration:underline}
+#view .newsbar h2{font-size:1.25rem;margin:0}
+#view .newsbar{margin-bottom:2em}
+#view a[rel]{font-size:1rem}
+@container(max-width:740px){
+.edition{display:grid;grid-template-columns:100%;padding:3em 20px 1.8em}
+.edition .cover{justify-self:center;min-height:250px}
+.edition .cover small{font-size:.875rem}
+.edition .cover b{font-size:clamp(1.2rem,6cqw,2rem)}
+#view .cover b{line-height:1.3}
+#view :is(.more,.solid){gap:.8em}
+#view .headline{align-items:flex-start}
+#view .catalog h2{font-size:clamp(2rem,8cqw,2.6rem)}
+#view .footgrid{grid-template-columns:1fr 1fr;column-gap:16px}
+#view .footgrid>div:first-child{grid-column:1/-1}
+#view footer .links{gap:.5em 1.2em}
+#view .sector:not(.current) .visual.right.low img{object-position:center 74%}
+#view .catalog .visual.low img{object-position:center 75%}
+}
+@container(max-width:480px){
+#view .headline p{font-size:1rem}
+#view .newsbar{margin-bottom:1em}
+#view .footgrid button{gap:.1em}
+#view .footgrid button .arr{display:none}
+}
+@media(max-width:440px){#bar:before{display:none}#bar>div:first-of-type{display:flex;flex-wrap:wrap;justify-content:center}#bar button{font-size:13px}}
+
+</style>
+<body>
+<div id="bar"><span>样稿 2.0　<a href="#focus">产业与产品</a><a href="#news">新闻</a></span>
+<div aria-label="切换网站"><button data-site="g">恒源股份</button><button data-site="c">恒源碳材料</button><button data-site="r">瑞来新材</button></div>
+<div aria-label="预览宽度"><button id="wide" aria-pressed="true">自适应</button><button id="narrow" aria-pressed="false">手机</button></div></div>
+<div id="view"></div>
+<script>
+const view=document.getElementById('view'),sites=['g','c','r']
+let id='g',en=false,slide=0,app=0
+const t=(zh,eng)=>en?eng:zh
+const pic=name=>'../../../public/images/hero-'+name+'.jpg'
+const arrow='<svg class="arr" aria-hidden="true" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M1 12h26m-9-9 9 9-9 9"/></svg>'
+const globe='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.3" ry="10"/><path d="M2 12h20"/></svg>'
+function mark(){
+return '<svg aria-hidden="true" viewBox="0 0 56 44" fill="currentColor">'+
+({g:'<path d="M0 39 15 5h11L11 39zm30 0L45 5h11L41 39z"/><path d="M15 27 21 17h20l-5 10z" fill="#b88742"/>',
+c:'<path d="M28 0 55 12 28 24 1 12zM1 22l8-4 19 9 19-9 8 4-27 12z"/><path fill="#218ac7" d="M1 32l8-4 19 9 19-9 8 4-27 12z"/>',
+r:'<path d="M3 42 17 2h24c19 0 14 26-4 26L26 18h10c6 0 7-6 2-6H25L15 42Z"/><path fill="#ec9249" d="M21 21h14l16 21H37Z"/>'})[id]+'</svg>'
+}
+const names=()=>t(['恒源股份','恒源碳材料','瑞来新材'],['Hengyuan','HY Carbon','Ruilai'])
+const img=name=>'<img alt="" src="'+pic(name)+'">'
+const link=(anchor,label)=>'<a href="#'+anchor+'">'+label+arrow+'</a>'
+function group(){
+const titles=t(['从石油炼制<br>到先进材料','走近油系<br>高端碳材料','探索新材料<br>的应用'],['From refining to<br>advanced materials','Petroleum-based<br>carbon materials','New materials<br>in use'])
+const subtitles=t(['了解恒源的产业布局，走进各成员企业。','按用途了解碳材料，查阅产品技术资料。','从基础化工原料出发，了解溶剂与聚合物。'],['Explore our businesses and meet the companies behind them.','Find carbon materials by use and explore technical literature.','Explore solvents and polymers, starting with their raw materials.'])
+const labels=t(['石油化工','高端碳材','新材料'],['Refining','Carbon','New materials'])
+return '<div class="hero">'+img(['group-energy','graphite-electrode','battery-line'][slide])+
+'<div class="wrap"><div class="copy" aria-live="polite"><h1>'+titles[slide]+'</h1><p>'+subtitles[slide]+'</p>'+
+(slide?'<a href="#top" data-site="'+sites[slide]+'">'+t('走进 ','Visit ')+names()[slide]+arrow+'</a>':link('focus',t('查看产业布局','Explore our businesses')))+'</div><div class="tracks">'+
+labels.map((s,i)=>'<button data-slide="'+i+'" aria-pressed="'+(slide===i)+'">'+s+'<span></span></button>').join('')+'</div></div></div>'+
+groupBody()
+}
+function carbon(){
+const uses=t(['石墨电极','负极材料','其他用途'],['Graphite electrodes','Anode materials','Other uses'])
+return '<div class="hero">'+img('carbon-material')+'<div class="wrap"><div class="copy"><h1>'+t('从用途开始，<br>选择碳材料','Find carbon by<br>application')+'</h1><p>'+t('按用途找到材料，对照不同牌号的技术参数，查阅产品资料。','Find a material, compare grade specifications and review technical documents.')+'</p>'+link('use',t('按用途选材','Find by application'))+'</div></div></div>'+
+'<section class="uses" id="use"><div class="wrap"><span>'+t('应用方向','Applications')+'</span>'+uses.map((s,i)=>'<button data-use="'+i+'" aria-pressed="'+(app===i)+'">'+s+arrow+'</button>').join('')+'</div></section>'+
+carbonBody()
+}
+function ruilai(){
+return '<div class="hero"><div class="wrap"><div class="copy"><h1>'+t('从顺酐出发<br>探索新材料','Materials beyond<br>maleic anhydride')+'</h1><p>'+t('沿着产品链，了解精细化工原料与下游应用。','Explore fine chemicals and their downstream applications.')+'</p>'+link('focus',t('探索产品与应用','Explore products'))+'</div></div>'+img('rd-lab')+'</div>'+
+rBody()
+}
+const sheets=['editorial.png','materials.png']
+const frame=k=>typeof k==='string'?'<span class="visual">'+img(k)+'</span>':'<span class="visual gridshot '+(k%2?'right ':'')+(k%4>1?'low':'')+'"><img alt="" src="'+sheets[k>>2]+'"></span>'
+let industry=0,raw=0,grade=1,story=0,expanded=false
+const heading=(a,b)=>'<div class="headline"><h2>'+a+'</h2><p>'+b+'</p></div>'
+function groupBody(){
+ const labels=t(['石油化工','高端碳材','新材料'],['Refining','Carbon materials','New materials'])
+ const desc=t(['走进炼化装置与储运现场，了解恒源股份的产业起点。','从针状焦到石墨制品，按用途检索材料与牌号。','了解顺酐、异丁烷、丙烷和碳五的产品档案。'],['Explore the refining and storage facilities at the origin of our business.','Explore needle coke and graphite products by grade and use.','Discover maleic anhydride, isobutane, propane and C5.'])
+ return '<section id="focus" class="wrap content">'+heading(t('产业版图','Our businesses'),t('选择产业，前往对应企业。','Choose a business to visit a company.'))+
+ '<div class="spectrum">'+labels.map((s,i)=>'<div class="sector '+(i===industry?'current':'')+'">'+frame([6,5,7][i])+'<span class="veil"></span><div><h3><button data-sector="'+i+'" aria-pressed="'+(i===industry)+'"><strong>'+s+'</strong>'+(i===industry?'':'<span aria-hidden="true" class="circ">+</span>')+'</button></h3>'+(i===industry?'<div class="copytext"><p>'+desc[i]+'</p><a href="'+(i?'#top':'#about')+'" '+(i?'data-site="'+sites[i]+'"':'')+'>'+t('走进','Visit ')+names()[i]+arrow+'</a></div>':'')+'</div></div>').join('')+'</div></section>'
+}
+const carbonNames=()=>t(['针状焦（生焦）','针状焦（熟焦）','针状焦（其他副产品）','化工产品','中间相沥青','等静压石墨','碳纤维毡','负极材料'],['Green needle coke','Calcined needle coke','Other by-products','Chemical products','Mesophase pitch','Isostatic graphite','Carbon felt','Anode materials'])
+function compare(){
+ const code=app?'B':'A'
+ return '<div id="matrix" class="compare" '+(expanded?'':'hidden')+'><h3>'+t('牌号对照 · 演示数据','Grade comparison · demo data')+'</h3><table><thead><tr><th scope="col">'+t('指标','Property')+'</th><th scope="col">'+code+'-01</th><th scope="col">'+code+'-02</th></tr></thead><tbody><tr><th scope="row">'+t('灰分','Ash')+' (%)</th><td>'+(app?'≤ 0.06':'≤ 0.11')+'</td><td>'+(app?'≤ 0.09':'≤ 0.12')+'</td></tr><tr><th scope="row">'+t('水分','Moisture')+' (%)</th><td>0</td><td>'+t('未提供','Not supplied')+'</td></tr></tbody></table><p>'+t('示例牌号与指标仅作排版演示，暂无核准原件。','Illustrative grades and figures. No approved data sheet is attached.')+'</p></div>'
+}
+function carbonBody(){
+ const selected=grade===1||grade===7
+ const list=carbonNames()
+ const byName='<button class="more" data-article="catalog">'+t('全部产品','All products')+' (8)'+arrow+'</button>'
+ const pic=[1,1,'carbon-night','chemical-plant','carbon-material','graphite-electrode',5,'battery-line'][grade]
+ const label=t(['生焦','熟焦','副产品','化工','沥青','石墨','纤维','负极'],['Green coke','Calcined coke','By-products','Chemicals','Pitch','Graphite','Felt','Anode'])
+ const blurb=t(['从原料形态开始，查阅生焦产品信息。','面向石墨电极选材，先比较牌号的灰分和水分，再核对技术资料。','查看针状焦生产相关的其他产品类别。','按品名查询品种与产品资料。','了解碳材料研究中的沥青原料。','查看石墨类材料和制品信息。','关注纤维结构，了解碳纤维毡产品。','按电池负极材料用途查看牌号，核对检测指标与缺失项。'],['Explore the starting material before calcination.','Compare ash and moisture values before checking data sheets for electrode materials.','Explore by-products from needle coke production.','Browse chemical product information by name.','Explore pitch for carbon materials research.','Review graphite materials and products.','Explore the structure of carbon fibre felt.','Compare grades for anodes and check for missing values.'])[grade]
+ return '<section class="wrap content" id="focus">'+
+ '<div class="headline"><h2>'+t('材料选型','Material finder')+'</h2>'+byName+'</div>'+
+ (app===2?'<p>'+t('该用途暂无匹配材料，请换一个用途或查看全部产品。','No matching material. Choose another use or browse all products.')+'</p><button class="more" data-use="0">'+t('返回石墨电极','Back to electrodes')+arrow+'</button>':
+ '<div class="catalog">'+frame(pic)+'<div><div class="kicker">'+t('产品系列','Product range')+'　'+label[grade]+'</div><h2>'+list[grade]+'</h2><p>'+blurb+'</p><dl class="specs"><div><dt>'+t('示例牌号','Sample grades')+'</dt><dd>'+(selected?(grade===1?'A-01 / A-02':'B-01 / B-02'):t('待补充','Not provided'))+'</dd></div><div><dt>'+t('技术资料','Data sheet')+'</dt><dd>'+t('暂无原件','Not available')+'</dd></div></dl><div class="tools">'+(selected?'<button class="solid" data-compare aria-expanded="'+expanded+'" aria-controls="matrix">'+(expanded?t('收起对比','Close comparison'):t('对比牌号','Compare grades'))+arrow+'</button>':'')+'<button class="more" data-article="material">'+t('产品档案','Product profile')+arrow+'</button></div></div></div>'+(selected?compare():''))+'</section>'
+}
+const rNames=()=>t(['顺酐','异丁烷','丙烷','碳五'],['Maleic anhydride','Isobutane','Propane','C5'])
+function rBody(){
+ const d=t(['又称马来酸酐。沿着原料、样品与下游应用，了解瑞来的新材料方向。','也称 2-甲基丙烷。在这里查看产品标识与资料状态。','与异丁烷分列展示，便于按名称查找对应产品。','从碳五产品出发，了解石油树脂相关应用。'],['Explore maleic anhydride from raw material to downstream research.','Also known as 2-methylpropane. Review identification and document status.','Listed separately from isobutane to simplify product lookup.','Explore C5 products and applications in petroleum resins.'])
+ return '<section class="wrap content" id="focus">'+heading(t('特色产品','Featured products'),t('选择产品，了解名称、用途与资料状态。','Choose a product to explore its uses and documents.'))+
+ '<div class="switches">'+rNames().map((s,i)=>'<button data-raw="'+i+'" aria-pressed="'+(i===raw)+'">'+s+'</button>').join('')+'</div><div class="catalog">'+frame([4,'chemical-plant',6,7][raw])+'<div><span class="kicker">'+t('产品与应用','Products and uses')+'</span><h2>'+rNames()[raw]+'</h2><p>'+d[raw]+'</p><div class="tools" style="margin-top:2em"><button class="solid" data-article="raw">'+t('查看产品档案','View product file')+arrow+'</button>'+link('extra',t('价格与采购','Prices and procurement'))+'</div></div></div></section>'
+}
+const articles=()=>[
+ [
+ [0,'11.18','一线纪实','黄昏交接班，跟着工程师走一遍装置区','从巡检记录到交接簿，跟随一线团队看一次班次交接。','夕阳照上管廊，值班室的白板上还留着今天的记录。下一班同事到岗，两位工程师先在图纸上标出需要继续关注的位置。','沿着同一条巡检路线走过去，纸上的标记变成了一处处熟悉的现场。回到值班室，接班人把尚未完成的事项记在新一页。','On site','A change of shift at dusk','From field notes to the handover log, follow a team through a shift change.','Sunlight reaches the pipe racks. Two engineers mark the locations that need a second look.','Back in the control room, unfinished work is carried into a new page of the log.'],
+ ['carbon-night','11.07','影像','灯火之下，另一面的工业园区','镜头记录入夜后的产业现场。','白天清晰的装置轮廓渐渐隐入夜色。灯光沿道路、塔架和管线勾出一张新的地图。','从高处看，它像一座小城。走到地面，才看得到灯下正在交班的团队。','In pictures','The industrial park after dark','Night photography reveals a different landscape.','The silhouettes of the towers recede. Roads and pipes form a new map of light.','From above it resembles a small town. At ground level the night team is arriving.'],
+ [3,'10.28','产业观察','实验室里，一份样品的旅程','从样品到记录。','样品离开生产现场，进入另一套以编号、日期和检测记录组成的档案。','不同岗位的人可以凭同一个编号，回到这份样品最初的记录。','Industry','The journey of a sample','From a sample to a record.','In the lab each sample gains an ID, date and record.','The ID lets another team return to the same starting point.'],
+ ['group-hq','10.12','企业文化','从老照片读懂今天的厂区','翻开企业影像档案。','同一处建筑在不同时期留下的照片，记录了环境与用途的改变。','把两张照片放在一起，也能让新加入的同事更快理解一段共同记忆。','Culture','A site remembered in photographs','Open the photo archive.','The same building photographed years apart reveals its changing use.','Two images give new colleagues a way into a shared history.']
+ ],
+ [
+ [3,'11.20','研究院','显微镜下，寻找材料之间的差异','把样品编号、观察位置与放大条件放在一起，才能读懂一张显微图。','在显微镜前，一幅画面的记录从样品编号开始。记录观察位置，是为了在另一张图上找到对应区域。','研究人员把条件和图像放在一起。产品指标仍须回到具体牌号的核准技术文件中核对。','Research','What the microscope reveals','A micrograph makes sense when it is paired with the sample ID, position and scale.','The record starts with a sample ID and the location of the observed region.','The image and its settings stay together. Check approved documents for actual grade data.'],
+ ['graphite-electrode','11.06','技术解读','从牌号到指标，怎样读一张技术表','先确定产品与用途，再核对版本、单位和检测条件。','一张产品表可能同时收录多个牌号。比较前先确认列标题和检测方法。','数值为零与未提供是两种不同状态。没有标注的技术指标，不能凭相邻牌号推断。','Technical notes','How to read a grade table','Check the product, units and method first.','The heading tells you which grade each column represents.','Zero and missing data are different. Never infer a value from an adjacent grade.'],
+ [5,'10.17','材料视野','细看一束碳纤维的纹理','从光线与方向，观察一束纤维的层次。','同一束纤维在不同角度的光线下，会呈现出明暗交错的纹理。','这里的图像用于展示形态，无法据此判断实际材料的性能。','Materials','A closer look at carbon fibres','Light reveals the texture of a bundle.','A change in angle produces highlights and shadows across the strands.','The picture illustrates form. It is not a performance measurement.']
+ ],
+ [
+ [2,'11.22','实验室手记','一瓶样品，怎样留下可追溯的记录','从标签、封样到归档，走近研究人员的日常。','一只样品瓶被置于工作台上。它需要一个清楚的名称、一份记录和能够相互对应的编号。','在下一次查阅中，研究人员可以从编号回到记录，再从记录找到相关图像。','Lab notes','One sample and its history','Follow the trail from a label to an archive.','Each vial needs a name and a reference connected to a record.','The number can lead the next researcher back to the record and its images.'],
+ ['battery-line','11.10','应用观察','走进一条自动化生产线','在连续工序间寻找材料的应用场景。','从生产线的一端看过去，重复的设备构成了清晰的节奏。','行业应用展示与产品实际供应范围分别标注，选型仍以正式资料为准。','Applications','Inside an automated line','Explore a sequence of production steps.','Repeated equipment gives the line a distinct rhythm.','Applications are illustrative and do not imply supply.'],
+ [7,'10.26','研发视角','读懂一次实验的细节','条件、过程和结果，缺一不可。','当实验记录中的一个条件改变，回看原始记录就显得格外重要。','保存观察过程，也为后续讨论提供了共同依据。','Research','The details behind a test','Conditions, process and results belong together.','A change in a test condition makes the original notes especially useful.','Documenting observations gives the next discussion a common reference.']
+ ]
+][sites.indexOf(id)].map(a=>[a[0],'2026.'+a[1],...a.slice(en?7:2,en?12:7)])
+const meta=a=>'<span class="meta"><b>'+a[2]+'</b><time>'+a[1]+'</time></span>'
+function news(){
+ const rows=articles()
+ const storyButton=(a,i,cls)=>'<button class="'+cls+'" data-article="'+i+'">'+frame(a[0])+'<span>'+meta(a)+'<span class="storytitle">'+a[3]+'</span>'+(cls==='sideStory'?'':'<span class="brief">'+a[4]+'</span>')+(cls==='feature'?'<span class="more">'+t('阅读报道','Read story')+arrow+'</span>':'')+'</span></button>'
+ const a=rows[story]
+ if(id==='c')return '<section id="news"><div id="featurebox"><div class="wrap">'+frame(a[0])+'<div><div class="newsbar"><h2>'+t('新闻动态','News')+'</h2><button data-article="all">'+t('全部报道','All stories')+arrow+'</button></div>'+meta(a)+'<h3 class="storytitle">'+a[3]+'</h3><p>'+a[4]+'</p><button class="more" data-article="'+story+'">'+t('阅读报道','Read story')+arrow+'</button><div class="navigator">'+[-1,1].map((d,i)=>'<button class="circ" data-step="'+d+'" aria-label="'+t(i?'下一篇':'上一篇',i?'Next':'Previous')+'">'+arrow+'</button>').join('')+'<span>'+(story+1)+' / '+rows.length+'</span></div></div></div></div></section>'
+ return '<section id="news" class="content '+(id==='g'?'light':'')+'"><div class="wrap"><div class="headline"><h2>'+t(id==='g'?'恒源动态':'瑞来视野',id==='g'?'Hengyuan news':'Ruilai stories')+'</h2><button class="more" data-article="all">'+t('全部报道','All stories')+arrow+'</button></div>'+
+ (id==='g'?'<div class="editorial">'+storyButton(rows[0],0,'feature')+'<div>'+rows.slice(1).map((a,i)=>storyButton(a,i+1,'sideStory')).join('')+'</div></div>':'<div class="journal">'+rows.map((a,i)=>storyButton(a,i,'columnStory')).join('')+'</div>')+'</div></section>'
+}
+function extraSection(){
+ if(id==='g')return '<section class="wrap content" id="extra"><div class="edition"><button class="cover" data-article="issue">'+frame('carbon-night')+'<span class="veil"></span><b>'+t('恒源期刊','Hengyuan')+'</b><small>'+t('秋季号　现场之光','Autumn · On site')+'</small></button><div><div class="kicker">'+t('恒源期刊 · 秋季号','Hengyuan journal · Autumn')+'</div><h2>'+t('在现场，看见恒源','A closer look at Hengyuan')+'</h2><p>'+t('沿着巡检的脚步，走过日落时分的管廊、深夜的厂区与实验室。','From a shift change at dusk to a night on site and a visit to the lab.')+'</p><button class="more" data-article="issue">'+t('翻阅本期','Explore this issue')+arrow+'</button></div></div></section>'
+ const paths=['M4 15 20 6l16 9-16 9z M4 22l16 9 16-9M4 29l16 9 16-9','M5 12l15-8 15 8v17l-15 8-15-8z M5 12l15 9 15-9M20 21v16','M8 3h17l8 8v26H8zM24 3v10h9M14 20h13M14 27h10','M16 27H8L3 33V8h25v5 M16 16h21v21l-6-6H16z']
+ return '<section id="extra" class="content wrap">'+heading(t(id==='r'?'产品服务':'采购中心',id==='r'?'Product services':'Procurement'),t(id==='r'?'查找产品与采购渠道。':'按采购类型选择对接入口。',id==='r'?'Browse product and procurement channels.':'Choose your area of interest.'))+'<div class="sequence">'+services().map(([title,d],i)=>'<button data-article="service'+i+'"><svg aria-hidden="true" viewBox="0 0 40 40" class="symbol" fill="none" stroke-width="1.8"><path d="'+paths[i]+'"/></svg><b>'+title+'</b><span class="sub">'+d+'</span>'+arrow+'</button>').join('')+'</div></section>'
+}
+function services(){
+ const buy=t([['原料采购','原料品类与对接部门'],['物资采购','设备、配件与通用物资'],['采购招投标','项目公告与附件'],['交流合作','技术与供应合作']], [['Raw materials','Materials and contacts'],['Supplies','Equipment, parts and supplies'],['Tenders','Notices and attachments'],['Cooperation','Technology and supply']])
+ return id==='r'?t([['产品价格','查看公开报价状态'],buy[0],buy[1],['人才战略','社会引才与校园引才']],[['Pricing','Published price status'],buy[0],buy[1],['Careers','Professional and graduate roles']]):buy
+}
+function aboutSection(){
+ const n=sites.indexOf(id)
+ return '<section id="about" class="backdrop">'+frame(['group-hq','graphite-electrode','chemical-plant'][n])+'<div class="veil"></div><div class="wrap"><div class="text"><div class="kicker">'+t(['恒源股份','碳材料研究院','瑞来新材'],['Hengyuan','Carbon research','Ruilai'])[n]+'</div><h2>'+t(['走进恒源','从材料到电极','走进研发现场'],['About Hengyuan','From material to electrode','Inside the lab'])[n]+'</h2><p>'+t(['从石油炼制走向高端碳材料，了解公司的产业发展与国际业务。','沿着原料、检测和应用三条线索，了解碳材料研究人员关注的问题。','从一份样品开始，了解研究人员如何观察、记录与验证。'],['Explore refining, advanced materials and international business.','Discover how raw materials, testing and end uses shape materials research.','Follow a sample from observation to documentation.'])[n]+'</p><button class="more" data-article="'+(id==='g'?'about':'0')+'">'+t(id==='g'?'公司概况':'阅读研究手记',id==='g'?'Company profile':'Read lab notes')+arrow+'</button></div></div></section>'
+}
+function foot(nav){
+ const contact=t('联系我们','Contact')
+ return '<footer id="contact"><div class="wrap"><div class="footgrid"><div><h2>'+mark()+names()[sites.indexOf(id)]+'</h2><p>'+t('示意站点 · 未接入真实业务','Concept study · offline')+'</p></div><div><b>'+t('快速访问','Explore')+'</b>'+nav.slice(0,4).map((v,i)=>'<a href="#'+['focus','about','extra','news'][i]+'">'+v+'</a>').join('')+'</div><div><b>'+contact+'</b>'+t(id==='c'?['业务咨询','采购洽谈','投诉建议']:id==='r'?['业务咨询','人才战略','联系部门']:['业务咨询','人才招聘','投诉建议'],id==='c'?['Business enquiries','Procurement','Feedback']:id==='r'?['Business enquiries','Careers','Contacts']:['Business enquiries','Careers','Feedback']).map((v,i)=>'<button data-article="contact'+i+'">'+v+arrow+'</button>').join('')+'</div></div><div class="links">'+names().map((s,i)=>'<button data-site="'+sites[i]+'">'+s+'</button>').join('')+'<a href="#top">'+t('回到顶部','Back to top')+' ↑</a></div><small>'+t('示例标识、生成图像及虚构报道仅供界面评审。产品供应、联系方式、公告和数据以企业核准信息为准。','Illustrative marks, generated imagery and fictional stories for design review only. Check official sources for products and contacts.')+'</small></div></footer><dialog aria-labelledby="post-title"><div class="close"><span>'+t('设计样稿 · 示例内容','Design study · illustrative content')+'</span><button autofocus aria-label="'+t('关闭','Close')+'" data-close>×</button></div><div class="body"></div></dialog>'
+}
+const dialog=()=>view.querySelector('dialog')
+function openPanel(k){
+ const panel=dialog(),rows=articles(),a=rows[Number(k)]
+ let title,top='',body='',next=''
+ if(a){
+  title=a[3];top=meta(a);body=frame(a[0])+'<p>'+a[5]+'</p><p>'+a[6]+'</p>'
+  next='<button class="more" data-article="all">'+t('全部报道','All stories')+'</button><button class="more" data-article="'+((Number(k)+1)%rows.length)+'">'+t('下一篇','Next story')+arrow+'</button>'
+ }else if(k==='all'||k==='issue'){
+  title=k==='issue'?t('秋季号 · 本期目录','Autumn issue'):t('全部报道','All stories')
+  body=rows.slice(0,k==='issue'?3:4).map((r,i)=>'<button class="sideStory" data-article="'+i+'">'+frame(r[0])+'<span>'+meta(r)+'<span class="storytitle">'+r[3]+'</span></span></button>').join('')
+ }else if(k==='catalog'){
+  title=t('全部产品','All products')
+  body=carbonNames().map((s,i)=>'<button class="industry" data-grade="'+i+'"><strong>'+s+'</strong>'+arrow+'</button>').join('')
+ }else if(k==='material'||k==='raw'){
+  title=k==='raw'?rNames()[raw]:carbonNames()[grade]
+  body=view.querySelector('.catalog .visual').outerHTML+'<p>'+view.querySelector('.catalog p').textContent+'</p><p>'+t('供应状态待核实。当前没有可供下载的核准技术文件。','Availability to be confirmed. No approved technical document is attached.')+'</p>'
+  next='<button class="more" data-article="'+(id==='r'?'service0':'catalog')+'">'+t(id==='r'?'产品价格':'其他产品',id==='r'?'Pricing':'Other products')+arrow+'</button>'
+ }else if(k==='about'){
+  title=t('山东恒源石油化工股份有限公司','Hengyuan')
+  body=frame('group-energy')+'<p>'+t('恒源股份始建于 1970 年。以石油化工和碳材料为主业，企业从传统炼制向材料领域延伸。','Founded in 1970, Hengyuan has expanded from refining into carbon materials.')+'</p>'
+  next='<a class="more" href="https://www.hyshjt.com/" target="_blank" rel="noopener noreferrer">'+t('访问现官网','Current website')+' ↗</a>'
+ }else{
+  const i=Number(k.slice(-1)),isContact=k.startsWith('contact')
+  title=isContact?t(id==='c'?['业务咨询','采购洽谈','投诉建议']:id==='r'?['业务咨询','人才战略','联系部门']:['业务咨询','人才招聘','投诉建议'],id==='c'?['Business enquiries','Procurement','Feedback']:id==='r'?['Business enquiries','Careers','Contacts']:['Business enquiries','Careers','Feedback'])[i]:services()[i][0]
+  const root=['https://www.hyshjt.com/','https://www.hytcl.cn/','http://sdrlxc.com/'][sites.indexOf(id)]
+  const urls=id==='r'?['category_product/cpjg/','category_product/ylcg/','category_product/wzcg/','category_rencai/']:['PURCHASE/MATERIAL/','PURCHASE/GOODS/','PURCHASE/CAIGOU/','PURCHASE/COOPERATE/']
+  body='<p>'+(isContact?t('样稿不收集个人信息。请前往现官网查找对应部门与受理方式。','No information is collected in this study. Visit the current website for contacts.'):services()[i][1]+' · '+t('请到现官网核对最新信息与办理方式。','Visit the current site for up-to-date details.'))+'</p>'
+  next='<a class="more" href="'+(root+(isContact?{g:['list-42-1.html','list-39-1.html','list-70-1.html'],c:['CONTACT/','PURCHASE/','complaint/'],r:['contactus/','category_rencai/','contactus/']}[id][i]:urls[i]))+'" target="_blank" rel="noopener noreferrer">'+t('前往现官网','Visit current website')+' ↗</a>'
+ }
+ if(k==='all'||k==='issue'||k==='material'||k==='raw'){
+ const source=k==='raw'?'http://sdrlxc.com/category_product/tscp/'+['sg','ydw','bw','tw'][raw]+'/':k==='material'?'https://www.hytcl.cn/SALE/PRODUCT/'+['zzj1','zzj2','zzj3','hgcp1','zjxlq','djysm','txwz','fjcl'][grade]+'/':k==='issue'?'https://www.hyshjt.com/list-13-1.html':['https://www.hyshjt.com/list-13-1.html','https://www.hytcl.cn/NEWS/COMPANY/','http://sdrlxc.com/category_news/gsxw/'][sites.indexOf(id)]
+ next+='<a class="more" rel="noopener noreferrer" target="_blank" href="'+source+'">'+t('查阅现官网','Current website')+' ↗</a>'
+ }
+ panel.querySelector('.body').innerHTML=top+'<h2 id="post-title">'+title+'</h2>'+body+(next?'<div class="tools">'+next+'</div>':'')
+ if(!panel.open)panel.showModal()
+ panel.scrollTop=0;panel.querySelector('[data-close]').focus({preventScroll:true})
+}
+function replaceArea(key,html,focus){
+ document.getElementById(key).outerHTML=html
+ if(focus)view.querySelector(focus)?.focus({preventScroll:true})
+}
+function chooseUse(i,button){
+ app=i;grade=i===0?1:7;expanded=false
+ view.querySelectorAll('#use button').forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)))
+ replaceArea('focus',carbonBody(),'#use [data-use="'+i+'"]')
+ document.getElementById('use').scrollIntoView()
+}
+function render(focus){
+const phone=view.classList.contains('phone'),n=sites.indexOf(id),brand=names()[n]
+view.className=id+(phone?' phone':'')
+view.lang=en?'en':'zh-CN'
+const extra=t(['恒源期刊','采购中心','产品服务'],['Journal','Procurement','Services'])[n]
+const nav=t([['产业布局','集团概况'],['产品选型','研究院'],['特色产品','研发方向']],[['Businesses','About us'],['Materials','Research'],['Products','Research']])[n].concat(extra).concat(t(['新闻动态','联系我们'],['News','Contact']))
+document.title=brand+t(' · 设计样稿',' · Design study')
+ view.innerHTML='<header id="top"><div class="wrap"><a class="brand" href="#top">'+mark()+brand+'</a><nav id="nav">'+nav.map((s,i)=>'<a href="#'+['focus','about','extra','news','contact'][i]+'">'+s+'</a>').join('')+'</nav><div class="tail"><button id="language">'+globe+t('EN','中文')+'</button><button id="menu" aria-controls="nav" aria-expanded="false">'+t('菜单','Menu')+'</button></div></div></header><main>'+
+[group,carbon,ruilai][n]()+
+(id==='g'?news()+aboutSection()+extraSection():id==='c'?news()+extraSection()+aboutSection():news()+aboutSection()+extraSection())+'</main>'+foot(nav)
+ dialog().onclick=e=>{if(e.target===dialog()){const r=dialog().getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog().close()}}
+document.querySelectorAll('#bar [data-site]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.site===id)))
+if(focus)view.querySelector(focus)?.focus({preventScroll:true})
+}
+function menu(open){
+document.getElementById('nav').classList.toggle('open',open)
+document.getElementById('menu').setAttribute('aria-expanded',String(open))
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('#nav.open')){menu(false);document.getElementById('menu').focus()}})
+document.addEventListener('click',e=>{
+const b=e.target.closest('button,a');if(!b)return
+if(b.dataset.site){e.preventDefault();id=b.dataset.site;slide=app=raw=industry=story=0;expanded=false;grade=1;render();window.scrollTo(0,0);document.querySelector('#bar [data-site="'+id+'"]').focus({preventScroll:true});return}
+if(b.id==='wide'||b.id==='narrow'){
+ const narrow=b.id==='narrow'
+ view.classList.toggle('phone',narrow)
+ document.getElementById('wide').setAttribute('aria-pressed',String(!narrow))
+ document.getElementById('narrow').setAttribute('aria-pressed',String(narrow))
+ window.scrollTo(0,0);return
+}
+if(b.id==='language'){en=!en;render('#language');return}
+if(b.id==='menu'){menu(b.getAttribute('aria-expanded')!=='true');return}
+if(b.dataset.slide!==undefined){slide=Number(b.dataset.slide);render('[data-slide="'+slide+'"]');return}
+if(b.hasAttribute('data-close')){dialog().close();return}
+if(b.dataset.article!==undefined){openPanel(b.dataset.article);return}
+if(b.dataset.use!==undefined){chooseUse(+b.dataset.use,b);return}
+if(b.dataset.grade!==undefined){
+ grade=Number(b.dataset.grade);app=grade===7?1:grade===1?0:-1;expanded=false;dialog().close()
+ view.querySelectorAll('#use button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===app)))
+ replaceArea('focus',carbonBody(),'#focus [data-article="catalog"]');document.getElementById('focus').scrollIntoView();return
+}
+if(b.hasAttribute('data-compare')){
+ expanded=!expanded;b.setAttribute('aria-expanded',String(expanded))
+ b.innerHTML=(expanded?t('收起对比','Close comparison'):t('对比牌号','Compare grades'))+arrow
+ document.getElementById('matrix').hidden=!expanded
+ if(expanded)document.getElementById('matrix').scrollIntoView({block:'nearest'});return
+}
+if(b.dataset.raw!==undefined){raw=+b.dataset.raw;replaceArea('focus',rBody(),'[data-raw="'+raw+'"]');return}
+if(b.dataset.sector!==undefined){
+ industry=+b.dataset.sector;replaceArea('focus',groupBody(),'[data-sector="'+industry+'"]')
+ if(view.clientWidth<=740)view.querySelector('.sector.current').scrollIntoView({block:'center'});return
+}
+if(b.dataset.step){story=(story+Number(b.dataset.step)+articles().length)%articles().length;replaceArea('news',news(),'[data-step="'+b.dataset.step+'"]');return}
+if(b.closest('nav'))menu(false)
+if(b.hash==='#top'){e.preventDefault();window.scrollTo(0,0);view.querySelector('.brand').focus({preventScroll:true})}
+})
+const requested=new URLSearchParams(location.search).get('site')
+if(sites.includes(requested))id=requested
+render()
+if(['#focus','#news','#extra','#about'].includes(location.hash))document.querySelector(location.hash)?.scrollIntoView()
+</script>
+</body></html>

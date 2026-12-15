@@ -1,0 +1,223 @@
+import type { PayloadRequest } from 'payload'
+import { isDeepStrictEqual } from 'node:util'
+import { runAssistCommand } from './offline/assist-command'
+import { permission, replay, write, type LockScope, type Mutation } from './request'
+import { readStudio } from './reader'
+import { publishDirectory, readDirectory } from './directory-release'
+import { directoryDraft, requireDirectoryOperator } from './directory-command'
+import { chineseRestore, matchesChineseRestore } from './chinese-restore'
+import { builderSessionScope, sessionMatches } from './session'
+import { issuePreview } from '../../access/preview'
+import { validPageSlug, validSlug } from '../site/routes'
+import {
+  appendEvent, getRevision, readRequest, withBuilderTransaction,
+} from './store'
+import { checkPublication, publicationScope, publish } from './publication'
+import { createOrdinaryPage, withdrawOrdinaryPage } from './ordinary-page'
+import { pageDraft, pageRestoreData, siteDraft } from './draft'
+import { assertDraftPathEffect, assertNavigationDraft, readDraftPathEffect, readLiveNavigation } from './draft-effects'
+import { saveSiteEnglishDraft } from './site-english-draft'
+import { restoreAppearance } from './operation-scope'
+import { preflight, provision } from './provision'
+import {
+  documentById, fail, fields, id, key, language, positive, needsBilingualGuard, record, requireGrant, save, scoped,
+  type Obj, type Reply,
+} from './command-utils'
+
+async function currentActor(req: PayloadRequest) {
+  if (!req.user || req.user.collection !== 'users') fail('LOGIN')
+  const sid = '_sid' in req.user ? req.user._sid : undefined
+  if (typeof sid !== 'string' || !sid) fail('LOGIN')
+  const actor = await req.payload.findByID({
+    ...scoped(req), collection: 'users', id: req.user.id, disableErrors: true,
+  })
+  if (!actor || actor.id !== req.user.id) fail('LOGIN')
+  if (!actor.sessions?.some(s => s.id === sid && Date.parse(s.expiresAt) > Date.now())) fail('LOGIN')
+  if (!['super_admin','site_admin','site_editor'].includes(actor.role)) fail('DENIED')
+  req.user = { ...actor, collection: 'users' }
+  return builderSessionScope(req.payload.secret, actor, sid)
+}
+
+async function changeDraft(
+  req: PayloadRequest, scope: LockScope, objectId: string, body: Obj, requestId: string, restore: boolean,
+): Promise<Mutation> {
+  const { siteId, kind } = scope
+  const base = positive(body.baseRevision)
+  const locale = kind === 'page' && !restore ? language(body.locale) : 'zh'
+  const site = await documentById(req, 'site', siteId, locale)
+  const doc = kind === 'site' ? site : await documentById(req, 'page', objectId, locale)
+  if (kind === 'page' && String(doc.site) !== siteId) fail('NOT_FOUND')
+  if (await getRevision(req, kind, objectId) !== base) fail('STALE', '/baseRevision', '页面有更新，请核对差异')
+
+  let source: unknown = body.changes
+  let diff: unknown[] | undefined
+  let expected: Obj | undefined
+  if (restore) {
+    const bilingual = kind === 'page' && await needsBilingualGuard(req, site)
+    const version = await req.payload.findVersionByID({
+      ...scoped(req, kind === 'site' || bilingual ? 'all' : 'zh'), collection: kind === 'site' ? 'sites' : 'pages',
+      id: id(body.versionId), disableErrors: true,
+    })
+    if (!version || String(version.parent) !== objectId || !version.version) fail('NOT_FOUND')
+    const historical = record(version.version)
+    if (kind === 'site') {
+      if (historical.designVersion !== 'v1') fail('INVALID_PLAN')
+      const patch = restoreAppearance(await documentById(req, 'site', siteId, 'all'), historical)
+      source = patch.changes
+      diff = patch.diff
+    } else {
+      if (String(historical.site) !== siteId) fail('NOT_FOUND')
+      if (bilingual) {
+        const current = await documentById(req, 'page', objectId, 'all')
+        const patch = chineseRestore(current, historical)
+        if (!patch) fail('STALE', '/scope', '仅可恢复已核对的中文文字差异，英文与共享内容必须一致')
+        source = patch.changes
+        diff = patch.fields.map(({ path }) => ({ path }))
+        expected = patch.expected
+      } else {
+        const patch = pageRestoreData(historical)
+        source = patch
+        diff = Object.entries(patch).filter(([k,v]) => !isDeepStrictEqual(doc[k], v))
+          .map(([k]) => ({ path: '/' + k }))
+      }
+    }
+    if (!diff.length) fail('INVALID_PLAN', '/versionId', '没有可恢复的差异')
+  }
+  const { changes, issues } = kind === 'site' ? await siteDraft(req, site, source)
+    : await pageDraft(req, site, doc, source, locale, restore)
+  const reviewed = body.confirmEnglishTitle === true
+  if (Object.hasOwn(body, 'confirmEnglishTitle') && (!reviewed || kind !== 'page' || restore ||
+      locale !== 'en' || typeof changes.title !== 'string' || !changes.title.trim())) fail('FORMAT')
+  const effect = kind === 'page' ? await readDraftPathEffect(req,{siteId,site,pageId:objectId,page:doc,changes,locale}) : undefined
+  const nav = kind === 'site' && Object.hasOwn(changes,'navigation')
+    ? { wish: structuredClone(changes.navigation), live: await readLiveNavigation(req,siteId) } : undefined
+  const revision = await save(req, kind, objectId, base, changes, locale)
+  if (revision !== base + 1) fail('RETRY_LATER')
+  if (effect) await assertDraftPathEffect(req,siteId,objectId,effect)
+  if (nav) await assertNavigationDraft(req,siteId,nav.wish,nav.live)
+  // Before the transaction commits, re-read *every* locale and shared field.
+  // A partial merge, changed block ID or lost translation rolls back the CAS too.
+  if (expected && !matchesChineseRestore(await documentById(req, 'page', objectId, 'all'), expected)) {
+    fail('STALE', '/scope', '中英文或共享字段与预期不符，本次恢复已取消')
+  }
+  await appendEvent(req, { actorId: req.user!.id, siteId, requestId, action: restore ? 'restore' : reviewed ? 'save-en-title' : 'save',
+    objectKind: kind, objectId, fromRev: base, toRev: revision, outcome: 'success' })
+  return { siteId, result: {
+    revision, issues: [...issues,...(effect?.issues ?? [])], ...(diff ? { diff } : {}),
+  } }
+}
+
+async function dispatch(req: PayloadRequest, method: string, parts: string[], input: unknown): Promise<Reply> {
+  const [resource, objectId, action] = parts
+  const post = method === 'POST'
+  if (method === 'GET' && parts.length === 2 && resource === 'requests') {
+    const row = await readRequest(req, { actorId: req.user!.id, requestId: key(objectId) })
+    if (!row) fail('NOT_FOUND')
+    if (row.siteId != null) requireGrant(req, id(String(row.siteId)), 'page')
+    const result = row.state === 'ready' ? replay(req, row.siteId, row.result) : {}
+    return { status: 200, body: { ...result, state: row.state, step: row.state === 'ready' ? 'complete' : row.step, retryable: row.state === 'failed' } }
+  }
+  if (method === 'GET' && parts.length === 3 && resource === 'sites' && action === 'directory') {
+    return { status: 200, body: await readDirectory(req, id(objectId)) }
+  }
+  if (method === 'GET') return { status: 200, body: await readStudio(req, parts) }
+  const body = record(input)
+  if (post && parts.length === 2 && resource === 'assist' && (objectId === 'preview' || objectId === 'apply')) {
+    return runAssistCommand(req, objectId, body)
+  }
+  if (post && parts.length === 2 && resource === 'plans' && objectId === 'validate') {
+    fields(body, ['siteId','plan'])
+    const siteId = body.siteId === undefined ? undefined : id(body.siteId)
+    permission(req, siteId ? { siteId, kind: 'page' } : null)
+    if (siteId) await documentById(req, 'site', siteId)
+    const { summary, issues } = await preflight(req, body.plan, siteId)
+    return { status: 200, body: { summary, issues } }
+  }
+  if (post && parts.length === 1 && resource === 'sites') {
+    fields(body, ['requestId','plan'])
+    return write(req, 'sites', body, null, k => provision(req, k, body.plan))
+  }
+  if (parts.length !== 3 || (resource !== 'sites' && resource !== 'pages')) fail('NOT_FOUND')
+  const operation = parts.join('/')
+  if (post && resource === 'sites' && action === 'pages') {
+    const siteId = id(objectId)
+    return write(req, operation, body, { siteId, kind: 'page' }, k => createOrdinaryPage(req,siteId,body,k))
+  }
+  if (resource === 'pages') {
+    const doc = await documentById(req, 'page', id(objectId))
+    const siteId = id(String(doc.site))
+    const scope: LockScope = { kind: 'page', siteId }
+    if (post && action === 'unpublish') {
+      return write(req,operation,body,{siteId,kind:'site'},k => withdrawOrdinaryPage(req,siteId,objectId,body,k))
+    }
+    if (post && action === 'preview') {
+      fields(body, ['locale'])
+      const locale = language(body.locale)
+      const site = await documentById(req, 'site', siteId, locale)
+      if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('DENIED')
+      if (!validSlug(site.slug) || typeof doc.slug !== 'string' || !validPageSlug(doc.slug, !!doc.isHome)) fail('INVALID_PLAN')
+      const now = Date.now()
+      const token = issuePreview(req.payload.secret, req.user, { site: site.slug, page: doc.slug, lang: locale }, now)
+      if (!token) fail('DENIED')
+      const previewPath = '/sites/' + site.slug + (doc.isHome ? '' : '/' + doc.slug) +
+        '?' + new URLSearchParams({ preview: token, lang: locale })
+      return { status: 200, body: { previewPath, expiresAt: new Date(now + 300000).toISOString() } }
+    }
+    if (method === 'PATCH' && action === 'draft') {
+      fields(body, ['requestId','baseRevision','locale','changes','confirmEnglishTitle'])
+      return write(req, operation, body, scope, k => changeDraft(req, scope, objectId, body, k, false))
+    }
+  } else {
+    const siteId = id(objectId)
+    const site: LockScope = { kind: 'site', siteId }
+    if (post && action === 'directory-publish') {
+      return write(req, operation, body, { ...site, directory: true },
+        k => publishDirectory(req, siteId, body, k))
+    }
+    if (method === 'PATCH' && action === 'directory') {
+      requireDirectoryOperator(req)
+      return write(req, operation, body, { ...site, directory: true },
+        k => directoryDraft(req, siteId, body, k))
+    }
+    if (method === 'PATCH' && action === 'draft') {
+      fields(body, ['requestId','baseRevision','locale','changes'])
+      const locale = Object.hasOwn(body,'locale') ? language(body.locale) : 'zh'
+      return write(req, operation, body, site, k => locale === 'en'
+        ? saveSiteEnglishDraft(req,siteId,body,k)
+        : changeDraft(req, site, siteId, body, k, false))
+    }
+    if (post && action === 'check') return { status: 200, body: await checkPublication(req, siteId, body) }
+    if (post && action === 'publish') {
+      const { scope } = publicationScope(body, siteId)
+      return write(req, operation, body, { kind: scope === 'page' ? 'page' : 'site', siteId },
+        k => publish(req, siteId, body, k))
+    }
+    if (post && action === 'restore') {
+      fields(body, ['requestId','baseRevision','objectId','scope','versionId'])
+      if (body.scope !== 'page' && body.scope !== 'appearance') fail('FORMAT')
+      const kind = body.scope === 'page' ? 'page' : 'site'
+      if (kind === 'site' && body.objectId !== siteId) fail('NOT_FOUND')
+      const scope: LockScope = { kind, siteId }
+      // Recovery is a site-management action even for a page; a later downgrade
+      // to editor must also invalidate access to the saved request receipt.
+      return write(req, operation, body, site, k => changeDraft(req, scope, id(body.objectId), body, k, true))
+    }
+  }
+  fail('NOT_FOUND')
+}
+
+/** Only server-resolved PayloadRequest instances; do not expose a direct actor argument. */
+export function runBuilderCommand(req: PayloadRequest, method: string, parts: string[], input: unknown,
+  clientScope: string | null,
+) {
+  return withBuilderTransaction(req, async tx => {
+    const sessionScope = await currentActor(tx)
+    const bootstrap = method === 'GET' && parts.length === 1 && parts[0] === 'sites'
+    if (!sessionMatches(sessionScope, clientScope, bootstrap)) fail('DENIED')
+    if (tx.signal?.aborted) fail('RETRY_LATER')
+    const { status, body } = await dispatch(tx, method, parts, input)
+    if (tx.signal?.aborted) fail('RETRY_LATER')
+    if (!tx.user) fail('LOGIN')
+    return { status, body: { ...body, sessionScope, actorId: String(tx.user.id), role: tx.user.role } }
+  })
+}

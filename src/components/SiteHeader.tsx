@@ -85,7 +85,17 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
   }, [query, site.slug, lang])
 
   const buildLangSwitchHref = (targetLang: LocaleCode) => {
-    const params = new URLSearchParams(searchParams?.toString() || '')
+    // A preview signature grants one language on one path. Never duplicate
+    // arbitrary query parameters while switching a public view.
+    const params = new URLSearchParams()
+    for (const key of ['q','category','use','app','tab','year','page','grade']) {
+      const values = searchParams?.getAll(key) ?? []
+      if (key !== 'grade' && values.length > 1) continue
+      for (const value of new Set(values)) {
+        if (key === 'grade' && params.getAll('grade').length === 2) break
+        if (value && value.length <= 128 && !/[\x00-\x1f\x7f]/.test(value)) params.append(key,value)
+      }
+    }
     if (targetLang === 'en') {
       params.set('lang', 'en')
     } else {
@@ -246,7 +256,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
               </button>
             )}
 
-            {mods.bilingual !== false && (
+            {mods.bilingual !== false && !searchParams?.has('preview') && (
               <Link
                 href={buildLangSwitchHref(lang === 'zh' ? 'en' : 'zh')}
                 className="inline-flex h-9 items-center gap-1.5 border border-current/20 px-3 text-[12px] font-semibold tracking-wider transition-colors hover:border-current/50"
@@ -284,13 +294,14 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
                   {allSites.map((item) => (
                     <Link
                       key={item.slug}
-                      href={`/sites/${item.slug}${lang === 'en' ? '?lang=en' : ''}`}
+                      href={`/sites/${item.slug}${lang === 'en' && item.bilingual === true ? '?lang=en' : ''}`}
+                      hrefLang={lang==='en' && item.bilingual===true ? 'en' : 'zh-CN'}
                       onClick={() => setSiteMenuOpen(false)}
                       className="flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors hover:bg-[#0052D9]/10"
                     >
                       <div>
                         <div className="font-semibold flex items-center gap-2">
-                          <span>{item.shortName}</span>
+                          <span>{item.shortName}{lang==='en' && item.bilingual!==true && <span lang="zh-CN"> · 中文</span>}</span>
                           {item.slug === site.slug && (
                             <span
                               className="text-[10px] px-1.5 py-0.5 text-white"
@@ -377,11 +388,12 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
               {allSites.map((s) => (
                 <Link
                   key={s.slug}
-                  href={`/sites/${s.slug}${lang === 'en' ? '?lang=en' : ''}`}
+                  href={`/sites/${s.slug}${lang === 'en' && s.bilingual === true ? '?lang=en' : ''}`}
+                  hrefLang={lang==='en' && s.bilingual===true ? 'en' : 'zh-CN'}
                   onClick={() => setMobileOpen(false)}
                   className="border border-current/20 px-3 py-1.5 font-medium"
                 >
-                  {s.shortName}
+                  {s.shortName}{lang==='en' && s.bilingual!==true && <span lang="zh-CN"> · 中文</span>}
                 </Link>
               ))}
             </div>

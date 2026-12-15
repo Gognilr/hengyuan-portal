@@ -1,12 +1,12 @@
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
-import { getAllSites, getSiteBySlug, parseLocale } from '@/lib/portal-data'
-import { getThemeTokens } from '@/lib/themes'
-import { SiteHeader } from '@/components/SiteHeader'
+import { getSiteBySlug, parseLocale } from '@/lib/portal-data'
+import { modulePresentation } from '@/lib/design/module-presentation'
+import { supplierComplaintVisible } from '@/lib/site/module-locale'
+import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { SubpageHero } from '@/components/SubpageHero'
 import { SuppliersClient } from '@/components/SuppliersClient'
-import { SiteFooter } from '@/components/SiteFooter'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,18 +41,15 @@ export default async function SiteSuppliersPage({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
 
-  const [site, allSites] = await Promise.all([
-    getSiteBySlug(slug, lang),
-    getAllSites(lang),
-  ])
+  const site = await getSiteBySlug(slug, lang)
 
   if (!site || site.enabledModules?.suppliers === false) notFound()
-  const tokens = getThemeTokens(site.theme)
+  const presentation = modulePresentation(site)
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero />
-      <main>
+    <PublicModuleFrame site={site} lang={lang} path="/suppliers"
+      publicHeading={{ title: lang === 'en' ? 'Supplier services' : '供应商服务' }}
+      legacyHero={
         <SubpageHero
           site={site}
           lang={lang}
@@ -70,9 +67,8 @@ export default async function SiteSuppliersPage({
           imageUrl={site.coverImageUrl}
           breadcrumbs={[{ label: lang === 'en' ? 'Suppliers & Ethics' : '阳光供应链' }]}
         />
-        <SuppliersClient site={site} lang={lang} />
-      </main>
-      <SiteFooter site={site} allSites={allSites} lang={lang} />
-    </div>
+      }>
+      <SuppliersClient site={presentation ? { id: site.id, slug: site.slug, theme: site.theme } : site} presentation={presentation} canReport={supplierComplaintVisible(site)} lang={lang} />
+    </PublicModuleFrame>
   )
 }

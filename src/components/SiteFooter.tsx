@@ -170,11 +170,12 @@ export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
               {allSites.map((s) => (
                 <Link
                   key={s.slug}
-                  href={`/sites/${s.slug}${lang === 'en' ? '?lang=en' : ''}`}
+                  href={`/sites/${s.slug}${lang === 'en' && s.bilingual === true ? '?lang=en' : ''}`}
+                  hrefLang={lang==='en' && s.bilingual===true ? 'en' : 'zh-CN'}
                   className="group flex items-center justify-between border border-white/10 bg-white/[0.03] px-4 py-3 transition-colors hover:border-white/30 hover:bg-white/[0.07]"
                 >
                   <div>
-                    <div className="text-[14px] font-semibold text-white">{s.shortName}</div>
+                    <div className="text-[14px] font-semibold text-white">{s.shortName}{lang==='en' && s.bilingual!==true && <span lang="zh-CN"> · 中文</span>}</div>
                     <div className="text-[12px] text-slate-400">{s.industrySector || s.domain}</div>
                   </div>
                   <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-white transition-colors" />

@@ -4,17 +4,19 @@ import {useIntakeFetch} from '@/lib/useIntakeFetch'
 import React, { useState } from 'react'
 import { Briefcase, Calendar, CheckCircle2, Lock, MapPin, Send, X } from 'lucide-react'
 import { getThemeTokens } from '@/lib/themes'
+import type { ModulePresentation } from '@/lib/design/module-presentation'
 import { formatDateStr, type LocaleCode } from '@/lib/format'
 
 interface CareersClientProps {
   site: any
   jobs: any[]
+  presentation?: ModulePresentation
   lang: LocaleCode
 }
 
-export function CareersClient({ site, jobs, lang }: CareersClientProps) {
+export function CareersClient({ site, jobs, lang, presentation }: CareersClientProps) {
   const intakeFetch=useIntakeFetch()
-  const tokens = getThemeTokens(site.theme)
+  const tokens = presentation ?? getThemeTokens(site.theme)
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
@@ -108,6 +110,9 @@ export function CareersClient({ site, jobs, lang }: CareersClientProps) {
           </div>
         </div>
 
+        {presentation && !jobs.length && <p role="status">
+          {lang === 'en' ? 'No positions are available in this language.' : '当前语言暂无已发布岗位。'}
+        </p>}
         <div className="space-y-6">
           {jobs.map((job) => {
             const respLines = String(job.responsibilities || '')
@@ -149,7 +154,7 @@ export function CareersClient({ site, jobs, lang }: CareersClientProps) {
                       {job.canApply ? (
                         <span
                           className="px-2.5 py-1 text-[11px] font-semibold text-white"
-                          style={{ backgroundColor: tokens.primary }}
+                          style={{ backgroundColor: tokens.primary, color: presentation?.onAction }}
                         >
                           {lang === 'en' ? 'OPEN' : '正在招聘'}
                         </span>
@@ -196,7 +201,7 @@ export function CareersClient({ site, jobs, lang }: CareersClientProps) {
                         type="button"
                         onClick={() => openModal(job)}
                         className="inline-flex items-center gap-2 px-6 py-3 text-[13px] font-semibold tracking-wider text-white transition-all hover:brightness-110"
-                        style={{ backgroundColor: tokens.primary }}
+                        style={{ backgroundColor: tokens.primary, color: presentation?.onAction }}
                       >
                         <Send className="h-3.5 w-3.5" />
                         <span>{lang === 'en' ? 'Apply Online' : '在线投递简历'}</span>
@@ -312,7 +317,7 @@ export function CareersClient({ site, jobs, lang }: CareersClientProps) {
                   type="button"
                   onClick={() => setApplyingJob(null)}
                   className="px-6 py-2.5 text-[13px] font-semibold text-white"
-                  style={{ backgroundColor: tokens.primary }}
+                  style={{ backgroundColor: tokens.primary, color: presentation?.onAction }}
                 >
                   {lang === 'en' ? 'Done' : '完成并返回'}
                 </button>
@@ -417,7 +422,7 @@ export function CareersClient({ site, jobs, lang }: CareersClientProps) {
                     type="submit"
                     disabled={submitting}
                     className="px-6 py-2.5 text-[13px] font-semibold text-white disabled:opacity-50"
-                    style={{ backgroundColor: tokens.primary }}
+                    style={{ backgroundColor: tokens.primary, color: presentation?.onAction }}
                   >
                     {submitting
                       ? lang === 'en'

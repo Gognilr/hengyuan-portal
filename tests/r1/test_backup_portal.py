@@ -48,7 +48,7 @@ class BackupPortalTest(unittest.TestCase):
         self.assertTrue((self.out/'private-media/empty-folder').is_dir())
         with contextlib.closing(sqlite3.connect(self.out/'portal.sqlite')) as c:
             self.assertEqual(c.execute('select count(*) from inbox').fetchone(),(2,))
-        print('synthetic evidence', {'backup':b,'restore':restored})
+        print('\nsynthetic evidence', {'backup':b,'restore':restored}, file=sys.stderr, flush=True)
     def test_db_corruption_and_foreign_keys(self):
         with contextlib.closing(sqlite3.connect(self.db)) as c:
             c.execute("insert into inbox values(2,'missing')");c.commit()

@@ -1,0 +1,385 @@
+'use client'
+
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowLeft, History } from 'lucide-react'
+import { MotionStage } from '../../blocks/motion/MotionStage'
+import { BlockPreview, SitePlanPreview } from '../../site/preview'
+import '../../site/portal.css'
+import { BuilderDashboard } from './BuilderDashboard'
+import { CreateSiteWizard } from './CreateSiteWizard'
+import { AssistantPolicy } from './AssistantViews'
+import { OfflineAssistant } from './OfflineAssistant'
+import type { Purpose, UndoRecord } from './assistant-contract'
+import { DraftPreview } from './DraftPreview'
+import { PageStudio, type Destination } from './PageStudio'
+import { clearPublicationJournal, type PublicationJournal } from './publication-journal'
+import { PublicationInbox } from './PublicationRecovery'
+import { PublishPanel, RestorePanel } from './PublishPanel'
+import { SiteSettings } from './SiteSettings'
+import {
+  canManage, type BuilderAccess, type HistoryVersion, type Issue, type Locale, type PageSnapshot,
+  type PageSummary, type PublishScope, type SelectedTarget, type SiteContext,
+} from './contracts'
+import type { SiteLanguages } from './site-translation'
+import { AccessChanged, bootstrap, readHistory, readSite, readSiteLanguages, readSnapshot, type HistoryTarget, type Identity, type SiteBook } from './reader'
+import { defaultIntent, planFor, type Intent } from './starter'
+import { requestKey } from './transport'
+import { Dialog, Notice, Viewport, type IssueDestination } from './ui'
+import s from './studio.module.css'
+
+export type BuilderWorkspaceProps = Identity & { assistEnabled?: boolean }
+type Route =
+  | { kind: 'edit'; focusPath?: string }
+  | { kind: 'assist'; blockKey?: string }
+  | { kind: 'appearance' | 'navigation'; focusPath?: string }
+  | { kind: 'preview' }
+  | { kind: 'publish'; scope: PublishScope }
+  | { kind: 'history'; filter?: HistoryTarget }
+type Location = { siteId: string; pageId?: string; locale: Locale; route: Route }
+type Scene =
+  | { kind: 'loading' | 'denied' }
+  | { kind: 'failed'; retry: () => void }
+  | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[] }
+  | { kind: 'wizard'; access: BuilderAccess; seed?: Intent }
+  | { kind: 'example'; access: BuilderAccess }
+  | { kind: 'generate'; access: BuilderAccess; mode: Purpose }
+  | { kind: 'site'; access: BuilderAccess; book: SiteBook; current: PageSummary; location: Location
+      snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages }
+
+/** Only the server-projected identity is passed through the RSC boundary. The
+ * transport is built here, and the session binding never goes into a URL,
+ * component key, data attribute, persistent storage or error message. */
+export function BuilderWorkspace(props: BuilderWorkspaceProps) {
+  return <Workspace key={JSON.stringify([props.actorId, props.role, props.assistEnabled])} {...props} />
+}
+
+function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspaceProps) {
+  const [reversible, setReversible] = useState<UndoRecord>()
+  const [screen, setScreen] = useState<Scene>({ kind: 'loading' })
+  const root = useRef<HTMLDivElement>(null)
+  const generation = useRef<AbortController | undefined>(undefined)
+  const activeScope = useRef<string | undefined>(undefined)
+  const journal = useRef<PublicationJournal | undefined>(undefined)
+  const moveFocus = useRef(false)
+  const load = useCallback(() => {
+    generation.current?.abort()
+    const next = new AbortController()
+    generation.current = next
+    setScreen({ kind: 'loading' })
+    return next.signal
+  }, [])
+  const deny = useCallback(() => {
+    generation.current?.abort()
+    activeScope.current = undefined
+    journal.current?.close()
+    journal.current = undefined
+    clearPublicationJournal()
+    setReversible(undefined)
+    setScreen({ kind: 'denied' })
+  }, [])
+  const home = useCallback(async function refresh() {
+    const signal = load()
+    activeScope.current = undefined
+    setReversible(undefined)
+    try {
+      const start = await bootstrap({ actorId, role }, signal, journal.current)
+      if (signal.aborted) {
+        if (start.publications !== journal.current) start.publications?.close()
+        return
+      }
+      journal.current = start.publications
+      const scopeKey = requestKey()
+      activeScope.current = scopeKey
+      const access: BuilderAccess = {
+        request: start.request,
+        session: {
+          role: start.role, account: start.account, scopeKey,
+          requestNamespace: actorId, publications: start.publications,
+          onAccessLost: () => { if (activeScope.current === scopeKey) deny() },
+        },
+      }
+      setScreen({ kind: 'dashboard', access, sites: start.sites })
+    } catch (error) {
+      if (signal.aborted) return
+      if (error instanceof AccessChanged) deny()
+      else setScreen({ kind: 'failed', retry: refresh })
+    }
+  }, [actorId, role, load, deny])
+  useEffect(() => {
+    function onLogout(event: Event) {
+      const node = event.target
+      const target = node instanceof HTMLFormElement ? node.action :
+        node instanceof Element ? node.closest<HTMLAnchorElement>('a[href]')?.href : undefined
+      if (!target) return
+      const url = new URL(target, document.baseURI)
+      if (url.origin === window.location.origin && /^\/(?:admin|api\/users)\/logout\/?$/.test(url.pathname)) deny()
+    }
+    function onRestore(event: PageTransitionEvent) { if (event.persisted) void home() }
+    document.addEventListener('click', onLogout, true)
+    document.addEventListener('submit', onLogout, true)
+    window.addEventListener('pageshow', onRestore)
+    void home()
+    return () => {
+      document.removeEventListener('click', onLogout, true)
+      document.removeEventListener('submit', onLogout, true)
+      window.removeEventListener('pageshow', onRestore)
+      generation.current?.abort(); activeScope.current = undefined
+      journal.current?.close(); journal.current = undefined
+    }
+  }, [home, deny])
+  useLayoutEffect(() => {
+    if (screen.kind === 'loading') return
+    // On first disclosure, retain focus on its trigger. On subsequent route
+    // changes, don't steal focus from a field-level issue or a native dialog.
+    if (moveFocus.current && !root.current?.contains(document.activeElement)) root.current?.focus()
+    moveFocus.current = true
+  }, [screen])
+
+  async function open(access: BuilderAccess, location: Location) {
+    if (access.session.scopeKey !== activeScope.current) return
+    const { siteId, pageId, locale, route } = location
+    const signal = load()
+    try {
+      const book = await readSite(access.request, siteId, locale, signal)
+      if (signal.aborted) return
+      const { site, pages } = book
+      const current = pageId ? pages.find(p => p.id === pageId) : pages.find(p => p.role === 'home' && p.slug === 'home')
+      if (!current || (!pageId && pages.filter(p => p.role === 'home').length !== 1)) throw new Error('Page unavailable')
+      const grant = site.permissions
+      if (!grant.edit || (route.kind === 'preview' && !grant.preview) ||
+          ((route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'history') &&
+            (!canManage(access.session.role) || !grant.configure)) ||
+          (route.kind === 'publish' && (route.scope === 'page' ? !grant.singlePage :
+            !grant.publish || !canManage(access.session.role)))) return deny()
+      const scene: Scene = { kind: 'site', access, location, current, book }
+      if (route.kind === 'edit' || route.kind === 'assist') {
+        const snapshot = await readSnapshot(access.request)({ siteId, pageId: current.id, locale }, signal)
+        if (signal.aborted) return
+        if (snapshot === 'denied') return deny()
+        if (snapshot.revision !== current.revision) throw new Error('Changed during read')
+        scene.snapshot = snapshot
+        if (route.kind === 'assist' && locale === 'en') {
+          const original = await readSnapshot(access.request)({ siteId, pageId: current.id, locale: 'zh' }, signal)
+          if (signal.aborted) return
+          if (original === 'denied') return deny()
+          if (original.revision !== snapshot.revision) throw new Error('Changed during read')
+          scene.sourceTitle = original.fields.title
+        }
+      } else if (route.kind === 'navigation' && site.locales.includes('en')) {
+        scene.languages = await readSiteLanguages(access.request, site.id, signal, { book, locale })
+      } else if (route.kind === 'history') {
+        if (!grant.history) return deny()
+        const target = route.filter ?? { scope: 'page', objectId: current.id }
+        if (target.scope === 'appearance' ? target.objectId !== siteId : !pages.some(p => p.id === target.objectId)) return deny()
+        scene.versions = await readHistory(access.request, siteId, target, signal)
+      }
+      if (!signal.aborted) setScreen(scene)
+    } catch (error) {
+      if (signal.aborted) return
+      if (error instanceof AccessChanged) deny()
+      else setScreen({ kind: 'failed', retry: () => void open(access, location) })
+    }
+  }
+
+  function content() {
+    if (screen.kind === 'loading') return <div className={s.studio}><div className={s.panel}
+      role="status" aria-busy="true">正在读取有权管理的内容…</div></div>
+    if (screen.kind === 'failed') return <div className={s.studio}><div className={s.panel}>
+      <Notice tone="danger">读取未完成，或内容在读取时发生变化。请重试。旧版站点仍由原后台管理。</Notice>
+      <div className={s.row}><button type="button" onClick={screen.retry}>重新读取</button>
+        <button type="button" onClick={() => void home()}>返回工作台</button></div>
+    </div></div>
+    if (screen.kind === 'denied' || !('access' in screen)) return <div className={s.studio}><div className={s.panel}>
+      <Notice tone="warning">账号或可管理范围发生变化。已关闭编辑，请重新核对登录状态。</Notice>
+      <button type="button" onClick={() => void home()}>重新读取授权站点</button>
+    </div></div>
+    const { access } = screen
+    const wizard = () => setScreen({ kind: 'wizard', access })
+    const dashboard = () => void home()
+    const launch = (siteId: string, route: Route, pageId?: string, locale: Locale = 'zh') =>
+      void open(access, { siteId, route, pageId, locale })
+    const superuser = access.session.role === 'super_admin'
+    const createAssist = (mode: Purpose) => setScreen({ kind: 'generate', mode, access })
+    const assist = {
+      ...access, dashboard,
+      renderPlan: (input: Parameters<typeof SitePlanPreview>[0]) => <SitePlanPreview {...input} />,
+      renderBlock: (input: Parameters<typeof BlockPreview>[0]) => <BlockPreview {...input} />,
+      created: (result: import('./contracts').CreationReceipt) => launch(result.siteId, { kind: 'edit' }, result.pageIds.home),
+    }
+    if (screen.kind === 'dashboard') return <BuilderDashboard session={access.session} state="ready" sites={screen.sites}
+      directoryRequest={superuser ? access.request : undefined}
+      tools={<AssistantPolicy role={access.session.role} enabled={assistEnabled} />}
+      receipts={<PublicationInbox {...access} sites={screen.sites} refresh={dashboard}
+        open={entry => launch(entry.siteId, { kind: 'publish', scope: entry.scope },
+          entry.scope === 'page' ? entry.objects[0].id : undefined)} />}
+      onRetry={dashboard} onCreate={superuser ? wizard : undefined}
+      onExample={superuser ? () => setScreen({ kind: 'example', access }) : undefined}
+      onOpen={(siteId, action) => launch(siteId, { kind: action === 'preview' ? 'preview' : 'edit' })}
+      onHistory={canManage(access.session.role) ? id => launch(id, { kind: 'history' }) : undefined} />
+    if (screen.kind === 'example') {
+      const plan = planFor({ ...defaultIntent, name: '示例网站', slug: 'example', starter: 'services' })
+      return <div className={s.studio}><Dialog title="项目服务网站示例" size="wide" close={dashboard}>
+        <Notice>只展示页面结构，不会创建网站或将示例内容写入草稿。</Notice>
+        <Viewport width={1280} actual={false} label="首页示例"><SitePlanPreview plan={plan} /></Viewport>
+        <div className={s.row}><button type="button" onClick={dashboard}>返回</button>
+          <button type="button" className={s.primary} onClick={wizard}>创建我的网站</button></div>
+      </Dialog></div>
+    }
+    if (screen.kind === 'wizard') return <CreateSiteWizard {...access} seed={screen.seed} onExit={dashboard}
+      onStart={assistEnabled && superuser ? {
+        assistant: () => createAssist('create'), reference: () => createAssist('reference'),
+      } : undefined} onCreated={assist.created} renderPlan={assist.renderPlan} />
+    if (screen.kind === 'generate' && assistEnabled && superuser) return <OfflineAssistant {...assist}
+      goal={{ kind: 'new', mode: screen.mode }} back={wizard}
+      manual={seed => setScreen({ kind: 'wizard', access, seed })} />
+    if (screen.kind !== 'site') return null
+    const { book, current, location: { route, locale }, snapshot, versions } = screen
+    const { site, pages } = book
+    const enter = (next: Route, pageId = current.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
+    const edit = (id = current.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
+    const back = () => edit()
+    const history = (filter: HistoryTarget) => enter({ kind: 'history', filter })
+    function navigate(to: Destination) {
+      if (to.kind === 'dashboard') dashboard()
+      else if (to.kind === 'page') edit(to.id, to.locale)
+      else if (to.kind === 'assist' && assistEnabled) enter({ kind: 'assist', blockKey: to.blockKey }, to.id, to.locale)
+      else if (to.kind === 'publish') enter({ kind: 'publish', scope: to.scope }, to.id)
+      else if (to.kind === 'navigation') enter({ kind: 'navigation' }, current.id, locale)
+      else if (to.kind === 'appearance') enter({ kind: 'appearance' })
+    }
+    if (route.kind === 'assist' && assistEnabled && snapshot) {
+      const focusIndex = snapshot.fields.layout.findIndex(b => b.blockKey === route.blockKey)
+      const resume = () => edit(current.id, locale, focusIndex >= 0 && locale === 'zh' ? '/layout/' + focusIndex + '/variant' : '/title')
+      return <OfflineAssistant {...assist}
+        goal={{ kind: 'page', site, current, snapshot, sourceTitle: screen.sourceTitle, blockKey: route.blockKey, undo: reversible }}
+        manual={resume} back={resume}
+        openPage={record => { setReversible(record); resume() }}
+        undo={record => { setReversible(record); enter({ kind: 'assist', blockKey: 'projects' }, current.id, 'zh') }} />
+    }
+    if (route.kind === 'preview') return <div className={s.studio}>
+      <DraftPreview {...access} site={site} page={current} initialLocale={locale} onClose={dashboard} />
+    </div>
+    if (route.kind === 'history' && versions) return <HistoryList {...access} book={book}
+      versions={versions} filter={route.filter ?? { scope: 'page', objectId: current.id }} change={history}
+      done={filter => filter.scope === 'page' ? edit(filter.objectId, 'zh') : enter({ kind: 'appearance' })}
+      back={dashboard} />
+    if (route.kind === 'publish') {
+      const selected = route.scope === 'first' ? pages : route.scope === 'page' ? [current] : []
+      const targets: SelectedTarget[] = []
+      if (route.scope !== 'page') targets.push({
+        kind: 'site', id: site.id, siteId: site.id, revision: site.revision, name: site.name,
+        changes: route.scope === 'appearance' ? ['仅外观，其他字段有冲突时阻断'] : ['站点资料', '导航', '从筹备转为正常访问'],
+      })
+      for (const page of selected) targets.push({
+        kind: 'page', id: page.id, siteId: site.id, revision: page.revision,
+        name: page.title || '/' + page.slug,
+        changes: ['/' + page.slug, page.draft ? '当前草稿' : '当前版本', page.inNavigation ? '已加入导航' : '未加入导航'],
+      })
+      function describeIssue(issue: Issue): IssueDestination {
+        const { path } = issue
+        const manager = canManage(access.session.role) && site.permissions.configure
+        const translation = issue.code === 'UNVERIFIED_TRANSLATION'
+        const english = translation || issue.message.startsWith('en · ')
+        const lang = english ? '英文' : '中文'
+        const match = /^\/pages\/([0-9]+)(\/.*)?$/.exec(path)
+        // Title review uses a document id; normal layout checks use the
+        // server's ordered selection. They must not be interchanged.
+        const page = match ? translation ? selected.find(p => p.id === match[1]) : selected[Number(match[1])] : undefined
+        if (page) {
+          const field = match?.[2] ?? ''
+          const block = /^\/layout\/([0-9]+)(?:\/items\/([0-9]+))?/.exec(field)
+          const hint = [page.title || '/' + page.slug, lang,
+            block && '区块 ' + (Number(block[1]) + 1),
+            block?.[2] && '手工链接 ' + (Number(block[2]) + 1)].filter(Boolean).join(' · ')
+          if (english && !site.locales.includes('en')) return { hint: hint + ' · 请先核对启用语言' }
+          return { hint, action: '定位到' + lang + (field === '/title' ? '标题' : '页面'),
+            open: () => edit(page.id, english ? 'en' : 'zh', field) }
+        }
+        const nav = /^\/(?:site\/)?navigation(?:\/([0-9]+)(?:\/children\/([0-9]+))?)?\b/.exec(path)
+        if (nav) {
+          const hint = [lang, nav[1] ? '一级入口 ' + (Number(nav[1]) + 1) : '站内导航',
+            nav[2] && '二级入口 ' + (Number(nav[2]) + 1)].filter(Boolean).join(' · ')
+          if (!manager) return { hint: hint + ' · 请联系站点管理员' }
+          if (site.locales.includes('en')) {
+            if (!path.endsWith('/label')) return { hint: hint + ' · 双语站点的导航结构及目标已锁定' }
+            return { hint, action: '核对' + lang + '导航', open: () =>
+              enter({ kind: 'navigation', focusPath: path }, current.id, english ? 'en' : 'zh') }
+          }
+          if (english) return { hint: hint + ' · 请先核对启用语言' }
+          if (!book.navigation) return { hint: hint + ' · 无法安全转换现有导航，已保留原稿' }
+          return { hint, action: '定位到导航', open: () => enter({ kind: 'navigation', focusPath: path }) }
+        }
+        if (/^\/site\/(?:name|shortName|slug|listed)$/.test(path)) {
+          // V1 site writes require a Builder transaction. Do not direct
+          // administrators to the ordinary Payload form as a write fallback.
+          const field = path.endsWith('/name') ? '站点名称' : path.endsWith('/shortName') ? '站点简称' :
+            path.endsWith('/slug') ? '站点标识' : '目录设置'
+          if (manager && site.locales.includes('en') && (path === '/site/name' || path === '/site/shortName')) {
+            return { hint: lang + ' · ' + field, action: '核对' + lang + field,
+              open: () => enter({ kind: 'navigation', focusPath: path }, current.id, english ? 'en' : 'zh') }
+          }
+          return { hint: lang + ' · ' + field + (manager ? ' · 工作室暂不支持修改此项' : ' · 请联系站点管理员') }
+        }
+        if (/^\/(?:site\/)?(?:theme|brandPrimary|brandAccent|colorMode|shell)\b/.test(path)) {
+          return manager && book.appearance ? { hint: '站点外观', action: '核对外观', open: () => enter({ kind: 'appearance' }) } :
+            { hint: '站点外观 · 请联系站点管理员核对' }
+        }
+        return { hint: path }
+      }
+      return <PublishPanel {...access} scope={route.scope} targets={targets} dirty={false} site={site} describeIssue={describeIssue} onRefresh={dashboard}
+        onClose={route.scope === 'appearance' ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />
+    }
+    if (route.kind === 'appearance' || route.kind === 'navigation') return <SiteSettings {...access} {...book} mode={route.kind} focusPath={route.focusPath}
+      initialLocale={locale} languages={screen.languages}
+      onBack={back} onPublishAppearance={site.state === 'active' && site.published && site.permissions.publish
+        ? () => enter({ kind: 'publish', scope: 'appearance' }) : undefined}
+      onRestoreAppearance={site.permissions.history ? () => history({ scope: 'appearance', objectId: site.id }) : undefined} />
+    if (route.kind === 'edit' && snapshot) return <PageStudio {...access} page={snapshot} site={site} pages={pages}
+      readLatest={readSnapshot(access.request)} onNavigate={navigate} focusPath={route.focusPath} imagePickerEnabled
+      appearanceEnabled={!!book.appearance} navigationEnabled={!!book.navigation || site.locales.includes('en')} assistEnabled={assistEnabled}
+      renderBlock={input => <BlockPreview {...input} />}
+      renderMotion={motion => <MotionStage motion={motion} lang={locale} />} />
+    return null
+  }
+  return <div ref={root} className={s.host} tabIndex={-1} aria-label="网站工作室" role="region">{content()}</div>
+}
+
+function HistoryList(props: BuilderAccess & {
+  book: SiteBook; versions: HistoryVersion[]; filter: HistoryTarget
+  change: (value: HistoryTarget) => void; back: () => void; done: (value: HistoryTarget) => void
+}) {
+  const [selected, setSelected] = useState<HistoryVersion>()
+  const { book: { site, pages }, versions, filter, back, change, done } = props
+  if (selected) return <RestorePanel session={props.session} request={props.request} site={site} dirty={false}
+    version={selected} onClose={() => setSelected(undefined)} onRestored={() => done(filter)} />
+  return <section className={s.studio} aria-label="历史与恢复">
+    <div className={s.topbar}>
+      <button type="button" onClick={back}><ArrowLeft size={16} />工作台</button>
+      <strong className={s.grow}>{site.name} · 历史与恢复</strong>
+      <span>与当前草稿比较 · {props.session.account}</span>
+    </div>
+    <div className={s.content}>
+      <div className={s.split}>
+        <h1>最近版本</h1>
+        <label className={s.row}>比较对象
+          <select value={filter.scope === 'appearance' ? 'appearance' : filter.objectId}
+            onChange={e => change(e.target.value === 'appearance'
+              ? { scope: 'appearance', objectId: site.id } : { scope: 'page', objectId: e.target.value })}>
+            <option value="appearance">站点外观</option>
+            {pages.map(page => <option key={page.id} value={page.id}>{page.title || '/' + page.slug} · 页面</option>)}
+          </select>
+        </label>
+      </div>
+      <div className={s.panel}>
+        {!versions.length ? <p>暂无可对比的版本。</p> : <ul className={s.summaryRows}>
+          {versions.map(v => <li key={v.versionId}>
+            <div><strong>{v.title} · 版本 {v.versionId}</strong>
+              <small>{v.createdAt} · {v.author}</small></div>
+            <span>{v.unavailable.length ? '仅可查看' : v.fields.length ? v.fields.length + ' 项差异' : '无可恢复项'}</span>
+            <button type="button" onClick={() => setSelected(v)}><History size={16} />比较差异</button>
+          </li>)}
+        </ul>}
+      </div>
+    </div>
+  </section>
+}

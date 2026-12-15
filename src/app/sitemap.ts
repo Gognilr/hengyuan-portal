@@ -3,10 +3,11 @@ import { getPayload, type Payload, type Where } from 'payload'
 import config from '@payload-config'
 import {portalPublicOrigin} from '@/lib/server/publicOrigin'
 import {liveSite,moduleEnabled,type Module} from '@/access/publicSite'
+import { isDedicated, routeEnabled } from '../lib/site/routes'
 import type {Site} from '@/payload-types'
 export const dynamic='force-dynamic'
 
-type Row={id:number|string;slug?:string|null;updatedAt:string;site?:unknown;isHome?:boolean|null;enabledModules?:Site['enabledModules']}
+type Row={id:number|string;slug?:string|null;updatedAt:string;site?:unknown;isHome?:boolean|null;designVersion?:Site['designVersion'];enabledModules?:Site['enabledModules']}
 type Collection='sites'|'pages'|'products'|'posts'
 const pageSize=50
 async function* rows(p:Payload,collection:Collection,where:Where,siteId?:number):AsyncGenerator<Row> {
@@ -14,7 +15,7 @@ async function* rows(p:Payload,collection:Collection,where:Where,siteId?:number)
   for(;;){
     const result=await p.find({collection,where:{and:[where,{id:{greater_than:cursor}}]},sort:'id',limit:pageSize,depth:0,
       overrideAccess:false,context:siteId===undefined?{}:{publicSiteScope:siteId},
-      select:{slug:true,updatedAt:true,...(collection==='sites'?{enabledModules:true}:{site:true}),...(collection==='pages'?{isHome:true}:{})}})
+      select:{slug:true,updatedAt:true,...(collection==='sites'?{enabledModules:true,designVersion:true}:{site:true}),...(collection==='pages'?{isHome:true}:{})}})
     if(!result.docs.length)return
     for(const doc of result.docs as Row[]){
       const id=Number(doc.id)
@@ -47,8 +48,7 @@ export default async function sitemap():Promise<MetadataRoute.Sitemap> {
       if(collection==='products'&&!moduleEnabled(site,'products'))continue
       if(collection==='posts'&&!moduleEnabled(site,'news')&&!moduleEnabled(site,'procurement'))continue
       for await(const doc of rows(p,collection,published,siteId)){
-        if(collection==='pages'&&(doc.isHome||doc.slug==='home'||list.some(([path])=>doc.slug===path)||
-             /^(products|news)\/[^/]+$/.test(doc.slug||'')))continue // specific Next routes take precedence over the CMS catch-all
+        if(collection==='pages'&&(doc.isHome||doc.slug==='home'||isDedicated(doc.slug||'')||!routeEnabled(site,doc.slug||'')))continue // specific Next routes take precedence over the CMS catch-all
         add(root+'/'+(collection==='products'?'products/':collection==='posts'?'news/':'')+segment(doc.slug,collection==='pages'),doc,collection==='products'?0.85:0.8)
       }
     }

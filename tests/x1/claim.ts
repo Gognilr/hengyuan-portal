@@ -14,11 +14,51 @@ const [{getPayload},{default:config},{POST:claim},{POST:track},{publicReceipt}]=
     import('payload'),import('../../src/payload.config'),import('../../src/app/(frontend)/api/inquiries/[id]/claim/route'),import('../../src/app/(frontend)/api/receipt-status/route'),import('../../src/access/receipt')])
 const p=await getPayload({config})
 try{
- const makeSite=(slug:string)=>p.create({collection:'sites',data:{slug,name:slug,shortName:slug,theme:'industrial-blue-dark',domain:slug+'.invalid',siteStatus:'active',_status:'published'}})
+ // Keep the production profile throughout. Bootstrap only this new temporary
+ // database, authenticate, then create and first-publish each synthetic site
+ // via the guarded local command layer. Never seed legacy records in production.
+ const {initializeFirstAdmin}=await import('../../src/lib/builder/first-user')
+ const {createLocalReq}=await import('payload')
+ const {runBuilderCommand}=await import('../../src/lib/builder/commands')
+ const {record,id}=await import('../../src/lib/builder/command-utils')
+ const setup={email:'setup@fixture.invalid',password:randomBytes(32).toString('hex')}
+ const adminId=await initializeFirstAdmin(p,{...setup,displayName:'X1 setup'})
+ const {token}=await p.login({collection:'users',data:setup})
+ assert.ok(token)
+ const {user}=await p.auth({headers:new Headers({authorization:'JWT '+token})})
+ assert.ok(user?.id===adminId && user.role==='super_admin')
+ const operator={user,overrideAccess:false}
+ const local=()=>createLocalReq({user:operator.user,fallbackLocale:false},p)
+ const bootstrap=await runBuilderCommand(await local(),'GET',['sites'],null,null)
+ assert.equal(bootstrap.status,200)
+ async function command(path:string[],body:object,status:number){
+   const reply=await runBuilderCommand(await local(),'POST',path,body,bootstrap.body.sessionScope)
+   assert.equal(reply.status,status)
+   return record(reply.body)
+ }
+ async function makeSite(slug:string){
+   const plan={
+     schemaVersion:'1.0',
+     site:{slug,name:slug,shortName:slug,starterKey:'blank',primaryLocale:'zh',locales:['zh'],
+       theme:'industrial-blue-dark',catalogMode:'standard',modules:['inquiries','careers','selfService']},
+     pages:[{key:'home',slug:'home',title:slug,role:'home',leadMode:'auto',
+       blocks:[{key:'intro',type:'intro',variant:'text',title:slug,body:'Synthetic only'}]}],
+     navigation:[],
+   }
+   const created=await command(['sites'],{requestId:'x1-create-'+slug,plan},201)
+   const siteId=id(created.siteId),pageId=id(record(created.pageIds).home)
+   const scope={scope:'first',locales:['zh'],targets:[{kind:'site',id:siteId},{kind:'page',id:pageId}]}
+   const checked=await command(['sites',siteId,'check'],scope,200)
+   assert.equal(checked.canPublish,true)
+   await command(['sites',siteId,'publish'],{...scope,revisionSet:checked.revisionSet,requestId:'x1-publish-'+slug},200)
+   const live=await p.findByID({collection:'sites',id:Number(siteId),depth:0,draft:false,overrideAccess:false})
+   assert.ok(live.slug===slug && live._status==='published' && live.siteStatus==='active')
+   return live
+ }
  const a=await makeSite('first'),b=await makeSite('second')
  async function actor(who:string,role:'business'|'compliance'|'hr'|'site_editor'|'site_admin'|'super_admin',site:number){
     const email=who.replaceAll(' ','-')+'@fixture.invalid',password=randomBytes(24).toString('hex')
-    const u=await p.create({collection:'users',data:{email,password,displayName:who,role,sites:[site]}})
+    const u=await p.create({...operator,collection:'users',data:{email,password,displayName:who,role,sites:[site]}})
     const login=await p.login({collection:'users',data:{email,password}});assert.ok(login.token)
     return {user:u,token:login.token}
  }
@@ -39,7 +79,7 @@ try{
  assert.equal((await go((await add(a.id,'complaint')).id,superAdmin.token)).status,200)
  // An issued session does not freeze assignments: the CAS joins the current users and membership tables.
  const moved=await actor('Moved employee','business',a.id),onlyA=await add(a.id,'inquiry')
- await p.update({collection:'users',id:moved.user.id,data:{sites:[b.id]}})
+ await p.update({...operator,collection:'users',id:moved.user.id,data:{sites:[b.id]}})
  assert.equal((await go(onlyA.id,moved.token)).status,404)
  const emptyStream=await add(a.id,'inquiry')
  assert.equal((await go(emptyStream.id,w1.token,'claim',base,'')).status,200)

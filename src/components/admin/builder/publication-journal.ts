@@ -1,0 +1,196 @@
+import { canEdit, canManage, type Locale, type PageTarget, type PublishScope, type Role, type SiteContext } from './contracts'
+import { isObject, isRevision, numericId, targetKey } from './transport'
+
+const prefix = 'builder:publication:v1:'
+const lifetime = 30 * 60_000
+type Revision = PageTarget & { revision: number }
+export type PublicationAttempt = {
+  siteId: string
+  requestId: string
+  scope: PublishScope
+  locales: Locale[]
+  objects: Revision[]
+  expires: number
+}
+type Stored = { entry: PublicationAttempt; proof: string }
+export type PublicationJournal = {
+  /** Retain memory-only attempts across in-app navigation, never a different login. */
+  reconnect: (actorId: string, role: Role, binding: string, sites: SiteContext[]) => boolean
+  volatile: (entry: PublicationAttempt) => boolean
+  list: () => PublicationAttempt[]
+  forSite: (siteId: string) => PublicationAttempt | undefined
+  save: (entry: PublicationAttempt, signal: AbortSignal, site: SiteContext) => Promise<'recorded' | 'memory' | 'blocked'>
+  forget: (entry: PublicationAttempt) => void
+  close: (clear?: boolean) => void
+}
+
+export function pendingRelease(
+  site: SiteContext, scope: PublishScope, targets: Revision[], requestId: string,
+): PublicationAttempt {
+  return {
+    siteId: site.id, requestId, scope, locales: [...site.locales],
+    objects: targets.map(({ kind, id, revision }) => ({ kind, id, revision })),
+    expires: Date.now() + lifetime,
+  }
+}
+
+export function sameRelease(entry: PublicationAttempt, site: SiteContext, scope: PublishScope, targets: Revision[]) {
+  return entry.siteId === site.id && entry.scope === scope &&
+    entry.locales.length === site.locales.length && entry.locales.every((v, i) => v === site.locales[i]) &&
+    entry.objects.length === targets.length && entry.objects.every((v, i) =>
+      targetKey(v) === targetKey(targets[i]) && v.revision === targets[i].revision)
+}
+
+function permitted(value: unknown, site: SiteContext, role: Role, now: number): value is PublicationAttempt {
+  if (!isObject(value) || value.siteId !== site.id || !numericId(value.siteId) ||
+      !isRevision(value.expires) || value.expires <= now || value.expires > now + lifetime ||
+      typeof value.requestId !== 'string' || !/^[a-f0-9]{32}$/.test(value.requestId) ||
+      !Array.isArray(value.locales) || value.locales[0] !== 'zh' ||
+      !(value.locales.length === 1 || value.locales.length === 2 && value.locales[1] === 'en') ||
+      !Array.isArray(value.objects) || !value.objects.length || value.objects.length > 25) return false
+  const { scope, objects } = value
+  if (scope !== 'first' && scope !== 'page' && scope !== 'appearance') return false
+  if (scope === 'page' ? !site.permissions.singlePage || !canEdit(role) : !site.permissions.publish || !canManage(role)) return false
+  if (scope === 'first' ? objects.length < 2 : objects.length !== 1) return false
+  const keys = new Set<string>()
+  for (const [index, entry] of objects.entries()) {
+    const kind = scope === 'page' || index > 0 ? 'page' : 'site'
+    if (!isObject(entry) || entry.kind !== kind || !numericId(entry.id) || !isRevision(entry.revision) ||
+        (kind === 'site' && entry.id !== site.id) || keys.has(kind + '/' + entry.id)) return false
+    keys.add(kind + '/' + entry.id)
+  }
+  return true
+}
+
+function recordKeys() {
+  const keys: string[] = []
+  for (let i = 0; i < sessionStorage.length; i++) {
+    const key = sessionStorage.key(i)
+    if (key?.startsWith(prefix)) keys.push(key)
+  }
+  return keys
+}
+
+export function clearPublicationJournal() {
+  try { for (const key of recordKeys()) sessionStorage.removeItem(key) }
+  catch { /* Private browsing may not expose storage at all. */ }
+}
+
+/** Single-tab, one uncertain publication per site. Only the replay id, object
+ * ids, base revisions, locale/scope and bounded expiry are stored. No actor
+ * details, draft data, slug, URLs, server binding or credentials are persisted.
+ * A different login or role cannot recover another session's attempt.
+ * Proofs prevent local mix-ups; they never confer authority on the API. */
+export async function openPublicationJournal(
+  actorId: string, role: Role, binding: string, sites: SiteContext[], signal: AbortSignal,
+): Promise<PublicationJournal> {
+  const allowed = new Map(sites.map(site => [site.id, site]))
+  const entries = new Map<string, PublicationAttempt>()
+  const volatile = new Set<string>()
+  let closed = false
+  let secret: CryptoKey | undefined
+  let cleanup: ReturnType<typeof setTimeout> | undefined
+  const bytes = new TextEncoder()
+  async function sign(entry: PublicationAttempt) {
+    if (!secret) throw new Error('Ephemeral receipts only')
+    const data = JSON.stringify(['publication:v1', actorId, role, entry])
+    const value = await crypto.subtle.sign('HMAC', secret, bytes.encode(data))
+    return Array.from(new Uint8Array(value), n => n.toString(16).padStart(2, '0')).join('')
+  }
+  try {
+    secret = await crypto.subtle.importKey('raw', bytes.encode('builder:receipt:v1:' + binding),
+      { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    for (const key of recordKeys()) {
+      if (signal.aborted) break
+      const siteId = key.slice(prefix.length)
+      const site = allowed.get(siteId)
+      const raw = sessionStorage.getItem(key)
+      try {
+        if (site && raw && raw.length <= 8192) {
+          const data: unknown = JSON.parse(raw)
+          if (isObject(data) && permitted(data.entry, site, role, Date.now()) &&
+              typeof data.proof === 'string' && data.proof === await sign(data.entry)) {
+            if (signal.aborted) break
+            entries.set(siteId, data.entry)
+            continue
+          }
+        }
+      } catch { /* Discard corrupt records, not the authenticated workspace. */ }
+      if (!signal.aborted && sessionStorage.getItem(key) === raw) sessionStorage.removeItem(key)
+    }
+  } catch {
+    secret = undefined
+    if (!signal.aborted) clearPublicationJournal()
+    for (const entry of entries.values()) volatile.add(entry.requestId)
+  }
+  function forget(entry: PublicationAttempt) {
+    if (closed || entries.get(entry.siteId)?.requestId !== entry.requestId) return
+    entries.delete(entry.siteId)
+    volatile.delete(entry.requestId)
+    try {
+      const key = prefix + entry.siteId
+      const raw = sessionStorage.getItem(key)
+      if (raw && (JSON.parse(raw) as Stored)?.entry?.requestId === entry.requestId) sessionStorage.removeItem(key)
+    } catch { /* No server record is ever deleted by this action. */ }
+  }
+  function sweep() {
+    if (closed) return
+    clearTimeout(cleanup)
+    const now = Date.now()
+    let next = Infinity
+    for (const entry of entries.values()) {
+      if (entry.expires <= now) forget(entry)
+      else next = Math.min(next, entry.expires)
+    }
+    if (Number.isFinite(next)) cleanup = setTimeout(sweep, Math.max(1, next - now))
+  }
+  if (!signal.aborted) sweep()
+  else closed = true
+  return {
+    reconnect(id, currentRole, currentBinding, currentSites) {
+      if (closed || actorId !== id || role !== currentRole || binding !== currentBinding) return false
+      const grants = new Map(currentSites.map(site => [site.id, site]))
+      for (const entry of entries.values()) {
+        const site = grants.get(entry.siteId)
+        if (!site || !permitted(entry, site, role, Date.now())) forget(entry)
+      }
+      sweep()
+      return true
+    },
+    forget,
+    volatile: entry => volatile.has(entry.requestId),
+    list() { return [...entries.values()].filter(entry => entry.expires > Date.now()) },
+    forSite(id) {
+      const entry = entries.get(id)
+      return entry && entry.expires > Date.now() ? entry : undefined
+    },
+    async save(entry, active, site) {
+      sweep()
+      const prior = entries.get(entry.siteId)
+      if (closed || active.aborted || !permitted(entry, site, role, Date.now()) ||
+          prior && JSON.stringify(entry) !== JSON.stringify(prior)) return 'blocked'
+      let proof: string | undefined
+      try { if (secret) proof = await sign(entry) } catch { /* Memory only. */ }
+      if (closed || active.aborted || entry.expires <= Date.now() || entries.get(entry.siteId) !== prior) return 'blocked'
+      entries.set(entry.siteId, entry)
+      sweep()
+      if (proof) {
+        try {
+          const key = prefix + entry.siteId
+          const stored = JSON.stringify({ entry, proof })
+          sessionStorage.setItem(key, stored)
+          if (sessionStorage.getItem(key) === stored) {
+            volatile.delete(entry.requestId)
+            return 'recorded'
+          }
+        } catch { /* Warn before leaving the only copy of a pending receipt. */ }
+      }
+      volatile.add(entry.requestId)
+      return 'memory'
+    },
+    close(clear = false) {
+      closed = true; clearTimeout(cleanup); secret = undefined; binding = ''; entries.clear(); volatile.clear()
+      if (clear) clearPublicationJournal()
+    },
+  }
+}

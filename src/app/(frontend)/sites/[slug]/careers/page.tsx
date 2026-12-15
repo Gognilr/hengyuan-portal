@@ -2,16 +2,14 @@ import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import {
-  getAllSites,
   getSiteBySlug,
   getSiteJobs,
   parseLocale,
 } from '@/lib/portal-data'
-import { getThemeTokens } from '@/lib/themes'
-import { SiteHeader } from '@/components/SiteHeader'
+import { modulePresentation } from '@/lib/design/module-presentation'
+import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { SubpageHero } from '@/components/SubpageHero'
 import { CareersClient } from '@/components/CareersClient'
-import { SiteFooter } from '@/components/SiteFooter'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,19 +41,16 @@ export default async function SiteCareersPage({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
 
-  const [site, allSites] = await Promise.all([
-    getSiteBySlug(slug, lang),
-    getAllSites(lang),
-  ])
+  const site = await getSiteBySlug(slug, lang)
   if (!site || (site.enabledModules?.careers === false)) notFound()
-  const tokens = getThemeTokens(site.theme)
+  const presentation = modulePresentation(site)
 
   const jobs = await getSiteJobs(site.id, lang)
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero />
-      <main>
+    <PublicModuleFrame site={site} lang={lang} path="/careers"
+      publicHeading={{ title: lang === 'en' ? 'Careers' : '人才招聘' }}
+      legacyHero={
         <SubpageHero
           site={site}
           lang={lang}
@@ -69,10 +64,8 @@ export default async function SiteCareersPage({
           imageUrl="/images/hero-rd-lab.jpg"
           breadcrumbs={[{ label: lang === 'en' ? 'Careers' : '人才招聘' }]}
         />
-
-        <CareersClient site={site} jobs={jobs} lang={lang} />
-      </main>
-      <SiteFooter site={site} allSites={allSites} lang={lang} />
-    </div>
+      }>
+      <CareersClient site={presentation ? { id: site.id, slug: site.slug, theme: site.theme } : site} presentation={presentation} jobs={jobs} lang={lang} />
+    </PublicModuleFrame>
   )
 }

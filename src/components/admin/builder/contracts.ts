@@ -1,0 +1,182 @@
+import type { ReactNode } from 'react'
+import type { SitePlanV1 } from '../../../lib/builder/site-plan-contract'
+import type { TenantUser } from '../../../access/tenantAccess'
+
+export type { SitePlanV1 }
+export type Locale = 'zh' | 'en'
+export type ModuleKey = SitePlanV1['site']['modules'][number]
+export type Theme = SitePlanV1['site']['theme']
+export type Starter = SitePlanV1['site']['starterKey']
+export type Role = NonNullable<TenantUser['role']>
+export type BuilderRequest = {
+  method: 'POST' | 'PATCH' | 'GET'
+  path: string
+  body?: unknown
+}
+export type BuilderReply = { status: number; body: unknown }
+export type BuilderTransport = (command: BuilderRequest, signal: AbortSignal) => Promise<BuilderReply>
+export type Issue = { path: string; message: string; code: string; severity: 'error' | 'warning' }
+
+// Login generation, not the cookie, user ID or bearer token. Change this on every
+// identity/access change. No client role or site claims are sent on the wire.
+export type Session = {
+  scopeKey: string
+  // Isolated namespace for the creation wizard. Never store user input.
+  publications?: import('./publication-journal').PublicationJournal
+  requestNamespace?: string
+  account: string
+  role: Role
+  onAccessLost: () => void
+}
+export type BuilderAccess = {
+  session: Session
+  request: BuilderTransport
+}
+export type SiteRow = {
+  id: string
+  name: string
+  slug: string
+  locales: Locale[]
+  state: 'staging' | 'active' | 'paused'
+  published: boolean
+  listed: boolean
+  draftListed?: boolean
+  /** An authorized draft difference, not public membership or access. */
+  directoryGroupChange?: { current: string | null; draft: string | null }
+  hasDrafts: boolean
+  permissionLabel: string
+  updatedAt: string
+  issueCount?: number
+  // Server-projected capabilities for this exact account + site.
+  permissions: {
+    edit: boolean
+    preview: boolean
+    configure: boolean
+    singlePage: boolean
+    publish: boolean
+    history: boolean
+    upload: boolean
+    copy: boolean
+  }
+}
+export type SiteContext = SiteRow & {
+  revision: number
+  theme: Theme
+  modules: ModuleKey[]
+}
+export type PageSummary = {
+  id: string
+  siteId: string
+  slug: string
+  title: string
+  role: 'home' | 'standard' | 'contact' | 'feature'
+  revision: number
+  draft: boolean
+  untranslated?: boolean
+  references?: string[]
+  inNavigation: boolean
+}
+export type MediaChoice = import('../../../lib/builder/media-picker').SiteImageChoice
+export type Motion = {
+  key: 'off' | 'reveal' | 'strata' | 'ribbon'
+  version: 1
+  mobile?: 'inherit' | 'reduce' | 'off'
+  intensity?: number
+  periodMs?: number
+}
+// A read projection, not a partial Payload record: no hidden joins, business
+// records or unapproved files. Existing unknown layouts must remain untouched.
+export type EditableBlock = {
+  id?: string
+  blockKey: string
+  blockType: string
+  version: number
+  variant: string
+  hidden: boolean
+  title?: string
+  body?: string
+  targetPageId?: number | null
+  alt?: string
+  media?: number | null
+  mobileMedia?: number | null
+  focalX?: number
+  focalY?: number
+  mobileFocalX?: number | null
+  mobileFocalY?: number | null
+  tone?: 'inherit' | 'light' | 'dark'
+  density?: 'inherit' | 'normal' | 'airy' | 'compact'
+  motion?: Motion
+  source?: 'manual' | 'pages' | 'products' | 'news' | 'procurement'
+  limit?: number
+  items?: { id?: string; label?: string | null; pageId: number }[]
+}
+export type PageFields = {
+  title: string
+  slug: string
+  leadMode: SitePlanV1['pages'][number]['leadMode']
+  layout: EditableBlock[]
+}
+export type PageSnapshot = {
+  id: string
+  siteId: string
+  revision: number
+  locale: Locale
+  fields: PageFields
+  // The adapter must explicitly attest a lossless v1 round trip. Complex
+  // Lexical content and unknown historical rows use the original editor.
+  editableLayout: boolean
+  englishReviewRequired?: boolean
+}
+export type ReadPage = (target: {
+  siteId: string; pageId: string; locale: Locale
+}, signal: AbortSignal) => Promise<PageSnapshot | 'denied'>
+export type PlanRenderer = (input: { plan: SitePlanV1; theme: Theme; pageKey: string }) => ReactNode
+export type BlockRenderer = (input: { block: EditableBlock; theme: Theme }) => ReactNode
+export type CreationReceipt = { siteId: string; revision: number; pageIds: Record<string, string> }
+export type PageTarget = { kind: 'page' | 'site'; id: string }
+export type PublishScope = 'first' | 'page' | 'appearance'
+export type SelectedTarget = PageTarget & {
+  name: string
+  siteId: string
+  revision: number
+  changes: string[]
+}
+export type PublicationReceipt = {
+  visitorPath: string
+  eventId: string
+  objects: (PageTarget & { state: 'published'; revision: number })[]
+}
+export type HistoryVersion = {
+  versionId: string
+  restoreLocale?: 'zh'
+  siteId: string
+  scope: 'page' | 'appearance'
+  objectId: string
+  title: string
+  createdAt: string
+  author: string
+  baseRevision: number
+  fields: { label: string; current: string; historical: string }[]
+  unavailable: string[]
+}
+
+export const canEdit = (role: Role) => role === 'super_admin' || role === 'site_admin' || role === 'site_editor'
+export const canManage = (role: Role) => role === 'super_admin' || role === 'site_admin'
+export const language = (locale: Locale) => locale === 'zh' ? '中文' : '英文'
+export const themeNames: Record<Theme, string> = {
+  'enterprise-navy': '深海蓝 · 全景',
+  'industrial-blue-dark': '石墨黑 · 工业',
+  'modern-chemical': '瓷白 · 分栏',
+  'editorial-gallery': '米白 · 画册',
+}
+export const starterNames: Record<Starter, string> = {
+  blank: '空白', brand: '品牌展示', catalog: '产品目录', services: '项目服务',
+}
+export const moduleNames: Record<ModuleKey, string> = {
+  products: '产品', prices: '价格', news: '新闻', procurement: '采购与披露', careers: '招聘',
+  inquiries: '业务咨询', search: '搜索', downloads: '资料下载', certificates: '资质',
+  footprint: '业务分布', suppliers: '供应商', selfService: '自助服务', customForms: '自定义表单',
+  investorRelations: '投资者关系',
+}
+export const themeKeys = Object.keys(themeNames) as Theme[]
+export const moduleKeys = Object.keys(moduleNames) as ModuleKey[]

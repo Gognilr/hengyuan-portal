@@ -31,3 +31,8 @@ python tests/x1/dashboard.py "$origin" "$work" "$output"
 for group in 'en/1440/100' 'zh/390/100' 'en/390/200' 'zh/390/200'; do
   X1_CASE="$group" python tests/x1/browser.py "$origin" "$work" "$output"
 done
+# Do not forward the server log. Report only its actual adapter-open token.
+if [[ "${PORTAL_SQLITE_TRANSPORT:-}" == node ]] &&
+   grep -Fq 'PORTAL_SQLITE_TRANSPORT_READY' "$work/next.log"; then
+  printf '%s\n' E12_NATIVE_X1_HTTP_DRIVER_READY
+fi

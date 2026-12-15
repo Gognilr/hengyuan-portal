@@ -1,9 +1,11 @@
+import { guardRegistration } from '../lib/builder/first-user'
 import type { CollectionConfig } from 'payload'
 import { isSuperAdmin, superAdminFieldAccess, superAdminOnly } from '../access/tenantAccess'
 
 export const Users: CollectionConfig = {
   slug: 'users',
   auth: true,
+  hooks: { beforeValidate: [guardRegistration] },
   labels: {
     singular: '用户账号',
     plural: '用户与多租户权限',

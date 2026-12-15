@@ -17,7 +17,12 @@ export type Module =
   | 'investorRelations'
   | 'prices'
   | 'search'
+  | 'footprint'
+  | 'bilingual'
 export function moduleEnabled(site: any, key?: Module) {
+  if (key && site?.designVersion != null && site.designVersion !== 'legacy') {
+    return site.designVersion === 'v1' && site.enabledModules?.[key] === true
+  }
   return (
     !key ||
     (key === 'investorRelations'

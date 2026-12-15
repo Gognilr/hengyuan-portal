@@ -64,7 +64,9 @@ export const Media: CollectionConfig = {
         overrideAccess: true,
       })
       const sites: Where[] = [{ site: { exists: false } }]
-      if (docs.length) sites.push({ site: { in: docs.map((s) => s.id) } })
+      const allowed = docs.filter(s => req.context.publicSiteScope == null ||
+        String(req.context.publicSiteScope) === String(s.id)).map(s => s.id)
+      if (allowed.length) sites.push({ site: { in: allowed } })
       return {
         and: [
           { or: sites },

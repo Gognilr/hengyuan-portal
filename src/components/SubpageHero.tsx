@@ -24,15 +24,15 @@ export function SubpageHero({
   breadcrumbs = [],
 }: SubpageHeroProps) {
   const tokens = getThemeTokens(site.theme)
-  const bg = imageUrl || site.coverImageUrl || '/images/hero-carbon-night.jpg'
+  const bg = imageUrl || (site.designVersion === 'v1' ? undefined : site.coverImageUrl || '/images/hero-carbon-night.jpg')
 
   return (
     <section className="relative min-h-[380px] lg:min-h-[430px] w-full overflow-hidden bg-[#080D17] text-white flex items-end">
-      <img
+      {bg && <img
         src={bg}
         alt={title}
         className="absolute inset-0 h-full w-full object-cover object-center"
-      />
+      />}
       <div
         className="absolute inset-0"
         style={{

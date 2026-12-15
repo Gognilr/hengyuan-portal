@@ -1,0 +1,238 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import { moduleEnabled } from '../../src/access/publicSite'
+import { directoryVisible, sameDirectory, usesComparison } from '../../src/lib/builder/legacy'
+import { canWriteSite, expandModules } from '../../src/lib/site/context'
+import { listHref, routeEnabled, slicePage, validPageSlug, validSlug } from '../../src/lib/site/routes'
+
+test('T02-1: strict opt-in for v1, old sites are never upgraded by projection', () => {
+  const old = Object.freeze({slug:'hytcl'})
+  assert.equal(usesComparison(old),true)
+  assert.equal(moduleEnabled(old,'downloads'),true)
+  assert.equal(moduleEnabled(old,'investorRelations'),false)
+  assert.equal(usesComparison({...old,designVersion:'v1'}),false)
+  assert.equal(usesComparison({slug:'other',designVersion:'v1',catalogMode:'compare'}),true)
+  assert.ok(Object.values(expandModules({designVersion:'v1'})).every(v => !v))
+  assert.deepEqual(old,{slug:'hytcl'})
+})
+
+test('T02-2: page boundaries and return context', () => {
+  for (const n of [53,51,201]) {
+    const items = Array.from({length:n},(_,i) => i+1)
+    const end = Math.ceil(n/12)
+    assert.equal(slicePage(items,String(end)).docs.at(-1),n)
+    assert.deepEqual(slicePage(items,String(end+1)).docs,[])
+    for (const bad of ['0','-1','01','1.5','3e1','1/2','1 ',['4'],'9999999999999999999']) {
+      assert.deepEqual(slicePage(items,bad).docs,items.slice(0,12))
+    }
+  }
+  const filters = {q:'A&B',category:'c',use:'u',app:'a',page:'12',tab:'procurement',
+    redirect:'//other.example.invalid',preview:'forbidden',signature:'forbidden'}
+  assert.equal(listHref('alpha','products','en',filters),'/sites/alpha/products?lang=en&q=A%26B&category=c&use=u&app=a&page=12')
+  assert.equal(listHref('alpha','products','zh',{grade:['A','A','bad\n','B','C']}),'/sites/alpha/products?grade=A&grade=B')
+  assert.equal(listHref('alpha','news','zh',filters),'/sites/alpha/news?tab=procurement&page=12')
+})
+
+test('T02-3: writing a page never grants site maintenance or access to a different tenant', () => {
+  const editor = {role:'site_editor',sites:[{id:12},'17']}
+  assert.ok(canWriteSite(editor,12,'page'))
+  assert.ok(!canWriteSite(editor,12,'site'))
+  assert.ok(!canWriteSite(editor,18,'page'))
+  assert.ok(canWriteSite({...editor,role:'site_admin'},'17','site'))
+  assert.ok(!canWriteSite({...editor,role:'hr'},12,'page'))
+  assert.ok(!canWriteSite({role:'super_admin'},'1e1','site'))
+  assert.ok(!canWriteSite(null,12,'site'))
+})
+
+test('T02-4: canonical route keys and reserved partitions', () => {
+  assert.ok(validSlug('a'.repeat(48)))
+  assert.ok(!validSlug('a'.repeat(49)))
+  assert.ok(validPageSlug('journal/2025/vol-5/part-2',false))
+  assert.ok(validPageSlug('home',true))
+  for (const bad of ['site/../x','x%2fy','a//b','A','a--b','a/b/c/d/e','home','home/x','sites','admin/x',
+    'api','products/detail','news','careers','downloads','certificates','ir','support','suppliers']) {
+    assert.ok(!validPageSlug(bad,false),bad)
+  }
+})
+
+test('T02-5: not listed does not disable a module; news and procurement, prices and products stay separate', () => {
+  const site = {designVersion:'v1',listed:false,enabledModules:{procurement:true,prices:true}}
+  assert.ok(!directoryVisible(site))
+  assert.ok(routeEnabled(site,'products'))
+  assert.ok(!routeEnabled(site,'products/one'))
+  assert.ok(routeEnabled(site,'news') && routeEnabled(site,'procurement'))
+  assert.ok(!moduleEnabled(site,'news'))
+  const listed = {...site,listed:true,directoryGroup:'group-a'}
+  assert.ok(!sameDirectory(site,listed))
+  assert.ok(sameDirectory(listed,{...listed}))
+  assert.ok(!sameDirectory(listed,{...listed,directoryGroup:'group-b'}))
+  assert.ok(!sameDirectory({...site,listed:true},{...site,listed:true}))
+})
+
+test('T02-4: isolated SQLite bootstrap, duplicate paths, failed receipts and stale revisions', async () => {
+  assert.notEqual(process.env.NODE_ENV,'production')
+  const dir = mkdtempSync(join(tmpdir(),'hy-e02-'))
+  const databaseFile = join(dir,'hengyuan-demo.sqlite')
+  const isolated = {
+    PORTAL_PROFILE:'demo', PORTAL_DEMO_DIR:dir, DATABASE_URI:'file:'+databaseFile,
+    PORTAL_MEDIA_DIR:join(dir,'uploads'), PAYLOAD_SECRET:randomBytes(40).toString('hex'),
+    NEXT_PUBLIC_APP_URL:'https://e02.example.invalid', NEXT_TELEMETRY_DISABLED:'1',
+  }
+  const previous = new Map(Object.keys(isolated).map(k=>[k,process.env[k]]))
+  Object.assign(process.env,isolated)
+  let payload: import('payload').Payload | undefined
+  try {
+    const [{getPayload,createLocalReq},{default:config},{initializeFirstAdmin},store] = await Promise.all([
+      import('payload'),import('../../src/payload.config'),import('../../src/lib/builder/first-user'),
+      import('../../src/lib/builder/store'),
+    ])
+    const db = payload = await getPayload({config})
+    await db.db.migrate()
+    const create = (name:string) => initializeFirstAdmin(db,{email:name+'@example.invalid',
+      displayName:name,password:randomBytes(32).toString('hex')})
+    const outcomes = await Promise.allSettled([create('one'),create('two')])
+    assert.equal(outcomes.filter(r=>r.status==='fulfilled').length,1)
+    await assert.rejects(create('three'))
+    const users = await db.find({collection:'users',overrideAccess:true,depth:0})
+    assert.equal(users.totalDocs,1)
+    assert.equal(users.docs[0].role,'super_admin')
+    const user = {...users.docs[0],collection:'users' as const}
+    const request = () => createLocalReq({user,locale:'zh',fallbackLocale:false},db)
+    // Legacy synthetic seed records use the authenticated Payload Local API
+    // transaction, as in the X1 fixture. Builder transactions are exercised below.
+    const seed = {user,locale:'zh' as const,fallbackLocale:false as const,depth:0,overrideAccess:false}
+    const makeSite = async (slug:string) => {
+      const saved = await db.create({collection:'sites',...seed,draft:false,
+        data:{slug,name:slug,shortName:slug,theme:'industrial-blue-dark',designVersion:'legacy',siteStatus:'active',_status:'published'},
+      })
+      // A returned Local API object alone doesn't prove a row has committed.
+      const stored = await db.findByID({collection:'sites',id:saved.id,...seed,draft:false})
+      assert.equal(stored.id,saved.id)
+      assert.ok(Number.isSafeInteger(stored.id) && stored.id>0)
+      assert.equal(stored.slug,slug)
+      assert.equal(stored.name,slug)
+      assert.equal(stored.siteStatus,'active')
+      assert.equal(stored._status,'published')
+      assert.equal(await store.withBuilderTransaction(await request(),tx=>
+        store.versionOfSite(tx,stored.id)),'legacy')
+      return stored
+    }
+    const makePage = (site:number, slug:string, status:'draft'|'published') =>
+      db.create({collection:'pages',...seed,draft:status==='draft',
+        data:{site,title:slug,slug,isHome:false,_status:status},
+      })
+    const site = await makeSite('route-fixture-one')
+    const otherSite = await makeSite('route-fixture-two')
+    const live = await makePage(site.id,'journal/live','published')
+    const draft = await makePage(site.id,'journal/draft','draft')
+    const left = await makePage(site.id,'journal/left','published')
+    const right = await makePage(site.id,'journal/right','published')
+    const otherPage = await makePage(otherSite.id,'journal/live','published')
+    for (const row of [live,draft,left,right,otherPage]) {
+      const stored = await db.findByID({req:await request(),collection:'pages',id:row.id,
+        locale:'zh',fallbackLocale:false,depth:0,draft:row.id===draft.id,overrideAccess:false})
+      assert.equal(stored.site,row.id===otherPage.id?otherSite.id:site.id)
+      assert.equal(stored.slug,row.slug)
+      assert.equal(stored._status,row.id===draft.id?'draft':'published')
+    }
+    const compete = async (siteId:number,pageId:number,slug:string,requestId:string) =>
+      store.withBuilderTransaction(await request(),async tx=>{
+        // The contender wins only after its immutable command receipt and the
+        // route claim commit together, as in a controlled application write.
+        const receipt = {actorId:user.id,requestId,operation:'fixture-path',inputHash:slug}
+        assert.equal((await store.beginRequest(tx,receipt)).state,'claimed')
+        await store.claimPath(tx,siteId,pageId,slug)
+        await store.completeRequest(tx,{...receipt,siteId,result:{pageId}})
+      })
+    await assert.rejects(compete(site.id,left.id,'journal/live','path_live_conflict'),{code:'PATH_TAKEN'})
+    await assert.rejects(compete(site.id,left.id,'journal/draft','path_draft_conflict'),{code:'PATH_TAKEN'})
+    const heldPath = 'journal/entry'
+    const contenders = [left,right]
+    const paths = await Promise.allSettled(contenders.map((page,index)=>
+      compete(site.id,page.id,heldPath,'path_compete_'+index)))
+    assert.equal(paths.filter(r=>r.status==='fulfilled').length,1)
+    const winner = contenders[paths.findIndex(r=>r.status==='fulfilled')]
+    // Neither contender uses the held path as its stored page slug: these
+    // checks exercise the unique route index, independent of page lookup.
+    const reservation = (siteId:number,slug:string) => {
+      // Use an independent durable read with a deterministically closed handle.
+      const witness = new DatabaseSync(databaseFile, { readOnly:true })
+      try {
+        return witness.prepare('SELECT owner_key FROM route_claims WHERE normalized_key=?')
+          .get(String(siteId)+':/'+slug)
+      } finally { witness.close() }
+    }
+    assert.equal((await reservation(site.id,heldPath))?.owner_key,'page/'+winner.id)
+    await assert.rejects(compete(site.id,draft.id,heldPath,'path_index_conflict'),{code:'PATH_TAKEN'})
+    await compete(site.id,winner.id,heldPath,'path_owner_replay')
+    await compete(otherSite.id,otherPage.id,heldPath,'path_other_site')
+    assert.equal((await reservation(site.id,heldPath))?.owner_key,'page/'+winner.id)
+    assert.equal((await reservation(otherSite.id,heldPath))?.owner_key,'page/'+otherPage.id)
+    assert.equal((await reservation(site.id,winner.slug))?.owner_key,'page/'+winner.id)
+    const claim = {actorId:user.id,requestId:'write_0001',operation:'fixture',inputHash:'one'}
+    const req = await request()
+    // A legitimate empty raw SELECT must not throw in the SQLite driver.
+    assert.equal(await store.readRequest(req,claim),null)
+    assert.equal(await store.getRevision(req,'page',101),1)
+    const write = () => store.withBuilderTransaction(req,async tx=>{
+      assert.equal((await store.beginRequest(tx,claim)).state,'claimed')
+      await store.recordWrite(tx,'page',101,true,true)
+      await store.completeRequest(tx,{...claim,siteId:site.id,result:{id:101}})
+    })
+    await assert.rejects(store.withBuilderTransaction(req,async tx=>{
+      await store.beginRequest(tx,claim)
+      await store.recordWrite(tx,'page',101,true,true)
+      throw Error('ROLLBACK_FIXTURE')
+    }),/ROLLBACK_FIXTURE/)
+    assert.equal(await store.readRequest(req,claim),null)
+    await write()
+    assert.equal((await store.readRequest(req,claim))?.state,'ready')
+    // ON CONFLICT DO NOTHING RETURNING emits no row: keep the declared
+    // error and rollback rather than replacing it with a driver TypeError.
+    await assert.rejects(store.withBuilderTransaction(req,tx=>
+      store.recordWrite(tx,'page',101,true,true)),{code:'STALE'})
+    assert.equal(await store.getRevision(req,'page',101),1)
+    await store.withBuilderTransaction(req,async tx=>{
+      assert.equal((await store.beginRequest(tx,claim)).state,'ready')
+      assert.equal((await store.beginRequest(tx,{...claim,inputHash:'two'})).state,'conflict')
+      await store.expectRevision(tx,'page',101,1)
+      await store.recordWrite(tx,'page',101,false,true)
+    })
+    assert.equal(await store.getRevision(req,'page',101),2)
+    await assert.rejects(store.withBuilderTransaction(req,tx=>store.expectRevision(tx,'page',101,1)),{code:'STALE'})
+  } finally {
+    await payload?.destroy()
+    for (const [key,value] of previous) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    rmSync(dir,{recursive:true,force:true})
+  }
+})
+
+test('Directory only offers English for a named site with a unique live translated home', async () => {
+  const { englishDirectory } = await import('../../src/lib/site/directory-language')
+  const { memberTargets } = await import('../../src/lib/site/operation-lists')
+  const site = {id:4,slug:'pilot',directoryGroup:'g',listed:true,designVersion:'v1',siteStatus:'active',
+    _status:'published',updatedAt:'version-1',enabledModules:{bilingual:true},name:'测试站点',shortName:'测试'}
+  const source = {...site,id:3,slug:'group'}
+  const label = {...site,name:'Pilot site',shortName:'Pilot'}
+  const home = {site:4,_status:'published',title:'Welcome',isHome:true,pageRole:'home',slug:'home'}
+  function target(labels=[label],pages=[home]) {
+    return memberTargets(source,englishDirectory([site],labels,pages),'en')[0]
+  }
+  assert.equal(target().href,'/sites/pilot?lang=en')
+  assert.equal(target().name,'Pilot site')
+  for (const fallback of [target([]),target([{...label,shortName:'\u200b'}]),target([{...label,updatedAt:'version-2'}]),
+      target([label],[]),target([label],[home,home]),target([label],[{...home,site:5}]),
+      target([label],[{...home,title:''}]),target([label],[{...home,_status:'draft'}])]) {
+    assert.equal(fallback.href,'/sites/pilot')
+    assert.equal(fallback.name,'测试站点')
+  }
+  assert.equal(site.enabledModules.bilingual,true)
+})

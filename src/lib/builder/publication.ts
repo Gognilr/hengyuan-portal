@@ -1,0 +1,187 @@
+import type { PayloadRequest } from 'payload'
+import { validSlug } from '../site/routes'
+import { resolveDesign } from '../design/resolve'
+import { appendEvent, getRevision } from './store'
+import { needsTranslationReview } from './offline/assist-command'
+import { appearanceConflicts } from './operation-scope'
+import { checkReferences, pageIssues } from './draft'
+import { firstPageLanguageIssues, siteLanguageIssues } from './publication-language'
+import {
+  CommandError, documentById, fail, fields, id, language, record, requireGrant, save, scoped,
+  type Issue, type Kind, type Language, type Obj,
+} from './command-utils'
+
+type ObjectRef = { kind: Kind; id: string }
+type Scope = 'first' | 'appearance' | 'page'
+const ref = (o: ObjectRef) => o.kind + '/' + o.id
+
+export function sameRevisions(expected: Record<string, number>, supplied: unknown) {
+  const input = record(supplied)
+  return Object.keys(expected).length === Object.keys(input).length &&
+    Object.entries(expected).every(([k, v]) => input[k] === v)
+}
+
+function parseTargets(input: unknown) {
+  if (!Array.isArray(input) || !input.length || input.length > 25) fail('FORMAT')
+  const targets = input.map((v): ObjectRef => {
+    const obj = fields(v, ['kind','id'])
+    if (obj.kind !== 'site' && obj.kind !== 'page') fail('FORMAT')
+    return { kind: obj.kind, id: id(obj.id) }
+  })
+  if (new Set(targets.map(ref)).size !== targets.length) fail('FORMAT')
+  return targets
+}
+
+export function publicationScope(body: Obj, siteId: string) {
+  const { scope } = body
+  if (scope !== 'first' && scope !== 'appearance' && scope !== 'page') fail('FORMAT')
+  if (!Array.isArray(body.locales) || !body.locales.length || body.locales.length > 2) fail('FORMAT')
+  const locales = body.locales.map(language)
+  if (new Set(locales).size !== locales.length) fail('FORMAT')
+  const targets = parseTargets(body.targets)
+  if (targets.some(t => t.kind === 'site' && t.id !== siteId)) fail('NOT_FOUND')
+  if (scope !== 'first' && (targets.length !== 1 ||
+      targets[0].kind !== (scope === 'page' ? 'page' : 'site'))) fail('FORMAT')
+  return { scope: scope as Scope, targets, locales }
+}
+
+function siteProblems(site: Obj, first: boolean, pageIds: Set<string>): Issue[] {
+  const issues: Issue[] = []
+  function error(path: string, message: string) {
+    issues.push({ path, code: 'INVALID_SITE', message, severity: 'error' })
+  }
+  if (!validSlug(site.slug)) error('/site/slug', '请核对站点路径')
+  const design = resolveDesign(site)
+  if (design.kind !== 'v1' || design.issues.some(i => i.code !== 'low-contrast')) error('/site/theme', '外观配置不可用')
+  if (first) {
+    // A directory draft requires a separate approved command. Do not publish it
+    // as a side effect of activating the site, even for a super administrator.
+    if (site.listed !== false || site.directoryGroup != null) {
+      error('/site/listed', '首发不包含目录变更，请先由超管撤回目录草稿')
+    }
+    const nav = (items: unknown, path: string, child = false) => {
+      if (items == null) return
+      if (!Array.isArray(items)) return error(path, '导航格式无效')
+      for (const [index,input] of items.entries()) {
+        const item = record(input)
+        const itemPath = path + '/' + index
+        if (item.targetKind !== 'page' || !pageIds.has(String(item.pageId))) {
+          error(itemPath + '/pageId', '导航目标未核准')
+        }
+        if (!child) nav(item.children, itemPath + '/children', true)
+      }
+    }
+    nav(site.navigation, '/site/navigation')
+  }
+  return issues
+}
+
+/** Re-read the exact objects in the same transaction as publication. Never use the
+ * caller's revisionSet to choose the write set, or a draft site to validate a live page. */
+async function review(req: PayloadRequest, siteId: string, body: Obj) {
+  const { scope, targets, locales } = publicationScope(body, siteId)
+  requireGrant(req, siteId, scope === 'page' ? 'page' : 'site')
+  const first = scope === 'first'
+  const site = await documentById(req, 'site', siteId, 'zh', scope !== 'page')
+  const live = await documentById(req, 'site', siteId, 'zh', false)
+  if (first ? site.siteStatus !== 'staging' || live._status === 'published' :
+      live.siteStatus !== 'active' || live._status !== 'published') {
+    fail('STALE', '/scope', '站点状态变化，请重新核对发布范围')
+  }
+  if (scope === 'appearance') {
+    const paths = appearanceConflicts(
+      await documentById(req, 'site', siteId, 'all'),
+      await documentById(req, 'site', siteId, 'all', false),
+    )
+    if (paths.length) throw new CommandError('STALE', paths.map(path => ({
+      path, code: 'STALE', message: '站点还含其他未发布字段，请先处理', severity: 'error',
+    })))
+  }
+
+  const issues: Issue[] = []
+  const obj: ObjectRef[] = []
+  if (first) {
+    const pages = await req.payload.find({ ...scoped(req), collection: 'pages', draft: true, sort: 'id',
+      where: { site: { equals: +siteId } }, limit: 25 })
+    if (!pages.docs.length || pages.totalDocs > 24 || pages.docs.length !== pages.totalDocs ||
+        pages.docs.filter(p => p.isHome && p.slug === 'home').length !== 1) {
+      fail('PUBLISH_BLOCKED', '/pages', '请核对唯一首页和首次发布的所有页面')
+    }
+    obj.push({ kind: 'site', id: siteId }, ...pages.docs.map(p => ({ kind: 'page' as const, id: id(String(p.id)) })))
+    const allowed = new Set(obj.map(ref))
+    if (targets.some(t => !allowed.has(ref(t)))) fail('NOT_FOUND')
+    if (obj.length !== targets.length) fail('STALE', '/targets', '页面范围发生变化，请重新检查')
+  } else obj.push(...targets)
+
+  const required: Language[] = record(site.enabledModules).bilingual === true ? ['zh','en'] : ['zh']
+  if (required.length !== locales.length || required.some(locale => !locales.includes(locale))) {
+    issues.push({ path: '/locales', code: 'LOCALE_SCOPE', message: '请确认全部生效语言', severity: 'error' })
+  }
+  const revisionSet: Record<string,number> = {}
+  for (const target of obj) {
+    if (target.kind === 'page') {
+      const page = await documentById(req, 'page', target.id)
+      if (String(page.site) !== siteId) fail('NOT_FOUND')
+    }
+    const revision = await getRevision(req, target.kind, target.id)
+    revisionSet[ref(target)] = revision
+    if (target.kind === 'page' && await needsTranslationReview(req, target.id, revision)) {
+      issues.push({ path: '/pages/' + target.id + '/title', code: 'UNVERIFIED_TRANSLATION',
+        message: '请人工核对英文标题并重新保存草稿', severity: 'error' })
+    }
+  }
+  const pageIds = new Set(obj.filter(o => o.kind === 'page').map(o => o.id))
+  let visitorPath = '/sites/' + site.slug
+  for (const locale of required) {
+    // documentById uses scoped(fallbackLocale:false). Missing English text is
+    // not substituted from Chinese; the same review is repeated inside publish.
+    const localized = await documentById(req, 'site', siteId, locale, scope !== 'page')
+    issues.push(...[...siteProblems(localized, first, pageIds), ...siteLanguageIssues(localized, locale, first)]
+      .map(i => ({ ...i, message: locale + ' · ' + i.message })))
+    for (const [index, objectId] of [...pageIds].entries()) {
+      const page = await documentById(req, 'page', objectId, locale)
+      if (String(page.site) !== siteId) fail('NOT_FOUND')
+      if (scope === 'page' && locale === 'zh' && !page.isHome) visitorPath += '/' + page.slug
+      const languageIssues = first ? firstPageLanguageIssues(page, locale) : []
+      const specific = new Set(languageIssues.map(i => i.path))
+      // Keep layout and link blockers; replace only duplicate generic text errors.
+      const local = [...pageIssues(page, localized).filter(i => !specific.has(i.path) ||
+        (i.code !== 'FORMAT' && i.code !== 'MISSING_TRANSLATION')), ...languageIssues]
+      try {
+        await checkReferences(req, siteId, page, !first)
+      } catch (e) {
+        if (!(e instanceof CommandError) || e.code !== 'INVALID_PLAN') throw e
+        local.push(...e.issues)
+      }
+      issues.push(...local.map(i => ({ ...i, path: '/pages/' + index + i.path, message: locale + ' · ' + i.message })))
+    }
+  }
+  return { scope, obj, visitorPath, checked: { canPublish: !issues.some(i => i.severity === 'error'), issues, revisionSet } }
+}
+
+export async function checkPublication(req: PayloadRequest, siteId: string, body: Obj) {
+  fields(body, ['scope','targets','locales'])
+  return (await review(req, siteId, body)).checked
+}
+
+export async function publish(req: PayloadRequest, siteId: string, body: Obj, requestId: string) {
+  fields(body, ['scope','targets','locales','requestId','revisionSet'])
+  const { obj, scope, visitorPath, checked } = await review(req, siteId, body)
+  if (!sameRevisions(checked.revisionSet, body.revisionSet)) fail('STALE', '/revisionSet', '版本已变化，请重新检查')
+  if (!checked.canPublish) throw new CommandError('PUBLISH_BLOCKED', checked.issues)
+  const revisions = new Map<string, number>()
+  let eventId = ''
+  // A failure at any point (including event insertion) aborts the outer transaction.
+  // First publication must never activate the site until every selected page has been written.
+  for (const t of [...obj.filter(o => o.kind === 'page'), ...obj.filter(o => o.kind === 'site')]) {
+    const base = checked.revisionSet[ref(t)]
+    const changes = t.kind === 'site' && scope === 'first' ? { siteStatus: 'active' } : {}
+    const next = await save(req, t.kind, t.id, base, changes, 'zh', true)
+    if (next !== base + 1) fail('RETRY_LATER')
+    revisions.set(ref(t), next)
+    eventId = await appendEvent(req, { actorId: req.user!.id, siteId, requestId, action: 'publish',
+      objectKind: t.kind, objectId: t.id, fromRev: base, toRev: next, outcome: 'success' })
+  }
+  const objects = obj.map(target => ({ ...target, state: 'published', revision: revisions.get(ref(target))! }))
+  return { siteId, result: { eventId, objects, visitorPath } }
+}

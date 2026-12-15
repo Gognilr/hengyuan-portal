@@ -1,0 +1,37 @@
+import type { Field } from 'payload'
+
+// No defaults that would reinterpret legacy rows. The feature discriminator
+// belongs to the existing page record and to the same Payload version.
+export const industryPageFields: Field[] = [
+  { name:'issueYear', type:'number', min:1, label:'期刊年份' },
+  { name:'issueNumber', type:'number', min:1, label:'当年期号' },
+  { name:'coverMedia', type:'upload', relationTo:'media', label:'本站期刊封面' },
+  { name:'tourStops', type:'array', label:'静态导览点位',
+    fields:[
+      {name:'key',type:'text',label:'稳定标识',required:true,maxLength:48},
+      {name:'sortOrder',type:'number',label:'次序',min:0,required:true},
+      {name:'title',type:'text',localized:true,label:'名称',required:true,maxLength:120},
+      {name:'body',type:'textarea',localized:true,label:'说明',required:true,maxLength:5000},
+      {name:'image',type:'upload',relationTo:'media',label:'本站图片'},
+    ],
+  },
+]
+
+// Supply evidence is separately scoped. Merely storing a public flag is not
+// authorization to assert it. No new ability to certify supply is introduced.
+export const supplyField: Field = {
+  name:'supplyState', type:'select', label:'供应状态（无核实记录时按待核展示）',
+  options:['available','research','illustrative','unverified'],
+  access:{create:()=>false,update:()=>false}, admin:{readOnly:true},
+}
+
+export const gradeFields: Field[] = [
+  {name:'valueMode',type:'select',label:'指标值方式',options:[
+    {label:'历史顺序值（只读兼容）',value:'gradeValues'},
+    {label:'按牌号编码',value:'gradeEntries'},
+  ]},
+  {name:'gradeEntries',type:'array',label:'按牌号登记（无值时不加行）',fields:[
+    {name:'gradeCode',type:'text',label:'牌号编码',required:true},
+    {name:'value',type:'text',label:'原始文本值',required:true},
+  ]},
+]

@@ -1,0 +1,74 @@
+import { createLocalReq, getPayload } from 'payload'
+import config from '@payload-config'
+import { privateHeaders } from '@/access/receipt'
+import { portalPublicOrigin } from '@/lib/server/publicOrigin'
+import { runBuilderCommand } from '@/lib/builder/commands'
+import { CommandError, fail, failStatus, type Failure, type Issue } from '@/lib/builder/command-utils'
+import { PlanFormatError, readBuilderEnvelope, SITE_PLAN_MAX_BYTES } from '@/lib/builder/site-plan-input'
+import { BuilderStoreError } from '@/lib/builder/store'
+
+export const dynamic = 'force-dynamic'
+
+function error(code: Failure, issues: Issue[] = []) {
+  return Response.json({ code, issues, retryable: code === 'RETRY_LATER' },
+    { status: failStatus[code], headers: privateHeaders })
+}
+
+async function input(req: Request) {
+  const size = req.headers.get('content-length')
+  if (!req.body || size && (!/^\d+$/.test(size) || Number(size) > SITE_PLAN_MAX_BYTES) ||
+      req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') fail('FORMAT')
+  const reader = req.body.getReader()
+  const data = new Uint8Array(SITE_PLAN_MAX_BYTES)
+  let count = 0
+  let expired = false
+  const timeout = setTimeout(() => { expired = true; void reader.cancel().catch(() => {}) }, 12000)
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (count + value.length > data.byteLength) fail('FORMAT')
+      data.set(value, count)
+      count += value.length
+    }
+    if (expired || (size && Number(size) !== count)) fail('FORMAT')
+    return readBuilderEnvelope(data.subarray(0, count))
+  } finally {
+    clearTimeout(timeout)
+    void reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
+}
+
+async function handle(req: Request, { params }: { params: Promise<{ segments: string[] }> }) {
+  // Keep unaccepted write paths closed until integration explicitly enables the candidate.
+  if (process.env.PORTAL_BUILDER_V1 !== '1') return error('NOT_FOUND')
+  try {
+    const write = req.method !== 'GET'
+    if (req.headers.get('sec-fetch-site') === 'cross-site' || (write &&
+      (req.headers.get('origin') !== portalPublicOrigin() || req.headers.get('x-portal-action') !== 'builder'))) {
+      return error('DENIED')
+    }
+    const payload = await getPayload({ config })
+    const { user } = await payload.auth({ headers: req.headers })
+    if (!user || user.collection !== 'users') return error('LOGIN')
+    const body = write ? await input(req) : null
+    const tx = await createLocalReq({ user, fallbackLocale: false, req: { signal: req.signal } }, payload)
+    const result = await runBuilderCommand(tx, req.method, (await params).segments, body, req.headers.get('x-builder-session'))
+    return Response.json(result.body, { status: result.status, headers: privateHeaders })
+  } catch (e) {
+    if (e instanceof CommandError) return error(e.code, e.issues)
+    if (e instanceof BuilderStoreError) return error(e.code)
+    if (e instanceof PlanFormatError) return error('FORMAT', [
+      { path: e.path, code: 'FORMAT', message: e.message, severity: 'error' },
+    ])
+    if (e instanceof Error && 'status' in e) {
+      if (e.status === 403 || e.status === 404) return error('NOT_FOUND')
+      if (e.status === 400 || e.status === 422) return error('INVALID_PLAN')
+      if (e.status === 409 || e.status === 423) return error('STALE')
+    }
+    return error('RETRY_LATER')
+  }
+}
+
+export { handle as GET, handle as PATCH, handle as POST }

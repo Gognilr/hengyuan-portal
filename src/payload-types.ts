@@ -85,6 +85,10 @@ export interface Config {
     redirects: Redirect;
     media: Media;
     users: User;
+    'builder-requests': BuilderRequest;
+    'route-claims': RouteClaim;
+    'builder-revisions': BuilderRevision;
+    'builder-events': BuilderEvent;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -110,6 +114,10 @@ export interface Config {
     redirects: RedirectsSelect<false> | RedirectsSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
+    'builder-requests': BuilderRequestsSelect<false> | BuilderRequestsSelect<true>;
+    'route-claims': RouteClaimsSelect<false> | RouteClaimsSelect<true>;
+    'builder-revisions': BuilderRevisionsSelect<false> | BuilderRevisionsSelect<true>;
+    'builder-events': BuilderEventsSelect<false> | BuilderEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -157,13 +165,28 @@ export interface UserAuthOperations {
  */
 export interface Site {
   id: number;
+  designVersion?: ('legacy' | 'v1') | null;
+  starterKey?: ('blank' | 'brand' | 'catalog' | 'services') | null;
+  starterVersion?: number | null;
+  themeVersion?: number | null;
+  colorMode?: ('inherit' | 'custom') | null;
+  catalogMode?: ('standard' | 'compare') | null;
+  primaryLocale?: 'zh' | null;
+  listed?: boolean | null;
+  directoryGroup?: string | null;
+  shell?: {
+    header?: ('top' | 'overlay' | 'masthead' | 'rail') | null;
+    footer?: ('simple' | 'directory') | null;
+    density?: ('airy' | 'normal' | 'compact') | null;
+    fontPreset?: ('inherit' | 'sans' | 'editorial') | null;
+  };
   name: string;
   shortName: string;
   /**
    * 如 hytcl / hyshjt / sdrlxc，访问路径 /sites/[slug]
    */
   slug: string;
-  domain: string;
+  domain?: string | null;
   industrySector?: string | null;
   siteStatus?: ('active' | 'staging' | 'paused') | null;
   tagline?: string | null;
@@ -171,7 +194,7 @@ export interface Site {
   /**
    * 一键切换整站视觉体系，新建子公司可直接复用任意大厂主题皮肤
    */
-  theme: 'industrial-blue-dark' | 'enterprise-navy' | 'modern-chemical';
+  theme: 'industrial-blue-dark' | 'enterprise-navy' | 'modern-chemical' | 'editorial-gallery';
   brandPrimary?: string | null;
   brandAccent?: string | null;
   logo?: (number | null) | Media;
@@ -182,11 +205,15 @@ export interface Site {
    */
   navigation?:
     | {
+        targetKind?: ('page' | 'module' | 'site' | 'external' | 'anchor') | null;
+        pageId?: number | null;
         label: string;
         href: string;
         badge?: string | null;
         children?:
           | {
+              targetKind?: ('page' | 'module' | 'site' | 'external' | 'anchor') | null;
+              pageId?: number | null;
               label: string;
               href: string;
               description?: string | null;
@@ -284,6 +311,25 @@ export interface Media {
  */
 export interface Page {
   id: number;
+  pageRole?: ('home' | 'standard' | 'contact' | 'feature') | null;
+  leadMode?: ('auto' | 'story' | 'finder' | 'split' | 'gallery' | 'none') | null;
+  intakePlacement?: ('legacy' | 'none' | 'contact') | null;
+  featureKind?: ('case' | 'research' | 'application' | 'journalIssue') | null;
+  relatedProducts?: (number | Product)[] | null;
+  relatedDocuments?: (number | Document)[] | null;
+  issueYear?: number | null;
+  issueNumber?: number | null;
+  coverMedia?: (number | null) | Media;
+  tourStops?:
+    | {
+        key: string;
+        sortOrder: number;
+        title: string;
+        body: string;
+        image?: (number | null) | Media;
+        id?: string | null;
+      }[]
+    | null;
   site: number | Site;
   title: string;
   /**
@@ -539,6 +585,141 @@ export interface Page {
             blockName?: string | null;
             blockType: 'embeddedForm';
           }
+        | {
+            blockKey: string;
+            version: number;
+            variant?: ('text' | 'split') | null;
+            hidden?: boolean | null;
+            title: string;
+            body?: string | null;
+            media?: (number | null) | Media;
+            mobileMedia?: (number | null) | Media;
+            focalX?: number | null;
+            focalY?: number | null;
+            mobileFocalX?: number | null;
+            mobileFocalY?: number | null;
+            targetPageId?: (number | null) | Page;
+            tone?: ('inherit' | 'light' | 'dark') | null;
+            density?: ('inherit' | 'airy' | 'normal' | 'compact') | null;
+            motion?: {
+              key?: ('off' | 'reveal' | 'strata' | 'ribbon') | null;
+              version?: number | null;
+              intensity?: number | null;
+              periodMs?: number | null;
+              mobile?: ('inherit' | 'reduce' | 'off') | null;
+            };
+            id?: string | null;
+            blockName?: string | null;
+            blockType: 'intro';
+          }
+        | {
+            blockKey: string;
+            version: number;
+            variant?: 'reading' | null;
+            hidden?: boolean | null;
+            title?: string | null;
+            body: {
+              root: {
+                type: string;
+                children: {
+                  type: any;
+                  version: number;
+                  [k: string]: unknown;
+                }[];
+                direction: ('ltr' | 'rtl') | null;
+                format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+                indent: number;
+                version: number;
+              };
+              [k: string]: unknown;
+            };
+            tone?: ('inherit' | 'light' | 'dark') | null;
+            density?: ('inherit' | 'airy' | 'normal' | 'compact') | null;
+            motion?: {
+              key?: ('off' | 'reveal' | 'strata' | 'ribbon') | null;
+              version?: number | null;
+              intensity?: number | null;
+              periodMs?: number | null;
+              mobile?: ('inherit' | 'reduce' | 'off') | null;
+            };
+            id?: string | null;
+            blockName?: string | null;
+            blockType: 'richText';
+          }
+        | {
+            blockKey: string;
+            version: number;
+            variant?: ('wide' | 'portrait') | null;
+            hidden?: boolean | null;
+            media?: (number | null) | Media;
+            mobileMedia?: (number | null) | Media;
+            focalX?: number | null;
+            focalY?: number | null;
+            mobileFocalX?: number | null;
+            mobileFocalY?: number | null;
+            alt: string;
+            body?: string | null;
+            tone?: ('inherit' | 'light' | 'dark') | null;
+            density?: ('inherit' | 'airy' | 'normal' | 'compact') | null;
+            motion?: {
+              key?: ('off' | 'reveal' | 'strata' | 'ribbon') | null;
+              version?: number | null;
+              intensity?: number | null;
+              periodMs?: number | null;
+              mobile?: ('inherit' | 'reduce' | 'off') | null;
+            };
+            id?: string | null;
+            blockName?: string | null;
+            blockType: 'mediaFigure';
+          }
+        | {
+            blockKey: string;
+            version: number;
+            variant?: ('rows' | 'gallery') | null;
+            hidden?: boolean | null;
+            title: string;
+            source?: ('manual' | 'pages' | 'products' | 'news' | 'procurement') | null;
+            limit: number;
+            items?:
+              | {
+                  label: string;
+                  pageId: number | Page;
+                  id?: string | null;
+                }[]
+              | null;
+            tone?: ('inherit' | 'light' | 'dark') | null;
+            density?: ('inherit' | 'airy' | 'normal' | 'compact') | null;
+            motion?: {
+              key?: ('off' | 'reveal' | 'strata' | 'ribbon') | null;
+              version?: number | null;
+              intensity?: number | null;
+              periodMs?: number | null;
+              mobile?: ('inherit' | 'reduce' | 'off') | null;
+            };
+            id?: string | null;
+            blockName?: string | null;
+            blockType: 'contentList';
+          }
+        | {
+            blockKey: string;
+            version: number;
+            variant?: ('inline' | 'columns') | null;
+            hidden?: boolean | null;
+            title: string;
+            body: string;
+            tone?: ('inherit' | 'light' | 'dark') | null;
+            density?: ('inherit' | 'airy' | 'normal' | 'compact') | null;
+            motion?: {
+              key?: ('off' | 'reveal' | 'strata' | 'ribbon') | null;
+              version?: number | null;
+              intensity?: number | null;
+              periodMs?: number | null;
+              mobile?: ('inherit' | 'reduce' | 'off') | null;
+            };
+            id?: string | null;
+            blockName?: string | null;
+            blockType: 'contactInfo';
+          }
       )[]
     | null;
   seo?: {
@@ -562,51 +743,6 @@ export interface Page {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * 零代码扩展新业务收集场景：在后台自由编排字段生成表单（如展会预约、客户满意度调研、小试送样登记、培训报名），并可一键嵌入任意页面区块。
- *
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "custom-forms".
- */
-export interface CustomForm {
-  id: number;
-  site: number | Site;
-  title: string;
-  slug: string;
-  active?: boolean | null;
-  description?: string | null;
-  fields: {
-    name: string;
-    label: string;
-    fieldType: 'text' | 'textarea' | 'tel' | 'email' | 'select';
-    required?: boolean | null;
-    placeholder?: string | null;
-    optionsText?: string | null;
-    id?: string | null;
-  }[];
-  submitLabel?: string | null;
-  successMessage?: string | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * 按公司维护产品大类，用于前台产品中心分类筛选与导航组织。
- *
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "product-categories".
- */
-export interface ProductCategory {
-  id: number;
-  site: number | Site;
-  name: string;
-  slug: string;
-  sortOrder?: number | null;
-  code?: string | null;
-  imageUrl?: string | null;
-  description?: string | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
  * 管理各公司核心工业产品，支持多牌号技术参数对比矩阵表、应用场景、执行标准与 TDS/SDS PDF 技术手册下载。
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -623,6 +759,7 @@ export interface Product {
     mediaId?: number | null;
     sha256?: string | null;
   };
+  supplyState?: ('available' | 'research' | 'illustrative' | 'unverified') | null;
   site: number | Site;
   category?: (number | null) | ProductCategory;
   seriesCode: string;
@@ -658,13 +795,21 @@ export interface Product {
       }[]
     | null;
   /**
-   * 每行代表一个关键理化指标，各牌号数值按「对比牌号列表」顺序一一对应。
+   * 新指标行请选择按牌号编码，保留原始文本。旧行按已保存的顺序兼容，不自行换序。
    */
   specMatrix?:
     | {
         indicator: string;
         unit?: string | null;
         method?: string | null;
+        valueMode?: ('gradeValues' | 'gradeEntries') | null;
+        gradeEntries?:
+          | {
+              gradeCode: string;
+              value: string;
+              id?: string | null;
+            }[]
+          | null;
         gradeValues?:
           | {
               value: string;
@@ -698,6 +843,82 @@ export interface Product {
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
+}
+/**
+ * 按公司维护产品大类，用于前台产品中心分类筛选与导航组织。
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "product-categories".
+ */
+export interface ProductCategory {
+  id: number;
+  site: number | Site;
+  name: string;
+  slug: string;
+  sortOrder?: number | null;
+  code?: string | null;
+  imageUrl?: string | null;
+  description?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * 统一托管各公司 TDS 技术数据手册、MSDS 安全说明书、ESG 可持续发展报告、企业画册与合规制度文件。
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "documents".
+ */
+export interface Document {
+  id: number;
+  /**
+   * 核对正式 PDF 后登记版本、签发日期、附件媒体 ID、原件 SHA-256。四项齐全且文件逐字节匹配才允许下载。撤回请清空摘要。
+   */
+  originalApproval?: {
+    revision?: string | null;
+    issuedAt?: string | null;
+    mediaId?: number | null;
+    sha256?: string | null;
+  };
+  site: number | Site;
+  category: 'tds' | 'msds' | 'esg' | 'brochure' | 'journal' | 'compliance';
+  docCode: string;
+  version?: string | null;
+  title: string;
+  summary?: string | null;
+  file?: (number | null) | Media;
+  languageTag?: ('zh-en' | 'zh' | 'en') | null;
+  fileSizeLabel?: string | null;
+  downloadCount?: number | null;
+  publishedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * 零代码扩展新业务收集场景：在后台自由编排字段生成表单（如展会预约、客户满意度调研、小试送样登记、培训报名），并可一键嵌入任意页面区块。
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "custom-forms".
+ */
+export interface CustomForm {
+  id: number;
+  site: number | Site;
+  title: string;
+  slug: string;
+  active?: boolean | null;
+  description?: string | null;
+  fields: {
+    name: string;
+    label: string;
+    fieldType: 'text' | 'textarea' | 'tel' | 'email' | 'select';
+    required?: boolean | null;
+    placeholder?: string | null;
+    optionsText?: string | null;
+    id?: string | null;
+  }[];
+  submitLabel?: string | null;
+  successMessage?: string | null;
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * 发布人工挂牌与指导参考报价；超过有效期（validUntil）的报价将在前台自动归档，不再作为当期有效报价展示。
@@ -850,37 +1071,6 @@ export interface Inquiry {
    * 供商务、品控或 HR 团队记录回访进度与闭环结果。
    */
   internalNotes?: string | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * 统一托管各公司 TDS 技术数据手册、MSDS 安全说明书、ESG 可持续发展报告、企业画册与合规制度文件。
- *
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "documents".
- */
-export interface Document {
-  id: number;
-  /**
-   * 核对正式 PDF 后登记版本、签发日期、附件媒体 ID、原件 SHA-256。四项齐全且文件逐字节匹配才允许下载。撤回请清空摘要。
-   */
-  originalApproval?: {
-    revision?: string | null;
-    issuedAt?: string | null;
-    mediaId?: number | null;
-    sha256?: string | null;
-  };
-  site: number | Site;
-  category: 'tds' | 'msds' | 'esg' | 'brochure' | 'compliance';
-  docCode: string;
-  version?: string | null;
-  title: string;
-  summary?: string | null;
-  file?: (number | null) | Media;
-  languageTag?: ('zh-en' | 'zh' | 'en') | null;
-  fileSizeLabel?: string | null;
-  downloadCount?: number | null;
-  publishedAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1051,6 +1241,64 @@ export interface User {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "builder-requests".
+ */
+export interface BuilderRequest {
+  id: number;
+  actorRequest: string;
+  actorId: string;
+  requestId: string;
+  operation: string;
+  inputHash: string;
+  state: string;
+  siteId?: string | null;
+  step: string;
+  resultIds?: string | null;
+  changedAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "route-claims".
+ */
+export interface RouteClaim {
+  id: number;
+  siteId: string;
+  path: string;
+  kind: string;
+  ownerKey: string;
+  normalizedKey: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "builder-revisions".
+ */
+export interface BuilderRevision {
+  id: number;
+  objectKey: string;
+  kind: string;
+  objectId: string;
+  revision: number;
+  stamp: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "builder-events".
+ */
+export interface BuilderEvent {
+  id: number;
+  actorId: string;
+  siteId: string;
+  action: string;
+  objectKind: string;
+  objectId: string;
+  fromRev?: number | null;
+  toRev?: number | null;
+  time: string;
+  outcome: string;
+  requestId: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -1192,6 +1440,23 @@ export interface PayloadMigration {
  * via the `definition` "sites_select".
  */
 export interface SitesSelect<T extends boolean = true> {
+  designVersion?: T;
+  starterKey?: T;
+  starterVersion?: T;
+  themeVersion?: T;
+  colorMode?: T;
+  catalogMode?: T;
+  primaryLocale?: T;
+  listed?: T;
+  directoryGroup?: T;
+  shell?:
+    | T
+    | {
+        header?: T;
+        footer?: T;
+        density?: T;
+        fontPreset?: T;
+      };
   name?: T;
   shortName?: T;
   slug?: T;
@@ -1209,12 +1474,16 @@ export interface SitesSelect<T extends boolean = true> {
   navigation?:
     | T
     | {
+        targetKind?: T;
+        pageId?: T;
         label?: T;
         href?: T;
         badge?: T;
         children?:
           | T
           | {
+              targetKind?: T;
+              pageId?: T;
               label?: T;
               href?: T;
               description?: T;
@@ -1275,6 +1544,25 @@ export interface SitesSelect<T extends boolean = true> {
  * via the `definition` "pages_select".
  */
 export interface PagesSelect<T extends boolean = true> {
+  pageRole?: T;
+  leadMode?: T;
+  intakePlacement?: T;
+  featureKind?: T;
+  relatedProducts?: T;
+  relatedDocuments?: T;
+  issueYear?: T;
+  issueNumber?: T;
+  coverMedia?: T;
+  tourStops?:
+    | T
+    | {
+        key?: T;
+        sortOrder?: T;
+        title?: T;
+        body?: T;
+        image?: T;
+        id?: T;
+      };
   site?: T;
   title?: T;
   slug?: T;
@@ -1545,6 +1833,142 @@ export interface PagesSelect<T extends boolean = true> {
               id?: T;
               blockName?: T;
             };
+        intro?:
+          | T
+          | {
+              blockKey?: T;
+              version?: T;
+              variant?: T;
+              hidden?: T;
+              title?: T;
+              body?: T;
+              media?: T;
+              mobileMedia?: T;
+              focalX?: T;
+              focalY?: T;
+              mobileFocalX?: T;
+              mobileFocalY?: T;
+              targetPageId?: T;
+              tone?: T;
+              density?: T;
+              motion?:
+                | T
+                | {
+                    key?: T;
+                    version?: T;
+                    intensity?: T;
+                    periodMs?: T;
+                    mobile?: T;
+                  };
+              id?: T;
+              blockName?: T;
+            };
+        richText?:
+          | T
+          | {
+              blockKey?: T;
+              version?: T;
+              variant?: T;
+              hidden?: T;
+              title?: T;
+              body?: T;
+              tone?: T;
+              density?: T;
+              motion?:
+                | T
+                | {
+                    key?: T;
+                    version?: T;
+                    intensity?: T;
+                    periodMs?: T;
+                    mobile?: T;
+                  };
+              id?: T;
+              blockName?: T;
+            };
+        mediaFigure?:
+          | T
+          | {
+              blockKey?: T;
+              version?: T;
+              variant?: T;
+              hidden?: T;
+              media?: T;
+              mobileMedia?: T;
+              focalX?: T;
+              focalY?: T;
+              mobileFocalX?: T;
+              mobileFocalY?: T;
+              alt?: T;
+              body?: T;
+              tone?: T;
+              density?: T;
+              motion?:
+                | T
+                | {
+                    key?: T;
+                    version?: T;
+                    intensity?: T;
+                    periodMs?: T;
+                    mobile?: T;
+                  };
+              id?: T;
+              blockName?: T;
+            };
+        contentList?:
+          | T
+          | {
+              blockKey?: T;
+              version?: T;
+              variant?: T;
+              hidden?: T;
+              title?: T;
+              source?: T;
+              limit?: T;
+              items?:
+                | T
+                | {
+                    label?: T;
+                    pageId?: T;
+                    id?: T;
+                  };
+              tone?: T;
+              density?: T;
+              motion?:
+                | T
+                | {
+                    key?: T;
+                    version?: T;
+                    intensity?: T;
+                    periodMs?: T;
+                    mobile?: T;
+                  };
+              id?: T;
+              blockName?: T;
+            };
+        contactInfo?:
+          | T
+          | {
+              blockKey?: T;
+              version?: T;
+              variant?: T;
+              hidden?: T;
+              title?: T;
+              body?: T;
+              tone?: T;
+              density?: T;
+              motion?:
+                | T
+                | {
+                    key?: T;
+                    version?: T;
+                    intensity?: T;
+                    periodMs?: T;
+                    mobile?: T;
+                  };
+              id?: T;
+              blockName?: T;
+            };
       };
   seo?:
     | T
@@ -1587,6 +2011,7 @@ export interface ProductsSelect<T extends boolean = true> {
         mediaId?: T;
         sha256?: T;
       };
+  supplyState?: T;
   site?: T;
   category?: T;
   seriesCode?: T;
@@ -1624,6 +2049,14 @@ export interface ProductsSelect<T extends boolean = true> {
         indicator?: T;
         unit?: T;
         method?: T;
+        valueMode?: T;
+        gradeEntries?:
+          | T
+          | {
+              gradeCode?: T;
+              value?: T;
+              id?: T;
+            };
         gradeValues?:
           | T
           | {
@@ -1974,6 +2407,60 @@ export interface UsersSelect<T extends boolean = true> {
         createdAt?: T;
         expiresAt?: T;
       };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "builder-requests_select".
+ */
+export interface BuilderRequestsSelect<T extends boolean = true> {
+  actorRequest?: T;
+  actorId?: T;
+  requestId?: T;
+  operation?: T;
+  inputHash?: T;
+  state?: T;
+  siteId?: T;
+  step?: T;
+  resultIds?: T;
+  changedAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "route-claims_select".
+ */
+export interface RouteClaimsSelect<T extends boolean = true> {
+  siteId?: T;
+  path?: T;
+  kind?: T;
+  ownerKey?: T;
+  normalizedKey?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "builder-revisions_select".
+ */
+export interface BuilderRevisionsSelect<T extends boolean = true> {
+  objectKey?: T;
+  kind?: T;
+  objectId?: T;
+  revision?: T;
+  stamp?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "builder-events_select".
+ */
+export interface BuilderEventsSelect<T extends boolean = true> {
+  actorId?: T;
+  siteId?: T;
+  action?: T;
+  objectKind?: T;
+  objectId?: T;
+  fromRev?: T;
+  toRev?: T;
+  time?: T;
+  outcome?: T;
+  requestId?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

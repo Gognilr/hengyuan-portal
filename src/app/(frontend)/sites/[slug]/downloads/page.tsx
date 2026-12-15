@@ -2,16 +2,14 @@ import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import {
-  getAllSites,
   getSiteBySlug,
   getSiteDocuments,
   parseLocale,
 } from '@/lib/portal-data'
-import { getThemeTokens } from '@/lib/themes'
-import { SiteHeader } from '@/components/SiteHeader'
+import { modulePresentation } from '@/lib/design/module-presentation'
+import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { SubpageHero } from '@/components/SubpageHero'
 import { DownloadsClient } from '@/components/DownloadsClient'
-import { SiteFooter } from '@/components/SiteFooter'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,19 +44,16 @@ export default async function SiteDownloadsPage({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
 
-  const [site, allSites] = await Promise.all([
-    getSiteBySlug(slug, lang),
-    getAllSites(lang),
-  ])
+  const site = await getSiteBySlug(slug, lang)
 
   if (!site || site.enabledModules?.downloads === false) notFound()
-  const tokens = getThemeTokens(site.theme)
+  const presentation = modulePresentation(site)
   const documents = await getSiteDocuments(site.id, lang)
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero />
-      <main>
+    <PublicModuleFrame site={site} lang={lang} path="/downloads"
+      publicHeading={{ title: lang === 'en' ? 'Document library' : '资料下载' }}
+      legacyHero={
         <SubpageHero
           site={site}
           lang={lang}
@@ -72,9 +67,8 @@ export default async function SiteDownloadsPage({
           imageUrl={site.coverImageUrl}
           breadcrumbs={[{ label: lang === 'en' ? 'Downloads' : '资料下载中心' }]}
         />
-        <DownloadsClient site={site} documents={documents} lang={lang} />
-      </main>
-      <SiteFooter site={site} allSites={allSites} lang={lang} />
-    </div>
+      }>
+      <DownloadsClient site={presentation ? { slug: site.slug, theme: site.theme } : site} presentation={presentation} documents={documents} lang={lang} />
+    </PublicModuleFrame>
   )
 }

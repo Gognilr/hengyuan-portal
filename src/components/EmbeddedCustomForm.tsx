@@ -4,6 +4,7 @@ import {useIntakeFetch} from '@/lib/useIntakeFetch'
 import React, { useState } from 'react'
 import { CheckCircle2, Send, ShieldAlert } from 'lucide-react'
 import { getThemeTokens } from '@/lib/themes'
+import type { ModulePresentation } from '@/lib/design/module-presentation'
 import type { LocaleCode } from '@/lib/format'
 
 export function EmbeddedCustomForm({
@@ -11,6 +12,7 @@ export function EmbeddedCustomForm({
   siteSlug,
   theme,
   lang,
+  presentation,
   eyebrow,
   heading,
 }: {
@@ -18,11 +20,12 @@ export function EmbeddedCustomForm({
   siteSlug: string
   theme: string
   lang: LocaleCode
+  presentation?: ModulePresentation
   eyebrow?: string
   heading?: string
 }) {
   const intakeFetch=useIntakeFetch()
-  const tokens = getThemeTokens(theme)
+  const tokens = presentation ?? getThemeTokens(theme)
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
@@ -47,13 +50,20 @@ export function EmbeddedCustomForm({
       })
       const data = await res.json()
       if (!res.ok) {
-        setError(data?.error || '提交失败，请检查填写内容。')
+        setError(presentation && lang === 'en' ? 'The form could not be submitted. Review the details and try again.'
+          : data?.error || '提交失败，请检查填写内容。')
         return
       }
-      setReceipt({ receiptNo: data.receiptNo, message: data.message })
+      if (presentation && (typeof data?.receiptNo !== 'string' || !data.receiptNo.trim())) {
+        setError(lang === 'en' ? 'No receipt was returned. Check the status before submitting again.'
+          : '未收到回执。请核实办理状态后再提交。')
+        return
+      }
+      setReceipt({ receiptNo: data.receiptNo, message: presentation
+        ? form.successMessage || (lang === 'en' ? 'Form received.' : '表单已收到。') : data.message })
       setValues({})
     } catch {
-      setError('网络异常，请稍后重试。')
+      setError(presentation && lang === 'en' ? 'Network error. Try again later.' : '网络异常，请稍后重试。')
     } finally {
       setSubmitting(false)
     }
@@ -192,7 +202,7 @@ export function EmbeddedCustomForm({
               type="submit"
               disabled={submitting}
               className="inline-flex items-center gap-2 px-7 py-3.5 text-[14px] font-semibold text-white transition-all hover:brightness-110 disabled:opacity-50"
-              style={{ backgroundColor: tokens.primary }}
+              style={{ backgroundColor: tokens.primary, color: presentation?.onAction }}
             >
               <Send className="h-4 w-4" />
               <span>

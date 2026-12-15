@@ -1,0 +1,147 @@
+import { getPayload, type Where } from 'payload'
+import config from '@payload-config'
+import type { Page, Product, Site, Post, Media } from '../../payload-types'
+import { moduleEnabled } from '../../access/publicSite'
+import { getAllSites, getSitePage, type LocaleCode } from '../portal-data'
+import { relId } from '../trust/records'
+import { projectApplications } from './applications'
+import { projectTourStops } from './tour-stops'
+import { projectJournal } from './journal'
+import { materialGradeTable } from './materials/grade-matrix'
+import { projectNotice } from './materials/procurement-notice'
+import { memberTargets } from './operation-lists'
+import { usesComparison } from '../builder/legacy'
+import { validSlug, routeEnabled } from './routes'
+
+// Call only from public route loaders. Authenticated preview and editor requests
+// are not eligible for this projection, and never supply linked object records.
+function visible(site: Site, locale: LocaleCode) {
+  return site.siteStatus === 'active' && site._status === 'published' && validSlug(site.slug) &&
+    (locale === 'zh' || moduleEnabled(site,'bilingual'))
+}
+function scope(site: Site, locale: LocaleCode) {
+  return {overrideAccess:false,context:{publicSiteScope:site.id},locale,fallbackLocale:false,
+    depth:0,draft:false} as const
+}
+const published = (site:Site): Where => ({and:[{site:{equals:site.id}},{_status:{equals:'published'}}]})
+const ids = (values:unknown[]) => [...new Set(values.map(v=>Number(relId(v))).filter(n=>Number.isSafeInteger(n) && n>0))]
+
+// Consume only the populated relationship from a scoped anonymous read.
+// Never infer a stock image or accept a URL from free text in v1.
+export function industryImage(site:Site,media: Media | null | number | undefined) {
+  if (!media || typeof media !== 'object' || (media.site!=null && Number(relId(media.site))!==site.id) ||
+      media.visibility!=='public' || media.purpose!=='editorial' || !['photo','brand'].includes(String(media.category)) ||
+      !['image/jpeg','image/png','image/webp'].includes(String(media.mimeType)) || !media.filename ||
+      /[/\\]/.test(media.filename) || media.filename.startsWith('.')) return
+  return '/api/media/file/'+encodeURIComponent(media.filename)
+}
+
+async function issues(site: Site, locale: LocaleCode, year: unknown, path: string) {
+  const payload = await getPayload({config})
+  const base = scope(site,locale)
+  const {docs} = await payload.find({...base,collection:'pages',sort:'id',limit:0,pagination:false,
+    where:{and:[published(site),{featureKind:{equals:'journalIssue'}}]},
+    select:{site:true,slug:true,_status:true,title:true,pageHero:{summary:true},featureKind:true,
+      issueYear:true,issueNumber:true,coverMedia:true,relatedDocuments:true}})
+  const pages = docs.map(row=>({...row,summary:row.pageHero?.summary}))
+  const descriptor = { id:site.id,slug:site.slug,_status:site._status ?? '',siteStatus:site.siteStatus ?? '',
+    downloads:moduleEnabled(site,'downloads'),bilingual:moduleEnabled(site,'bilingual') }
+  const selected = path==='journal' ? year : undefined
+  // Detect duplicate years/paths over the entire site before narrowing assets.
+  const preliminary = projectJournal(descriptor,locale,{pages,year:selected})
+  const root = '/sites/'+site.slug+'/'
+  const entries = new Set(preliminary.entries.map(i=>i.href.split('?')[0]))
+  const chosen = pages.filter(row=>(path==='journal'||row.slug===path) && entries.has(root+row.slug))
+  const docIds = ids(chosen.flatMap(p=>p.relatedDocuments ?? []))
+  const covers = ids(chosen.map(p=>p.coverMedia))
+  const [files,images] = await Promise.all([
+    descriptor.downloads && docIds.length ? payload.find({...base,collection:'documents',limit:0,pagination:false,
+      where:{and:[{site:{equals:site.id}},{category:{equals:'journal'}},{id:{in:docIds}}]},
+      select:{site:true,category:true,title:true,languageTag:true,file:true,originalApproval:true}}) : null,
+    covers.length ? payload.find({...base,collection:'media',limit:0,pagination:false,
+      where:{and:[{site:{equals:site.id}},{category:{in:['photo','brand']}},{id:{in:covers}}]},
+      select:{site:true,filename:true,alt:true,visibility:true,purpose:true,mimeType:true}}) : null,
+  ])
+  const data = projectJournal(descriptor,locale,{pages,year:selected,
+    documents:files?.docs.map(d=>({...d})),media:images?.docs.map(m=>({...m}))})
+  if (path==='journal') return {kind:'journal',data} as const
+  const issue = data.entries.find(i=>i.href.split('?')[0]===root+path)
+  return issue ? {kind:'journal',data,issue} as const : null
+}
+
+async function applications(site: Site, locale: LocaleCode, page?: Page, product?: Pick<Product,'id'|'site'|'slug'|'name'|'updatedAt'|'_status'|'supplyState'>) {
+  const payload = await getPayload({config})
+  const base = scope(site,locale)
+  const pages = page ? [page] : (await payload.find({...base,collection:'pages',limit:0,pagination:false,sort:'id',
+    where:{and:[published(site),{featureKind:{equals:'application'}},{relatedProducts:{in:[product!.id]}}]},
+    select:{site:true,_status:true,featureKind:true,relatedProducts:true,slug:true,title:true}})).docs
+  const selected = ids(page?.relatedProducts ?? [])
+  const products = product ? [product] : !moduleEnabled(site,'products') || !selected.length ? [] :
+    (await payload.find({...base,collection:'products',limit:0,pagination:false,
+      where:{and:[published(site),{id:{in:selected}}]},
+      select:{site:true,_status:true,slug:true,name:true,updatedAt:true,supplyState:true}})).docs
+  // There is no approved supply register in this schema. No approval map can
+  // be obtained from the product or the incoming browser request.
+  return projectApplications({site,locale,pages,products})
+}
+
+export async function readIndustryPage(site:Site, path:string, locale:LocaleCode, year?: unknown) {
+  if (!visible(site,locale) || !routeEnabled(site,path) ||
+      !/^(journal(\/[^/]+)?|applications\/[^/]+|tour|members)$/.test(path)) return null
+  const page = await getSitePage(site.id,path,locale,undefined,site.slug,true) as Page | null
+  if (!page || page._status!=='published' || page.site!==site.id || page.slug!==path || !page.title?.trim()) return null
+  if (path==='journal' || (path.startsWith('journal/') && page.featureKind==='journalIssue')) {
+    return issues(site,locale,year,path)
+  }
+  if (path==='members') {
+    return {kind:'members',data:memberTargets(site,await getAllSites(locale),locale)} as const
+  }
+  if (path==='tour') {
+    const data=projectTourStops({site,page,locale,stops:(page.tourStops??[]).map(p=>({
+      key:p.key,title:p.title,body:p.body,order:p.sortOrder,
+    }))})
+    return data ? {kind:'tour',data} as const : null
+  }
+  if (page.featureKind!=='application') return null
+  const graph = await applications(site,locale,page)
+  const data=graph.applications.find(row=>row.id===page.id)
+  return data ? {kind:'application',data} as const : null
+}
+
+export async function readIndustryProduct(site: Site, current: Product, locale: LocaleCode, selection: string[]) {
+  if (!visible(site,locale) || !moduleEnabled(site,'products') || current._status!=='published' ||
+      Number(relId(current.site))!==site.id) return null
+  // Re-read a depth-zero snapshot so no populated relationship or content in
+  // the wrong language can be mistaken for a current approval.
+  const payload=await getPayload({config})
+  const {docs}=await payload.find({...scope(site,locale),collection:'products',limit:1,
+    where:{and:[published(site),{id:{equals:current.id}}]},
+    select:{site:true,name:true,slug:true,_status:true,updatedAt:true,supplyState:true,grades:true,specMatrix:true}})
+  const doc=docs[0]
+  if (!doc || doc.site!==site.id || doc.updatedAt!==current.updatedAt || doc.slug!==current.slug || !doc.name?.trim()) return null
+  const graph=await applications(site,locale,undefined,doc)
+  const product=graph.products.find(row=>row.id===doc.id)
+  if (!product) return null
+  const codeRows = doc.specMatrix?.filter(row=>row.valueMode==='gradeEntries') ?? []
+  const hasCodeRows = codeRows.length > 0
+  if (!hasCodeRows && !product.applications.length && doc.supplyState==null && !usesComparison(site)) return null
+  const table=materialGradeTable({productId:doc.id,revision:doc.updatedAt,grades:doc.grades,specMatrix:hasCodeRows?codeRows:doc.specMatrix},selection)
+  return {product,table,grades:(doc.grades??[]).map(({gradeCode,gradeTag})=>({gradeCode,gradeTag}))}
+}
+
+export async function readIndustryNotice(site:Site, post:Post, locale:LocaleCode) {
+  if (!visible(site,locale) || !moduleEnabled(site,'procurement') ||
+      (post.category!=='procurement' && post.category!=='disclosure') ||
+      Number(relId(post.site))!==site.id || post._status!=='published') return null
+  const payload=await getPayload({config})
+  const relatedId = Number(relId(post.relatedPost))
+  const requested = ids([post.id,relatedId])
+  const {docs}=await payload.find({...scope(site,locale),collection:'posts',limit:2,
+    where:{and:[published(site),{id:{in:requested}},{category:{in:['procurement','disclosure']}}]},
+    select:{site:true,slug:true,title:true,_status:true,category:true,relatedPost:true,
+      noticeCode:true,deadline:true,procurementStage:true,updatedAt:true}})
+  const current=docs.find(row=>row.id===post.id && row.updatedAt===post.updatedAt)
+  const notice=projectNotice({siteId:site.id,siteSlug:site.slug,locale,procurementEnabled:true},
+    current,docs.find(row=>row.id===relatedId))
+  return notice.state==='unavailable' ? null : notice
+}

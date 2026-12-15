@@ -1,0 +1,117 @@
+import type { DesignInput } from './resolve'
+import type { LeadMode, PageRole } from './registry'
+
+export type Locale = 'zh' | 'en'
+export type PortalLink = { label: string; href: string; current?: boolean }
+export type PortalMenu = PortalLink & { children?: readonly PortalLink[] }
+export type PortalImage = {
+  src: string
+  alt: string
+  /** Intrinsic pixels from the same approved Media record; never infer a rendition. */
+  width?: number
+  height?: number
+  focalX?: number
+  focalY?: number
+  phone?: { src?: string; width?: number; height?: number; focalX?: number; focalY?: number }
+}
+export interface PortalItem {
+  title: string
+  href?: string
+  summary?: string
+  date?: string
+  eyebrow?: string
+  image?: PortalImage | null
+  caption?: string
+  anchor?: string
+}
+export interface BlockBinding {
+  /** Only public, approved references; absence is not an instruction to fall back to the raw ID/URL. */
+  image?: PortalImage | null
+  action?: PortalLink
+  secondary?: PortalLink
+  items?: readonly PortalItem[]
+  /** Asset/target projections indexed by the immutable ID of a legacy slide or item. */
+  rows?: Readonly<Record<string, Pick<BlockBinding, 'image' | 'action' | 'secondary'>>>
+  /** Optional approved anchor e.g. a department address. */
+  anchor?: string
+  /** A complete directory shows an empty state. Empty recommendations disappear. */
+  directory?: { clear?: PortalLink; message?: string }
+  /** Only approved measurements. Do not derive measurements or document links from public images. */
+  facts?: readonly { label: string; value: string | number; unit: string; date: string; source: string }[]
+}
+export interface PortalFilter {
+  name: 'category' | 'use' | 'app' | 'tab' | 'grade' | 'year'
+  label: string
+  value?: string
+  options: readonly { value: string; label: string }[]
+}
+export interface PortalSearch {
+  /** Canonical root-relative path without query. GET replaces query; locale is preserved separately. */
+  action: string
+  query?: string
+  label?: string
+  fields?: readonly PortalFilter[]
+  clear?: PortalLink
+}
+export interface PortalDirectory {
+  search?: PortalSearch
+  tabs?: readonly PortalLink[]
+  groups: readonly { heading?: string; items: readonly PortalItem[]; variant?: 'rows' | 'gallery' }[]
+  total?: number
+  page?: number
+  pageCount?: number
+  previous?: PortalLink
+  next?: PortalLink
+  first?: PortalLink
+  empty?: string
+}
+export interface PortalComparison {
+  caption: string
+  /** Input order is presentation only. Look up values by code, never by column index. */
+  columns: readonly { code: string; label?: string; href?: string }[]
+  rows: readonly {
+    indicator: string
+    unit?: string | null
+    method?: string | null
+    values: Readonly<Record<string, string | number | null | undefined>>
+  }[]
+}
+export interface PortalSite extends DesignInput {
+  name: string
+  shortName?: string | null
+  home: string
+  logo?: PortalImage | null
+  navigation?: readonly PortalMenu[]
+  footerLinks?: readonly PortalMenu[]
+  footerText?: string
+  enabledModules?: Readonly<Record<string, unknown>> | null
+  alternate?: PortalLink
+  /** Scoped only by an authorized anonymous public read. Omit in every draft preview. */
+  searchScope?: string
+}
+export interface PortalPageModel {
+  title: string
+  pageRole: PageRole
+  leadMode?: LeadMode
+  layout: readonly unknown[]
+  breadcrumbs?: readonly PortalLink[]
+  back?: PortalLink
+  description?: string
+  eyebrow?: string
+  source?: string
+  date?: string
+  finder?: PortalSearch
+  directory?: PortalDirectory
+  comparison?: PortalComparison
+  notice?: string
+  state?: 'missing-translation' | 'not-found' | 'unavailable' | 'error'
+}
+/** SSR only. The calling service must authorize tenant, state, language, modules and attachments first.
+ * Project *only* visible localized block data. Never spread records into client components.
+ * Use the same entry for signed preview and published pages, without sharing query results between them. */
+export interface PortalPageProps {
+  lang: Locale
+  site: PortalSite
+  page: PortalPageModel
+  bindings?: Readonly<Record<string, BlockBinding>>
+}

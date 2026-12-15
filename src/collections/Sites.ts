@@ -1,3 +1,5 @@
+import { guardSite, indexSite, guardRemoval, removeIndex } from '../lib/builder/hooks'
+import { siteSettings, navigationTarget } from '../fields/builderSettings'
 import { issuePreview } from '../access/preview'
 import type { CollectionConfig } from 'payload'
 import {
@@ -42,6 +44,12 @@ export const Sites: CollectionConfig = {
     update: tenantScopedWrite({ allowEditor: false, isSiteCollection: true }),
     delete: superAdminOnly,
   },
+  hooks: {
+    beforeChange: [guardSite],
+    afterChange: [indexSite],
+    beforeDelete: [guardRemoval('site')],
+    afterDelete: [removeIndex('site')],
+  },
   fields: [
     {
       type: 'tabs',
@@ -49,6 +57,7 @@ export const Sites: CollectionConfig = {
         {
           label: '基础与主题皮肤',
           fields: [
+            ...siteSettings,
             {
               type: 'row',
               fields: [
@@ -88,7 +97,6 @@ export const Sites: CollectionConfig = {
                   name: 'domain',
                   type: 'text',
                   label: '独立绑定域名',
-                  required: true,
                   admin: { width: '40%', placeholder: 'www.hytcl.com' },
                 },
                 {
@@ -150,6 +158,7 @@ export const Sites: CollectionConfig = {
                       label: '洁净银白钴蓝 · modern-chemical（精密精细化工与特种新材）',
                       value: 'modern-chemical',
                     },
+                    { label: '画册排版', value: 'editorial-gallery' },
                   ],
                 },
                 {
@@ -180,9 +189,10 @@ export const Sites: CollectionConfig = {
                 },
                 {
                   name: 'logoMonogram',
+                  defaultValue: 'HY',
                   type: 'text',
                   label: '几何徽标字母（无图时显示）',
-                  defaultValue: 'HY',
+
                   admin: { width: '33%', placeholder: 'HY / RL' },
                 },
                 {
@@ -207,6 +217,7 @@ export const Sites: CollectionConfig = {
                   '支持为每个一级菜单添加二级下拉子菜单。站内相对路径（如 /products、/about、/news、/careers、#inquiry）会自动拼接当前公司前缀。',
               },
               fields: [
+                  ...navigationTarget(),
                 {
                   type: 'row',
                   fields: [
@@ -239,6 +250,7 @@ export const Sites: CollectionConfig = {
                   type: 'array',
                   label: '二级下拉菜单项',
                   fields: [
+                  ...navigationTarget(),
                     {
                       type: 'row',
                       fields: [

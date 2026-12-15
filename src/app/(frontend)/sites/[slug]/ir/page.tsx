@@ -5,15 +5,14 @@ import type { Metadata } from 'next'
 import { Building2, Download, FileText, Globe2, ShieldCheck } from 'lucide-react'
 import {
   formatDateStr,
-  getAllSites,
   getSiteBySlug,
   getSiteIrReports,
   parseLocale,
 } from '@/lib/portal-data'
 import { getThemeTokens } from '@/lib/themes'
-import { SiteHeader } from '@/components/SiteHeader'
+import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
+import { modulePresentation } from '@/lib/design/module-presentation'
 import { SubpageHero } from '@/components/SubpageHero'
-import { SiteFooter } from '@/components/SiteFooter'
 
 export const dynamic = 'force-dynamic'
 
@@ -55,24 +54,22 @@ export default async function SiteIrPage({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
 
-  const [site, allSites] = await Promise.all([
-    getSiteBySlug(slug, lang),
-    getAllSites(lang),
-  ])
+  const site = await getSiteBySlug(slug, lang)
 
   // 严格遵守按站模块开关：仅开启 investorRelations === true 的公司站点可访问！
   if (!site || site.enabledModules?.investorRelations !== true) notFound()
 
-  const tokens = getThemeTokens(site.theme)
+  const presentation = modulePresentation(site)
+  const tokens = presentation ?? getThemeTokens(site.theme)
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
   const reports = await getSiteIrReports(site.id, lang)
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero />
-      <main>
+    <PublicModuleFrame site={site} lang={lang} path="/ir"
+      publicHeading={{ title: lang === 'en' ? 'Investor relations' : '投资者关系' }}
+      legacyHero={
         <SubpageHero
           site={site}
           lang={lang}
@@ -90,9 +87,10 @@ export default async function SiteIrPage({
           imageUrl="/images/hero-group-hq.jpg"
           breadcrumbs={[{ label: lang === 'en' ? 'Investor Relations' : '投资者关系与治理' }]}
         />
+      }>
 
         {/* 上市平台与治理概览栏 */}
-        <section
+        {site.designVersion !== 'v1' && <section
           className="py-16 border-b"
           style={{
             backgroundColor: isDark ? tokens.surfaceDarkAlt : tokens.surfaceLightAlt,
@@ -168,7 +166,7 @@ export default async function SiteIrPage({
               </div>
             </div>
           </div>
-        </section>
+        </section>}
 
         {/* 定期报告与治理文件列表 */}
         <section className="py-16 lg:py-24">
@@ -177,9 +175,13 @@ export default async function SiteIrPage({
               {lang === 'en' ? 'Periodic Reports & Governance Filings' : '定期报告、公司治理与重大公告'}
             </h2>
 
+            {site.designVersion === 'v1' && !reports.length && <p>
+              {lang === 'en' ? 'No reports are available in this language.' : '当前语言暂无可查报告。'}
+            </p>}
             <div className="divide-y border-t border-b" style={{ borderColor: borderCol }}>
               {reports.map((rep) => {
-                const cat = IR_CATS[rep.category] || IR_CATS.periodic
+                const cat = site.designVersion === 'v1' && rep.category === 'hrc_filing'
+                  ? { zh: '交易所公告', en: 'Exchange filing' } : IR_CATS[rep.category] || IR_CATS.periodic
                 return (
                   <div
                     key={rep.id}
@@ -190,7 +192,7 @@ export default async function SiteIrPage({
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className="px-2.5 py-0.5 text-[11px] font-semibold text-white"
-                          style={{ backgroundColor: tokens.primary }}
+                          style={{ backgroundColor: tokens.primary, color: presentation?.onAction }}
                         >
                           {lang === 'en' ? cat.en : cat.zh}
                         </span>
@@ -237,8 +239,6 @@ export default async function SiteIrPage({
             </div>
           </div>
         </section>
-      </main>
-      <SiteFooter site={site} allSites={allSites} lang={lang} />
-    </div>
+    </PublicModuleFrame>
   )
 }

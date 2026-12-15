@@ -1,0 +1,32 @@
+import type { CollectionConfig, Field } from 'payload'
+
+// Schema registration only. The service operates on these rows in the same SQLite
+// session as the corresponding Payload document; there is no public CRUD endpoint.
+function record(slug: string, fields: Field[]): CollectionConfig {
+  const deny = () => false
+  return {
+    slug, fields, timestamps: false, lockDocuments: false, graphQL: false,
+    admin: { hidden: true }, endpoints: false,
+    access: { admin: deny, create: deny, read: deny, update: deny, delete: deny },
+  }
+}
+const text = (name: string, required = true): Field => ({ name, type: 'text', required })
+const key = (name: string): Field => ({ name, type: 'text', required: true, unique: true })
+const revision = (name: string): Field => ({ name, type: 'number', min: 1 })
+export const BuilderRecords = [
+  record('builder-requests', [
+    key('actorRequest'), text('actorId'), text('requestId'), text('operation'), text('inputHash'),
+    text('state'), text('siteId', false), text('step'), text('resultIds', false), text('changedAt'),
+  ]),
+  record('route-claims', [
+    text('siteId'), text('path'), text('kind'), text('ownerKey'), key('normalizedKey'),
+  ]),
+  record('builder-revisions', [
+    key('objectKey'), text('kind'), text('objectId'), { name: 'revision', type: 'number', required: true, min: 1 },
+    text('stamp'),
+  ]),
+  record('builder-events', [
+    text('actorId'), text('siteId'), text('action'), text('objectKind'), text('objectId'),
+    revision('fromRev'), revision('toRev'), text('time'), text('outcome'), text('requestId'),
+  ]),
+]

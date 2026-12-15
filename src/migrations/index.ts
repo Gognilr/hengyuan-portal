@@ -1,6 +1,8 @@
 import * as migration_20261209_101516_g0_initial from './20261209_101516_g0_initial';
 import * as migration_20261209_103110_s1_t1_isolation_and_provenance from './20261209_103110_s1_t1_isolation_and_provenance';
 import * as migration_20261209_104812_x1_claim_and_selection from './20261209_104812_x1_claim_and_selection';
+import * as migration_20261215_092843_e2_scope_and_builder from './20261215_092843_e2_scope_and_builder';
+import * as migration_20261215_095102_e789_industry_read from './20261215_095102_e789_industry_read';
 
 export const migrations = [
   {
@@ -16,6 +18,16 @@ export const migrations = [
   {
     up: migration_20261209_104812_x1_claim_and_selection.up,
     down: migration_20261209_104812_x1_claim_and_selection.down,
-    name: '20261209_104812_x1_claim_and_selection'
+    name: '20261209_104812_x1_claim_and_selection',
+  },
+  {
+    up: migration_20261215_092843_e2_scope_and_builder.up,
+    down: migration_20261215_092843_e2_scope_and_builder.down,
+    name: '20261215_092843_e2_scope_and_builder',
+  },
+  {
+    up: migration_20261215_095102_e789_industry_read.up,
+    down: migration_20261215_095102_e789_industry_read.down,
+    name: '20261215_095102_e789_industry_read'
   },
 ];

@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react'
 import { ChevronDown, HelpCircle, Search, ShieldAlert, CheckCircle2 } from 'lucide-react'
 import { getThemeTokens } from '@/lib/themes'
+import type { ModulePresentation } from '@/lib/design/module-presentation'
 import { formatDateStr, type LocaleCode } from '@/lib/format'
 import { EmbeddedCustomForm } from './EmbeddedCustomForm'
 
@@ -18,13 +19,15 @@ export function SupportCenterClient({
   faqs,
   customForms,
   lang,
+  presentation,
 }: {
   site: any
   faqs: any[]
   customForms: any[]
   lang: LocaleCode
+  presentation?: ModulePresentation
 }) {
-  const tokens = getThemeTokens(site.theme)
+  const tokens = presentation ?? getThemeTokens(site.theme)
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
@@ -154,7 +157,7 @@ export function SupportCenterClient({
                       type="submit"
                       disabled={loading}
                       className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
-                      style={{ backgroundColor: tokens.primary }}
+                      style={{ backgroundColor: tokens.primary, color: presentation?.onAction }}
                     >
                       <Search className="h-4 w-4" />
                       <span>{loading ? '...' : lang === 'en' ? 'Track' : '立即查询'}</span>
@@ -183,7 +186,7 @@ export function SupportCenterClient({
                       </div>
                       <span
                         className="inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-semibold text-white"
-                        style={{ backgroundColor: tokens.primary }}
+                        style={{ backgroundColor: tokens.primary, color: presentation?.onAction }}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         <span>{lang === 'en' ? record.statusEn : record.statusZh}</span>
@@ -267,7 +270,7 @@ export function SupportCenterClient({
                 style={{
                   backgroundColor: faqCat === 'all' ? tokens.primary : 'transparent',
                   borderColor: faqCat === 'all' ? tokens.primary : borderCol,
-                  color: faqCat === 'all' ? '#FFFFFF' : mutedText,
+                  color: faqCat === 'all' ? presentation?.onAction ?? '#FFFFFF' : mutedText,
                 }}
               >
                 {lang === 'en' ? 'All' : '全部问题'}
@@ -281,7 +284,7 @@ export function SupportCenterClient({
                   style={{
                     backgroundColor: faqCat === k ? tokens.primary : 'transparent',
                     borderColor: faqCat === k ? tokens.primary : borderCol,
-                    color: faqCat === k ? '#FFFFFF' : mutedText,
+                    color: faqCat === k ? presentation?.onAction ?? '#FFFFFF' : mutedText,
                   }}
                 >
                   {lang === 'en' ? v.en : v.zh}
@@ -290,6 +293,11 @@ export function SupportCenterClient({
             </div>
           </div>
 
+          {presentation && !filteredFaqs.length && <p role="status">
+            {faqs.length
+              ? (lang === 'en' ? 'No answers match your filters.' : '暂无符合筛选条件的问答。')
+              : (lang === 'en' ? 'No FAQs are available in this language.' : '当前语言暂无已发布问答。')}
+          </p>}
           <div className="divide-y border-t border-b" style={{ borderColor: borderCol }}>
             {filteredFaqs.map((faq, idx) => {
               const idStr = String(faq.id)
@@ -340,6 +348,11 @@ export function SupportCenterClient({
       </section>
 
       {/* 板块三：零代码自定义专项表单展示区（若当前站点启用了自定义表单引擎） */}
+      {presentation && site.enabledModules?.customForms === true && !customForms.length && (
+        <p className="mx-auto max-w-[1440px] px-6 py-8 lg:px-10" role="status">
+          {lang === 'en' ? 'No forms are available in this language.' : '当前语言暂无可提交表单。'}
+        </p>
+      )}
       {site.enabledModules?.customForms !== false && customForms.length > 0 && (
         <section className="py-16 lg:py-24">
           <div className="mx-auto max-w-[1440px] px-6 lg:px-10 space-y-10">
@@ -364,6 +377,7 @@ export function SupportCenterClient({
                 form={cf}
                 siteSlug={site.slug}
                 theme={site.theme}
+                presentation={presentation}
                 lang={lang}
                 eyebrow={lang === 'en' ? 'CONFIGURED IN CMS' : '后台零代码编排生成'}
               />

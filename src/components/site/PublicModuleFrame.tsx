@@ -1,0 +1,83 @@
+import React, { type ReactNode } from 'react'
+import { notFound } from 'next/navigation'
+import { SiteHeader } from '@/components/SiteHeader'
+import { SiteFooter } from '@/components/SiteFooter'
+import { isLegacySite } from '@/lib/builder/legacy'
+import type { Locale, PortalImage, PortalLink } from '@/lib/design/public-model'
+import { words } from '@/lib/design/text'
+import { getAllSites, getPostBySlug, getProductBySlug, getSiteBySlug, siteSwitches } from '@/lib/portal-data'
+import { publicModuleDetailHref, publicModulePath } from '@/lib/site/module-path'
+import { getPublicSiteShell } from '@/lib/site/queries'
+import { getThemeTokens } from '@/lib/themes'
+import { PortalFrame } from './PortalPage'
+import { PublicFigure } from './builder-primitives'
+import { validLink } from './links'
+import './portal.css'
+
+type Site = NonNullable<Awaited<ReturnType<typeof getSiteBySlug>>>
+type Heading = { title: string; summary?: string; eyebrow?: string; image?: PortalImage; crumbs?: readonly PortalLink[] }
+
+export async function PublicModuleFrame({ site, lang, path, publicHeading, legacyHero, children, detail }: {
+  site: Site
+  lang: Locale
+  path: string
+  publicHeading?: Heading
+  legacyHero?: ReactNode
+  children: ReactNode
+  // The route has already read this exact published detail under its existing
+  // content policy. An English link must not be inferred from a matching slug.
+  detail?: { id: number; revision: string; filters?: Record<string, unknown> }
+}) {
+  if (isLegacySite(site)) {
+    const allSites = siteSwitches(site, await getAllSites(lang))
+    const tokens = getThemeTokens(site.theme)
+    return <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>
+      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={Boolean(legacyHero)} />
+      <main>{legacyHero}{children}</main>
+      <SiteFooter site={site} allSites={allSites} lang={lang} />
+    </div>
+  }
+  const route = publicModulePath(path)
+  if (!route || (route.kind === 'detail') !== Boolean(detail)) notFound()
+  const shell = await getPublicSiteShell(site.slug, lang, path)
+  if (!shell) notFound()
+  const en = lang === 'en'
+  let alternate = shell.alternate
+  let missingTranslation = shell.enabledModules?.bilingual === true && !alternate
+  if (route.kind === 'detail') {
+    alternate = undefined
+    if (shell.alternate && detail && Number.isSafeInteger(detail.id) && detail.id > 0) {
+      const otherLanguage: Locale = en ? 'zh' : 'en'
+      const read = route.module === 'products' ? getProductBySlug : getPostBySlug
+      const row = await read(site.id, route.slug, otherLanguage)
+      if (row?.id === detail.id && row.slug === route.slug && row._status === 'published' &&
+          detail.revision && row.updatedAt === detail.revision &&
+          words(route.module === 'products' ? row.name : row.title)) {
+        alternate = { label: shell.alternate.label,
+          href: publicModuleDetailHref(site.slug, route, otherLanguage, detail.filters) }
+      } else {
+        missingTranslation = true
+      }
+    }
+  }
+
+  return <PortalFrame lang={lang} site={{ ...shell, alternate }}>
+    {publicHeading && <>
+      <nav className="hyb-wrap hyp-crumbs" aria-label={en ? 'Breadcrumbs' : '面包屑'}>
+        <a href={shell.home}>{en ? 'Home' : '首页'}</a>
+        {publicHeading.crumbs?.filter(validLink).map((link, i) => <a key={i} href={link.href}>{link.label}</a>)}
+        <span aria-current="page">{publicHeading.title}</span>
+      </nav>
+      <header className="hyb-wrap hyp-title">
+        {publicHeading.eyebrow && <p className="hyp-eyebrow">{publicHeading.eyebrow}</p>}
+        <h1>{publicHeading.title}</h1>
+        {publicHeading.summary && <p>{publicHeading.summary}</p>}
+        {publicHeading.image && <PublicFigure image={publicHeading.image} lead />}
+      </header>
+    </>}
+    {missingTranslation && <p className="hyb-wrap hyp-notice" role="status">
+      {en ? 'This page is not available in Chinese yet.' : '该页面的英文版尚未发布。'}
+    </p>}
+    {children}
+  </PortalFrame>
+}

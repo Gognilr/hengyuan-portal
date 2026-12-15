@@ -2,16 +2,14 @@ import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import {
-  getAllSites,
   getSiteBySlug,
   getSiteCertificates,
   parseLocale,
 } from '@/lib/portal-data'
-import { getThemeTokens } from '@/lib/themes'
-import { SiteHeader } from '@/components/SiteHeader'
+import { modulePresentation } from '@/lib/design/module-presentation'
+import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { SubpageHero } from '@/components/SubpageHero'
 import { CertificatesClient } from '@/components/CertificatesClient'
-import { SiteFooter } from '@/components/SiteFooter'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,19 +44,16 @@ export default async function SiteCertificatesPage({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
 
-  const [site, allSites] = await Promise.all([
-    getSiteBySlug(slug, lang),
-    getAllSites(lang),
-  ])
+  const site = await getSiteBySlug(slug, lang)
 
   if (!site || site.enabledModules?.certificates === false) notFound()
-  const tokens = getThemeTokens(site.theme)
+  const presentation = modulePresentation(site)
   const certificates = await getSiteCertificates(site.id, lang)
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero />
-      <main>
+    <PublicModuleFrame site={site} lang={lang} path="/certificates"
+      publicHeading={{ title: lang === 'en' ? 'Certificates and patents' : '资质证书与专利' }}
+      legacyHero={
         <SubpageHero
           site={site}
           lang={lang}
@@ -72,9 +67,8 @@ export default async function SiteCertificatesPage({
           imageUrl="/images/hero-rd-lab.jpg"
           breadcrumbs={[{ label: lang === 'en' ? 'Certificates' : '资质证书库' }]}
         />
-        <CertificatesClient site={site} certificates={certificates} lang={lang} />
-      </main>
-      <SiteFooter site={site} allSites={allSites} lang={lang} />
-    </div>
+      }>
+      <CertificatesClient site={presentation ? { theme: site.theme } : site} presentation={presentation} certificates={certificates} lang={lang} />
+    </PublicModuleFrame>
   )
 }

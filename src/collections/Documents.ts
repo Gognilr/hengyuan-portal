@@ -54,6 +54,7 @@ export const Documents: CollectionConfig = {
             { label: '化学品安全说明书（MSDS/SDS）', value: 'msds' },
             { label: 'ESG 与可持续发展报告', value: 'esg' },
             { label: '企业画册与产品目录', value: 'brochure' },
+            { label: '已核准期刊', value: 'journal' },
             { label: '合规政策与招采制度', value: 'compliance' },
           ],
         },

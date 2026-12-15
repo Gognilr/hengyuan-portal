@@ -1,0 +1,450 @@
+'use client'
+
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowLeft, Eye, GripVertical, PanelLeft, Plus, Redo2, Save, SlidersHorizontal, Undo2 } from 'lucide-react'
+import { canEdit, canManage, language, type BlockRenderer, type BuilderAccess, type EditableBlock,
+  type Locale, type PageFields, type PageSnapshot, type PageSummary, type ReadPage,
+  type SiteContext } from './contracts'
+import { BlockInspector, BlockPicker, blockName, blockTitle, cloneBlock, supported } from './BlockInspector'
+import { OrdinaryPageDialog, type OrdinaryAction } from './OrdinaryPageDialog'
+import { DraftQueue } from './draft-queue'
+import { DraftPreview } from './DraftPreview'
+import { ImageLibrary } from './ImageLibrary'
+import { differences, type Selection } from './merge'
+import { numericId, requestKey, validSlug } from './transport'
+import { DeviceSize, Dialog, IssueList, NoAccess, Notice, useLeaveWarning, Viewport } from './ui'
+import s from './studio.module.css'
+
+export type Destination =
+  | { kind: 'dashboard' | 'appearance' | 'navigation' }
+  | { kind: 'page'; id: string; locale: Locale }
+  | { kind: 'publish'; scope: 'page' | 'first' | 'appearance'; id: string }
+  | { kind: 'assist'; id: string; blockKey?: string; locale: Locale }
+
+export type StudioProps = BuilderAccess & {
+  site: SiteContext
+  pages: PageSummary[]
+  page: PageSnapshot
+  imagePickerEnabled?: boolean
+  readLatest: ReadPage
+  onNavigate: (next: Destination) => void
+  renderBlock: BlockRenderer
+  renderMotion?: React.ComponentProps<typeof BlockInspector>['renderMotion']
+  onUpload?: () => void
+  navigationEnabled?: boolean
+  appearanceEnabled?: boolean
+  assistEnabled?: boolean
+  focusPath?: string
+}
+const statuses = {
+  clean: '已保存', dirty: '待保存', saving: '保存中…', retry: '待重试', rejected: '保存未完成',
+  denied: '权限变更', conflict: '需合并', reading: '读取新版本…',
+}
+const roleNames = { home: '首页', standard: '普通页', contact: '联系页', feature: '专题页' }
+const modeNames: Record<PageFields['leadMode'], string> = {
+  auto: '跟随主题', story: '叙事', finder: '选材', split: '分栏', gallery: '图廊', none: '无',
+}
+
+export function PageStudio(props: StudioProps) {
+  const { page, site, session, pages } = props
+  if (!canEdit(session.role) || !site.permissions.edit || page.siteId !== site.id || !numericId(page.id) ||
+    !site.locales.includes(page.locale) || !pages.some(p => p.id === page.id) ||
+    pages.some(p => p.siteId !== site.id || !numericId(p.id))) return <NoAccess />
+  return <Editor key={JSON.stringify([session.scopeKey, session.role, site.id, page.id, page.locale])} {...props} />
+}
+
+function Editor(props: StudioProps) {
+  const { page, site, session, pages, request, onNavigate, renderBlock } = props
+  const details = pages.find(p => p.id === page.id)!
+  const [queue] = useState(() => new DraftQueue(page, props, props.readLatest, requestKey))
+  const state = useSyncExternalStore(queue.subscribe, queue.current, queue.current)
+  const { fields, selection, base, phase } = state
+  const [viewport, setViewport] = useState(1280)
+  const [actual, setActual] = useState(false)
+  const [outlines, setOutlines] = useState(true)
+  const [drawer, setDrawer] = useState<'tree' | 'properties'>()
+  const [narrow, setNarrow] = useState(false)
+  const [picker, setPicker] = useState(false)
+  const [newImage, setNewImage] = useState<{ block: EditableBlock; before: boolean }>()
+  const [preview, setPreview] = useState(false)
+  const [leaving, setLeaving] = useState<Destination>()
+  const [ordinary,setOrdinary] = useState<OrdinaryAction>()
+  const [merge, setMerge] = useState(false)
+  const [review, setReview] = useState(false)
+  const [announce, setAnnounce] = useState('')
+  const [focus, setFocus] = useState<string>()
+  const root = useRef<HTMLElement>(null)
+  const canvas = useRef<HTMLDivElement>(null)
+  const properties = useRef<HTMLDivElement>(null)
+  const moving = useRef<string | undefined>(undefined)
+  const current = fields.layout.findIndex(b => b.blockKey === selection)
+  const selected = fields.layout[current]
+  const locked = ['conflict', 'reading', 'denied'].includes(phase)
+  const pending = !['clean', 'denied'].includes(phase)
+  const allowLayout = base.editableLayout && fields.layout.every(supported)
+  const manager = canManage(session.role) && site.permissions.configure
+  const visible = new Map(pages.map(p => [p.id, p]))
+  visible.set(page.id, { ...details, title: fields.title, slug: fields.slug, revision: base.revision })
+  const live = visible.get(page.id)!
+  useLayoutEffect(() => queue.activate(), [queue])
+  useLeaveWarning(pending)
+  useEffect(() => { if (locked) { setPicker(false); setNewImage(undefined) } }, [locked])
+  useLayoutEffect(() => {
+    const el = root.current
+    if (!el) return
+    function resize() {
+      const compact = el!.clientWidth < 1200
+      setNarrow(compact)
+      if (!compact) setDrawer(undefined)
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(el); resize()
+    return () => observer.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    if (!focus) return
+    const destination = Array.from(properties.current?.querySelectorAll<HTMLElement>('[data-field]') ?? [])
+      .find(node => node.dataset.field === focus)
+    if (destination) {
+      const group = destination.closest('details')
+      if (group) group.open = true
+      destination.focus()
+    } else properties.current?.focus()
+    setFocus(undefined)
+  }, [focus, drawer])
+  useEffect(() => {
+    if (props.focusPath) locate(props.focusPath)
+    // The host remounts on a new deep link, page, language or account.
+  }, [props.focusPath])
+  function select(key?: string, inspect = false) {
+    queue.select(key)
+    if (narrow) setDrawer(inspect ? 'properties' : undefined)
+    if (inspect) setFocus('title')
+  }
+  function locate(path: string) {
+    const part = /^\/layout\/([0-9]+)(?:\/([a-zA-Z]+))?/.exec(path)
+    queue.select(part ? fields.layout[Number(part[1])]?.blockKey : undefined)
+    if (root.current && root.current.clientWidth < 1200) setDrawer('properties')
+    const link = /^\/layout\/[0-9]+\/(items\/[0-9]+\/(?:label|pageId))$/.exec(path)
+    setFocus(link?.[1] || part?.[2] || path.split('/')[1] || 'title')
+  }
+  function update(fieldsPatch: Partial<PageFields>, key?: string) {
+    queue.edit({ ...fields, ...fieldsPatch }, selection, key)
+  }
+  function move(key: string, to: number) {
+    const layout = [...fields.layout]
+    const from = layout.findIndex(b => b.blockKey === key)
+    if (!allowLayout || from < 0 || from === to || to < 0 || to >= layout.length || locked) return
+    const [moved] = layout.splice(from, 1)
+    layout.splice(to, 0, moved)
+    queue.edit({ ...fields, layout }, key)
+    setAnnounce(blockTitle(moved) + ' 移至第 ' + (to + 1) + ' 位。')
+  }
+  function insert(block: EditableBlock, before = false) {
+    if (!allowLayout || fields.layout.length >= 24 || locked) return
+    const layout = [...fields.layout]
+    layout.splice(current < 0 ? layout.length : current + (before ? 0 : 1), 0, block)
+    queue.edit({ ...fields, layout }, block.blockKey)
+    setPicker(false); select(block.blockKey, true)
+  }
+  function prepareInsert(block: EditableBlock, before: boolean) {
+    if (block.blockType !== 'mediaFigure') return insert(block, before)
+    if (!props.imagePickerEnabled || locked) return
+    // Don't let the autosave queue see an incomplete image block.
+    setPicker(false)
+    setNewImage({ block, before })
+  }
+  function remove() {
+    const layout = fields.layout.filter(b => b.blockKey !== selection)
+    const key = layout[current]?.blockKey ?? layout.at(-1)?.blockKey
+    queue.edit({ ...fields, layout }, key)
+    setFocus('title')
+  }
+  function navigate(destination: Destination) {
+    if (pending) {
+      queue.pause(true)
+      setDrawer(undefined)
+      setLeaving(destination)
+    } else onNavigate(destination)
+  }
+  function stay() { setLeaving(undefined); queue.pause(false) }
+  async function saveAndLeave() {
+    if (!leaving) return
+    if (await queue.save()) onNavigate(leaving)
+    else stay()
+  }
+  async function openPreview() {
+    if (pending && !await queue.save()) return
+    setPreview(true)
+  }
+  function escape() {
+    if (drawer) { setDrawer(undefined); return }
+    queue.select(undefined)
+    canvas.current?.focus()
+  }
+  if (phase === 'denied') return <NoAccess />
+  const canPublish = site.state === 'staging' ? manager && site.permissions.publish :
+    site.state === 'active' && site.permissions.singlePage
+  function openOrdinary(mode:OrdinaryAction) {
+    if (phase !== 'clean' || page.locale !== 'zh') return
+    setDrawer(undefined)
+    setOrdinary(mode)
+  }
+  const standard = live.role === 'standard' && !/^(journal|applications|research|procurement|tour|members)(\/|$)/.test(live.slug)
+  const tree = <div className={s.stack}>
+    <div className={s.split}><h2>页面</h2>
+      {manager && props.navigationEnabled && <button type="button" className={s.action}
+        onClick={() => navigate({ kind: 'navigation' })}>{site.locales.includes('en') ? '站名与导航' : '调整导航'}</button>}
+    </div>
+    {page.locale === 'zh' && site.state !== 'paused' && <div className={s.row}>
+      <button type="button" disabled={phase !== 'clean'} onClick={()=>openOrdinary('new')}>新建普通页</button>
+      {standard && <button type="button" disabled={phase !== 'clean'}
+        onClick={()=>openOrdinary('copy')}>复制本页文字</button>}
+      {standard && manager && site.published && !site.locales.includes('en') && !details.draft &&
+        details.revision === base.revision && <button type="button" disabled={phase !== 'clean'}
+          className={s.danger} onClick={()=>openOrdinary('withdraw')}>下架本页</button>}
+    </div>}
+    <ul className={s.tree}>
+      {Array.from(visible.values()).map(p => <li key={p.id}>
+        <button type="button" aria-current={p.id === page.id ? 'page' : undefined}
+          onClick={() => p.id === page.id ? select(undefined, true) : navigate({ kind: 'page', id: p.id, locale: page.locale })}>
+          <strong>{p.title || '标题待填写'}</strong>
+          <small>{roleNames[p.role]} · {language(page.locale)} · v{p.revision}</small>
+          <small>/{p.role === 'home' ? '' : p.slug} · {p.inNavigation ? '导航草稿有入口' : '导航草稿无入口'}</small>
+          {(p.untranslated || p.draft) && <small>{p.untranslated && (page.locale === 'en' ? '缺译 ' : '缺标题 ')}{p.draft && '草稿'}</small>}
+        </button>
+      </li>)}
+    </ul>
+    <small>移出导航只移除菜单入口，不等于下架页面。</small>
+    <div className={s.split}><h2>区块顺序</h2>
+      <button type="button" aria-label="添加区块" className={s.icon} disabled={!allowLayout || locked || fields.layout.length >= 24}
+        onClick={() => setPicker(true)}><Plus size={18} /></button></div>
+    {!allowLayout ? <Notice tone="warning">此页含无法安全转换的历史区块或富文本。布局已保留，只能编辑页面级字段。</Notice> :
+      !fields.layout.length ? <p>本页还没有区块。</p> : <>
+        <small>拖动排序，或聚焦区块后按 Alt + ↑ / ↓。</small>
+        <ol className={s.tree}>
+          {fields.layout.map((block, i) => <li key={block.blockKey} draggable={!locked}
+            onDragStart={event => {
+              moving.current = block.blockKey
+              event.dataTransfer.effectAllowed = 'move'
+              event.dataTransfer.setData('text/plain', '区块')
+            }}
+            onDragEnd={() => { moving.current = undefined }}
+            onDragOver={event => { if (moving.current) event.preventDefault() }}
+            onDrop={event => {
+              event.preventDefault()
+              if (moving.current) move(moving.current, i)
+              moving.current = undefined
+            }}>
+            <button type="button" aria-pressed={selection === block.blockKey}
+              onClick={() => select(block.blockKey, true)}
+              onKeyDown={e => {
+                if (!e.altKey || e.nativeEvent.isComposing || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+                e.preventDefault(); move(block.blockKey, i + (e.key === 'ArrowDown' ? 1 : -1))
+              }}>
+              <span><GripVertical size={15} aria-hidden="true" /> {i + 1}. {blockTitle(block)}</span>
+              <small>{blockName(block)}{block.hidden && ' · 已隐藏'}</small>
+            </button>
+          </li>)}
+        </ol>
+      </>}
+    {manager && props.appearanceEnabled && <button type="button" onClick={() => navigate({ kind: 'appearance' })}>
+      主题与品牌
+    </button>}
+  </div>
+
+  const inspector = <div ref={properties} className={s.stack} tabIndex={-1}>
+    <div className={s.split}><h2>{selected ? blockName(selected) : '页面属性'}</h2>
+      {selected && <button type="button" className={s.action} onClick={() => select(undefined, true)}>返回页面</button>}</div>
+    <fieldset disabled={locked} className={s.stack}>
+      {selected && allowLayout ? <BlockInspector key={selected.blockKey} block={selected} page={live} pages={[...visible.values()]}
+        site={site} session={session} index={current} count={fields.layout.length}
+        request={request} locale={page.locale} imagePickerEnabled={props.imagePickerEnabled && !locked}
+        move={delta => move(selected.blockKey, current + delta)}
+        copy={() => insert(cloneBlock(selected))} remove={remove}
+        patch={(patch, key) => update({ layout: fields.layout.map(b => b.blockKey === selected.blockKey
+          ? { ...b, ...patch } : b) }, key && selected.blockKey + '/' + key)}
+        upload={props.onUpload} renderMotion={props.renderMotion} /> : <>
+        <label>标题 · {language(page.locale)}
+          <input data-field="title" value={fields.title} maxLength={120}
+            onChange={e => update({ title: e.target.value }, 'title')} />
+        </label>
+        <label>页面路径
+          <input data-field="slug" readOnly={details.role === 'home'} value={fields.slug}
+            aria-invalid={!validSlug(fields.slug)} onChange={e => update({ slug: e.target.value }, 'slug')} />
+        </label>
+        {details.role !== 'home' && <small>更改路径会影响所有语言。{details.references?.length
+          ? '引用：' + details.references.join('、') : '请先检查导航和已有链接。'}</small>}
+        <label>首屏布局
+          <select data-field="leadMode" value={fields.leadMode} onChange={e => update({ leadMode: e.target.value as PageFields['leadMode'] })}>
+            {Object.entries(modeNames).map(([key, name]) =>
+              <option value={key} key={key} disabled={key === 'finder' && !site.modules.includes('products')}>{name}</option>)}
+          </select>
+        </label>
+        {!site.modules.includes('products') && <small>选材布局需由管理员启用产品模块。</small>}
+        {site.locales.length > 1 && <Notice>路径、区块顺序和设备设置跨语言共用。标题与正文只修改当前语言。</Notice>}
+      </>}
+    </fieldset>
+    {props.assistEnabled && (page.locale === 'en' && fields.title === '' ||
+      page.locale === 'zh' && details.role === 'home' && selected?.blockKey === 'projects' &&
+      selected.blockType === 'contentList' && allowLayout) &&
+      <button type="button" disabled={locked} onClick={() =>
+        navigate({ kind: 'assist', id: page.id, blockKey: selected?.blockKey, locale: page.locale })}>
+        离线助手 · {page.locale === 'en' ? '英文标题' : '项目版式'}
+      </button>}
+  </div>
+
+  return <section className={s.studio} aria-label="页面工作室" ref={root}
+    onCompositionStart={() => queue.compose(true)}
+    onCompositionEnd={() => queue.compose(false)}
+    onKeyDown={event => {
+      if (event.nativeEvent.isComposing || event.defaultPrevented) return
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault(); void queue.save()
+      } else if (event.key === 'Escape') { event.preventDefault(); escape() }
+    }}>
+    <header className={s.topbar}>
+      <button type="button" title="返回工作台或切换站点" aria-label="返回工作台或切换站点" className={s.icon}
+        onClick={() => navigate({ kind: 'dashboard' })}><ArrowLeft size={18} /></button>
+      <div className={s.grow}><strong>{site.name} / {fields.title || '标题待填写'}</strong>
+        <small role="status">v{base.revision} · {statuses[phase]} · {session.account}</small></div>
+      <select aria-label="编辑语言" value={page.locale}
+        onChange={e => navigate({ kind: 'page', id: page.id, locale: e.target.value as Locale })}>
+        {site.locales.map(lang => <option key={lang} value={lang}>{language(lang)}</option>)}
+      </select>
+      <button type="button" className={s.icon} title="撤销" aria-label="撤销" disabled={locked || !state.canUndo}
+        onClick={() => queue.history('undo')}><Undo2 size={18} /></button>
+      <button type="button" className={s.icon} title="重做" aria-label="重做" disabled={locked || !state.canRedo}
+        onClick={() => queue.history('redo')}><Redo2 size={18} /></button>
+      <DeviceSize value={viewport} onChange={setViewport} label="编辑画布宽度" />
+      <button type="button" disabled={!pending || locked || phase === 'saving'} onClick={() => void queue.save()}>
+        <Save size={16} />{phase === 'retry' ? '重试' : '保存'}
+      </button>
+      {site.permissions.preview && <button type="button" onClick={() => void openPreview()} disabled={locked || phase === 'saving'}>
+        <Eye size={16} />预览</button>}
+      {canPublish && <button type="button" className={s.primary} disabled={locked}
+        onClick={() => navigate({ kind: 'publish', id: page.id, scope: site.state === 'staging' ? 'first' : 'page' })}>发布检查</button>}
+    </header>
+    <div className={s.statusArea} aria-live="polite">
+      <span className={s.sr}>{announce}</span>
+      {state.message && <Notice tone={locked || phase === 'rejected' ? 'danger' : 'warning'}>
+        {state.message}{phase === 'conflict' && <button type="button" onClick={async () => {
+          if (!state.latest) await queue.reloadConflict()
+          if (queue.current().latest) setMerge(true)
+        }}>查看差异</button>}
+      </Notice>}
+      <IssueList issues={state.issues} onLocate={issue => locate(issue.path)} />
+      {base.englishReviewRequired && page.locale === 'en' && <Notice tone="warning">
+        英文标题待人工核对。<button type="button" disabled={pending || !fields.title.trim()}
+          onClick={() => setReview(true)}>核对英文标题</button>
+      </Notice>}
+    </div>
+    <div className={s.editor} data-narrow={narrow}>
+      {!narrow && <aside className={s.leftPane}>{tree}</aside>}
+      <div className={s.artboard} tabIndex={-1} ref={canvas}>
+        <div className={s.row}>
+          {narrow && <button type="button" onClick={() => setDrawer('tree')}><PanelLeft size={17} />页面</button>}
+          <button type="button" aria-pressed={outlines} onClick={() => setOutlines(!outlines)}>轮廓</button>
+          <button type="button" aria-pressed={actual} onClick={() => setActual(!actual)}>100%</button>
+          {narrow && <button type="button" onClick={() => setDrawer('properties')}><SlidersHorizontal size={17} />编辑</button>}
+        </div>
+        <div className={s.split}>
+          <span>{fields.title || '本页'}{selected && ' / ' + blockTitle(selected)}</span>
+          <small>排版缩略 · {viewport} px</small>
+        </div>
+        <Viewport width={viewport} actual={actual} label="区块编辑画布">
+          <div className={s.canvas} data-outlines={outlines}>
+            <button type="button" className={s.canvasTitle} aria-pressed={!selection} onClick={() => select(undefined, true)}>
+              {fields.title || '填写页面标题'}
+            </button>
+            {fields.layout.map(block => <button key={block.blockKey} type="button" className={s.block}
+              aria-label={'编辑' + blockName(block) + '：' + blockTitle(block)}
+              aria-pressed={selection === block.blockKey} onClick={() => select(block.blockKey, true)}>
+              {renderBlock({ block, theme: site.theme })}
+            </button>)}
+          </div>
+        </Viewport>
+        {allowLayout && <button type="button" className={s.add} disabled={locked || fields.layout.length >= 24}
+          onClick={() => setPicker(true)}><Plus size={16} />添加区块</button>}
+        <small>{allowLayout ? '停输 2 秒后自动保存草稿，不会发布。' : '布局不可在此改写，签名预览可查看已存页面。'}</small>
+      </div>
+      {!narrow && <aside className={s.rightPane}>{inspector}</aside>}
+    </div>
+    {narrow && drawer && <Dialog title={drawer === 'tree' ? '页面与区块' : '编辑'}
+      size={drawer === 'tree' ? 'start' : 'end'} close={() => setDrawer(undefined)}>
+      {drawer === 'tree' ? tree : inspector}
+    </Dialog>}
+    {ordinary && phase === 'clean' && <OrdinaryPageDialog {...{site,session,request}} page={live}
+      mode={ordinary} close={()=>setOrdinary(undefined)}
+      done={id=>{ setOrdinary(undefined); navigate({kind:'page',id,locale:'zh'}) }} />}
+    {picker && <BlockPicker allowImage={!!props.imagePickerEnabled} selected={!!selected} insert={prepareInsert} close={() => setPicker(false)} />}
+    {newImage && !locked && props.imagePickerEnabled && <ImageLibrary
+      {...{ session, request, site }} pageTitle={fields.title || '/' + fields.slug} locale={page.locale}
+      position="insert" figure close={() => { setNewImage(undefined); setPicker(true) }}
+      apply={(media, alt) => {
+        insert({ ...newImage.block, media: media.id, alt }, newImage.before)
+        setNewImage(undefined)
+      }} />}
+    {preview && <DraftPreview request={request} session={session} site={site} page={live}
+      initialLocale={page.locale} initialWidth={viewport} onClose={() => setPreview(false)} />}
+    {leaving && <Dialog title="有尚未保存的更改" close={stay}>
+      <p>{site.name} / {fields.title} · {language(page.locale)} · v{base.revision}</p>
+      <p>{phase === 'saving' || phase === 'retry' ? '上次请求的结果尚未确认，不能撤销服务器可能已经接收的写入。'
+        : '离开前可以先保存草稿。放弃只会清除本次未保存的输入。'}</p>
+      <div className={s.row}>
+        <button type="button" onClick={stay}>留在本站</button>
+        <button type="button" disabled={phase === 'saving'} onClick={() => onNavigate(leaving)}>放弃本次输入</button>
+        <button type="button" className={s.primary} disabled={locked || phase === 'saving'}
+          onClick={() => void saveAndLeave()}>保存后继续</button>
+      </div>
+    </Dialog>}
+    {merge && state.latest && <MergeDialog queue={queue} close={() => setMerge(false)} />}
+    {review && <Dialog title="确认英文标题" close={() => setReview(false)}>
+      <p>{site.name} · v{base.revision} · 英文</p><strong>{fields.title}</strong>
+      <p>确认会记录你已人工核对本页英文标题，不会直接发布。</p>
+      <div className={s.row}>
+        <button type="button" onClick={() => setReview(false)}>继续修改</button>
+        <button type="button" className={s.primary} onClick={() => { setReview(false); void queue.save(true) }}>
+          已核对，确认保存
+        </button>
+      </div>
+    </Dialog>}
+  </section>
+}
+
+function MergeDialog({ queue, close }: { queue: DraftQueue; close: () => void }) {
+  const { fields, base, latest } = queue.current()
+  const [picks, setPicks] = useState<Record<string, Selection>>({})
+  const [failed, setFailed] = useState(false)
+  if (!latest) return null
+  const rows = differences(base.fields, fields, latest.fields)
+  function choose(choice: Record<string, Selection> | 'latest') {
+    if (queue.resolve(choice)) close()
+    else setFailed(true)
+  }
+  return <Dialog title="核对并合并更改" size="wide" close={close}>
+    <p>以服务器 v{latest.revision} 为新基础。仅一侧改动的字段已预选，双方都改过的字段请逐项选择。</p>
+    {rows.map(row => <fieldset key={row.key} className={s.merge}>
+      <legend>{row.label}</legend>
+      <div><strong>原稿 v{base.revision}</strong><pre>{displayValue(row.original)}</pre></div>
+      {(['mine', 'latest'] as const).map(choice => <div key={choice}>
+        <label className={s.check}><input type="radio" name={row.key} checked={(picks[row.key] ?? row.initial) === choice}
+          onChange={() => setPicks(old => ({ ...old, [row.key]: choice }))} />
+          {choice === 'mine' ? '我的输入' : '最新版本'}</label>
+        <pre>{displayValue(row[choice])}</pre>
+      </div>)}
+    </fieldset>)}
+    {failed && <Notice tone="danger">此布局包含无法安全合并的内容。请保留最新布局或取消合并。</Notice>}
+    <div className={s.row}>
+      <button type="button" onClick={close}>返回</button>
+      <button type="button" onClick={() => choose('latest')}>放弃本地输入并重载</button>
+      <button type="button" className={s.primary} disabled={rows.some(row => !picks[row.key] && !row.initial)}
+        onClick={() => choose(picks)}>采用选择并继续编辑</button>
+    </div>
+  </Dialog>
+}
+
+function displayValue(value: unknown) {
+  if (value == null || value === '') return '（空）'
+  return typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+}

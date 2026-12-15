@@ -4,6 +4,7 @@ import {OriginalDownload} from '@/components/OriginalDownload'
 import React, { useMemo, useState } from 'react'
 import { Download, FileText, Search } from 'lucide-react'
 import { getThemeTokens } from '@/lib/themes'
+import type { ModulePresentation } from '@/lib/design/module-presentation'
 import { formatDateStr, type LocaleCode } from '@/lib/format'
 
 const DOC_CATS: Record<string, { zh: string; en: string }> = {
@@ -18,12 +19,14 @@ export function DownloadsClient({
   site,
   documents,
   lang,
+  presentation,
 }: {
   site: any
   documents: any[]
   lang: LocaleCode
+  presentation?: ModulePresentation
 }) {
-  const tokens = getThemeTokens(site.theme)
+  const tokens = presentation ?? getThemeTokens(site.theme)
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
@@ -61,7 +64,7 @@ export function DownloadsClient({
               style={{
                 backgroundColor: cat === 'all' ? tokens.primary : 'transparent',
                 borderColor: cat === 'all' ? tokens.primary : borderCol,
-                color: cat === 'all' ? '#FFFFFF' : mutedText,
+                color: cat === 'all' ? presentation?.onAction ?? '#FFFFFF' : mutedText,
               }}
             >
               {lang === 'en' ? `All (${documents.length})` : `全部资料 (${documents.length})`}
@@ -77,7 +80,7 @@ export function DownloadsClient({
                   style={{
                     backgroundColor: active ? tokens.primary : 'transparent',
                     borderColor: active ? tokens.primary : borderCol,
-                    color: active ? '#FFFFFF' : mutedText,
+                    color: active ? presentation?.onAction ?? '#FFFFFF' : mutedText,
                   }}
                 >
                   {lang === 'en' ? label.en : label.zh}
@@ -120,7 +123,7 @@ export function DownloadsClient({
                   <div className="flex items-center gap-2">
                     <span
                       className="px-2.5 py-0.5 text-[11px] font-semibold text-white"
-                      style={{ backgroundColor: tokens.primary }}
+                      style={{ backgroundColor: tokens.primary, color: presentation?.onAction }}
                     >
                       {lang === 'en' ? catLabel.en : catLabel.zh}
                     </span>
@@ -167,7 +170,9 @@ export function DownloadsClient({
 
           {filtered.length === 0 && (
             <div className="py-16 text-center" style={{ color: mutedText }}>
-              {lang === 'en' ? 'No matching documents found.' : '未检索到匹配资料。'}
+              {presentation && !documents.length
+                ? (lang === 'en' ? 'No documents are available in this language.' : '当前语言暂无可查资料。')
+                : (lang === 'en' ? 'No matching documents found.' : '未检索到匹配资料。')}
             </div>
           )}
         </div>

@@ -1,110 +1,64 @@
 import React from 'react'
-import {PriceTrendChart} from '@/components/IndustrialCharts'
-import {publicMaterial} from '@/components/pilot/materials'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
-import {
-  getAllSites,
-  getSiteBySlug,
-  getSitePrices,
-  getSiteProducts,
-  parseLocale,
-} from '@/lib/portal-data'
-import { getThemeTokens } from '@/lib/themes'
-import { SiteHeader } from '@/components/SiteHeader'
-import { SubpageHero } from '@/components/SubpageHero'
-import { MaterialFinder } from '@/components/pilot/MaterialFinder'
-import { ProductsDirectoryClient } from '@/components/ProductsDirectoryClient'
+import { moduleEnabled } from '@/access/publicSite'
 import { InquirySection } from '@/components/InquirySection'
-import { SiteFooter } from '@/components/SiteFooter'
+import { catalogue, Catalogue } from '@/components/site/Catalogue'
+import { operationSite, OperationFrame } from '@/components/site/OperationFrame'
+import type { SiteRequest } from '@/components/site/operation-paths'
+import { QuoteLedger } from '@/components/site/QuoteLedger'
+import { isLegacySite, usesComparison } from '@/lib/builder/legacy'
+import { getSitePrices, getSiteProducts, parseLocale } from '@/lib/portal-data'
+import { getThemeTokens } from '@/lib/themes'
+import '@/components/site/portal.css'
 
 export const dynamic = 'force-dynamic'
 
-export async function generateMetadata({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string; use?: string; q?: string }>
-}): Promise<Metadata> {
-  const { slug } = await params
-  const sp = await searchParams
-  const lang = parseLocale(sp.lang)
-  const site = await getSiteBySlug(slug, lang)
-  if (!site || (site.enabledModules?.products === false && site.enabledModules?.prices === false)) return { title: '产品中心' }
-  return {
-    title: lang === 'en' ? `Products & Pricing | ${site.shortName}` : `产品中心与参考报价 | ${site.shortName}`,
-    description: site.tagline || site.overview || '',
-  }
+function heading(site: Parameters<typeof usesComparison>[0], en: boolean) {
+  if (!moduleEnabled(site, 'products')) return en ? 'Reference prices' : '参考报价'
+  if (usesComparison(site)) return en ? 'Find a material' : '按用途选材'
+  return moduleEnabled(site, 'prices') ? (en ? 'Products and prices' : '产品与报价')
+    : (en ? 'Product directory' : '产品目录')
 }
 
-export default async function SiteProductsPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string; use?: string; q?: string }>
-}) {
+export async function generateMetadata({ params, searchParams }: SiteRequest): Promise<Metadata> {
+  const lang = parseLocale((await searchParams).lang)
+  const site = await operationSite((await params).slug, lang, '/products')
+  if (!site) return { title: lang === 'en' ? 'Not found' : '未找到页面', description: null }
+  return { title: [heading(site, lang === 'en'), site.shortName || site.name].filter(Boolean).join(' | '),
+    description: site.tagline || site.overview || null }
+}
+
+export default async function SiteProductsPage({ params, searchParams }: SiteRequest) {
   const { slug } = await params
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
+  const en = lang === 'en'
+  const site = await operationSite(slug, lang, '/products')
+  if (!site) notFound()
 
-  const [site, allSites] = await Promise.all([
-    getSiteBySlug(slug, lang),
-    getAllSites(lang),
+  const path = '/sites/' + slug + '/products'
+  const hasProducts = moduleEnabled(site, 'products')
+  const compare = hasProducts && usesComparison(site)
+  const canInquire = isLegacySite(site) && hasProducts && !compare && moduleEnabled(site, 'inquiries')
+  // Independent gates. A prices-only listing must not fetch products/categories (or vice versa).
+  const [inventory, prices] = await Promise.all([
+    hasProducts ? getSiteProducts(site.id, lang) : null,
+    moduleEnabled(site, 'prices') ? getSitePrices(site.id, lang) : null,
   ])
+  const data = inventory && catalogue(site.id, inventory.categories, inventory.products, path, sp)
 
-  if (!site || (site.enabledModules?.products === false && site.enabledModules?.prices === false)) notFound()
-  const tokens = getThemeTokens(site.theme)
-
-  const [{ categories, products }, { active, archived }] = await Promise.all([
-    getSiteProducts(site.id, lang),
-    getSitePrices(site.id, lang),
-  ])
-
-  if (site.slug === 'hytcl') return <div>
-    <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={false}/>
-    <main><MaterialFinder site={site.slug} products={products.map(publicMaterial)} lang={lang} initialUse={typeof sp.use==='string'?sp.use:''} initialQuery={typeof sp.q==='string'?sp.q:''}/>
-    {site.enabledModules?.prices!==false && (active.length+archived.length)>0 && <section aria-label={lang==='en'?'Approved price records':'核准报价记录'} className="mx-auto max-w-6xl px-5 py-8"><PriceTrendChart prices={[...active,...archived]} theme={site.theme} lang={lang}/></section>}</main>
-    <SiteFooter site={site} allSites={allSites} lang={lang}/>
-  </div>
-
-  return (
-    <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero />
-      <main>
-        <SubpageHero
-          site={site}
-          lang={lang}
-          eyebrow={lang === 'en' ? 'PRODUCT CENTER & BENCHMARK PRICING' : 'B2B 产品中心与挂牌参考报价'}
-          title={lang === 'en' ? `${site.shortName} Product Portfolio` : `${site.shortName}产品与牌号中心`}
-          summary={
-            lang === 'en'
-              ? 'Explore industrial specifications across multiple grades, download official TDS PDFs, review active reference quotations, and initiate direct commercial inquiries.'
-              : '支持按分类与牌号精准筛选、在线查阅多牌号技术参数对比矩阵、一键下载标准 TDS 技术数据手册并实时核对当期参考报价与走势。'
-          }
-          imageUrl={site.coverImageUrl}
-          breadcrumbs={[{ label: lang === 'en' ? 'Products' : '产品中心' }]}
-        />
-
-        <ProductsDirectoryClient
-          site={site}
-          categories={categories}
-          products={products}
-          activePrices={active}
-          archivedPrices={archived}
-          lang={lang}
-        />
-
-        {site.enabledModules?.inquiries !== false && (
-          <InquirySection
-            site={site}
-            lang={lang}
-            sourcePage={`/sites/${site.slug}/products`}
-          />
-        )}
-      </main>
-      <SiteFooter site={site} allSites={allSites} lang={lang} />
-    </div>
-  )
+  return <OperationFrame site={site} lang={lang} route="/products" title={heading(site, en)}
+    filters={data?.filters ?? {}} page={data?.result.page ?? 1} finder={compare}
+    lead={compare ? (en ? 'Select an application, then open a material to compare its grades.' :
+      '选择所需用途，再进入材料档案并排核对牌号。') : undefined}
+    afterLegacy={canInquire && <InquirySection site={{
+      id: site.id, slug, shortName: site.shortName, theme: site.theme,
+      contact: { phone: site.contact?.phone, email: site.contact?.email,
+        address: site.contact?.address, workHours: site.contact?.workHours },
+    }} lang={lang} sourcePage={path} />}>
+    {data && <Catalogue data={data} lang={lang} compare={compare} siteSlug={slug} path={path} />}
+    {prices && <QuoteLedger prices={prices} siteId={site.id} lang={lang} standalone={!hasProducts}
+      canInquire={canInquire} primary={getThemeTokens(site.theme).primary} />}
+  </OperationFrame>
 }

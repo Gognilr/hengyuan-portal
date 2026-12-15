@@ -1,0 +1,114 @@
+import React, { type ReactNode } from 'react'
+import { planLayout } from '../../lib/design/registry'
+import type { BlockBinding, Locale, PortalPageProps, PortalSite } from '../../lib/design/public-model'
+import { resolveDesign } from '../../lib/design/resolve'
+import { records, words } from '../../lib/design/text'
+import { PortalBlock } from '../blocks/PortalBlocks'
+import { SiteFrame } from './builder-primitives'
+import { Comparison } from './Comparison'
+import { Directory, SearchForm } from './Directory'
+import { isPublicPath, RouteLink, validLink } from './links'
+import { SiteSearch } from './SiteSearch'
+import { validSearchScope } from './search-model'
+
+const states = {
+  'missing-translation': ['当前语言的内容尚未发布。', 'This page is not available in English yet.'],
+  'not-found': ['未找到此页面。', 'Page not found.'],
+  unavailable: ['内容已撤回或暂不可用。', 'This content is unavailable.'],
+  error: ['暂时无法加载，请稍后重试。', 'Unable to load this page. Please try again later.'],
+}
+
+export function PortalFrame({ lang, site, children }: { lang: Locale; site: PortalSite; children: ReactNode }) {
+  const design = resolveDesign(site)
+  if (design.kind !== 'v1') return null
+  const tools = site.enabledModules?.bilingual === true && validLink(site.alternate) ? [site.alternate] : []
+  const scope = site.searchScope
+  const search = site.enabledModules?.search === true && validSearchScope(scope) &&
+    site.home === '/sites/' + scope + (lang === 'en' ? '?lang=en' : '')
+    ? <SiteSearch scope={scope} lang={lang} /> : undefined
+  return <SiteFrame design={design} lang={lang} portal name={site.name} shortName={site.shortName ?? undefined}
+    logo={site.logo} home={site.home} navigation={site.navigation} footerLinks={site.footerLinks}
+    footerText={site.footerText} tools={tools} searchControl={search}>{children}</SiteFrame>
+}
+
+/** Import portal.css once at the host route. Call only for explicit v1. No fetching or client-side CMS queries.
+ * The host handles redirects/404 status, unsupported versions and the legacy branch. */
+export function PortalPage({ lang, site, page, bindings = {}, formFor, children }: PortalPageProps & {
+  children?: ReactNode
+  formFor?: (blockKey: string) => ReactNode
+}) {
+  const resolved = resolveDesign(site)
+  if (resolved.kind !== 'v1') return null
+  const design = resolved
+  const en = lang === 'en'
+  const home = { label: en ? 'Home' : '首页', href: site.home }
+  if (page.state) return <PortalFrame lang={lang} site={site}>
+    <div className="hyb-wrap hyp-status">
+      <h1>{states[page.state][en ? 1 : 0]}</h1>
+      <RouteLink link={page.back || home} back />
+    </div>
+  </PortalFrame>
+  const plan = planLayout({ ...page, enabledModules: site.enabledModules })
+  const first = plan.blocks[0]
+  const hasLead = first && first.key === plan.leadKey &&
+    (first.type !== 'heroSlider' || records(first.fields.slides).some(row => words(row.title)))
+  const finder = plan.finder && (page.finder || {
+    action: site.home.split(/[?#]/)[0].replace(/\/$/, '') + '/products',
+    label: en ? 'Product or grade' : '产品名称或牌号',
+  })
+  const leadMode = page.leadMode === 'story' || page.leadMode === 'split' || page.leadMode === 'gallery' ? page.leadMode : undefined
+  const bindingOf = (key: string): BlockBinding => Object.hasOwn(bindings, key) ? bindings[key] : {}
+  // Gallery: group only the first uninterrupted run of images, never move a later
+  // document block or infer a missing image. Without a usable picture, retain the text layout.
+  const galleryStart = hasLead ? 1 : 0
+  let galleryLength = 0
+  let priorityStill: string | undefined
+  if (leadMode === 'gallery' && !page.directory && !page.comparison) {
+    const candidates = plan.blocks.slice(galleryStart)
+    const end = candidates.findIndex(block => block.type !== 'mediaFigure')
+    const figures = candidates.slice(0, end === -1 ? candidates.length : end)
+    const firstStill = figures.find(block => {
+      const image = bindingOf(block.key).image
+      return isPublicPath(image?.src) && image.src.startsWith('/') && !!(words(block.fields.alt) || words(image.alt))
+    })
+    if (firstStill) {
+      galleryLength = figures.length
+      // Never promote a later run or compete with the first hero image. A figure
+      // leading this page's body may be its LCP even though the page owns the H1.
+      if (galleryStart === 0 && figures[0] === firstStill) priorityStill = firstStill.key
+    }
+  }
+  function renderBlock(block: typeof plan.blocks[number], index: number) {
+    const isLead = !!hasLead && index === 0
+    const mode = isLead || (index === 0 && leadMode === 'gallery' && block.type === 'contentList') ? leadMode : undefined
+    return <PortalBlock key={block.key} design={design} block={block} lang={lang}
+      isLead={isLead} binding={bindingOf(block.key)} leadMode={mode} prioritizeStill={block.key === priorityStill}
+      finder={isLead && finder ? finder : undefined}
+      form={block.type === 'embeddedForm' && page.pageRole === 'contact' ? formFor?.(block.key) : null} />
+  }
+  const crumbs = page.breadcrumbs?.filter(validLink)
+  return <PortalFrame lang={lang} site={site}>
+    {crumbs && crumbs.length > 0 && <nav className="hyb-wrap hyp-crumbs" aria-label={en ? 'Breadcrumbs' : '面包屑'}>
+      {crumbs.map((item, i) => <a key={i} href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a>)}
+    </nav>}
+    {page.notice && <p role="status" className="hyb-wrap hyp-notice">{page.notice}</p>}
+    {!hasLead && <header className="hyb-wrap hyp-title">
+      {page.eyebrow && <p className="hyp-eyebrow">{page.eyebrow}</p>}
+      <h1>{page.title || site.name}</h1>
+      {(page.source || page.date) && <p className="hyp-meta">{[page.date, page.source].filter(Boolean).join(' · ')}</p>}
+      {page.description && <p>{page.description}</p>}
+      {finder && <SearchForm lang={lang} search={finder} />}
+    </header>}
+    {page.directory && <Directory data={page.directory} lang={lang} />}
+    {page.comparison && site.enabledModules?.products === true &&
+      <Comparison model={page.comparison} lang={lang} />}
+    {plan.blocks.map((block, index) => {
+      if (!galleryLength || index < galleryStart || index >= galleryStart + galleryLength) return renderBlock(block, index)
+      return index === galleryStart ? <div key={block.key} className="hyb-wrap hyp-lead-gallery" data-lead-mode="gallery">
+        {plan.blocks.slice(index, index + galleryLength).map((figure, offset) => renderBlock(figure, index + offset))}
+      </div> : null
+    })}
+    {children}
+    {validLink(page.back) && <div className="hyb-wrap hyp-return"><RouteLink link={page.back} back /></div>}
+  </PortalFrame>
+}

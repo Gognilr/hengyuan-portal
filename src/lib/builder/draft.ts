@@ -1,0 +1,213 @@
+import type { PayloadRequest } from 'payload'
+import { isDeepStrictEqual } from 'node:util'
+import { planLayout } from '../design/registry'
+import { resolveDesign } from '../design/resolve'
+import { moduleKeys } from '../site/context'
+import { validPageSlug, validSlug } from '../site/routes'
+import { paragraphs } from './compile'
+import { appearanceKeys } from './operation-scope'
+import { editorialImage } from './editorial-image'
+import { supportedNavigationDraft } from './draft-effects'
+import {
+  fail, fields, needsBilingualGuard, positive, record, scoped, type Issue, type Language, type Obj,
+} from './command-utils'
+
+const pageKeys = ['title','slug','pageRole','leadMode','layout','pageHero','seo','intakePlacement']
+const shared = ['id','blockName','blockKey','blockType','version','variant','hidden','tone','density','motion']
+const mediaFields = ['media','mobileMedia','focalX','focalY','mobileFocalX','mobileFocalY']
+const byType: Record<string, string[]> = {
+  intro: ['title','body','targetPageId',...mediaFields],
+  mediaFigure: ['alt','body',...mediaFields],
+  richText: ['title','body'],
+  contactInfo: ['title','body'],
+  contentList: ['title','limit','source','items'],
+}
+const short = (v: unknown, n: number) => {
+  if (v != null && (typeof v !== 'string' || Array.from(v).length > n || /[\uD800-\uDFFF]/u.test(v))) fail('FORMAT')
+}
+function rows(v: unknown, max: number) {
+  if (!Array.isArray(v) || v.length > max) fail('FORMAT')
+  return v.map(record)
+}
+function retainId(entry: Obj, old: Obj[], used: Set<unknown>) {
+  if (entry.id == null) return
+  if (typeof entry.id !== 'string' || used.has(entry.id) || !old.some(row => row.id === entry.id)) fail('FORMAT')
+  used.add(entry.id)
+}
+
+/** Scope every relationship, even when a read by a multi-site administrator succeeds. */
+export async function checkReferences(req: PayloadRequest, siteId: string, page: Obj, publicOnly = false) {
+  const pages = new Set<number>()
+  const media = new Set<number>()
+  for (const item of rows(page.layout ?? [], 24)) {
+    if (item.targetPageId != null) pages.add(positive(item.targetPageId))
+    for (const child of rows(item.items ?? [], 12)) pages.add(positive(child.pageId))
+    for (const field of ['media','mobileMedia']) if (item[field] != null) media.add(positive(item[field]))
+  }
+  if (page.seo && record(page.seo).ogImage != null) media.add(positive(record(page.seo).ogImage))
+  if (pages.size) {
+    const docs = await req.payload.find({
+      ...scoped(req), collection: 'pages', draft: !publicOnly,
+      where: { and: [{ site: { equals: +siteId } }, { id: { in: [...pages] } },
+        ...(publicOnly ? [{ _status: { equals: 'published' } }] : [])] }, limit: pages.size,
+    })
+    if (docs.docs.length !== pages.size) fail('INVALID_PLAN', '/layout', '目标页面不在本站可用范围内')
+  }
+  if (media.size) {
+    const docs = await req.payload.find({
+      ...scoped(req), collection: 'media', where: { id: { in: [...media] } }, limit: media.size,
+    })
+    if (new Set(docs.docs.map(f => f.id)).size !== media.size ||
+        docs.docs.some(f => !media.has(f.id) || !editorialImage(f, siteId))) {
+      fail('INVALID_PLAN', '/layout', '图片不可用，请重新选择')
+    }
+  }
+}
+
+function normalizeLayout(input: unknown, old: Obj[], restore: boolean) {
+  const used = new Set<unknown>()
+  const keys = new Set<string>()
+  return rows(input, 24).map(b => {
+    const type = b.blockType
+    if (typeof type !== 'string' || !Object.hasOwn(byType, type) || !validSlug(b.blockKey) ||
+        keys.has(b.blockKey) || b.version !== 1) fail('FORMAT')
+    keys.add(b.blockKey)
+    const allowed = [...shared,...byType[type]]
+    const row = restore ? Object.fromEntries(Object.entries(b).filter(([k]) => allowed.includes(k))) : { ...fields(b, allowed) }
+    const prior = old.find(o => o.blockKey === row.blockKey && o.blockType === type)
+    // Payload includes blockName even when the inspector does not expose it.
+    // Keep the stored label on this exact block; a move is not a rename.
+    if (!restore && row.blockName != null && row.blockName !== prior?.blockName) fail('FORMAT')
+    if (!restore && prior?.blockName != null) row.blockName = prior.blockName
+    if (prior?.id && !row.id) row.id = prior.id
+    if (!restore) retainId(row, prior ? [prior] : [], used)
+    if (row.motion != null) {
+      const motion = fields(row.motion, ['key','version','mobile','intensity','periodMs'])
+      if (motion.key !== 'ribbon' && motion.periodMs != null) fail('FORMAT')
+      if (motion.intensity != null && (typeof motion.intensity !== 'number' || motion.intensity < 0 || motion.intensity > 1)) fail('FORMAT')
+    }
+    if (row.hidden != null && typeof row.hidden !== 'boolean') fail('FORMAT')
+    short(row.title, type === 'contactInfo' || type === 'contentList' ? 80 : 120)
+    short(row.alt, 160)
+    if (type === 'richText') {
+      if (typeof row.body === 'string') {
+        short(row.body, 6000)
+        row.body = paragraphs(row.body)
+      } else if (!restore && !isDeepStrictEqual(row.body, prior?.body)) fail('FORMAT')
+    } else short(row.body, type === 'mediaFigure' ? 240 : 600)
+    if (row.items != null) {
+      const oldItems = rows(prior?.items ?? [], 12)
+      row.items = rows(row.items, 12).map(item => {
+        fields(item, ['id','label','pageId'])
+        if (!restore) retainId(item, oldItems, used)
+        short(item.label, 24)
+        return item
+      })
+    }
+    return row
+  })
+}
+
+export function pageIssues(page: Obj, site: Obj): Issue[] {
+  const r = planLayout({
+    layout: rows(page.layout ?? [], 24), enabledModules: record(site.enabledModules),
+    pageRole: page.pageRole as 'home'|'standard'|'feature'|'contact',
+    leadMode: page.leadMode as 'auto'|'story'|'finder'|'gallery'|'none'|'split',
+  })
+  const issues: Issue[] = [...r.issues]
+  if (typeof page.title !== 'string' || !page.title.trim()) {
+    issues.push({ path: '/title', code: 'MISSING_TRANSLATION', message: '请填写当前语言标题', severity: 'error' })
+  }
+  if (!validPageSlug(page.slug, page.pageRole === 'home') || Boolean(page.isHome) !== (page.pageRole === 'home')) {
+    issues.push({ path: '/slug', code: 'INVALID_PATH', message: '请核对页面角色和路径', severity: 'error' })
+  }
+  return issues
+}
+
+export async function pageDraft(
+  req: PayloadRequest, site: Obj, page: Obj, input: unknown, locale: Language, restore = false,
+) {
+  const changes = { ...fields(input, pageKeys) }
+  if (!Object.keys(changes).length) fail('FORMAT')
+  if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('DENIED')
+  short(changes.title, 120)
+  if ('layout' in changes) changes.layout = normalizeLayout(changes.layout, rows(page.layout ?? [], 24), restore)
+  if (changes.pageHero != null) {
+    const group = fields(changes.pageHero, ['eyebrow','summary'])
+    short(group.eyebrow, 120); short(group.summary, 600)
+  }
+  if (changes.seo != null) {
+    const group = fields(changes.seo, ['metaTitle','metaDescription','metaKeywords','ogImage'])
+    for (const k of ['metaTitle','metaDescription','metaKeywords']) short(group[k], 600)
+  }
+  const merged = { ...page, ...changes }
+  // A partial SEO translation does not detach the existing shared image.
+  if (changes.seo != null) merged.seo = { ...record(page.seo ?? {}), ...record(changes.seo) }
+  const isHome = merged.pageRole === 'home'
+  if (!validPageSlug(merged.slug, isHome) ||
+      typeof merged.pageRole !== 'string' || !['home','feature','contact','standard'].includes(merged.pageRole) ||
+      typeof merged.leadMode !== 'string' || !['auto','story','finder','split','gallery','none'].includes(merged.leadMode) ||
+      ![undefined,null,'none','contact'].some(v => v === merged.intakePlacement) ||
+      (merged.intakePlacement === 'contact' && merged.pageRole !== 'contact')) fail('FORMAT')
+  if ('pageRole' in changes || 'slug' in changes) merged.isHome = changes.isHome = isHome
+  await checkReferences(req, String(site.id), merged)
+  return { changes, issues: pageIssues(merged, site) }
+}
+
+export async function siteDraft(req: PayloadRequest, site: Obj, input: unknown) {
+  const changes = { ...fields(input, [...appearanceKeys, 'catalogMode','enabledModules','navigation']) }
+  if (!Object.keys(changes).length) fail('FORMAT')
+  for (const k of ['brandPrimary','brandAccent']) {
+    if (changes[k] != null && (typeof changes[k] !== 'string' || !/^#[0-9a-f]{6}$/i.test(changes[k]))) fail('FORMAT')
+  }
+  if (changes.shell != null) fields(changes.shell, ['header','footer','density','fontPreset'])
+  if ('enabledModules' in changes) {
+    const mods = fields(changes.enabledModules, moduleKeys)
+    if (moduleKeys.some(k => typeof mods[k] !== 'boolean')) fail('FORMAT')
+  }
+  if ('navigation' in changes) {
+    if ((changes.enabledModules != null && record(changes.enabledModules).bilingual === true) ||
+        await needsBilingualGuard(req, site)) {
+      fail('INVALID_PLAN','/navigation','双语导航共享顺序与入口，当前不能单独保存中文版导航')
+    }
+    if (!supportedNavigationDraft(site.navigation)) {
+      fail('INVALID_PLAN','/navigation','原有导航含非本站页面入口或缺少稳定键，未覆盖原记录')
+    }
+    const old = rows(site.navigation ?? [], 12)
+    const used = new Set<unknown>()
+    async function links(value: unknown, originals: Obj[], child: boolean): Promise<Obj[]> {
+      const result: Obj[] = []
+      for (const item of rows(value, child ? 8 : 12)) {
+        fields(item, ['id','label','href','targetKind','pageId',...(child ? ['description'] : ['badge','children'])])
+        retainId(item, originals, used)
+        if (item.targetKind !== 'page' || typeof item.label !== 'string' || !item.label.trim()) fail('FORMAT')
+        short(item.label, 24); short(item.badge, 24); short(item.description, 240)
+        const page = await req.payload.findByID({ ...scoped(req), collection: 'pages',
+          id: positive(item.pageId), draft: true, disableErrors: true })
+        if (!page || String(page.site) !== String(site.id) || !validPageSlug(page.slug, !!page.isHome)) fail('INVALID_PLAN')
+        const row: Obj = { ...item, href: page.isHome ? '/' : '/' + page.slug }
+        if (!child) row.children = await links(item.children ?? [], rows(originals.find(r => r.id === item.id)?.children ?? [], 8), true)
+        result.push(row)
+      }
+      return result
+    }
+    changes.navigation = await links(changes.navigation, old, false)
+  }
+  const combined = { ...site, ...changes }
+  if ((combined.catalogMode !== 'standard' && combined.catalogMode !== 'compare') ||
+      (combined.catalogMode === 'compare' && record(combined.enabledModules).products !== true)) fail('INVALID_PLAN')
+  const design = resolveDesign(combined)
+  if (design.kind !== 'v1' || design.issues.some(i => i.code !== 'low-contrast')) fail('INVALID_PLAN')
+  return { changes, issues: design.issues.map(i => ({
+    path: '/' + i.field, code: 'CONTRAST', severity: 'warning', message: '品牌色对比不足，将使用可读的后备色',
+  })) }
+}
+
+export function pageRestoreData(historical: Obj): Obj {
+  const changes = Object.fromEntries(pageKeys.filter(k => Object.hasOwn(historical, k)).map(k => [k, historical[k]]))
+  for (const [k, names] of [['seo', ['metaTitle','metaDescription','metaKeywords','ogImage']], ['pageHero',['eyebrow','summary']]] as const) {
+    if (changes[k] != null) changes[k] = Object.fromEntries(Object.entries(record(changes[k])).filter(([name]) =>
+      names.some(n => n === name)))
+  }
+  return changes
+}

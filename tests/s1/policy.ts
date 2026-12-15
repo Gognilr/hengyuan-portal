@@ -252,8 +252,19 @@ try {
   yes(!(await read('media', actor('business'))).length, 'unassigned media duty')
   const anonFile = await getBytes(media.filename!)
   yes(!anonFile.ok, 'private file is not served anonymously')
+  // Only the offline initializer can bootstrap this fresh, private database.
+  // Use a verified account (not the synthetic read-policy actor) for HR setup.
+  const { initializeFirstAdmin } = await import('../../src/lib/builder/first-user')
+  const setup = { email: 'setup@s1.invalid', password: randomBytes(32).toString('hex') }
+  const adminId = await initializeFirstAdmin(p, { ...setup, displayName: 'S1 setup' })
+  const { token: setupToken } = await p.login({ collection: 'users', data: setup })
+  assert.ok(setupToken)
+  const { user } = await p.auth({ headers: new Headers({ authorization: 'JWT ' + setupToken }) })
+  assert.ok(user?.id === adminId && user.role === 'super_admin')
+  const operator = { user, overrideAccess: false }
   const password = randomBytes(24).toString('hex')
   const hr = await p.create({
+    ...operator,
     collection: 'users',
     data: {
       email: 'hr@example.invalid',
@@ -266,7 +277,7 @@ try {
   const jwt = (await p.login({ collection: 'users', data: { email: hr.email, password } })).token
   const hrFile = await getBytes(media.filename!, jwt!)
   yes(hrFile.ok && (await hrFile.arrayBuffer()).byteLength > 10, 'authorized file bytes')
-  await p.update({ collection: 'users', id: hr.id, data: { sites: [b.id] } })
+  await p.update({ ...operator, collection: 'users', id: hr.id, data: { sites: [b.id] } })
   yes(!(await getBytes(media.filename!, jwt!)).ok, 'membership revoked on existing session')
   const image = await p.create({
     collection: 'media',

@@ -1,3 +1,10 @@
+import { cache } from 'react'
+import { directoryVisible, sameDirectory } from './builder/legacy'
+import { englishDirectory } from './site/directory-language'
+import { completeModuleLocale } from './site/module-locale'
+import { expandModules } from './site/context'
+import { isDedicated, routeEnabled, validPageSlug } from './site/routes'
+import { liveSite, moduleEnabled } from '../access/publicSite'
 import { headers } from 'next/headers'
 import { permitsPreview } from '../access/preview'
 import { getPayload } from 'payload'
@@ -6,22 +13,43 @@ import { formatDateStr, parseLocale, type LocaleCode } from './format'
 
 export { formatDateStr, parseLocale, type LocaleCode }
 
-export async function getAllSites(locale: LocaleCode = 'zh') {
+export const getAllSites = cache(async function getAllSites(locale: LocaleCode = 'zh') {
   const payload = await getPayload({ config })
-  const res = await payload.find({
-    collection: 'sites',
-    locale,
-    where: {
-      _status: { equals: 'published' },
-    },
-    limit: 50,
-    sort: 'createdAt',
-    overrideAccess: false,
-  })
-  return res.docs as any[]
+  const select = {
+    name:true, shortName:true, slug:true, domain:true, industrySector:true, updatedAt:true,
+    siteStatus:true, _status:true, designVersion:true, listed:true, directoryGroup:true, enabledModules:true,
+  } as const
+  const base = { overrideAccess:false, fallbackLocale:false, draft:false, depth:0, pagination:false, limit:0 } as const
+  // Always have an explicit Chinese destination. Never let fallback text
+  // certify English availability. All three reads are batched, not per-site.
+  const res = await payload.find({...base, collection:'sites', locale:'zh', where:liveSite,
+    sort:['createdAt','id'], select })
+  const listed=res.docs.filter(directoryVisible)
+  if (locale !== 'en') return listed
+  const eligible=listed.filter(site=>moduleEnabled(site,'bilingual')).map(site=>site.id)
+  if (!eligible.length) return listed
+  const [translated,homes] = await Promise.all([
+    payload.find({...base, collection:'sites', locale:'en', select,
+      where:{and:[liveSite,{id:{in:eligible}}]} }),
+    payload.find({...base, collection:'pages', locale:'en',
+      select:{site:true,_status:true,isHome:true,slug:true,title:true,pageRole:true},
+      where:{and:[{site:{in:eligible}},{_status:{equals:'published'}},
+        {or:[{isHome:{equals:true}},{slug:{equals:'home'}}]}]} }),
+  ])
+  return englishDirectory(listed,translated.docs,homes.docs)
+})
+
+/** Only the shell projection may cross a client component boundary. */
+export function siteSwitches(site: any, sites: any[]) {
+  return sites.filter(other => sameDirectory(site, other)).map(
+    ({ slug, shortName, industrySector, domain, enabledModules, designVersion }) => ({
+      slug, shortName, industrySector, domain,
+      bilingual: moduleEnabled({ enabledModules, designVersion }, 'bilingual'),
+    }),
+  )
 }
 
-export async function getSiteBySlug(slug: string, locale: LocaleCode = 'zh', preview?: string, page='home'): Promise<any> {
+export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, locale: LocaleCode = 'zh', preview?: string, page='home'): Promise<any> {
   const payload = await getPayload({ config })
   // A preview is a short-lived capability AND a live authenticated site membership.
   const user=preview?(await payload.auth({headers:await headers()})).user:null
@@ -40,15 +68,37 @@ export async function getSiteBySlug(slug: string, locale: LocaleCode = 'zh', pre
   })
   const site=res.docs[0]
   if(preview && (!site || !permitsPreview(payload.secret,user,preview,{site:slug,page,lang:locale},site.id)))return null
-  return site || null
-}
+  if (!site || (site.designVersion === 'v1' && locale === 'en' && !moduleEnabled(site,'bilingual'))) return null
+  const enabledModules = expandModules(site)
+  // Do not carry a stale module link onto a public route.
+  function links(items: any[]): any[] {
+    return items.filter(n => typeof n?.href === 'string' &&
+      routeEnabled(site,n.href.split(/[?#]/)[0].replace(/^\//,'')))
+      .map(n => ({...n, ...(Array.isArray(n.children) ? { children: links(n.children) } : {})}))
+  }
+  let logo: unknown = site.logo
+  if (site.designVersion !== 'v1' && site.logo != null) {
+    // The old header expects an object and would otherwise display a sample
+    // picture for a numeric ID. Expose only the URL of a permitted public logo.
+    const id = typeof site.logo === 'object' ? site.logo.id : site.logo
+    const {docs} = await payload.find({collection:'media',overrideAccess:false,depth:0,limit:1,
+      context:{publicSiteScope:site.id},where:{id:{equals:id}},
+      select:{site:true,category:true,filename:true,purpose:true,visibility:true,mimeType:true}})
+    const file = docs[0]
+    logo = file?.filename && !/[/\\]/.test(file.filename) && (file.site==null || file.site===site.id) &&
+      file.purpose==='editorial' && file.visibility==='public' && !['notice','tds'].includes(String(file.category))
+      ? {url:'/api/media/file/'+encodeURIComponent(file.filename)} : null
+  }
+  return { ...site, logo, enabledModules, navigation: links(site.navigation ?? []) }
+})
 
-export async function getSitePage(
+export const getSitePage = cache(async function getSitePage(
   siteId: string | number,
   pageSlug: string,
   locale: LocaleCode = 'zh',
   preview?: string,
   siteSlug?: string,
+  strict = false,
 ) {
   const payload = await getPayload({ config })
   const user=preview?(await payload.auth({headers:await headers()})).user:null
@@ -75,57 +125,96 @@ export async function getSitePage(
     draft: Boolean(preview), user,
     where,
     limit: 1,
-    depth: 2,
+    ...(strict ? { fallbackLocale:false as const, depth:0 } : { depth:2 }),
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
   return (res.docs[0] as any) || null
+})
+
+export async function getSiteRedirect(siteId: string | number, fromPath: string, site?: any) {
+  const payload = await getPayload({ config })
+  let current = fromPath.startsWith('/') ? fromPath : '/' + fromPath
+  const visited = new Set<string>()
+  let result: { to: string; statusCode: '301' | '302' } | null = null
+  let temporary = false
+  for (let depth = 0; depth < 12; depth++) {
+    if (visited.has(current)) return null
+    visited.add(current)
+    if (current === '/' || isDedicated(current.slice(1))) return result
+    const {docs} = await payload.find({
+      collection: 'redirects', depth: 0, limit: 2, overrideAccess: false,
+      context: { publicSiteScope:siteId },
+      where: { and: [
+        { site:{ equals:siteId } }, { from:{ equals:current } }, { active:{ equals:true } },
+      ] },
+    })
+    if (!docs.length) return result
+    if (docs.length !== 1 || String(docs[0].site) !== String(siteId)) return null
+    const {to, statusCode} = docs[0]
+    if (!to || /[\\\s\u0000-\u001f\u007f]/.test(to) || to.startsWith('//')) return null
+    // Once any hop was temporary, the resolved redirect remains temporary.
+    temporary = temporary || statusCode === '302'
+    result = {to,statusCode:temporary?'302':'301'}
+    if (/^https?:\/\//i.test(to)) {
+      // Historical explicit web links only. Never forward a preview signature.
+      if (site?.designVersion === 'v1') return null
+      try {
+        const url = new URL(to)
+        if (url.username || url.password || url.searchParams.has('preview')) return null
+        return result
+      } catch { return null }
+    }
+    const path = to.split(/[?#]/)[0].replace(/^\//,'')
+    if (to.includes('?') || to.startsWith('#') || /(?:^|\/)\.{1,2}(?:\/|$)|%(?:2e|2f|5c|00|0a|0d)/i.test(path) ||
+        /^(?:sites|api|admin)(?:\/|$)/.test(path) || !routeEnabled(site,path)) return null
+    if (site?.designVersion === 'v1' && path && !isDedicated(path) && !validPageSlug(path,false)) return null
+    current = '/' + path
+  }
+  return null
 }
 
-export async function getSiteRedirect(siteId: string | number, fromPath: string) {
-  const payload = await getPayload({ config })
-  const normalized = fromPath.startsWith('/') ? fromPath : `/${fromPath}`
-  const res = await payload.find({
-    collection: 'redirects',
-    where: {
-      and: [
-        { site: { equals: siteId } },
-        { from: { equals: normalized } },
-        { active: { equals: true } },
-      ],
-    },
-    limit: 1,
-    overrideAccess: false, context:{publicSiteScope:siteId},
-  })
-  return (res.docs[0] as any) || null
-}
+// A legacy site may deliberately depend on Payload's original fallback. Decide
+// from the published tenant, never from a browser parameter or an editor draft.
+const localizedRead = cache(async (siteId: string | number, locale: LocaleCode, strictV1 = false):
+  Promise<{locale:LocaleCode; fallbackLocale?:false} | null> => {
+  if (locale !== 'en' && !strictV1) return { locale }
+  const payload = await getPayload({config})
+  const {docs} = await payload.find({collection:'sites',where:{and:[liveSite,{id:{equals:siteId}}]},
+    overrideAccess:false,depth:0,limit:1,select:{designVersion:true,enabledModules:true}})
+  const site = docs[0]
+  if (!site || (site.designVersion === 'v1' && locale === 'en' && !moduleEnabled(site,'bilingual'))) return null
+  return site.designVersion === 'v1' ? {locale,fallbackLocale:false as const} : {locale}
+})
 
 export async function getSiteProducts(siteId: string | number, locale: LocaleCode = 'zh') {
+  const policy = await localizedRead(siteId,locale)
+  if (!policy) return {categories:[] as any[], products:[] as any[]}
   const payload = await getPayload({ config })
   const [categoriesRes, productsRes] = await Promise.all([
     payload.find({
       collection: 'product-categories',
-      locale,
+      ...policy,
       where: { site: { equals: siteId } },
-      sort: 'sortOrder',
-      limit: 50,
+      sort: ['sortOrder','id'],
+      limit: 0, pagination: false, depth: 0,
       overrideAccess: false, context:{publicSiteScope:siteId},
     }),
     payload.find({
       collection: 'products',
-      locale,
+      ...policy,
       where: {
         and: [{ site: { equals: siteId } }, { _status: { equals: 'published' } }],
       },
-      sort: '-featured',
-      limit: 100,
+      sort: ['name','id'],
+      limit: 0, pagination: false,
       depth: 2,
       overrideAccess: false, context:{publicSiteScope:siteId},
     }),
   ])
 
   return {
-    categories: categoriesRes.docs as any[],
-    products: productsRes.docs as any[],
+    categories: (policy.fallbackLocale === false ? categoriesRes.docs.filter(item => item.name?.trim()) : categoriesRes.docs) as any[],
+    products: (policy.fallbackLocale === false ? productsRes.docs.filter(item => item.name?.trim()) : productsRes.docs) as any[],
   }
 }
 
@@ -134,10 +223,12 @@ export async function getProductBySlug(
   productSlug: string,
   locale: LocaleCode = 'zh',
 ) {
+  const policy = await localizedRead(siteId,locale)
+  if (!policy) return null
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'products',
-    locale,
+    ...policy,
     where: {
       and: [
         { site: { equals: siteId } },
@@ -149,6 +240,7 @@ export async function getProductBySlug(
     depth: 2,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
+  if (policy.fallbackLocale === false && !res.docs[0]?.name?.trim()) return null
   return (res.docs[0] as any) || null
 }
 
@@ -159,8 +251,8 @@ export async function getSitePrices(siteId: string | number, locale: LocaleCode 
     locale,
     where: { and: [{ site: { equals: siteId } },{publicationState:{equals:'approved'}},{quotedAt:{less_than_equal:new Date().toISOString()}}] },
     sort: '-quotedAt',
-    limit: 100,
-    depth: 1,
+    pagination: false, limit: 0,
+    depth: 0,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
 
@@ -181,20 +273,29 @@ export async function getSitePrices(siteId: string | number, locale: LocaleCode 
   return { active, archived }
 }
 
-export async function getSitePosts(siteId: string | number, locale: LocaleCode = 'zh', limit = 50) {
+export async function getSitePosts(
+  siteId: string | number, locale: LocaleCode = 'zh', limit = 0,
+  category?: 'news' | 'procurement',
+) {
+  const policy = await localizedRead(siteId,locale)
+  if (!policy) return [] as any[]
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'posts',
-    locale,
+    ...policy,
     where: {
-      and: [{ site: { equals: siteId } }, { _status: { equals: 'published' } }],
+      and: [
+        { site: { equals: siteId } }, { _status: { equals: 'published' } },
+        ...(category ? [{ category: { in: category === 'news'
+          ? ['company_news','industry_news'] : ['procurement','disclosure'] } }] : []),
+      ],
     },
-    sort: '-publishedAt',
-    limit,
+    sort: ['-publishedAt','-id'],
+    limit, pagination: limit > 0,
     depth: 2,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
-  return res.docs as any[]
+  return (policy.fallbackLocale === false ? res.docs.filter(item => item.title?.trim()) : res.docs) as any[]
 }
 
 export async function getPostBySlug(
@@ -202,10 +303,12 @@ export async function getPostBySlug(
   postSlug: string,
   locale: LocaleCode = 'zh',
 ) {
+  const policy = await localizedRead(siteId,locale)
+  if (!policy) return null
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'posts',
-    locale,
+    ...policy,
     where: {
       and: [
         { site: { equals: siteId } },
@@ -217,21 +320,26 @@ export async function getPostBySlug(
     depth: 2,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
+  if (policy.fallbackLocale === false && !res.docs[0]?.title?.trim()) return null
   return (res.docs[0] as any) || null
 }
 
 export async function getSiteJobs(siteId: string | number, locale: LocaleCode = 'zh') {
+  const policy = await localizedRead(siteId, locale, true)
+  if (!policy) return []
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'jobs',
-    locale,
+    ...policy,
     where: { site: { equals: siteId } },
     sort: '-deadline',
-    limit: 50,
+    pagination: false, limit: 0,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
+  const docs = policy.fallbackLocale === false
+    ? res.docs.filter(doc => completeModuleLocale('jobs', doc)) : res.docs
   const now = Date.now()
-  return (res.docs as any[]).map((job) => {
+  return (docs as any[]).map((job) => {
     const isExpired = job.deadline ? new Date(job.deadline).getTime() < now : false
     const canApply = job.status === 'open' && !isExpired
     return { ...job, isExpired, canApply }
@@ -239,32 +347,40 @@ export async function getSiteJobs(siteId: string | number, locale: LocaleCode = 
 }
 
 export async function getSiteDocuments(siteId: string | number, locale: LocaleCode = 'zh') {
+  const policy = await localizedRead(siteId, locale, true)
+  if (!policy) return []
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'documents',
-    locale,
+    ...policy,
     where: { site: { equals: siteId } },
     sort: '-publishedAt',
-    limit: 100,
+    pagination: false, limit: 0,
     depth: 1,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
-  return res.docs as any[]
+  const docs = policy.fallbackLocale === false
+    ? res.docs.filter(doc => completeModuleLocale('documents', doc)) : res.docs
+  return docs as any[]
 }
 
 export async function getSiteCertificates(siteId: string | number, locale: LocaleCode = 'zh') {
+  const policy = await localizedRead(siteId, locale, true)
+  if (!policy) return []
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'certificates',
-    locale,
+    ...policy,
     where: { site: { equals: siteId } },
     sort: 'sortOrder',
-    limit: 100,
+    pagination: false, limit: 0,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
+  const docs = policy.fallbackLocale === false
+    ? res.docs.filter(doc => completeModuleLocale('certificates', doc)) : res.docs
   const now = Date.now()
   const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000
-  return (res.docs as any[])
+  return (docs as any[])
     .map((c) => {
       const validTime = c.validUntil ? new Date(c.validUntil).getTime() : null
       const isExpired = validTime !== null && validTime < now
@@ -275,42 +391,54 @@ export async function getSiteCertificates(siteId: string | number, locale: Local
 }
 
 export async function getSiteFaqs(siteId: string | number, locale: LocaleCode = 'zh') {
+  const policy = await localizedRead(siteId, locale, true)
+  if (!policy) return []
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'faqs',
-    locale,
+    ...policy,
     where: { site: { equals: siteId } },
     sort: 'sortOrder',
-    limit: 100,
+    pagination: false, limit: 0,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
-  return res.docs as any[]
+  const docs = policy.fallbackLocale === false
+    ? res.docs.filter(doc => completeModuleLocale('faqs', doc)) : res.docs
+  return docs as any[]
 }
 
 export async function getSiteCustomForms(siteId: string | number, locale: LocaleCode = 'zh') {
+  const policy = await localizedRead(siteId, locale, true)
+  if (!policy) return []
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'custom-forms',
-    locale,
+    ...policy,
     where: {
       and: [{ site: { equals: siteId } }, { active: { equals: true } }],
     },
-    limit: 20,
+    pagination: false, limit: 0,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
-  return res.docs as any[]
+  const docs = policy.fallbackLocale === false
+    ? res.docs.filter(doc => completeModuleLocale('custom-forms', doc)) : res.docs
+  return docs as any[]
 }
 
 export async function getSiteIrReports(siteId: string | number, locale: LocaleCode = 'zh') {
+  const policy = await localizedRead(siteId, locale, true)
+  if (!policy) return []
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'ir-reports',
-    locale,
+    ...policy,
     where: { site: { equals: siteId } },
     sort: '-publishedAt',
-    limit: 50,
+    pagination: false, limit: 0,
     depth: 1,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
-  return res.docs as any[]
+  const docs = policy.fallbackLocale === false
+    ? res.docs.filter(doc => completeModuleLocale('ir-reports', doc)) : res.docs
+  return docs as any[]
 }

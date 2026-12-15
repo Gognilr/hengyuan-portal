@@ -1,3 +1,7 @@
+import { industryPageFields } from '../fields/industry'
+import { guardPage, indexPage, guardRemoval, removeIndex } from '../lib/builder/hooks'
+import { builderBlocks } from '../fields/builderBlocks'
+import { pageSettings } from '../fields/builderSettings'
 import { issuePreview } from '../access/preview'
 import type { CollectionConfig } from 'payload'
 import {
@@ -50,6 +54,10 @@ export const Pages: CollectionConfig = {
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
+    beforeChange: [guardPage],
+    afterChange: [indexPage],
+    beforeDelete: [guardRemoval('page')],
+    afterDelete: [removeIndex('page')],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
@@ -59,6 +67,8 @@ export const Pages: CollectionConfig = {
         {
           label: '页面区块编排',
           fields: [
+            ...pageSettings,
+            ...industryPageFields,
             {
               type: 'row',
               fields: [
@@ -135,7 +145,7 @@ export const Pages: CollectionConfig = {
               name: 'layout',
               type: 'blocks',
               label: '页面可视化区块（可自由增删、拖拽排序）',
-              blocks: pageBlocks,
+              blocks: [...pageBlocks, ...builderBlocks],
             },
           ],
         },

@@ -2,6 +2,9 @@ import React from 'react'
 import type { Payload } from 'payload'
 import {ClaimInquiry} from './ClaimInquiry'
 import {pendingLink,pendingWork} from './pendingInquiries'
+import { BuilderEntry } from './BuilderEntry'
+import { BuilderWorkspace } from './builder/BuilderWorkspace'
+import { getBuilderAccess } from './builderAccess'
 import { getUserSiteIds, isSuperAdmin, type TenantUser } from '../../access/tenantAccess'
 
 interface DashboardProps {
@@ -53,6 +56,12 @@ const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   archived: { label: '已归档', color: '#64748B' },
 }
 
+function NoStudioSite() {
+  return <section className="hy-section-block" aria-label="网站工作室">
+    <p>目前没有可编辑的网站。请联系平台管理员分配权限。</p>
+  </section>
+}
+
 export async function PlatformDashboard(props: DashboardProps) {
   const payload = props.payload
   const user = props.user
@@ -64,7 +73,10 @@ export async function PlatformDashboard(props: DashboardProps) {
   const superAdmin = isSuperAdmin(user)
   const allowedSiteIds = getUserSiteIds(user)
 
-  if(!superAdmin && allowedSiteIds.length===0) return null
+  const studioAccess = getBuilderAccess(payload, user)
+  if (!superAdmin && allowedSiteIds.length === 0) {
+    return (await studioAccess)?.kind === 'unassigned' ? <NoStudioSite /> : null
+  }
   const siteWhere: any = superAdmin
     ? {}
     : { id: { in: allowedSiteIds.length > 0 ? allowedSiteIds : [-1] } }
@@ -81,6 +93,7 @@ export async function PlatformDashboard(props: DashboardProps) {
     pricesRes,
     suppliersRes,
     certsRes,
+    builderAccess,
   ] = await Promise.all([
     payload.find({
       collection: 'sites',
@@ -132,6 +145,7 @@ export async function PlatformDashboard(props: DashboardProps) {
       depth: 0,
       overrideAccess: false, user:user as any,
     }),
+    studioAccess,
   ])
 
   const sites = sitesRes.docs as any[]
@@ -202,6 +216,12 @@ export async function PlatformDashboard(props: DashboardProps) {
           </a>
         </div>
       </div>
+
+      {builderAccess?.kind === 'unassigned' && <NoStudioSite />}
+      {builderAccess?.kind === 'ready' && <BuilderEntry key={builderAccess.actorId + ':' + builderAccess.role}>
+        <BuilderWorkspace actorId={builderAccess.actorId} role={builderAccess.role}
+          assistEnabled={process.env.PORTAL_OFFLINE_ASSIST === '1'} />
+      </BuilderEntry>}
 
       {/* 四大核心运营指标 */}
       <div className="hy-kpi-grid">

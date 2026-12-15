@@ -1,3 +1,7 @@
+import '@/components/site/portal.css'
+import { PortalPage } from '@/components/site/PortalPage'
+import { getPublicSitePage } from '@/lib/site/queries'
+import { usesComparison } from '@/lib/builder/legacy'
 import React from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -5,7 +9,7 @@ import type { Metadata } from 'next'
 import { ArrowRight, ArrowUpRight, Calendar, Clock, FileText } from 'lucide-react'
 import {
   formatDateStr,
-  getAllSites,
+  siteSwitches, getAllSites,
   getSiteBySlug,
   getSitePage,
   getSitePosts,
@@ -37,9 +41,10 @@ export async function generateMetadata({
   const preview = sp.preview
   const site = await getSiteBySlug(slug, lang, preview, 'home')
   if (!site) return { title: '站点未找到' }
-  const homePage = await getSitePage(site.id, 'home', lang, preview, slug)
+  const homePage = await getSitePage(site.id, 'home', lang, preview, slug, site.designVersion === 'v1')
 
   return {
+    ...(preview ? { robots: { index: false, follow: false }, referrer:'no-referrer' as const } : {}),
     title: homePage?.seo?.metaTitle || site.seo?.metaTitle || `${site.name}`,
     description:
       homePage?.seo?.metaDescription || site.seo?.metaDescription || site.tagline || '',
@@ -59,40 +64,35 @@ export default async function SiteHomePage({
   const lang = parseLocale(sp.lang)
   const preview = sp.preview
 
-  const [site, allSites] = await Promise.all([
-    getSiteBySlug(slug, lang, preview, 'home'),
-    getAllSites(lang),
-  ])
+  const site = await getSiteBySlug(slug, lang, preview, 'home')
 
   if (!site) notFound()
 
+  if (site.designVersion === 'v1') {
+    const props = await getPublicSitePage(slug, 'home', lang, preview)
+    if (!props) notFound()
+    return <><LivePreviewListener enabled={Boolean(preview)} /><PortalPage {...props} /></>
+  }
+  const allSites = await getAllSites(lang)
+  const homePage = await getSitePage(site.id, 'home', lang, preview, slug)
   const tokens = getThemeTokens(site.theme)
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
   const mods = site.enabledModules || {}
 
-  const [homePage, contactPage, productsData, pricesData, posts] = await Promise.all([
-    getSitePage(site.id, 'home', lang, preview, slug),
+  const [contactPage, productsData, pricesData, newsPosts, tenderPosts] = await Promise.all([
     getSitePage(site.id, 'contact', lang, undefined, slug),
-    mods.products !== false ? getSiteProducts(site.id, lang) : Promise.resolve({ categories: [], products: [] }),
+    mods.products && (usesComparison(site) || homePage?.layout?.some((b: any) => b.blockType === 'featuredProducts' && !b.hidden)) ? getSiteProducts(site.id, lang) : Promise.resolve({ categories: [], products: [] }),
     mods.prices !== false ? getSitePrices(site.id, lang) : Promise.resolve({ active: [], archived: [] }),
-    mods.news !== false || mods.procurement !== false
-      ? getSitePosts(site.id, lang, 6)
-      : Promise.resolve([]),
+    mods.news ? getSitePosts(site.id, lang, 3, 'news') : [],
+    mods.procurement ? getSitePosts(site.id, lang, 3, 'procurement') : [],
   ])
 
   const contactLabel = lang === 'en' ? 'Contact us' : '联系我们'
   const contactHref = contactPage ? '/contact' : '#inquiry'
   const layoutBlocks = homepageContactBlocks(homePage?.layout || [], contactHref, contactLabel)
   const hasHeroSlider = layoutBlocks.some((b: any) => b.blockType === 'heroSlider')
-
-  const newsPosts = posts.filter(
-    (p) => p.category === 'company_news' || p.category === 'industry_news',
-  )
-  const tenderPosts = posts.filter(
-    (p) => p.category === 'procurement' || p.category === 'disclosure',
-  )
 
   return (
     <div
@@ -103,10 +103,10 @@ export default async function SiteHomePage({
       }}
     >
       <LivePreviewListener enabled={Boolean(preview)} />
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={site.slug === 'hytcl' && mods.products !== false ? false : hasHeroSlider} />
+      <SiteHeader site={site} allSites={siteSwitches(site, allSites)} lang={lang} overlayHero={usesComparison(site) && mods.products !== false ? false : hasHeroSlider} />
 
       <main>
-        {site.slug === 'hytcl' && mods.products !== false ? (
+        {usesComparison(site) && mods.products !== false ? (
           <>
             <MaterialHome site={site} lang={lang} products={productsData.products} />
             <BlockRenderer blocks={layoutBlocks.filter((b:any)=>b.blockType!=='heroSlider')} site={site} products={productsData.products} lang={lang}/>
@@ -250,7 +250,7 @@ export default async function SiteHomePage({
         )}
 
         {/* 财报级双栏信息披露：新闻动态 + 招采与公示（与站点主视觉完全统一） */}
-        {(mods.news !== false || mods.procurement !== false) && posts.length > 0 && (
+        {(mods.news !== false || mods.procurement !== false) && (newsPosts.length + tenderPosts.length) > 0 && (
           <section
             className="w-full py-24 lg:py-28 border-b"
             style={{
@@ -297,7 +297,7 @@ export default async function SiteHomePage({
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
                 {/* 左栏：新闻与行业动态 */}
-                <div className="lg:col-span-6">
+                {newsPosts.length > 0 && <div className="lg:col-span-6">
                   <div
                     className="flex items-center justify-between border-b-2 pb-3 mb-2"
                     style={{ borderColor: isDark ? tokens.primary : '#0F172A' }}
@@ -315,7 +315,7 @@ export default async function SiteHomePage({
                   </div>
 
                   <div className="divide-y" style={{ borderColor: borderCol }}>
-                    {(newsPosts.length > 0 ? newsPosts : posts).slice(0, 3).map((post) => (
+                    {newsPosts.map((post) => (
                       <Link
                         key={post.id}
                         href={resolveSiteHref(site.slug, `/news/${post.slug}`, lang)}
@@ -353,10 +353,10 @@ export default async function SiteHomePage({
                       </Link>
                     ))}
                   </div>
-                </div>
+                </div>}
 
                 {/* 右栏：招采公告与合规公示 */}
-                <div className="lg:col-span-6">
+                {tenderPosts.length > 0 && <div className="lg:col-span-6">
                   <div
                     className="flex items-center justify-between border-b-2 pb-3 mb-2"
                     style={{ borderColor: tokens.accent }}
@@ -376,7 +376,7 @@ export default async function SiteHomePage({
                   </div>
 
                   <div className="divide-y" style={{ borderColor: borderCol }}>
-                    {(tenderPosts.length > 0 ? tenderPosts : posts).slice(0, 4).map((post) => (
+                    {tenderPosts.map((post) => (
                       <Link
                         key={post.id}
                         href={resolveSiteHref(site.slug, `/news/${post.slug}`, lang)}
@@ -432,7 +432,7 @@ export default async function SiteHomePage({
                       </Link>
                     ))}
                   </div>
-                </div>
+                </div>}
               </div>
             </div>
           </section>
@@ -453,7 +453,7 @@ export default async function SiteHomePage({
         </section>
       </main>
 
-      <SiteFooter site={site} allSites={allSites} lang={lang} />
+      <SiteFooter site={site} allSites={siteSwitches(site, allSites)} lang={lang} />
     </div>
   )
 }

@@ -4,11 +4,12 @@ import {useIntakeFetch} from '@/lib/useIntakeFetch'
 import React, { useState } from 'react'
 import { Building2, CheckCircle2, Lock, Send, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { getThemeTokens } from '@/lib/themes'
+import type { ModulePresentation } from '@/lib/design/module-presentation'
 import type { LocaleCode } from '@/lib/format'
 
-export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode }) {
+export function SuppliersClient({ site, lang, presentation, canReport = true }: { site: any; lang: LocaleCode; presentation?: ModulePresentation; canReport?: boolean }) {
   const intakeFetch=useIntakeFetch()
-  const tokens = getThemeTokens(site.theme)
+  const tokens = presentation ?? getThemeTokens(site.theme)
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
@@ -78,6 +79,7 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
 
   const handleWbSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!canReport) return
     setWbErr('')
     setWbLoading(true)
     try {
@@ -121,7 +123,7 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
     >
       <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
         {/* 阳光供应链准入原则条 */}
-        <div
+        {!presentation && <div
           className="grid grid-cols-1 md:grid-cols-3 border-t border-l mb-14"
           style={{ borderColor: borderCol }}
         >
@@ -168,11 +170,11 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
               </p>
             </div>
           ))}
-        </div>
+        </div>}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
           {/* 左栏：供应商注册入库申请 */}
-          <div className="lg:col-span-7">
+          <div className={canReport ? "lg:col-span-7" : "lg:col-span-12"}>
             <div
               className="border p-7 lg:p-9"
               style={{
@@ -187,7 +189,9 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
                 </h2>
               </div>
               <p className="text-[14px] mb-7" style={{ color: mutedText }}>
-                {lang === 'en'
+                {presentation ? (lang === 'en'
+                  ? 'Submit your company details and keep the receipt for reference.'
+                  : '提交企业资料后，请保留回执。') : lang === 'en'
                   ? 'Submit your corporate credentials to enter our SRM screening workflow and receive an SRM tracking code.'
                   : '填写企业信用代码与供货资质提交入库评审，系统自动生成 SRM 回执编号，可在客户自助中心实时跟踪审核进度。'}
               </p>
@@ -347,7 +351,7 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
                     type="submit"
                     disabled={srmLoading}
                     className="inline-flex items-center gap-2 px-7 py-3.5 text-[14px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
-                    style={{ backgroundColor: tokens.primary }}
+                    style={{ backgroundColor: tokens.primary, color: presentation?.onAction }}
                   >
                     <Send className="h-4 w-4" />
                     <span>
@@ -366,7 +370,7 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
           </div>
 
           {/* 右栏：独立阳光廉洁反舞弊举报通道 */}
-          <div className="lg:col-span-5">
+          {canReport && <div className="lg:col-span-5">
             <div
               className="border p-7 lg:p-9 h-full"
               style={{
@@ -381,7 +385,9 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
                 </h2>
               </div>
               <p className="text-[13px] leading-relaxed mb-6" style={{ color: mutedText }}>
-                {lang === 'en'
+                {presentation ? (lang === 'en'
+                  ? 'Send a report to this site. Keep the receipt if one is issued.'
+                  : '向本站提交举报。收到回执后，请妥善保管。') : lang === 'en'
                   ? 'Direct confidential channel to the Audit & Supervision Committee for reporting bid rigging, bribery, or compliance violations.'
                   : '直通审计监察部门，受理招采围标串标、商业贿赂、利益输送及违规违纪举报。支持匿名提交并凭回执编号独立追踪调查进展。'}
               </p>
@@ -395,23 +401,23 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
                   style={{
                     backgroundColor: !isAnonymous ? tokens.primary : 'transparent',
                     borderColor: !isAnonymous ? tokens.primary : borderCol,
-                    color: !isAnonymous ? '#FFFFFF' : mutedText,
+                    color: !isAnonymous ? presentation?.onAction ?? '#FFFFFF' : mutedText,
                   }}
                 >
-                  {lang === 'en' ? 'Named Report' : '实名优先核查'}
+                  {lang === 'en' ? 'Named Report' : presentation ? '实名提交' : '实名优先核查'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsAnonymous(true)}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[12px] font-semibold border transition-colors"
                   style={{
-                    backgroundColor: isAnonymous ? '#B8893A' : 'transparent',
-                    borderColor: isAnonymous ? '#B8893A' : borderCol,
-                    color: isAnonymous ? '#FFFFFF' : mutedText,
+                    backgroundColor: isAnonymous ? presentation?.primary ?? '#B8893A' : 'transparent',
+                    borderColor: isAnonymous ? presentation?.primary ?? '#B8893A' : borderCol,
+                    color: isAnonymous ? presentation?.onAction ?? '#FFFFFF' : mutedText,
                   }}
                 >
                   <Lock className="h-3.5 w-3.5" />
-                  <span>{lang === 'en' ? 'Anonymous Encrypted' : '完全匿名加密举报'}</span>
+                  <span>{presentation ? (lang === 'en' ? 'Submit anonymously' : '匿名提交') : (lang === 'en' ? 'Anonymous Encrypted' : '完全匿名加密举报')}</span>
                 </button>
               </div>
 
@@ -420,7 +426,7 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
                   <div className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-6 w-6" style={{ color: tokens.accent }} />
                     <span className="text-[17px] font-bold">
-                      {lang === 'en' ? 'Confidential Report Logged' : '廉洁举报已加密立案受理'}
+                      {presentation ? (lang === 'en' ? 'Report received' : '举报已收到') : (lang === 'en' ? 'Confidential Report Logged' : '廉洁举报已加密立案受理')}
                     </span>
                   </div>
                   <div className="border px-4 py-3" style={{ borderColor: tokens.accent }}>
@@ -515,13 +521,13 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
                     type="submit"
                     disabled={wbLoading}
                     className="w-full inline-flex items-center justify-center gap-2 py-3 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
-                    style={{ backgroundColor: '#B8893A' }}
+                    style={{ backgroundColor: presentation?.primary ?? '#B8893A', color: presentation?.onAction }}
                   >
                     <Lock className="h-3.5 w-3.5" />
                     <span>
                       {wbLoading
                         ? lang === 'en'
-                          ? 'Encrypting...'
+                          ? (presentation ? 'Submitting...' : 'Encrypting...')
                           : '提交中...'
                         : isAnonymous
                           ? lang === 'en'
@@ -535,7 +541,7 @@ export function SuppliersClient({ site, lang }: { site: any; lang: LocaleCode })
                 </form>
               )}
             </div>
-          </div>
+          </div>}
         </div>
       </div>
     </section>

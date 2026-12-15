@@ -1,3 +1,5 @@
+import { validateProductFacts } from '../lib/site/industry-guards'
+import { gradeFields, supplyField } from '../fields/industry'
 import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
 import {
@@ -34,10 +36,12 @@ export const Products: CollectionConfig = {
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
+    beforeChange: [validateProductFacts],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     originalApproval,
+    supplyField,
     {
       type: 'tabs',
       tabs: [
@@ -209,7 +213,7 @@ export const Products: CollectionConfig = {
               type: 'array',
               label: '技术指标对比行',
               admin: {
-                description: '每行代表一个关键理化指标，各牌号数值按「对比牌号列表」顺序一一对应。',
+                description: '新指标行请选择按牌号编码，保留原始文本。旧行按已保存的顺序兼容，不自行换序。',
               },
               fields: [
                 {
@@ -237,6 +241,7 @@ export const Products: CollectionConfig = {
                     },
                   ],
                 },
+                ...gradeFields,
                 {
                   name: 'gradeValues',
                   type: 'array',

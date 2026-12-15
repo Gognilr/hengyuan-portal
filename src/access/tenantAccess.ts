@@ -61,7 +61,7 @@ export function tenantScopedRead(options?: {
       where: liveSite,
       pagination: false,
       limit: 0,
-      select: { enabledModules: true },
+      select: { enabledModules: true, designVersion: true },
     })
     const slug = options?.collection || ''
     const ids = (key?: Module) =>
@@ -82,6 +82,16 @@ export function tenantScopedRead(options?: {
       clauses.push(
         typeof options.publicFilter === 'function' ? options.publicFilter() : options.publicFilter,
       )
+    if (slug === 'pages') {
+      // Procurement landing pages are ordinary page documents, not a dedicated route.
+      const allowed = ids('procurement')
+      const or: Where[] = [{ and: [
+        { slug: { not_equals: 'procurement' } },
+        { slug: { not_like: 'procurement/%' } },
+      ] }]
+      if (allowed.length) or.push({ site: { in: allowed } })
+      clauses.push({ or })
+    }
     if (slug === 'posts') {
       const news = ids('news'),
         procurement = ids('procurement')
@@ -228,6 +238,7 @@ export function enforceTenantSiteHook({
   if (operation === 'update' && originalDoc) {
     const old =
       typeof originalDoc.site === 'object' && originalDoc.site ? originalDoc.site.id : originalDoc.site
+    if (!siteIds.map(String).includes(String(old))) throw Error('无权修改未授权的公司站点')
     if (data.site !== undefined && String(old) !== String(currentSite)) throw Error('不可修改所属站点')
     return data
   }

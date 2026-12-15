@@ -1,8 +1,15 @@
+import '@/components/site/portal.css'
+import '@/components/site/roles/roles.css'
+import { IndustryPage } from '@/components/site/roles'
+import { IndustrySlot } from '@/components/site/IndustrySlot'
+import { readIndustryPage } from '@/lib/site/industry-read'
+import { PortalPage } from '@/components/site/PortalPage'
+import { getPublicSitePage } from '@/lib/site/queries'
 import React from 'react'
 import { notFound, permanentRedirect, redirect } from 'next/navigation'
 import type { Metadata } from 'next'
 import {
-  getAllSites,
+  siteSwitches, getAllSites,
   getSiteBySlug,
   getSitePage,
   getSiteProducts,
@@ -24,7 +31,7 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ slug: string; path: string[] }>
-  searchParams: Promise<{ lang?: string; preview?: string }>
+  searchParams: Promise<{ lang?: string; preview?: string; year?: string | string[] }>
 }): Promise<Metadata> {
   const { slug, path } = await params
   const sp = await searchParams
@@ -33,9 +40,10 @@ export async function generateMetadata({
   const site = await getSiteBySlug(slug, lang, preview, path.join('/'))
   if (!site) return { title: '页面未找到' }
   const pageSlug = path.join('/')
-  const page = await getSitePage(site.id, pageSlug, lang, preview, slug)
+  const page = await getSitePage(site.id, pageSlug, lang, preview, slug, site.designVersion === 'v1')
   if (!page) return { title: site.shortName }
   return {
+    ...(preview ? { robots: { index: false, follow: false }, referrer:'no-referrer' as const } : {}),
     title: page.seo?.metaTitle || `${page.title} | ${site.shortName}`,
     description: page.seo?.metaDescription || page.pageHero?.summary || site.tagline || '',
   }
@@ -46,23 +54,20 @@ export default async function CustomSiteSubpage({
   searchParams,
 }: {
   params: Promise<{ slug: string; path: string[] }>
-  searchParams: Promise<{ lang?: string; preview?: string }>
+  searchParams: Promise<{ lang?: string; preview?: string; year?: string | string[] }>
 }) {
   const { slug, path } = await params
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const preview = sp.preview
 
-  const [site, allSites] = await Promise.all([
-    getSiteBySlug(slug, lang, preview, path.join('/')),
-    getAllSites(lang),
-  ])
+  const site = await getSiteBySlug(slug, lang, preview, path.join('/'))
   if (!site) notFound()
 
   const pageSlug = path.join('/')
 
   // 1. 优先匹配后台配置的 301/302 重定向规则
-  const redirectRule = await getSiteRedirect(site.id, `/${pageSlug}`)
+  const redirectRule = preview ? null : await getSiteRedirect(site.id, `/${pageSlug}`, site)
   if (redirectRule?.to) {
     const dest = resolveSiteHref(site.slug, redirectRule.to, lang)
     if (redirectRule.statusCode === '302') {
@@ -71,13 +76,30 @@ export default async function CustomSiteSubpage({
     permanentRedirect(dest)
   }
 
+  const entry = preview ? null : await readIndustryPage(site,pageSlug,lang,sp.year)
+  const roleContent = entry && <IndustryPage lang={lang} siteSlug={slug} path={pageSlug}
+    year={typeof sp.year==='string' ? sp.year : undefined} entry={entry}/>
+  if (site.designVersion === 'v1') {
+    const props = await getPublicSitePage(slug, pageSlug, lang, preview)
+    if (!props) notFound()
+    // Keep only a year in the current anonymous issue projection. Never
+    // forward an arbitrary incoming query (especially a preview token).
+    const activeIssue = entry?.kind === 'journal' && 'issue' in entry ? entry.issue : undefined
+    const year = entry?.kind === 'journal' && typeof sp.year === 'string'
+      ? entry.data.years.find(value => String(value) === sp.year && (!activeIssue || activeIssue.year === value))
+      : undefined
+    const alternate = props.site.alternate
+    const shell = year && alternate ? { ...props.site, alternate: { ...alternate,
+      href: alternate.href + (alternate.href.includes('?') ? '&' : '?') + 'year=' + year } } : props.site
+    return <><LivePreviewListener enabled={Boolean(preview)} /><PortalPage {...props} site={shell}>{roleContent}</PortalPage></>
+  }
+  const allSites = await getAllSites(lang)
   // 2. 加载自定义页面与区块编排
-  const [page, productsData] = await Promise.all([
-    getSitePage(site.id, pageSlug, lang, preview, slug),
-    getSiteProducts(site.id, lang),
-  ])
-
+  const page = await getSitePage(site.id, pageSlug, lang, preview, slug)
   if (!page) notFound()
+  const productsData = site.enabledModules.products &&
+    page.layout?.some((b: any) => b.blockType === 'featuredProducts' && !b.hidden)
+    ? await getSiteProducts(site.id,lang) : { products: [] }
 
   const tokens = getThemeTokens(site.theme)
   const layoutBlocks = Array.isArray(page.layout) ? page.layout : []
@@ -93,7 +115,7 @@ export default async function CustomSiteSubpage({
       }}
     >
       <LivePreviewListener enabled={Boolean(preview)} />
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero />
+      <SiteHeader site={site} allSites={siteSwitches(site, allSites)} lang={lang} overlayHero />
 
       <main>
         {!hasHeroSlider && (
@@ -115,6 +137,7 @@ export default async function CustomSiteSubpage({
           lang={lang}
         />
 
+        {roleContent && <IndustrySlot site={site} lang={lang}>{roleContent}</IndustrySlot>}
         {showInquiry && (
           <InquirySection
             site={site}
@@ -124,7 +147,7 @@ export default async function CustomSiteSubpage({
         )}
       </main>
 
-      <SiteFooter site={site} allSites={allSites} lang={lang} />
+      <SiteFooter site={site} allSites={siteSwitches(site, allSites)} lang={lang} />
     </div>
   )
 }

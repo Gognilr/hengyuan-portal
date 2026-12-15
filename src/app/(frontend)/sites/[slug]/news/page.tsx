@@ -1,86 +1,88 @@
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
-import {
-  getAllSites,
-  getSiteBySlug,
-  getSitePosts,
-  parseLocale,
-} from '@/lib/portal-data'
-import { getThemeTokens } from '@/lib/themes'
-import { SiteHeader } from '@/components/SiteHeader'
-import { SubpageHero } from '@/components/SubpageHero'
-import { NewsCenterClient } from '@/components/NewsCenterClient'
-import { SiteFooter } from '@/components/SiteFooter'
+import { moduleEnabled } from '@/access/publicSite'
+import { Directory } from '@/components/site/Directory'
+import { operationSite, OperationFrame } from '@/components/site/OperationFrame'
+import { detailPath, field, listingHref, pagination, type SiteRequest } from '@/components/site/operation-paths'
+import type { Locale, PortalItem } from '@/lib/design/public-model'
+import { words, records } from '@/lib/design/text'
+import { getSitePosts, parseLocale, formatDateStr } from '@/lib/portal-data'
+import { newsPage } from '@/lib/site/operation-lists'
+import { hasOriginal } from '@/lib/trust/records'
+import '@/components/site/portal.css'
 
 export const dynamic = 'force-dynamic'
 
-export async function generateMetadata({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string }>
-}): Promise<Metadata> {
-  const { slug } = await params
-  const sp = await searchParams
-  const lang = parseLocale(sp.lang)
-  const site = await getSiteBySlug(slug, lang)
-  if (!site || (site.enabledModules?.news === false && site.enabledModules?.procurement === false)) return { title: '资讯与披露' }
-  return {
-    title:
-      lang === 'en'
-        ? `News, Tenders & Disclosures | ${site.shortName}`
-        : `新闻动态、招采公告与公示披露 | ${site.shortName}`,
-  }
+function heading(site: unknown, en: boolean) {
+  if (!moduleEnabled(site, 'procurement')) return en ? 'News' : '新闻动态'
+  return moduleEnabled(site, 'news')
+    ? (en ? 'News and public notices' : '新闻与公告')
+    : (en ? 'Procurement and disclosures' : '招采与公示')
 }
 
-export default async function SiteNewsPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string; tab?: string }>
-}) {
+export async function generateMetadata({ params, searchParams }: SiteRequest): Promise<Metadata> {
+  const lang = parseLocale((await searchParams).lang)
+  const site = await operationSite((await params).slug, lang, '/news')
+  if (!site) return { title: lang === 'en' ? 'Not found' : '未找到页面', description: null }
+  return { title: [heading(site, lang === 'en'), site.shortName || site.name].filter(Boolean).join(' | '),
+    description: null }
+}
+
+function publishedDate(value: unknown, lang: Locale) {
+  const date = words(value)
+  return Number.isFinite(Date.parse(date)) ? formatDateStr(date, lang) : undefined
+}
+
+export default async function SiteNewsPage({ params, searchParams }: SiteRequest) {
   const { slug } = await params
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
-
-  const [site, allSites] = await Promise.all([
-    getSiteBySlug(slug, lang),
-    getAllSites(lang),
+  const en = lang === 'en'
+  const site = await operationSite(slug, lang, '/news')
+  if (!site) notFound()
+  const news = moduleEnabled(site, 'news')
+  const notices = moduleEnabled(site, 'procurement')
+  const requested = field(sp.tab)
+  if ((requested === 'news' && !news) ||
+    ((requested === 'procurement' || requested === 'disclosure') && !notices)) notFound()
+  const path = '/sites/' + slug + '/news'
+  const tabs = [
+    { key: 'all', label: en ? 'All' : '全部' },
+    ...(news ? [{ key: 'news', label: en ? 'News' : '新闻动态' }] : []),
+    ...(notices ? [{ key: 'procurement', label: en ? 'Procurement' : '招采公告' },
+      { key: 'disclosure', label: en ? 'Disclosures' : '公示披露' }] : []),
+  ]
+  const tab = tabs.find(item => item.key === requested)?.key ?? 'all'
+  const filters = { tab: tab === 'all' ? '' : tab }
+  const posts = await getSitePosts(site.id, lang)
+  const result = newsPage(site, posts.filter(row => words(row.title) && detailPath(path, row.slug)), tab, sp.page)
+  const labels = new Map([
+    ['company_news', en ? 'Company' : '企业新闻'], ['industry_news', en ? 'Industry' : '行业动态'],
+    ['procurement', en ? 'Procurement' : '招采公告'], ['disclosure', en ? 'Disclosure' : '公示披露'],
   ])
-  if (!site || (site.enabledModules?.news === false && site.enabledModules?.procurement === false)) notFound()
-  const tokens = getThemeTokens(site.theme)
-
-  const posts = await getSitePosts(site.id, lang, 100)
-
-  return (
-    <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero />
-      <main>
-        <SubpageHero
-          site={site}
-          lang={lang}
-          eyebrow={lang === 'en' ? 'NEWSROOM · PROCUREMENT · ESG DISCLOSURES' : '新闻动态 · 招采公告 · 信息披露'}
-          title={lang === 'en' ? 'News & Official Disclosures' : `${site.shortName}资讯与公开披露中心`}
-          summary={
-            lang === 'en'
-              ? 'Official corporate announcements, international industry insights, open bidding tenders with linked awards, and statutory environmental disclosures.'
-              : '集中发布公司新闻、国际与行业趋势洞察、阳光公开招采公告（含中标结果双向互链）及环保合规信息披露。'
-          }
-          imageUrl={site.coverImageUrl}
-          breadcrumbs={[{ label: lang === 'en' ? 'News & Tenders' : '资讯与招采' }]}
-        />
-
-        <NewsCenterClient
-          site={site}
-          posts={posts}
-          lang={lang}
-          initialTab={sp.tab || 'all'}
-        />
-      </main>
-      <SiteFooter site={site} allSites={allSites} lang={lang} />
-    </div>
-  )
+  const items: PortalItem[] = result.docs.map(post => {
+    const deadline = publishedDate(post.deadline, lang)
+    const attachments = records(post.attachments).filter(row =>
+      typeof row.originalApproval === 'object' && hasOriginal(row.originalApproval)).length
+    const info = [labels.get(post.category), words(post.noticeCode),
+      deadline && (en ? 'Deadline: ' : '截止日期：') + deadline,
+      attachments && (en ? 'Approved attachments: ' + attachments : attachments + ' 份核准附件'),
+    ].filter(Boolean)
+    return {
+      anchor: 'post-' + post.id, title: words(post.title), href: listingHref(detailPath(path, post.slug)!, lang, filters, result.page),
+      summary: words(post.summary), date: publishedDate(post.publishedAt, lang), eyebrow: info.join(' · '),
+    }
+  })
+  const pager = pagination(result, lang, page => listingHref(path, lang, filters, page))
+  return <OperationFrame site={site} lang={lang} route="/news" title={heading(site, en)}
+    filters={filters} page={result.page}>
+    <Directory lang={lang} data={{
+      ...pager, empty: pager.empty ?? (en ? 'No items in this section yet.' : '当前栏目暂无发布内容。'),
+      tabs: tabs.length > 2 ? tabs.map(({ key, label }) => ({
+        label, href: listingHref(path, lang, { tab: key === 'all' ? '' : key }), current: tab === key,
+      })) : undefined,
+      groups: [{ items }],
+    }} />
+  </OperationFrame>
 }

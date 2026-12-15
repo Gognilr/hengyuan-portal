@@ -65,6 +65,9 @@ test('G0 production bootstrap creates empty migrated schema and is non-destructi
   const env = envFor('production', prodFile, 'production')
   const output = command(['--import', 'tsx', 'scripts/init-production.ts'], env)
   assert.match(output, /PORTAL_INIT_COMPLETE/)
+  if (env.PORTAL_SQLITE_TRANSPORT === 'node' && output.includes('PORTAL_SQLITE_TRANSPORT_READY')) {
+    console.log('E12_NATIVE_G0_DRIVER_READY')
+  }
   withSql(prodFile, db => {
     assert.equal(count(db, 'users'),0)
     assert.equal(count(db, 'sites'),0)
@@ -107,13 +110,19 @@ test('G0 demo seeds two real sites and preserves exact DB bytes on second invoca
 })
 
 test('G0 existing development-push data remains readable without production schema push', () => {
-  command(['--import', 'tsx', 'tests/g0-legacy-probe.ts', 'create-legacy'], envFor('development', legacyFile, 'test'))
+  const historical = envFor('development', legacyFile, 'test')
+  delete historical.PORTAL_SQLITE_TRANSPORT
+  delete historical.PORTAL_NODE_SQLITE_ROOT
+  command(['--import', 'tsx', 'tests/g0-legacy-probe.ts', 'create-legacy'], historical)
   const prior = sha(legacyFile)
   const prod = envFor('production', legacyFile, 'production')
   command(['--import', 'tsx', 'scripts/init-production.ts'], prod, /PORTAL_INIT_DATABASE_EXISTS/)
   const result = command(['--import', 'tsx', 'tests/g0-legacy-probe.ts', 'read-legacy'], prod)
   assert.match(result, /PORTAL_LEGACY_RECORD_PRESERVED/)
   assert.equal(sha(legacyFile), prior)
+  if (prod.PORTAL_SQLITE_TRANSPORT === 'node' && result.includes('PORTAL_SQLITE_TRANSPORT_READY')) {
+    console.log('E12_NATIVE_G0_LEGACY_READ_DRIVER_READY')
+  }
 })
 
 test('G0 Next route types and TypeScript check are real', () => {
@@ -143,9 +152,13 @@ test('G0 production HTTP serves nonempty, scoped product pages for both sites', 
   const child = spawn(process.execPath, [nextBin, 'start', '-H', '127.0.0.1', '-p', String(port)], {
     env: envFor('demo', demoFile, 'production'), stdio: ['ignore','pipe','pipe'],
   })
-  let details = ''
-  child.stdout.on('data', data => { details = (details + data).slice(-3000) })
-  child.stderr.on('data', data => { details = (details + data).slice(-3000) })
+  let details = '', nativeOpen = false
+  const capture = data => {
+    details = (details + data).slice(-3000)
+    if (details.includes('PORTAL_SQLITE_TRANSPORT_READY')) nativeOpen = true
+  }
+  child.stdout.on('data', capture)
+  child.stderr.on('data', capture)
   const stopped = once(child, 'exit')
   try {
     let ready = false
@@ -171,6 +184,9 @@ test('G0 production HTTP serves nonempty, scoped product pages for both sites', 
     const english = await fetch(origin + '/sites/g0-carbon/products/g0-sample?lang=en', { signal: AbortSignal.timeout(12000) })
     assert.equal(english.status,200)
     assert.match(await english.text(),/<title>G0 Carbon Test Product/)
+    if (process.env.PORTAL_SQLITE_TRANSPORT === 'node' && nativeOpen) {
+      console.log('E12_NATIVE_G0_HTTP_DRIVER_READY')
+    }
   } finally {
     child.kill()
     await stopped

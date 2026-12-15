@@ -1,0 +1,258 @@
+/* Import after portal.css. Each role is a document section inside a single
+   PortalFrame, never a new site identity. Keep the no-script layout in flow. */
+.hyp-portal .hyr-section {
+  padding-block: var(--hyp-gap);
+  overflow-wrap: anywhere;
+}
+.hyp-portal .hyr-section + .hyr-section { padding-block-start: 0; }
+.hyp-portal .hyr-copy > * + * { margin-block-start: var(--hyp-rhythm); }
+.hyp-portal .hyr-copy > p { max-inline-size: 40em; }
+.hyp-portal .hyr-number {
+  font-family: var(--hyp-mono);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.hyp-portal .hyr-note {
+  display: block;
+  font: 400 1rem/1.75 var(--hyp-sans);
+  margin-block-start: 4px;
+}
+/* Native anchors and Tab need the same clearance below the legacy fixed header. */
+.hyp-portal .hyr-section:is([id]), .hyp-portal .hyr-section :is([id], a, button, select, summary) {
+  scroll-margin-block: 7rem 1.5rem;
+}
+.hyp-portal .hyr-section :is(a, button, select, summary):focus-visible {
+  outline: 3px solid var(--hy-ink);
+  outline-offset: 3px;
+}
+.hyp-portal .hyr-section :is(a, button, summary):active {
+  text-decoration: underline 3px;
+}
+.hyp-portal .hyr-lines { border-block-end: 1px solid var(--hyp-line); }
+.hyp-portal .hyr-lines > li { border-block-start: 1px solid var(--hyp-line); }
+.hyp-portal .hyr-lines > li > :is(a, div) {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding-block: 20px;
+  inline-size: 100%;
+  line-height: 1.55;
+}
+.hyp-portal .hyr-lines > li > :is(a, div) > span:first-child { flex: 1 1 auto; }
+.hyp-portal .hyr-row-meta { font-size: 1rem; line-height: 1.55; }
+.hyp-portal .hyr-lines > li > a > span[aria-hidden]:last-child { flex: none; }
+.hyp-portal .hyr-lines > li > a:hover, .hyp-portal .hyr-lines > li:focus-within {
+  background: var(--hyp-soft);
+}
+.hyp-portal .hyr-lines > li:target { border-block-start: 3px solid currentColor; }
+.hyp-portal .hyr-lines > li > a > span.hyr-number:first-child { flex: 0 1 auto; }
+.hyp-portal .hyr-lines > li > a > span.hyr-number + span { flex: 1 1 70%; }
+.hyp-portal .hyr-index, .hyp-portal .hyr-spread, .hyp-portal .hyr-route {
+  display: grid;
+  grid-template-columns: repeat(var(--hy-cols), minmax(0, 1fr));
+  gap: 32px var(--hy-gap);
+  align-items: start;
+}
+.hyp-portal :is(.hyr-index, .hyr-spread, .hyr-route) > * { grid-column: 1 / -1; }
+.hyp-portal .hyr-index > h2 { font-size: var(--hy-h2); }
+.hyp-portal .hyr-index .hyr-lines > li > :is(a, div) > span:not(.hyr-number):first-child,
+.hyp-portal .hyr-index .hyr-number + span { font: 600 var(--hyp-index)/1.45 var(--hy-heading); }
+
+/* A journal opens with the newest public issue in the selected year. The
+   masthead is typographic even if the approved cover image cannot load. */
+.hyp-portal .hyr-archive > * + * { margin-block-start: var(--hyp-gap); }
+.hyp-portal .hyr-years { border-block-end: 1px solid var(--hyp-line); }
+.hyp-portal .hyr-years nav { display: none; }
+.hyp-portal .hyr-years .hyp-search { padding-block-end: 24px; }
+.hyp-portal .hyr-years .hyb-action {
+  color: var(--hy-ink);
+  background: transparent;
+  border: 1px solid currentColor;
+}
+.hyp-portal .hyr-years a { padding-inline: 8px; }
+.hyp-portal .hyr-years [aria-current] { border-block-end: 3px solid currentColor; font-weight: 700; }
+.hyp-portal .hyr-spread { align-items: center; }
+.hyp-portal .hyr-cover {
+  display: grid;
+  gap: var(--hy-gap);
+  border-block-start: 4px double currentColor;
+  border-block-end: 1px solid currentColor;
+  padding-block: 16px;
+}
+.hyp-portal .hyr-cover > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px var(--hy-gap);
+  justify-content: space-between;
+  font: 600 1.125rem/1.4 var(--hyp-mono);
+}
+.hyp-portal .hyr-cover > p span:last-child { font-family: var(--hy-heading); }
+.hyp-portal .hyr-cover:not(:has(img)) > p span:last-child {
+  flex-basis: 100%;
+  font-size: clamp(2rem, 4vw, 4.5rem);
+}
+.hyp-portal .hyr-cover > .hyb-figure:empty { display: none; }
+.hyp-portal .hyr-cover > .hyb-figure img {
+  object-fit: contain;
+  aspect-ratio: 3 / 4;
+  block-size: auto;
+  max-block-size: 28rem;
+}
+.hyp-portal .hyr-cover > .hyb-figure + p { margin-block-start: 0; }
+
+/* Technical dossier. The E3 table continues to fold unit and method into the
+   corresponding row header below 768px. The two highlights are presentation
+   positions, never keys for looking up values. */
+.hyp-portal .hyr-availability {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  max-inline-size: min(var(--hy-width), 100% - 2 * var(--hy-gutter));
+  align-items: baseline;
+  border-block: 1px solid var(--hyp-line);
+  padding-block: 16px;
+}
+.hyp-portal .hyr-info { padding-block: 24px; }
+.hyp-portal .hyr-grades .hyp-spec { padding-block-end: 0; }
+.hyp-portal .hyr-grades .hyp-spec table { overflow-wrap: anywhere; }
+.hyp-portal .hyr-grades .hyp-spec :is(td, th) { vertical-align: top; }
+.hyp-portal .hyr-grades .hyp-spec thead th a {
+  line-height: 1.5;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  inline-size: 100%;
+  text-decoration: underline;
+}
+.hyp-portal .hyr-grades .hyp-spec th:has(a) { vertical-align: middle; }
+.hyp-portal .hyr-grades .hyp-spec tr > td:not(.hyp-unit, .hyp-method) {
+  font-family: var(--hyp-mono);
+  white-space: pre-wrap;
+}
+.hyp-portal .hyr-grades-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font: 600 1rem/1.75 var(--hyp-mono);
+}
+.hyp-portal .hyr-grades-key span { padding-block: 8px; border-block-start: 3px solid var(--hyp-line); }
+.hyp-portal .hyr-grades-key span:target { border-block-start-color: currentColor; }
+/* Tab to the other heading temporarily moves the emphasis to that column.
+   The clicked fragment is remembered once focus leaves the headings. */
+.hyp-portal .hyr-grades:has(#grade-column-1:target):not(:has(.hyp-spec thead a:focus)) .hyp-spec tr > :nth-child(3),
+.hyp-portal .hyr-grades:has(#grade-column-2:target):not(:has(.hyp-spec thead a:focus)) .hyp-spec tr > :nth-child(4),
+.hyp-portal .hyr-grades .hyp-spec table[data-comparison="2"]:has(thead th:nth-child(3) > a:focus) tr > :nth-child(3),
+.hyp-portal .hyr-grades .hyp-spec table[data-comparison="2"]:has(thead th:nth-child(4) > a:focus) tr > :nth-child(4) {
+  background: var(--hyp-soft);
+  border-inline-start: 3px solid currentColor;
+  font-weight: 700;
+}
+.hyp-portal .hyr-diff { border-block: 1px solid var(--hyp-line); }
+.hyp-portal .hyr-diff summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  font-weight: 650;
+  list-style: none;
+  padding-block: 16px;
+}
+.hyp-portal .hyr-diff p { margin-block: 0 16px; }
+.hyp-portal .hyr-grade-form label { min-inline-size: 0; }
+.hyp-portal .hyr-grade-form select { min-inline-size: 0; max-inline-size: 100%; }
+.hyp-portal .hyr-notice dl {
+  margin-block: 24px;
+  display: grid;
+  gap: 20px var(--hy-gap);
+}
+.hyp-portal .hyr-notice dl > div { border-block-start: 1px solid currentColor; padding-block-start: 12px; }
+.hyp-portal .hyr-notice dt { font-size: 1rem; }
+.hyp-portal .hyr-notice dd { margin-block-start: 8px; font-weight: 650; }
+
+/* An editorial route and its index, in natural reading order, not a player. */
+.hyp-portal .hyr-route-index h2 { font: 650 var(--hyp-index)/1.5 var(--hy-heading); }
+.hyp-portal .hyr-route-index ol { margin-block-start: 16px; border-block-end: 1px solid var(--hyp-line); }
+.hyp-portal .hyr-route-index a {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding-block: 16px;
+  border-block-start: 1px solid var(--hyp-line);
+}
+.hyp-portal .hyr-route-body > section {
+  padding-block: 32px;
+  border-block-start: 1px solid var(--hyp-line);
+}
+.hyp-portal .hyr-route-body > section:target, .hyp-portal .hyr-route-index:target {
+  border-block-start: 3px solid currentColor;
+}
+.hyp-portal .hyr-route-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--hyp-line);
+}
+.hyp-portal .hyr-route-nav a, .hyp-portal .hyr-grade-form a {
+  text-decoration: underline;
+  font-size: 1rem;
+}
+@media (hover:hover) {
+  .hyp-portal .hyr-grades .hyp-spec table[data-comparison="2"]:has(tr > :nth-child(3):hover) tr > :nth-child(3),
+  .hyp-portal .hyr-grades .hyp-spec table[data-comparison="2"]:has(tr > :nth-child(4):hover) tr > :nth-child(4) {
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: .25em;
+  }
+}
+@media (max-width: 767px) {
+  .hyp-portal .hyr-lines > li > :is(a, div) { flex-wrap: wrap; gap: 8px 12px; }
+  /* The label and action get full lines rather than dividing a narrow viewport
+     between two independently translated strings. */
+  .hyp-portal .hyr-lines > li > :is(a, div):has(> .hyr-row-meta) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hyp-portal .hyr-archive .hyr-lines > li > a > .hyr-number:first-child { flex: 1 1 100%; }
+  .hyp-portal .hyr-route-nav { display: grid; }
+  .hyp-portal .hyr-cover:has(img) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    align-items: center;
+  }
+  .hyp-portal .hyr-grades .hyp-spec :is(th,td) { padding: 12px 6px; }
+  .hyp-portal .hyr-grades .hyp-spec table[data-comparison="2"] thead th:first-child {
+    inline-size: 42%;
+  }
+  .hyp-portal .hyr-grades .hyp-spec .hyp-folded { margin-block-start: .5rem; }
+}
+@media (max-width: 359px) {
+  .hyp-portal .hyr-cover:has(img) { grid-template-columns: minmax(0, 1fr); }
+  .hyp-portal .hyr-route-nav { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 768px) {
+  .hyp-portal .hyr-years .hyp-search { display: none; }
+  .hyp-portal .hyr-years nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+  .hyp-portal .hyr-spread > .hyr-cover { grid-area: 1 / 1 / 2 / span 3; }
+  .hyp-portal .hyr-spread > .hyr-copy { grid-area: 1 / 4 / 2 / -1; }
+  .hyp-portal .hyr-notice dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hyp-portal .hyr-route-index { grid-column: span 2; }
+  .hyp-portal .hyr-route-body { grid-column: span 6; }
+  .hyp-portal .hyr-route-body > section { padding-block: 40px; }
+}
+@media (min-width: 1200px) {
+  .hyp-portal .hyr-spread > .hyr-cover { grid-column: 1 / span 4; }
+  .hyp-portal .hyr-index > h2 { grid-column: span 4; }
+  .hyp-portal .hyr-spread > .hyr-copy { grid-column: 6 / -1; }
+  .hyp-portal .hyr-index > .hyr-lines { grid-column: span 8; }
+  .hyp-portal .hyr-route-index { grid-column: span 2; }
+  .hyp-portal .hyr-route-body { grid-column: span 10; }
+  .hyp-portal .hyr-route-body > section { padding-block: 48px; }
+}
+@media (forced-colors: active) {
+  .hyp-portal .hyr-section :focus-visible { outline-color: Highlight; }
+  .hyp-portal .hyr-grades-key span:target { border-block-start-color: Highlight; }
+}

@@ -1,3 +1,4 @@
+import { indexRedirect, removeRedirect } from '../lib/builder/hooks'
 import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook,
@@ -25,6 +26,7 @@ export const Redirects: CollectionConfig = {
     delete: tenantScopedWrite({ allowEditor: false }),
   },
   hooks: {
+    afterChange: [indexRedirect], afterDelete: [removeRedirect],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [

@@ -1,7 +1,8 @@
+import { BuilderRecords } from './collections/BuilderRecords'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildConfig } from 'payload'
-import { sqliteAdapter } from '@payloadcms/db-sqlite'
+import { portalSqliteAdapter } from './lib/database/portal-sqlite'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { zh } from '@payloadcms/translations/languages/zh'
 import { en } from '@payloadcms/translations/languages/en'
@@ -86,16 +87,18 @@ export default buildConfig({
     Redirects,
     Media,
     Users,
+    ...BuilderRecords,
   ],
   editor: lexicalEditor(),
   secret: runtime.secret,
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
-  db: sqliteAdapter({
+  db: portalSqliteAdapter({
+    transactionOptions: { behavior: 'immediate' },
     migrationDir: path.resolve(dirname, 'migrations'),
     push: runtime.profile === 'development',
     client: { url: runtime.databaseUri },
-  }),
+  },runtime.databasePath,process.env),
   sharp,
 })

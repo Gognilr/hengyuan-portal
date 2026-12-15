@@ -1,20 +1,29 @@
+import '@/components/site/portal.css'
+import '@/components/site/roles/roles.css'
+import { IndustryProduct } from '@/components/site/roles'
+import { IndustrySlot } from '@/components/site/IndustrySlot'
+import { industryImage, readIndustryProduct } from '@/lib/site/industry-read'
+import { listHref } from '@/lib/site/routes'
+import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
+import { modulePresentation } from '@/lib/design/module-presentation'
+import { usesComparison } from '@/lib/builder/legacy'
 import {OriginalDownload} from '@/components/OriginalDownload'
 import React from 'react'
 import {PriceTrendChart} from '@/components/IndustrialCharts'
-import {publicMaterial} from '@/components/pilot/materials'
+import {gradeChoices, publicMaterial} from '@/components/pilot/materials'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { ArrowLeft, CheckCircle2, Download, FileText, Package, ShieldCheck } from 'lucide-react'
 import {
   formatDateStr,
-  getAllSites,
+  siteSwitches, getAllSites,
   getProductBySlug,
   getSiteBySlug,
   getSitePrices,
   parseLocale,
 } from '@/lib/portal-data'
-import { getThemeTokens, resolveMediaUrl, resolveSiteHref } from '@/lib/themes'
+import { getThemeTokens, resolveMediaUrl } from '@/lib/themes'
 import { SiteHeader } from '@/components/SiteHeader'
 import { SubpageHero } from '@/components/SubpageHero'
 import { MaterialWorkbench } from '@/components/pilot/MaterialWorkbench'
@@ -29,13 +38,13 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ slug: string; productSlug: string }>
-  searchParams: Promise<{ lang?: string; use?: string; app?:string; q?: string; grade?: string | string[] }>
+  searchParams: Promise<{ lang?: string; category?:string; page?:string; use?: string; app?:string; q?: string; grade?: string | string[] }>
 }): Promise<Metadata> {
   const { slug, productSlug } = await params
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site) return { title: '产品详情' }
+  if (!site || !site.enabledModules.products) return { title: '产品详情' }
   const product = await getProductBySlug(site.id, productSlug, lang)
   if (!product) return { title: site.shortName }
   return {
@@ -49,32 +58,35 @@ export default async function ProductDetailPage({
   searchParams,
 }: {
   params: Promise<{ slug: string; productSlug: string }>
-  searchParams: Promise<{ lang?: string; use?: string; app?:string; q?: string; grade?: string | string[] }>
+  searchParams: Promise<{ lang?: string; category?:string; page?:string; use?: string; app?:string; q?: string; grade?: string | string[] }>
 }) {
   const { slug, productSlug } = await params
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
 
-  const [site, allSites] = await Promise.all([
-    getSiteBySlug(slug, lang),
-    getAllSites(lang),
-  ])
-  if (!site) notFound()
+  const site = await getSiteBySlug(slug, lang)
+  if (!site || !site.enabledModules.products) notFound()
 
   const [product, pricesData] = await Promise.all([
     getProductBySlug(site.id, productSlug, lang),
-    getSitePrices(site.id, lang),
+    site.enabledModules.prices ? getSitePrices(site.id, lang) : { active: [], archived: [] },
   ])
   if (!product) notFound()
 
-  const tokens = getThemeTokens(site.theme)
+  const presentation = modulePresentation(site)
+  const tokens = presentation ?? getThemeTokens(site.theme)
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
 
-  const imgSrc = resolveMediaUrl(product.image, product.imageUrl)
+  const imgSrc = site.designVersion === 'v1'
+    ? industryImage(site, product.image) : resolveMediaUrl(product.image, product.imageUrl)
   const grades: any[] = product.grades || []
-  const specMatrix: any[] = product.specMatrix || []
+  // Keep positional and keyed data separate. Neither the current ordering nor
+  // a rendered label may serve as proof for reassigning a historical value.
+  const allRows: any[] = product.specMatrix || []
+  const specMatrix = allRows.filter(row=>row.valueMode==null || row.valueMode==='gradeValues')
+  const historicalMaterial = publicMaterial({...product,specMatrix})
   const applications: any[] = product.applications || []
   const highlights: any[] = product.highlights || []
 
@@ -83,24 +95,74 @@ export default async function ProductDetailPage({
     return String(pid) === String(product.id)
   })
 
-  if (site.slug === 'hytcl') return <div>
-    <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={false}/>
-    <main><MaterialWorkbench site={site} lang={lang} product={publicMaterial(product)} initialUse={typeof sp.use==='string'?sp.use:''} initialQuery={typeof sp.q==='string'?sp.q:''}
-      applicationId={typeof sp.app==='string'?sp.app:''} initialGrades={Array.isArray(sp.grade)?sp.grade:sp.grade?[sp.grade]:[]}
+  const requested = Array.isArray(sp.grade) ? sp.grade : sp.grade ? [sp.grade] : []
+  const selected = gradeChoices(publicMaterial(product),requested)
+  const backHref = listHref(site.slug,'products',lang,{...sp,grade:selected}) + '#product-' + product.id
+  // Preserve the distinction between no grade filter and an invalid-only
+  // filter. The keyed projector validates requests against the re-read snapshot.
+  const industry = await readIndustryProduct(site,product,lang,requested)
+  // A server-rendered keyed table owns all grade selection, including any
+  // read-only historical rows displayed alongside it. Never infer a migration.
+  const controlledGrades = industry?.table.state === 'ready'
+    ? industry.table.columns.map(g=>g.gradeCode) : undefined
+  const allowInquiry = site.designVersion !== 'v1' && site.enabledModules.inquiries === true
+  const details = industry && <IndustrySlot site={site} lang={lang}><IndustryProduct lang={lang} {...industry}
+    filters={{q:sp.q,category:sp.category,page:sp.page,use:sp.use,app:sp.app,grade:requested}}/></IndustrySlot>
+  const path = '/products/' + product.slug
+  const detail = { id: product.id, revision: product.updatedAt, filters: { ...sp, grade: selected } }
+  if (usesComparison(site)) {
+    const material = <MaterialWorkbench backHref={backHref} industry={details} controlledGrades={controlledGrades} site={{
+      id:site.id,slug:site.slug,theme:site.theme,shortName:site.shortName,
+      enabledModules:{inquiries:allowInquiry},contact:allowInquiry?site.contact:undefined,
+    }} lang={lang} product={historicalMaterial} initialUse={typeof sp.use==='string'?sp.use:''} initialQuery={typeof sp.q==='string'?sp.q:''}
+      applicationId={typeof sp.app==='string'?sp.app:''} initialGrades={selected}
       approvedPrices={site.enabledModules?.prices!==false && relatedPrices.length>0 ? <section aria-label={lang==='en'?'Approved price records':'核准报价记录'}><PriceTrendChart prices={[...relatedPrices,...pricesData.archived.filter((pr)=>String(typeof pr.product==='object'&&pr.product!==null?pr.product.id:pr.product)===String(product.id))]} theme={site.theme} lang={lang}/></section>:null}
-      document={<OriginalDownload row={product} endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}/></main>
-    <SiteFooter site={site} allSites={allSites} lang={lang}/>
-  </div>
+      document={<OriginalDownload row={product} endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}/>
+    if (site.designVersion === 'v1') {
+      return <PublicModuleFrame site={site} lang={lang} path={path} detail={detail}>{material}</PublicModuleFrame>
+    }
+    const legacySites = siteSwitches(site, await getAllSites(lang))
+    return <div>
+      <SiteHeader site={site} allSites={legacySites} lang={lang} overlayHero={false}/>
+      <main>{material}</main>
+      <SiteFooter site={site} allSites={legacySites} lang={lang}/>
+    </div>
+  }
   const defaultInterest = `${product.name}${grades[0]?.gradeCode ? ` · ${grades[0].gradeCode}` : ''}`
 
-  return (
+  // Newly designed sites use text as the fallback; do not leave a framed,
+  // empty image slot or introduce artwork that was never approved.
+  const textOnly = site.designVersion === 'v1' && !imgSrc
+  const tdsTitle = product.tdsTitle || (site.designVersion === 'v1'
+    ? [product.seriesCode, lang === 'en' ? 'Technical data sheet (TDS)' : 'TDS 技术数据手册'].filter(Boolean).join(' · ')
+    : `${product.seriesCode} TDS 技术数据手册`)
+  const dataSheet = (
     <div
-      className="min-h-screen"
-      style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}
+      className={(textOnly ? '' : 'mt-6 ') + 'border p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4'}
+      style={{
+        borderColor: borderCol,
+        backgroundColor: isDark ? tokens.surfaceDarkAlt : tokens.surfaceLightAlt,
+      }}
     >
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero />
+      <div className="flex items-start gap-3.5">
+        <FileText
+          className="h-6 w-6 shrink-0 mt-0.5"
+          style={{ color: isDark ? tokens.accent : tokens.primary }}
+        />
+        <div className="min-w-0 break-words text-[14px] font-bold">{tdsTitle}</div>
+      </div>
+      <OriginalDownload row={product} endpoint={`/api/tds/${encodeURIComponent(product.slug)}`} siteSlug={site.slug} lang={lang} />
+    </div>
+  )
 
-      <main>
+  return (
+    <PublicModuleFrame site={site} lang={lang} path={path} detail={detail}
+      publicHeading={{
+        title: product.name, summary: product.subtitle || product.summary,
+        eyebrow: [product.seriesCode, product.standardCode].filter(Boolean).join(' · '),
+        crumbs: [{ label: lang === 'en' ? 'Products' : '产品中心', href: backHref }],
+      }}
+      legacyHero={
         <SubpageHero
           site={site}
           lang={lang}
@@ -111,24 +173,25 @@ export default async function ProductDetailPage({
           breadcrumbs={[
             {
               label: lang === 'en' ? 'Products' : '产品中心',
-              href: resolveSiteHref(site.slug, '/products', lang),
+              href: backHref,
             },
             { label: product.seriesCode || product.name },
           ]}
         />
+      }>
 
         {/* 产品概览与主图双栏 */}
         <section
           className="py-16 lg:py-24 border-b"
           style={{
-            backgroundColor: isDark ? tokens.surfaceDark : '#FFFFFF',
+            backgroundColor: presentation ? tokens.pageBg : isDark ? tokens.surfaceDark : '#FFFFFF',
             borderColor: borderCol,
           }}
         >
           <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
             <div className="mb-8">
               <Link
-                href={resolveSiteHref(site.slug, '/products', lang)}
+                href={backHref}
                 className="inline-flex items-center gap-2 text-[13px] font-semibold hover:opacity-100 opacity-75"
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -136,41 +199,19 @@ export default async function ProductDetailPage({
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-              <div className="lg:col-span-6">
+            <div className={'grid grid-cols-1 gap-12 items-start ' + (textOnly ? 'max-w-4xl' : 'lg:grid-cols-12')}>
+              {!textOnly && <div className="lg:col-span-6">
                 <div
                   className="relative aspect-[16/10] w-full overflow-hidden border"
                   style={{ borderColor: borderCol }}
                 >
-                  <img src={imgSrc} alt={product.name} className="h-full w-full object-cover" />
+                  {imgSrc && <img src={imgSrc} alt={product.name} className="h-full w-full object-cover" />}
                 </div>
 
-                {/* 技术资料下载盒 */}
-                <div
-                  className="mt-6 border p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                  style={{
-                    borderColor: borderCol,
-                    backgroundColor: isDark ? tokens.surfaceDarkAlt : tokens.surfaceLightAlt,
-                  }}
-                >
-                  <div className="flex items-start gap-3.5">
-                    <FileText
-                      className="h-6 w-6 shrink-0 mt-0.5"
-                      style={{ color: isDark ? tokens.accent : tokens.primary }}
-                    />
-                    <div>
-                      <div className="text-[14px] font-bold">
-                        {product.tdsTitle || `${product.seriesCode} TDS 技术数据手册`}
-                      </div>
-                      <div className="mt-1 text-[12px] font-mono" style={{ color: mutedText }}>
-                        </div>
-                    </div>
-                  </div>
-                  <OriginalDownload row={product} endpoint={`/api/tds/${encodeURIComponent(product.slug)}`} siteSlug={site.slug} lang={lang} />
-                </div>
-              </div>
+                {dataSheet}
+              </div>}
 
-              <div className="lg:col-span-6 space-y-8">
+              <div className={textOnly ? 'min-w-0 space-y-8' : 'lg:col-span-6 space-y-8'}>
                 <div>
                   <div
                     className="text-[12px] font-semibold uppercase tracking-[0.2em] mb-3"
@@ -178,7 +219,7 @@ export default async function ProductDetailPage({
                   >
                     {lang === 'en' ? 'TECHNICAL OVERVIEW' : '产品技术概述'}
                   </div>
-                  <p className="text-[15px] leading-[1.85]" style={{ color: isDark ? '#CBD5E1' : '#334155' }}>
+                  <p className="text-[15px] leading-[1.85]" style={{ color: presentation ? tokens.pageText : isDark ? '#CBD5E1' : '#334155' }}>
                     {product.summary}
                   </p>
                 </div>
@@ -235,12 +276,14 @@ export default async function ProductDetailPage({
                   </div>
                 )}
 
+                {textOnly && dataSheet}
+
                 <div className="flex flex-wrap items-center gap-4 pt-2">
-                  <ProductGradeInquiryButton
+                  {allowInquiry && <ProductGradeInquiryButton
                     productInterest={defaultInterest}
                     label={lang === 'en' ? 'Request Sample & Quotation' : '一键带入此产品询价 / 申样'}
                     primaryColor={tokens.primary}
-                  />
+                  />}
                   {product.standardCode && (
                     <span
                       className="inline-flex items-center gap-1.5 text-[12px] font-mono"
@@ -257,7 +300,8 @@ export default async function ProductDetailPage({
           </div>
         </section>
 
-        {/* 多牌号技术参数对比矩阵表（深浅主题完全一致） */}
+        {details}
+        {/* 旧行保留原顺序读法；按码的新行仅由上方受控表格读。 */}
         {specMatrix.length > 0 && (
           <section
             className="py-20 lg:py-24 border-b"
@@ -285,11 +329,11 @@ export default async function ProductDetailPage({
                     {lang === 'en' ? 'Typical Technical Specifications by Grade' : '各牌号技术参数对照表'}
                   </h2>
                 </div>
-                <p className="text-[13px]" style={{ color: mutedText }}>
+                {allowInquiry && <p className="text-[13px]" style={{ color: mutedText }}>
                   {lang === 'en'
                     ? 'Click any grade column button below to prefill your inquiry form.'
                     : '点击任意牌号列中的「询此牌号」按钮，即可自动带入下方商务询价表单。'}
-                </p>
+                </p>}
               </div>
 
               <div
@@ -300,6 +344,9 @@ export default async function ProductDetailPage({
                 }}
               >
                 <table className="w-full text-left border-collapse">
+                  {controlledGrades && <caption>{lang === 'en'
+                    ? 'Legacy rows in original column order. Grade-code mapping is pending review.'
+                    : '历史指标按原列序展示，牌号编码映射待核实。'}</caption>}
                   <thead>
                     <tr
                       className="text-white"
@@ -380,7 +427,7 @@ export default async function ProductDetailPage({
                       </tr>
                     ))}
 
-                    <tr
+                    {allowInquiry && <tr
                       className="border-t-2"
                       style={{
                         borderColor: borderCol,
@@ -408,7 +455,7 @@ export default async function ProductDetailPage({
                           />
                         </td>
                       ))}
-                    </tr>
+                    </tr>}
                   </tbody>
                 </table>
               </div>
@@ -480,7 +527,7 @@ export default async function ProductDetailPage({
           </section>
         )}
 
-        {site.enabledModules?.inquiries !== false && (
+        {allowInquiry && (
           <InquirySection
             site={site}
             lang={lang}
@@ -488,9 +535,6 @@ export default async function ProductDetailPage({
             sourcePage={`/sites/${site.slug}/products/${product.slug}`}
           />
         )}
-      </main>
-
-      <SiteFooter site={site} allSites={allSites} lang={lang} />
-    </div>
+    </PublicModuleFrame>
   )
 }

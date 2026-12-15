@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react'
 import { Award, CheckCircle2, Clock, Search, ShieldCheck } from 'lucide-react'
 import { getThemeTokens } from '@/lib/themes'
+import type { ModulePresentation } from '@/lib/design/module-presentation'
 import { formatDateStr, type LocaleCode } from '@/lib/format'
 
 const CERT_CATS: Record<string, { zh: string; en: string }> = {
@@ -16,12 +17,14 @@ export function CertificatesClient({
   site,
   certificates,
   lang,
+  presentation,
 }: {
   site: any
   certificates: any[]
   lang: LocaleCode
+  presentation?: ModulePresentation
 }) {
-  const tokens = getThemeTokens(site.theme)
+  const tokens = presentation ?? getThemeTokens(site.theme)
   const isDark = tokens.isDarkBase
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
@@ -59,10 +62,10 @@ export function CertificatesClient({
               style={{
                 backgroundColor: cat === 'all' ? tokens.primary : 'transparent',
                 borderColor: cat === 'all' ? tokens.primary : borderCol,
-                color: cat === 'all' ? '#FFFFFF' : mutedText,
+                color: cat === 'all' ? presentation?.onAction ?? '#FFFFFF' : mutedText,
               }}
             >
-              {lang === 'en' ? `All (${certificates.length})` : `全部有效资质 (${certificates.length})`}
+              {lang === 'en' ? `All (${certificates.length})` : (presentation ? '全部公开资料' : '全部有效资质') + ' (' + certificates.length + ')'}
             </button>
             {Object.entries(CERT_CATS).map(([key, label]) => {
               const active = cat === key
@@ -75,7 +78,7 @@ export function CertificatesClient({
                   style={{
                     backgroundColor: active ? tokens.primary : 'transparent',
                     borderColor: active ? tokens.primary : borderCol,
-                    color: active ? '#FFFFFF' : mutedText,
+                    color: active ? presentation?.onAction ?? '#FFFFFF' : mutedText,
                   }}
                 >
                   {lang === 'en' ? label.en : label.zh}
@@ -104,6 +107,11 @@ export function CertificatesClient({
           className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 border-t border-l"
           style={{ borderColor: borderCol }}
         >
+          {presentation && !filtered.length && <p role="status">
+            {certificates.length
+              ? (lang === 'en' ? 'No certificates match your filters.' : '暂无符合筛选条件的证书。')
+              : (lang === 'en' ? 'No certificates are available in this language.' : '当前语言暂无可查证书。')}
+          </p>}
           {filtered.map((cert) => {
             const catMeta = CERT_CATS[cert.category] || CERT_CATS.system
             return (
@@ -147,7 +155,7 @@ export function CertificatesClient({
 
                   <div
                     className="inline-block mb-3 font-mono text-[12px] font-bold px-2.5 py-1 text-white"
-                    style={{ backgroundColor: tokens.primary }}
+                    style={{ backgroundColor: tokens.primary, color: presentation?.onAction }}
                   >
                     {cert.certCode}
                   </div>

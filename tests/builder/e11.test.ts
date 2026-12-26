@@ -1,5 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import type { Actor } from '../../src/access/current'
+import { fullGrant } from '../../src/access/policy'
+import { sameDirectory } from '../../src/lib/builder/legacy'
 import { appearanceConflict, appearanceConflicts, operationSummary, restoreAppearance } from '../../src/lib/builder/operation-scope'
 import { directoryPage, memberTargets, newsPage, productPage } from '../../src/lib/site/operation-lists'
 import { CommandError } from '../../src/lib/builder/command-utils'
@@ -18,22 +21,47 @@ test('T11-1 directory and member switch are separate projections', () => {
   const candidates = [source, peer, other, { ...peer, listed: false }, { ...peer, slug: 'two?q=x' },
     { ...peer, siteStatus: 'paused' }, { ...peer, _status: 'draft' }]
   assert.deepEqual(directoryPage(candidates, '1', 'en').docs.map(row => row.id), [1, 2, 3])
-  assert.deepEqual(memberTargets(source, candidates, 'en'), [
+  const destinations = [
     { id: 2, name: '第二站', shortName: '第二站', slug: 'two', href: '/sites/two?lang=en' },
-  ])
-  assert.equal(memberTargets(source, [{ ...peer, enabledModules: {} }], 'en')[0].href, '/sites/two')
-  assert.equal(memberTargets(source, [peer], 'en&preview=x')[0].href, '/sites/two')
+  ]
+  assert.deepEqual(directoryPage(candidates,'1','en').docs.filter(row => row.id === peer.id), destinations)
+  assert.equal(directoryPage([{ ...peer, enabledModules: {} }], '1', 'en').docs[0].href, '/sites/two')
+  assert.equal(directoryPage([peer], '1', 'en&preview=x').docs[0].href, '/sites/two')
+  assert.ok(sameDirectory(source, peer))
+  assert.ok(!sameDirectory(source, other))
+  assert.deepEqual(memberTargets(source, candidates, 'en'), [])
   assert.deepEqual(memberTargets({ ...source, listed: false }, [peer], 'en'), [])
   assert.deepEqual(memberTargets(other, [peer], 'en'), [])
+  // Only ungrouped legacy sites retain the implicit member switch.
+  const oldSource = { ...source, designVersion: 'legacy', directoryGroup: null }
+  const oldPeer = { ...peer, designVersion: 'legacy', directoryGroup: null }
+  assert.deepEqual(memberTargets(oldSource, [oldSource, oldPeer, other, peer,
+    { ...oldPeer, listed: false }, { ...oldPeer, directoryGroup: 'g' }, { ...oldPeer, slug: 'two?q=x' },
+    { ...oldPeer, siteStatus: 'paused' }, { ...oldPeer, _status: 'draft' }], 'en'), destinations)
+  assert.equal(memberTargets(oldSource, [{ ...oldPeer, enabledModules: { bilingual: false } }], 'en')[0].href, '/sites/two')
+  assert.equal(memberTargets(oldSource, [oldPeer], 'en&preview=x')[0].href, '/sites/two')
+  assert.deepEqual(memberTargets({ ...oldSource, listed: false }, [oldPeer], 'en'), [])
 })
 
 test('T11-2 re-evaluate all seven roles and revoked site membership', () => {
   for (const role of ['super_admin', 'site_admin', 'site_editor', 'business', 'hr', 'compliance', 'procurement']) {
     const user = { id: 1, role, sites: [1] }
-    assert.equal(canWriteSite(user, 1, 'site'), ['super_admin','site_admin'].includes(role))
-    assert.equal(canWriteSite(user, 1, 'page'), ['super_admin','site_admin','site_editor'].includes(role))
-    assert.equal(canWriteSite(user, 2, 'page'), role === 'super_admin')
-    assert.equal(canWriteSite({ ...user, sites: [] }, 1, 'page'), role === 'super_admin')
+    assert.equal(canWriteSite(user, 1, 'site'), role === 'site_admin')
+    assert.equal(canWriteSite(user, 1, 'page'), ['site_admin','site_editor'].includes(role))
+    for (const kind of ['site','page'] as const) {
+      assert.equal(canWriteSite(user, 2, kind), false)
+      assert.equal(canWriteSite({ ...user, sites: [] }, 1, kind), false)
+      assert.equal(canWriteSite({ ...user, accessPolicy: { version: 1, frozen: false, grants: [] } }, 1, kind), false)
+    }
+  }
+  const platform = fullGrant('create','creator')
+  const founder = { id: 1, role: 'super_admin', sites: [1], accessPolicy: { version: 1, frozen: false,
+    grants: [platform, fullGrant('manage','site_admin',1), fullGrant('edit','site_editor',1,'pages')] } }
+  const revoked = { ...founder, accessPolicy: { version: 2, frozen: false, grants: [platform] } }
+  for (const kind of ['site','page'] as const) {
+    assert.ok(canWriteSite(founder, 1, kind))
+    assert.ok(!canWriteSite(founder, 2, kind))
+    assert.ok(!canWriteSite(revoked, 1, kind))
   }
   assert.equal(canWriteSite(null, 1, 'site'), false)
 })
@@ -88,16 +116,29 @@ test('Filter the entire eligible set before paging, including beyond former caps
   assert.deepEqual(newsPage({ ...source, enabledModules: {} }, posts, 'all', '1').docs, [])
 })
 
-test('T02-5/T11-2 only a real users super admin can maintain a strictly scoped directory draft', () => {
-  for (const role of ['site_admin', 'site_editor', 'business', 'hr', 'compliance', 'procurement']) {
-    const actor = { role, collection: 'users', id: 1, sites: [1] } as Parameters<typeof requireDirectoryOperator>[0]['user']
-    assert.throws(() => requireDirectoryOperator({ user: actor }),
+test('T02-5/T11-2 directory drafts require both platform directory and target site configuration grants', () => {
+  const admin: Actor = { id: 1, role: 'super_admin', collection: 'users', sites: [1],
+    displayName: '目录测试', email: 'directory@example.invalid',
+    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }
+  for (const role of ['super_admin', 'site_admin', 'site_editor', 'business', 'hr', 'compliance', 'procurement'] as const) {
+    assert.throws(() => requireDirectoryOperator({ user: { ...admin, role } }, '1'),
       (error: unknown) => error instanceof CommandError && error.code === 'DENIED')
   }
-  assert.throws(() => requireDirectoryOperator({ user: null }),
+  assert.throws(() => requireDirectoryOperator({ user: null }, '1'),
     (error: unknown) => error instanceof CommandError && error.code === 'LOGIN')
-  const admin = { role: 'super_admin', collection: 'users', id: 1 } as Parameters<typeof requireDirectoryOperator>[0]['user']
-  assert.doesNotThrow(() => requireDirectoryOperator({ user: admin }))
+  const directory = fullGrant('directory','directory')
+  const configure = fullGrant('configure','site_admin',1,'sites')
+  const operator: Actor = { ...admin, accessPolicy: { version: 1, frozen: false, grants: [directory,configure] } }
+  assert.doesNotThrow(() => requireDirectoryOperator({ user: operator }, '1'))
+  for (const site of [undefined, '2']) {
+    assert.throws(() => requireDirectoryOperator({ user: operator }, site),
+      (error: unknown) => error instanceof CommandError && error.code === 'DENIED')
+  }
+  for (const grants of [[directory], [configure], []]) {
+    const revoked: Actor = { ...operator, accessPolicy: { version: 2, frozen: false, grants } }
+    assert.throws(() => requireDirectoryOperator({ user: revoked }, '1'),
+      (error: unknown) => error instanceof CommandError && error.code === 'DENIED')
+  }
   assert.deepEqual(directoryChanges({ listed: false, directoryGroup: null }), { listed: false, directoryGroup: null })
   assert.deepEqual(directoryChanges({ listed: true, directoryGroup: 'group-02' }), { listed: true, directoryGroup: 'group-02' })
   for (const bad of [{}, { listed: 'false', directoryGroup: null }, { listed: true },

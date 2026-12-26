@@ -7,11 +7,12 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { checkTarget, snapshot, sqliteFixture, trace } from './sqlite-fixture'
 import { industryPlans } from './industry/plans'
+import type { GrantInput } from '../../src/access/account-contract'
 import type { SitePlanV1 } from '../../src/lib/builder/site-plan-contract'
 import { parseSitePlan } from '../../src/lib/builder/site-plan-contract'
 import { gradeChoices } from '../../src/components/pilot/materials'
 import { materialGradeTable } from '../../src/lib/site/materials/grade-matrix'
-import { usesComparison } from '../../src/lib/builder/legacy'
+import { sameDirectory, usesComparison } from '../../src/lib/builder/legacy'
 
 function nativeFixtureEnvironment() {
   const root = process.env.E12_NATIVE_SQLITE_ROOT
@@ -27,8 +28,8 @@ function nativeFixtureEnvironment() {
 }
 
 type Target = { kind: 'site' | 'page'; id: string }
-type SiteReceipt = { siteId: string; pageIds: Record<string, string>; revision: number; state: string }
-type StudioPage = { revision: number; fields: { title: string; slug: string; layout: Record<string, unknown>[] } }
+type SiteReceipt = { siteId: string; enterpriseId: string; pageIds: Record<string, string>; revision: number; state: string }
+type StudioPage = { revision: number; imageBasis: string; fields: { title: string; slug: string; layout: Record<string, unknown>[] } }
 const forbidden = /恒源|瑞来|hyshjt|hytcl|sdrlxc/i
 
 await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
@@ -57,9 +58,10 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
     console.log('E12_NATIVE_E05_INIT_DRIVER_READY')
   }
 
-  const { getPayload } = await import('payload')
+  const { createLocalReq, getPayload } = await import('payload')
   const { default: config } = await import('../../src/payload.config')
   const { initializeFirstAdmin } = await import('../../src/lib/builder/first-user')
+  const { accountView, changeAccount } = await import('../../src/access/accounts')
   const { resolvePublicSite } = await import('../../src/access/publicSite')
   const http = await import('../../src/app/(frontend)/api/builder/v1/[...segments]/route')
   const db = await getPayload({ config })
@@ -90,23 +92,68 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
   }
 
   async function login(email: string) {
-    const { token, user } = await db.login({ collection: 'users', data: { email, password } })
+    const { token, user: signedIn } = await db.login({ collection: 'users', data: { email, password } })
     assert.ok(token)
-    assert.ok(user, 'isolated login must return the authenticated user')
-    const begin = await browser(token)('GET', 'sites')
-    assert.equal(begin.status, 200)
-    assert.equal(begin.body.actorId, String(user.id))
-    assert.equal(begin.body.role, user.role)
-    assert.match(begin.body.sessionScope, /^[A-Za-z0-9_-]{43}$/)
-    return { send: browser(token, begin.body.sessionScope), sites: begin.body.sites, token, user }
+    assert.ok(signedIn, 'isolated login must return the authenticated user')
+    const { user } = await db.auth({ headers: new Headers({ authorization: 'JWT ' + token }) })
+    assert.ok(user && user.collection === 'users' && '_sid' in user && user._sid)
+    assert.equal(user.id, signedIn.id)
+    const refresh = async () => {
+      const begin = await browser(token)('GET', 'sites')
+      assert.equal(begin.status, 200)
+      assert.equal(begin.body.actorId, String(signedIn.id))
+      assert.equal(begin.body.role, signedIn.role)
+      assert.match(begin.body.sessionScope, /^[A-Za-z0-9_-]{43}$/)
+      return { send: browser(token, begin.body.sessionScope), sessionScope: begin.body.sessionScope,
+        sites: begin.body.sites, managedSites: begin.body.managedSites }
+    }
+    return { ...await refresh(), refresh, token, user }
   }
 
   const platform = await login('founder@example.invalid')
+  assert.deepEqual(platform.sites, [])
+  async function inviteEditor(email: string, displayName: string, siteId: string, layoutPageId?: string) {
+    const invited = await db.create({ collection: 'users', user: platform.user, overrideAccess: false,
+      data: { email, password, displayName, role: 'site_editor' } })
+    const local = () => createLocalReq({ user: platform.user, fallbackLocale: false }, db)
+    const target = async () => {
+      const view = await accountView(await local())
+      const account = view.accounts.find(row => row.id === invited.id)
+      assert.ok(view.manage && account && !account.frozen)
+      return { account, sessionScope: view.sessionScope }
+    }
+    const pages = { site: Number(siteId), resource: 'pages' as const }
+    const grants: GrantInput[] = [{ ...pages, duty: 'site_editor', actions: ['read','edit'] }]
+    if (layoutPageId) grants.push({ ...pages, duty: 'designer', actions: ['arrange'], objectId: Number(layoutPageId) })
+    let current = await target()
+    assert.deepEqual(current.account.grants, [])
+    for (const grant of grants) {
+      const result = await changeAccount(await local(), { action: 'bind', sessionScope: current.sessionScope,
+        target: invited.id, version: current.account.version, requestId: 'editor-' + invited.id + '-' + grant.duty,
+        reason: '隔离用例仅授权本站页面操作', grant })
+      assert.equal(result.ok, true)
+      current = await target()
+    }
+    assert.deepEqual(current.account.grants.map(({ id: _id, ...grant }) => grant), grants)
+    return login(email)
+  }
+
   async function create(plan: SitePlanV1): Promise<SiteReceipt> {
     const result = await platform.send('POST', 'sites', { requestId: 'create-' + plan.site.slug, plan })
     assert.equal(result.status, 201, JSON.stringify(result.body?.issues))
     assert.equal(result.body.state, 'ready')
     assert.equal(Object.keys(result.body.pageIds).length, 3)
+    assert.match(result.body.enterpriseId, /^[1-9]\d*$/)
+    // Founder grants change the session binding. A tab with the previous
+    // binding cannot continue using it for this site or the next creation.
+    assert.equal((await platform.send('GET', 'sites/' + result.body.siteId + '/pages/zh')).status, 403)
+    const next = await platform.refresh()
+    assert.notEqual(next.sessionScope, platform.sessionScope)
+    const owned = next.managedSites.find((row: { id: string }) => row.id === result.body.siteId)
+    assert.equal(owned?.enterpriseId, result.body.enterpriseId)
+    const created = next.sites.find((row: { id: string }) => row.id === result.body.siteId)
+    assert.ok(created?.permissions.configure && created.permissions.edit && created.permissions.first)
+    Object.assign(platform, next)
     assert.equal(await resolvePublicSite(db, { siteSlug: plan.site.slug }), null)
     return result.body as SiteReceipt
   }
@@ -136,6 +183,7 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
   const siteA = await create(plans.architecture)
   const siteB = await create(plans.precision)
   const siteC = await create(plans.consumer)
+  assert.equal(new Set([siteA.enterpriseId,siteB.enterpriseId,siteC.enterpriseId]).size, 3)
   const publicA = await publish(plans.architecture, siteA)
   assert.ok(publicA)
   assert.equal(await resolvePublicSite(db, { siteSlug: plans.precision.site.slug }, 'products'), null)
@@ -169,40 +217,66 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
     context: { publicSiteScope: Number(siteA.siteId) }, user: null, where: { id: { equals: sample.id } } })
   assert.equal(rows.docs.length, 0)
 
-  await db.create({ collection: 'users', user: platform.user, overrideAccess: false,
-    data: { email: 'editor@example.invalid', password, displayName: '第二位合成编辑',
-      role: 'site_editor', sites: [Number(siteC.siteId)] } })
-  const editor = await login('editor@example.invalid')
+  const editor = await inviteEditor('editor@example.invalid', '第二位合成编辑', siteC.siteId, siteC.pageIds.story)
   assert.deepEqual(editor.sites.map((row: { id: string }) => row.id), [siteC.siteId])
+  assert.equal(editor.sites[0].permissions.configure, false)
+  assert.equal(editor.sites[0].permissions.upload, false)
+  assert.equal(editor.sites[0].permissions.publish, false)
   assert.equal((await editor.send('GET', 'sites/' + siteA.siteId + '/pages/zh')).status, 404)
   const path = 'sites/' + siteC.siteId + '/pages/' + siteC.pageIds.story + '/zh'
   const before = await editor.send('GET', path)
   assert.equal(before.status, 200)
+  assert.equal(before.body.canArrange, true)
   const story = before.body as StudioPage
 
   const { default: sharp } = await import('sharp')
-  const media = []
+  const images = await import('../../src/app/(frontend)/api/builder/v1/sites/[siteId]/images/route')
+  const media: { mediaId: number; revision: number }[] = []
   for (const ordinal of [1, 2]) {
-    const file = join(temp, 'synthetic-' + ordinal + '.png')
-    await sharp({ create: { width: 2, height: 2, channels: 3,
-      background: ordinal === 1 ? '#354565' : '#654535' } }).png().toFile(file)
-    media.push(await db.create({ collection: 'media', filePath: file, user: platform.user, overrideAccess: false,
-      data: { site: Number(siteC.siteId), alt: '合成测试小图 ' + ordinal, visibility: 'public', purpose: 'editorial' } }))
+    const bytes = await sharp({ create: { width: 2, height: 2, channels: 3,
+      background: ordinal === 1 ? '#354565' : '#654535' } }).png().toBuffer()
+    const form = new FormData()
+    form.set('file', new Blob([Uint8Array.from(bytes)], { type: 'image/png' }), 'synthetic-' + ordinal + '.png')
+    form.set('requestId', 'upload-synthetic-' + ordinal)
+    form.set('locale', 'zh')
+    form.set('alt', '合成测试小图 ' + ordinal)
+    form.set('source', '本次隔离测试生成的纯色图')
+    form.set('license', '仅供本隔离站点的页面测试使用')
+    form.set('expiresAt', '')
+    const uploaded = await images.POST(new Request(origin + '/api/builder/v1/sites/' + siteC.siteId + '/images', {
+      method: 'POST', body: form, headers: { origin, authorization: 'JWT ' + platform.token,
+        'x-portal-action': 'builder', 'x-builder-session': platform.sessionScope },
+    }), { params: Promise.resolve({ siteId: siteC.siteId }) })
+    const receipt = await uploaded.json()
+    assert.equal(uploaded.status, 201, JSON.stringify(receipt.issues))
+    assert.equal(receipt.siteId, siteC.siteId)
+    assert.ok(Number.isSafeInteger(receipt.mediaId) && receipt.mediaId > 0)
+    assert.equal(receipt.revision, 1)
+    media.push(receipt)
   }
+  assert.notEqual(media[0].mediaId, media[1].mediaId)
   let rev = story.revision
+  let imageBasis = story.imageBasis
   for (const [i, image] of [...media, null].entries()) {
+    assert.match(imageBasis, /^[a-f0-9]{64}$/)
     const saved = await editor.send('PATCH', 'pages/' + siteC.pageIds.story + '/draft', {
-      requestId: 'test-media-' + i, locale: 'zh', baseRevision: rev,
+      requestId: 'test-media-' + i, locale: 'zh', baseRevision: rev, imageBasis,
       changes: { layout: [...story.fields.layout, ...(image ? [{ blockKey: 'photo', blockType: 'mediaFigure',
-        version: 1, variant: 'wide', hidden: false, media: image.id, alt: '合成测试小图' }] : [])] },
+        version: 1, variant: 'wide', hidden: false, alt: '合成测试小图',
+        imageSlots: [{ slot: 'media', scope: 'shared', device: 'common', media: image.mediaId, mediaVersion: image.revision }],
+      }] : [])] },
     })
     assert.equal(saved.status, 200, JSON.stringify(saved.body.issues))
     assert.equal(saved.body.revision, rev + 1)
     rev = saved.body.revision
     const savedPage = await editor.send('GET', path)
     assert.equal(savedPage.status, 200)
+    assert.equal(savedPage.body.revision, rev)
+    assert.equal(savedPage.body.imageBasis, saved.body.imageBasis)
+    imageBasis = savedPage.body.imageBasis
     assert.equal(savedPage.body.fields.title, story.fields.title)
     assert.equal(savedPage.body.fields.layout.some((b: { blockKey: string }) => b.blockKey === 'photo'), !!image)
+    assert.deepEqual(savedPage.body.images.map((row: { id: number }) => row.id), image ? [image.mediaId] : [])
   }
   assert.equal((await platform.send('PATCH', 'sites/' + siteC.siteId + '/draft', {
     requestId: 'test-theme-swap', baseRevision: siteC.revision,
@@ -240,6 +314,14 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
   assert.equal(replay.status, 200)
   assert.equal(replay.body.revision, dir.body.revision)
   assert.equal(replay.body.eventId, dir.body.eventId)
+  const receiptPath = 'requests/' + cmd.requestId
+  const receipt = await platform.send('GET', receiptPath)
+  assert.equal(receipt.status, 200)
+  assert.equal(receipt.body.state, 'ready')
+  assert.equal(receipt.body.revision, dir.body.revision)
+  assert.equal(receipt.body.eventId, dir.body.eventId)
+  assert.equal((await editor.send('GET', receiptPath)).status, 404)
+  assert.equal((await editor.send('PATCH', directoryPath, cmd)).status, 403)
   trace('same-key', { request: cmd.requestId, status: [dir.status, replay.status],
     revision: replay.body.revision, eventId: replay.body.eventId })
   assert.deepEqual(countsForReplay(), committed)
@@ -265,10 +347,7 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
   const lifecycle = await create(lifecyclePlan)
   const lifecyclePublic = await publish(lifecyclePlan, lifecycle)
   assert.ok(lifecyclePublic)
-  await db.create({ collection:'users', user:platform.user, overrideAccess:false,
-    data:{ email:'ordinary-editor@example.invalid', password, displayName:'合成普通页编辑',
-      role:'site_editor', sites:[Number(lifecycle.siteId)] } })
-  const lifecycleEditor = await login('ordinary-editor@example.invalid')
+  const lifecycleEditor = await inviteEditor('ordinary-editor@example.invalid', '合成普通页编辑', lifecycle.siteId)
   assert.deepEqual(lifecycleEditor.sites.map((row: { id: string }) => row.id), [lifecycle.siteId])
   const { getPublicSitePage } = await import('../../src/lib/site/queries')
   const { getAllSites, getSiteRedirect, siteSwitches } = await import('../../src/lib/portal-data')
@@ -325,10 +404,12 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
       assert.ok(await getPublicSitePage(slug, 'home', 'zh'), 'the original direct URL remains readable')
       const all = await getAllSites('zh')
       assert.equal(all.some(site=>site.slug === slug), current.listed === true)
-      assert.ok(all.some(site=>site.slug === lifecyclePlan.site.slug), 'real listed peer must exist')
-      const switches = siteSwitches(current, all)
-      assert.equal(switches.some((site:{ slug:string })=>site.slug === lifecyclePlan.site.slug),
+      const peer = all.find(site=>site.slug === lifecyclePlan.site.slug)
+      assert.ok(peer && String(peer.id) === lifecycle.siteId, 'real listed peer must exist')
+      assert.equal(sameDirectory(current, peer),
         current.listed === true && current.directoryGroup === peerDraft.directoryGroup)
+      // Matching a public directory group cannot grant a V1 cross-site link.
+      assert.deepEqual(siteSwitches(current, all), [])
       return current
     })
 }, run => {

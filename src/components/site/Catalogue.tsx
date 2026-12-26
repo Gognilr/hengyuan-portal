@@ -1,6 +1,8 @@
 import React from 'react'
 import { OriginalDownload } from '../OriginalDownload'
-import { applicationFacets, applications, facetLabel, gradeChoices, type Material } from '../pilot/materials'
+import { applicationFacets, applications, facetLabel, gradeChoices, productApplicationId, type Material } from '../pilot/materials'
+import { gradeOptions, validGradeCode } from '../../lib/site/materials/grade-matrix'
+import { addressableProducts } from '../../lib/site/product-routes'
 import type { Locale } from '../../lib/design/public-model'
 import { words } from '../../lib/design/text'
 import { productPage } from '../../lib/site/operation-lists'
@@ -18,7 +20,7 @@ export function catalogue(siteId: string | number, categories: Category[], produ
   const visible = categories.filter(row => ours(row) && words(row.slug) && words(row.name))
   const options = visible.map(row => ({ label: words(row.name), value: words(row.slug) }))
   const byId = new Map(visible.map(row => [String(row.id), row]))
-  const rows = products.filter(row => ours(row) && row._status === 'published' && words(row.name) && detailPath(path, row.slug))
+  const rows = addressableProducts(products,siteId).filter(row => words(row.name) && detailPath(path, row.slug))
     .map(row => ({ ...row, category: byId.get(String(relId(row.category))) ?? null }))
   const facets = applicationFacets(rows)
   const use = field(sp.use)
@@ -30,15 +32,15 @@ export function catalogue(siteId: string | number, categories: Category[], produ
   const label = byKey || (alias ? alias.label : '')
   const selected = facets.find(facet => facet.label === label)?.key || app || use
   const selectedOptions = facets.map(facet => ({ value: facet.key, label: facet.label }))
-  const knownGrades = new Set(rows.flatMap(row => row.grades?.map(grade => grade.gradeCode) ?? []))
-  const requested = Array.isArray(sp.grade) ? sp.grade : [sp.grade]
-  const grade = [...new Set(requested.map(field).filter(value => value && knownGrades.has(value)))].slice(0, 2)
+  const knownGrades = new Set(rows.flatMap(row => gradeOptions(row.grades).map(grade => grade.gradeCode)))
+  const requested = (Array.isArray(sp.grade) ? sp.grade : [sp.grade]).filter(validGradeCode)
+  const grade = [...new Set(requested.filter(value => knownGrades.has(value)))].slice(0, 2)
   const filters = {
     category: field(sp.category) === 'all' ? '' : field(sp.category), q: field(sp.q), use: selected,
     app: app || undefined, grade,
   }
   const result = productPage(rows, { ...filters, app: app || selected, page: sp.page })
-  return { options, selectedOptions, label, filters, result }
+  return { options, selectedOptions, label, filters, result, requested, preferred: byKey ? app || use : undefined }
 }
 
 export function Catalogue({ data, lang, compare, path, siteSlug, downloads }: {
@@ -50,7 +52,7 @@ export function Catalogue({ data, lang, compare, path, siteSlug, downloads }: {
   return <div className="hyb-wrap hyp-directory">
     <div className="hyp-results-grid">
       <div className="hyp-filters"><CatalogueFilters lang={lang} path={path} compare={compare}
-        initial={{ use: filters.use, category: filters.category, q: filters.q }}
+        initial={filters}
         categories={options} applications={selectedOptions} /></div>
       <div className="hyp-results">
         <p className="hyp-count" role="status">
@@ -59,9 +61,9 @@ export function Catalogue({ data, lang, compare, path, siteSlug, downloads }: {
         </p>
         {result.docs.length ? <ol className="hyp-index hyp-catalogue">
           {result.docs.map(product => {
-            const app = label && product.applications?.find(row => words(row.label) === label && row.id)?.id
+            const app = productApplicationId(product,label,data.preferred)
             const href = listingHref(detailPath(path, product.slug)!, lang, {
-              ...filters, app: app || undefined, grade: gradeChoices(product, filters.grade),
+              ...filters, app, grade: gradeChoices(product, data.requested),
             }, result.page)
             const uses = applications([product]).join(' / ')
             const grades = product.grades?.map(row => words(row.gradeCode)).filter(Boolean).join(' / ')

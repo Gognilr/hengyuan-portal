@@ -5,6 +5,8 @@ import { ArrowRight, ArrowUpRight, Award, Check, FileText } from 'lucide-react'
 import { getThemeTokens, resolveMediaUrl, resolveSiteHref } from '@/lib/themes'
 import type { LocaleCode } from '@/lib/format'
 import { legacyActions } from '@/lib/portal-data'
+import { productPath } from '@/lib/site/product-routes'
+import { summaryValue } from './pilot/materials'
 import { moduleEnabled } from '@/access/publicSite'
 import { HeroSlider } from './HeroSlider'
 import { IndustryAccordion } from './IndustryAccordion'
@@ -240,11 +242,9 @@ export async function BlockRenderer({ blocks, site, products = [], lang }: Block
                   >
                     {list.map((prod) => {
                       const imgSrc = resolveMediaUrl(prod.image, prod.imageUrl)
-                      const detailHref = resolveSiteHref(
-                        site.slug,
-                        `/products/${prod.slug}`,
-                        lang,
-                      )
+                      const path = productPath(prod.slug)
+                      if (!path) return null
+                      const detailHref = resolveSiteHref(site.slug, path, lang)
                       const grades: any[] = prod.grades || []
                       const topSpecs: any[] = (prod.specMatrix || []).slice(0, 3)
 
@@ -309,7 +309,7 @@ export async function BlockRenderer({ blocks, site, products = [], lang }: Block
                                       {sp.indicator}
                                     </div>
                                     <div className="mt-1 font-mono text-[14px] font-bold tabular-nums">
-                                      {sp.gradeValues?.[0]?.value || '—'}{' '}
+                                      {summaryValue(prod, sp) ?? '—'}{' '}
                                       <span className="text-[11px] font-normal" style={{ color: mutedText }}>
                                         {sp.unit}
                                       </span>

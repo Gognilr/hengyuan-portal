@@ -1,4 +1,5 @@
 import { dedicated, listHref, readableSegment } from './routes'
+import { productPath } from './product-routes'
 import type { Locale } from '../design/public-model'
 
 type DedicatedModule = keyof typeof dedicated
@@ -8,6 +9,10 @@ export type PublicModulePath =
 
 /** Product and post slugs are not Page.slug. Keep Unicode identifiers, never a path. */
 export function detailPath(path: string, slug: unknown) {
+  if (path.endsWith('/products')) {
+    const detail = productPath(slug)
+    return detail ? path.slice(0, -'/products'.length) + detail : undefined
+  }
   return readableSegment(slug) ? path + '/' + encodeURIComponent(slug) : undefined
 }
 

@@ -1,6 +1,7 @@
 import React from 'react'
 import type { Locale } from '../../../lib/design/public-model'
 import { supplyLabel, type SupplyState } from '../../../lib/site/applications'
+import { productLinkRoot } from '../../../lib/site/product-routes'
 import { isPublicPath, RouteLink } from '../links'
 import { Journal } from './Journal'
 import type { ApplicationLinks, Channels, IndustryPageProps, Members, ProductLinks, Tour } from './models'
@@ -20,7 +21,8 @@ export function Relations({ lang, products, applications, site }: {
   const rows: readonly { id: number; title: string; href: string; supplyState?: SupplyState }[] = products ?? applications ?? []
   const links = rows.filter(item =>
     isPublicPath(item.href) && item.href.startsWith(prefix) &&
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.href.slice(prefix.length).split('?')[0]) &&
+    (products ? productLinkRoot(item.href, lang) === site :
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.href.slice(prefix.length).split('?')[0])) &&
     item.href === item.href.split('?')[0] + langPart(lang))
   if (!links.length) return null
   return <section aria-label={heading} className="hyb-wrap hyr-section hyr-index">

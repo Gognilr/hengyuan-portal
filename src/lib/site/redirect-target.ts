@@ -3,6 +3,7 @@ import { liveSite, moduleEnabled, postEnabled } from '../../access/publicSite'
 import { hasVisiblePublicationText } from '../builder/publication-language'
 import { resolveDesign } from '../design/resolve'
 import { publicModulePath } from './module-path'
+import { productPath } from './product-routes'
 import { pageRouteEnabled, routeCollisionKey, routeEnabled, validSlug } from './routes'
 
 function publicRead(siteId: number | string, locale: 'zh'|'en', req?: PayloadRequest) {
@@ -71,7 +72,7 @@ export async function reachableRedirectTarget(
   if (route.module === 'products') {
     const rows = await payload.find({ ...base, collection:'products', where:published(siteId),
       select:{slug:true,name:true} })
-    const matches = rows.docs.filter(row => routeCollisionKey('/products/' + row.slug) === key)
+    const matches = rows.docs.filter(row => routeCollisionKey(productPath(row.slug) ?? '') === key)
     return matches.length === 1 && matches[0].slug === route.slug && (!v1 || hasVisiblePublicationText(matches[0].name))
   }
   const rows = await payload.find({ ...base, collection:'posts', where:published(siteId),

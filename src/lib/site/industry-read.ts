@@ -7,10 +7,11 @@ import { relId } from '../trust/records'
 import { projectApplications } from './applications'
 import { projectTourStops } from './tour-stops'
 import { projectJournal } from './journal'
-import { materialGradeTable } from './materials/grade-matrix'
+import { gradeOptions, publishedGradeTable } from './materials/grade-matrix'
 import { projectNotice } from './materials/procurement-notice'
 import { memberTargets } from './operation-lists'
-import { usesComparison } from '../builder/legacy'
+import { addressableProducts, productPath } from './product-routes'
+import { publishedProductOwners } from './product-read'
 import { validSlug, routeEnabled } from './routes'
 
 // Call only from public route loaders. Authenticated preview and editor requests
@@ -80,9 +81,11 @@ async function applications(site: Site, locale: LocaleCode, page?: Page, product
     (await payload.find({...base,collection:'products',limit:0,pagination:false,
       where:{and:[published(site),{id:{in:selected}}]},
       select:{site:true,_status:true,slug:true,name:true,updatedAt:true,supplyState:true}})).docs
+  const owners = page && await publishedProductOwners(payload,site.id,locale,products.map(row => row.slug))
   // There is no approved supply register in this schema. No approval map can
   // be obtained from the product or the incoming browser request.
-  return projectApplications({site,locale,pages,products})
+  return projectApplications({site,locale,pages,
+    products:owners ? products.filter(row => owners.get(row.slug) === row.id) : products})
 }
 
 export async function readIndustryPage(site:Site, path:string, locale:LocaleCode, year?: unknown) {
@@ -109,24 +112,29 @@ export async function readIndustryPage(site:Site, path:string, locale:LocaleCode
 }
 
 export async function readIndustryProduct(site: Site, current: Product, locale: LocaleCode, selection: string[]) {
+  const path = productPath(current.slug)
   if (!visible(site,locale) || !moduleEnabled(site,'products') || current._status!=='published' ||
-      Number(relId(current.site))!==site.id) return null
+      !path || Number(relId(current.site))!==site.id) return null
   // Re-read a depth-zero snapshot so no populated relationship or content in
   // the wrong language can be mistaken for a current approval.
   const payload=await getPayload({config})
-  const {docs}=await payload.find({...scope(site,locale),collection:'products',limit:1,
-    where:{and:[published(site),{id:{equals:current.id}}]},
+  const {docs}=await payload.find({...scope(site,locale),collection:'products',limit:0,pagination:false,
+    where:{and:[published(site),{slug:{equals:current.slug}}]},
     select:{site:true,name:true,slug:true,_status:true,updatedAt:true,supplyState:true,grades:true,specMatrix:true}})
-  const doc=docs[0]
-  if (!doc || doc.site!==site.id || doc.updatedAt!==current.updatedAt || doc.slug!==current.slug || !doc.name?.trim()) return null
+  const doc=addressableProducts(docs,site.id).find(row => row.slug===current.slug)
+  if (!doc || doc.id!==current.id || doc.updatedAt!==current.updatedAt ||
+      (site.designVersion==='v1' && !doc.name?.trim())) return null
+  // Use the authorized localized snapshot for display (including the legacy
+  // locale policy). Only the depth-zero graph may contribute relationships.
+  const source=site.designVersion==='v1' ? doc : current
+  const table=publishedGradeTable({productId:doc.id,revision:doc.updatedAt,grades:source.grades,
+    specMatrix:source.specMatrix},selection)
   const graph=await applications(site,locale,undefined,doc)
-  const product=graph.products.find(row=>row.id===doc.id)
-  if (!product) return null
-  const codeRows = doc.specMatrix?.filter(row=>row.valueMode==='gradeEntries') ?? []
-  const hasCodeRows = codeRows.length > 0
-  if (!hasCodeRows && !product.applications.length && doc.supplyState==null && !usesComparison(site)) return null
-  const table=materialGradeTable({productId:doc.id,revision:doc.updatedAt,grades:doc.grades,specMatrix:hasCodeRows?codeRows:doc.specMatrix},selection)
-  return {product,table,grades:(doc.grades??[]).map(({gradeCode,gradeTag})=>({gradeCode,gradeTag}))}
+  const product=graph.products.find(row=>row.id===doc.id) ?? {
+    id:doc.id,title:current.name,href:'/sites/'+site.slug+path+(locale==='en'?'?lang=en':''),
+    supplyState:'unverified' as const,applications:[],
+  }
+  return {product,table,grades:gradeOptions(source.grades)}
 }
 
 export async function readIndustryNotice(site:Site, post:Post, locale:LocaleCode) {

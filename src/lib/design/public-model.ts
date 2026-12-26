@@ -88,6 +88,8 @@ export interface PortalComparison {
   /** Input order is presentation only. Look up values by code, never by column index. */
   columns: readonly { code: string; label?: string; href?: string }[]
   rows: readonly {
+    id?: string
+    original?: import('../site/materials/grade-matrix').OriginalValues
     indicator: string
     unit?: string | null
     method?: string | null

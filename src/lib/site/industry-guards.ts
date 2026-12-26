@@ -1,7 +1,9 @@
+import { isDeepStrictEqual } from 'node:util'
 import { sql } from '@payloadcms/db-sqlite'
 import { APIError, type CollectionBeforeChangeHook, type PayloadRequest } from 'payload'
 import { database, BuilderStoreError, firstRow } from '../builder/store'
 import { relId } from '../trust/records'
+import { validGradeCode } from './materials/grade-matrix'
 import { validSlug } from './routes'
 
 type Row = Record<string, any>
@@ -19,41 +21,54 @@ export const validateProductFacts: CollectionBeforeChangeHook = ({req,data,origi
   if (next.supplyState != null && next.supplyState !== 'unverified' &&
       next.supplyState !== originalDoc?.supplyState) bad('供应状态需要独立核实。')
   if (data.grades === undefined && data.specMatrix === undefined) return data
-  const old = (originalDoc?.specMatrix ?? []) as Row[]
-  const headers = (value?: Row) => (value?.grades ?? []).map((g:Row)=>g.gradeCode) as string[]
+  // An unrelated edit may carry back an entire historical form. Do not
+  // attempt to repair pre-existing duplicate headers or incomplete cells.
+  if (operation === 'update' && isDeepStrictEqual(next.grades, originalDoc?.grades) &&
+      isDeepStrictEqual(next.specMatrix, originalDoc?.specMatrix)) return data
+  if (!Array.isArray(next.grades ?? []) || !Array.isArray(next.specMatrix ?? [])) bad('请核对牌号和指标行。')
+  const old = (operation === 'update' ? originalDoc?.specMatrix ?? [] : []) as Row[]
+  const headers = (value?: Row) => (value?.grades ?? []).map((g:Row)=>g?.gradeCode) as string[]
   const columnKeys = headers(next)
   const allowed = new Set(columnKeys)
-  const changedOrder = JSON.stringify(columnKeys) !== JSON.stringify(headers(originalDoc))
+  if (allowed.size !== columnKeys.length || !columnKeys.every(validGradeCode)) bad('牌号为空、格式错误或重复。')
+  const changedOrder = !isDeepStrictEqual(columnKeys,headers(originalDoc))
   const fixture = req.payloadAPI === 'local' && process.env.NODE_ENV !== 'production' &&
-    (process.env.PORTAL_PROFILE === 'demo' || process.env.NODE_ENV === 'test')
-  if (old.some(item => item.valueMode!=='gradeEntries' && item.id &&
-      !(next.specMatrix ?? []).some((row:Row)=>row.id===item.id))) {
-    bad('不能通过移除旧指标行绕过原始值核验。')
+    (process.env.PORTAL_PROFILE === 'demo' || process.env.NODE_ENV === 'test') && operation === 'create'
+  const previousRows = new Map<string,Row>()
+  for (const item of old) {
+    if (!item?.id || previousRows.has(item.id)) bad('原指标行标识缺失或重复，请先核对旧记录。')
+    previousRows.set(item.id,item)
   }
+  const seen = new Set<string>()
   for (const row of next.specMatrix ?? []) {
-    const previous = row.id ? old.find(r => r.id === row.id) : undefined
+    if (!row || !Array.isArray(row.gradeValues ?? []) || !Array.isArray(row.gradeEntries ?? [])) {
+      bad('请核对指标行和各牌号原始值。')
+    }
+    if (row.id && seen.has(row.id)) bad('指标行标识重复。')
+    if (row.id) seen.add(row.id)
+    const previous = row.id ? previousRows.get(row.id) : undefined
     if (row.valueMode === 'gradeEntries') {
       if ((previous && previous.valueMode !== 'gradeEntries') || row.gradeValues?.length) {
         bad('不得以当前牌号顺序重写历史指标。')
       }
-      if (allowed.size !== columnKeys.length || columnKeys.some(k => typeof k !== 'string' || !k.trim() || k !== k.trim() || k.length>128 || /[\x00-\x1f\x7f]/.test(k))) {
-        bad('牌号为空或重复。')
-      }
       const used = new Set<string>()
       for (const entry of row.gradeEntries ?? []) {
-        if (!allowed.has(entry.gradeCode) || used.has(entry.gradeCode) ||
+        if (!entry || !allowed.has(entry.gradeCode) || used.has(entry.gradeCode) ||
             typeof entry.value !== 'string' || !entry.value.trim()) bad('请按有效牌号逐项填写原始指标，空值不要增加条目。')
         used.add(entry.gradeCode)
       }
     } else {
       if (row.gradeEntries?.length || (row.valueMode != null && row.valueMode !== 'gradeValues')) bad('指标值方式不一致。')
       if (!previous && fixture) continue
-      const values = (item: Row) => (item.gradeValues ?? []).map((cell: Row) => cell?.value)
-      if (!previous || previous.valueMode === 'gradeEntries' || changedOrder ||
-          JSON.stringify(values(previous)) !== JSON.stringify(values(row))) {
-        bad('旧指标须核定原保存顺序后才能转换；新指标请选择按牌号编码。')
+      if (!previous || (previous.valueMode ?? null) !== (row.valueMode ?? null) || changedOrder ||
+          (previous.unit ?? null) !== (row.unit ?? null) || (previous.method ?? null) !== (row.method ?? null) ||
+          !isDeepStrictEqual(previous.gradeValues ?? [],row.gradeValues ?? [])) {
+        bad('旧指标沿用原保存顺序、单位和方法。新指标请选择按牌号编码。')
       }
     }
+  }
+  if (old.some(item => item.valueMode !== 'gradeEntries' && !seen.has(item.id))) {
+    bad('不能通过移除旧指标行绕过原始值核验。')
   }
   return data
 }

@@ -2,7 +2,7 @@ import type { Locale } from '../../../lib/design/public-model'
 import type { projectJournal, PublicJournalIssue } from '../../../lib/site/journal'
 import type { memberTargets } from '../../../lib/site/operation-lists'
 import type { projectServiceChannels } from '../../../lib/site/service-channels'
-import type { materialGradeTable } from '../../../lib/site/materials/grade-matrix'
+import type { publishedGradeTable } from '../../../lib/site/materials/grade-matrix'
 import type { projectNotice } from '../../../lib/site/materials/procurement-notice'
 import type { projectApplications } from '../../../lib/site/applications'
 import type { projectTourStops } from '../../../lib/site/tour-stops'
@@ -16,7 +16,7 @@ export type ApplicationLinks = ReturnType<typeof projectApplications>['applicati
 export type Tour = NonNullable<ReturnType<typeof projectTourStops>>
 export type Channels = ReturnType<typeof projectServiceChannels>
 export type Members = ReturnType<typeof memberTargets>
-export type GradeTable = ReturnType<typeof materialGradeTable>
+export type GradeTable = ReturnType<typeof publishedGradeTable>
 export type Grade = { gradeCode: string; gradeTag?: string | null }
 export type IndustryEntry =
   | { kind: 'journal'; data: Archive; issue?: PublicJournalIssue }
@@ -36,6 +36,8 @@ export type IndustryProductProps = {
   lang: Locale
   product: ProductLinks
   table: GradeTable
+  /** A standard detail may own the existing matrix with its enquiry buttons. */
+  separateTable?: boolean
   /** Full authorized options for this product only; never used as an index-to-value map. */
   grades?: readonly Grade[] | null
   filters?: Readonly<Record<string, unknown>>

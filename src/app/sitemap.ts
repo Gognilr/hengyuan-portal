@@ -4,10 +4,11 @@ import config from '@payload-config'
 import {portalPublicOrigin} from '@/lib/server/publicOrigin'
 import {liveSite,moduleEnabled,postEnabled} from '@/access/publicSite'
 import { dedicated, pageRouteEnabled, routeEnabled } from '../lib/site/routes'
+import { addressableProducts, productPath } from '../lib/site/product-routes'
 import type {Site} from '@/payload-types'
 export const dynamic='force-dynamic'
 
-type Row={id:number|string;slug?:string|null;updatedAt:string;site?:unknown;category?:string|null;isHome?:boolean|null;designVersion?:Site['designVersion'];enabledModules?:Site['enabledModules']}
+type Row={id:number|string;slug?:string|null;updatedAt:string;site?:unknown;name?:string|null;_status?:string|null;category?:string|null;isHome?:boolean|null;designVersion?:Site['designVersion'];enabledModules?:Site['enabledModules']}
 type Collection='sites'|'pages'|'products'|'posts'
 const pageSize=50
 async function* rows(p:Payload,collection:Collection,where:Where,siteId?:number):AsyncGenerator<Row> {
@@ -16,6 +17,7 @@ async function* rows(p:Payload,collection:Collection,where:Where,siteId?:number)
     const result=await p.find({collection,where:{and:[where,{id:{greater_than:cursor}}]},sort:'id',limit:pageSize,depth:0,
       overrideAccess:false,context:siteId===undefined?{}:{publicSiteScope:siteId},
       select:{slug:true,updatedAt:true,...(collection==='sites'?{enabledModules:true,designVersion:true}:{site:true}),
+        ...(collection==='products'?{name:true,_status:true}:{}),
         ...(collection==='pages'?{isHome:true}:{}),...(collection==='posts'?{category:true}:{})}})
     if(!result.docs.length)return
     for(const doc of result.docs as Row[]){
@@ -45,12 +47,22 @@ export default async function sitemap():Promise<MetadataRoute.Sitemap> {
     for(const sub of Object.keys(dedicated))if(routeEnabled(site,sub))add(root+'/'+sub,site,0.8)
     const published:Where={and:[{_status:{equals:'published'}},{site:{equals:siteId}}]}
     for(const collection of ['pages','products','posts'] as const){
-      if(collection==='products'&&!moduleEnabled(site,'products'))continue
+      if(collection==='products'){
+        if(!moduleEnabled(site,'products'))continue
+        // Do not publish the first owner before all later batches are known.
+        const products:Row[]=[]
+        for await(const doc of rows(p,collection,published,siteId))products.push(doc)
+        for(const doc of addressableProducts(products,siteId)){
+          const path=productPath(doc.slug)
+          if(path&&doc.name?.trim())add(root+path,doc,0.85)
+        }
+        continue
+      }
       if(collection==='posts'&&!moduleEnabled(site,'news')&&!moduleEnabled(site,'procurement'))continue
       for await(const doc of rows(p,collection,published,siteId)){
         if(collection==='pages'&&(doc.isHome||!pageRouteEnabled(site,doc.slug,false)))continue
         if(collection==='posts'&&!postEnabled(site,doc.category))continue
-        add(root+'/'+(collection==='products'?'products/':collection==='posts'?'news/':'')+segment(doc.slug,collection==='pages'),doc,collection==='products'?0.85:0.8)
+        add(root+'/'+(collection==='posts'?'news/':'')+segment(doc.slug,collection==='pages'),doc,0.8)
       }
     }
   }

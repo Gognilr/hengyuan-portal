@@ -2,15 +2,17 @@ import '@/components/site/portal.css'
 import '@/components/site/roles/roles.css'
 import { IndustryProduct } from '@/components/site/roles'
 import { IndustrySlot } from '@/components/site/IndustrySlot'
+import { OriginalCells } from '@/components/site/Comparison'
 import { industryImage, readIndustryProduct } from '@/lib/site/industry-read'
 import { listHref } from '@/lib/site/routes'
+import { productPageParam, productPath } from '@/lib/site/product-routes'
 import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { modulePresentation } from '@/lib/design/module-presentation'
 import { usesComparison } from '@/lib/builder/legacy'
 import {OriginalDownload} from '@/components/OriginalDownload'
 import React from 'react'
 import {PriceTrendChart} from '@/components/IndustrialCharts'
-import {gradeChoices, publicMaterial} from '@/components/pilot/materials'
+import {publicMaterial} from '@/components/pilot/materials'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -45,7 +47,8 @@ export async function generateMetadata({
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
   if (!site || !site.enabledModules.products) return { title: '产品详情' }
-  const product = await getProductBySlug(site.id, productSlug, lang)
+  const key = productPageParam(productSlug)
+  const product = key && await getProductBySlug(site.id, key, lang)
   if (!product) return { title: site.shortName }
   return {
     title: product.seo?.metaTitle || `${product.name} | ${site.shortName}`,
@@ -65,10 +68,11 @@ export default async function ProductDetailPage({
   const lang = parseLocale(sp.lang)
 
   const site = await getSiteBySlug(slug, lang)
-  if (!site || !site.enabledModules.products) notFound()
+  const key = productPageParam(productSlug)
+  if (!site || !site.enabledModules.products || !key) notFound()
 
   const [product, pricesData] = await Promise.all([
-    getProductBySlug(site.id, productSlug, lang),
+    getProductBySlug(site.id, key, lang),
     site.enabledModules.prices ? getSitePrices(site.id, lang) : { active: [], archived: [] },
   ])
   if (!product) notFound()
@@ -81,12 +85,6 @@ export default async function ProductDetailPage({
 
   const imgSrc = site.designVersion === 'v1'
     ? industryImage(site, product.image) : resolveMediaUrl(product.image, product.imageUrl)
-  const grades: any[] = product.grades || []
-  // Keep positional and keyed data separate. Neither the current ordering nor
-  // a rendered label may serve as proof for reassigning a historical value.
-  const allRows: any[] = product.specMatrix || []
-  const specMatrix = allRows.filter(row=>row.valueMode==null || row.valueMode==='gradeValues')
-  const historicalMaterial = publicMaterial({...product,specMatrix})
   const applications: any[] = product.applications || []
   const highlights: any[] = product.highlights || []
 
@@ -96,26 +94,29 @@ export default async function ProductDetailPage({
   })
 
   const requested = Array.isArray(sp.grade) ? sp.grade : sp.grade ? [sp.grade] : []
-  const selected = gradeChoices(publicMaterial(product),requested)
-  const backHref = listHref(site.slug,'products',lang,{...sp,grade:selected}) + '#product-' + product.id
-  // Preserve the distinction between no grade filter and an invalid-only
-  // filter. The keyed projector validates requests against the re-read snapshot.
   const industry = await readIndustryProduct(site,product,lang,requested)
-  // A server-rendered keyed table owns all grade selection, including any
-  // read-only historical rows displayed alongside it. Never infer a migration.
-  const controlledGrades = industry?.table.state === 'ready'
-    ? industry.table.columns.map(g=>g.gradeCode) : undefined
+  if (!industry) notFound()
+  const table = industry.table
+  const grades = table.state === 'ready' ? table.columns : []
+  const selected = grades.map(g => g.gradeCode)
+  const backHref = listHref(site.slug,'products',lang,{...sp,grade:selected}) + '#product-' + product.id
+  // Keep one row order in both templates. The standard historical template
+  // retains its per-grade enquiry buttons and the comparison template uses
+  // the same server projection, without a second client-side table.
+  const compare = usesComparison(site)
+  const specMatrix = !compare && table.state !== 'needs-review' && table.rows.some(row => row.original)
+    ? table.rows.filter(row => grades.length || row.original) : []
   const allowInquiry = site.designVersion !== 'v1' && site.enabledModules.inquiries === true
-  const details = industry && <IndustrySlot site={site} lang={lang}><IndustryProduct lang={lang} {...industry}
+  const details = <IndustrySlot site={site} lang={lang}><IndustryProduct lang={lang} {...industry} separateTable={!!specMatrix.length}
     filters={{q:sp.q,category:sp.category,page:sp.page,use:sp.use,app:sp.app,grade:requested}}/></IndustrySlot>
   const path = '/products/' + product.slug
   const detail = { id: product.id, revision: product.updatedAt, filters: { ...sp, grade: selected } }
-  if (usesComparison(site)) {
-    const material = <MaterialWorkbench backHref={backHref} industry={details} controlledGrades={controlledGrades} site={{
+  if (compare) {
+    const material = <MaterialWorkbench backHref={backHref} industry={details} controlledGrades={selected} site={{
       id:site.id,slug:site.slug,theme:site.theme,shortName:site.shortName,
       enabledModules:{inquiries:allowInquiry},contact:allowInquiry?site.contact:undefined,
-    }} lang={lang} product={historicalMaterial} initialUse={typeof sp.use==='string'?sp.use:''} initialQuery={typeof sp.q==='string'?sp.q:''}
-      applicationId={typeof sp.app==='string'?sp.app:''} initialGrades={selected}
+    }} lang={lang} product={publicMaterial({...product,specMatrix:undefined})}
+      applicationId={typeof sp.app==='string'?sp.app:''}
       approvedPrices={site.enabledModules?.prices!==false && relatedPrices.length>0 ? <section aria-label={lang==='en'?'Approved price records':'核准报价记录'}><PriceTrendChart prices={[...relatedPrices,...pricesData.archived.filter((pr)=>String(typeof pr.product==='object'&&pr.product!==null?pr.product.id:pr.product)===String(product.id))]} theme={site.theme} lang={lang}/></section>:null}
       document={site.enabledModules.downloads && <OriginalDownload row={product} endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}/>
     if (site.designVersion === 'v1') {
@@ -123,7 +124,7 @@ export default async function ProductDetailPage({
     }
     const legacySites = siteSwitches(site, await getAllSites(lang))
     return <div>
-      <SiteHeader site={site} allSites={legacySites} lang={lang} overlayHero={false}/>
+      <SiteHeader site={site} allSites={legacySites} lang={lang} selectedGrades={selected} overlayHero={false}/>
       <main>{material}</main>
       <SiteFooter site={site} allSites={legacySites} lang={lang}/>
     </div>
@@ -301,7 +302,7 @@ export default async function ProductDetailPage({
         </section>
 
         {details}
-        {/* 旧行保留原顺序读法；按码的新行仅由上方受控表格读。 */}
+        {/* 未证实列序的原值跨列只读，保留与按码行的相对位置。 */}
         {specMatrix.length > 0 && (
           <section
             className="hyp-product-section py-20 lg:py-24 border-b"
@@ -329,7 +330,7 @@ export default async function ProductDetailPage({
                     {lang === 'en' ? 'Typical Technical Specifications by Grade' : '各牌号技术参数对照表'}
                   </h2>
                 </div>
-                {allowInquiry && <p style={{ color: mutedText }}>
+                {allowInquiry && grades.length > 0 && <p style={{ color: mutedText }}>
                   {lang === 'en'
                     ? 'Click any grade column button below to prefill your inquiry form.'
                     : '点击任意牌号列中的「询此牌号」按钮，即可自动带入下方商务询价表单。'}
@@ -344,9 +345,9 @@ export default async function ProductDetailPage({
                 }}
               >
                 <table className="w-full text-left border-collapse">
-                  {controlledGrades && <caption>{lang === 'en'
-                    ? 'Legacy rows in original column order. Grade-code mapping is pending review.'
-                    : '历史指标按原列序展示，牌号编码映射待核实。'}</caption>}
+                  <caption>{lang === 'en'
+                    ? 'Rows pending review retain their original values and are excluded from comparisons.'
+                    : '待核实的行保留原值，不计入牌号差异。'}</caption>
                   <thead>
                     <tr
                       className="text-white"
@@ -361,6 +362,7 @@ export default async function ProductDetailPage({
                       <th className="px-5 py-5 text-sm font-semibold tracking-wider border-r border-white/15">
                         {lang === 'en' ? 'Test Method' : '检测标准/方法'}
                       </th>
+                      {!grades.length && <th scope="col">{lang === 'en' ? 'Original values' : '原始值'}</th>}
                       {grades.map((g, gIdx) => (
                         <th
                           key={gIdx}
@@ -381,7 +383,8 @@ export default async function ProductDetailPage({
                   <tbody className="divide-y text-base" style={{ borderColor: borderCol }}>
                     {specMatrix.map((row, rIdx) => (
                       <tr
-                        key={rIdx}
+                        key={row.id + '/' + rIdx}
+                        data-row-id={row.id}
                         style={{
                           borderColor: borderCol,
                           backgroundColor:
@@ -412,22 +415,24 @@ export default async function ProductDetailPage({
                         >
                           {row.method || '—'}
                         </td>
-                        {grades.map((_, gIdx) => (
+                        {row.original ? <td colSpan={grades.length || 1} className="px-6 py-4">
+                          <OriginalCells lang={lang} original={row.original} />
+                        </td> : row.cells.map(cell => (
                           <td
-                            key={gIdx}
+                            key={cell.gradeCode}
                             className="px-6 py-4 font-mono font-bold tabular-nums border-r last:border-r-0"
                             style={{
                               borderColor: borderCol,
                               color: isDark ? '#F8FAFC' : '#0F172A',
                             }}
                           >
-                            {row.gradeValues?.[gIdx]?.value || '—'}
+                            {cell.state === 'provided' ? cell.value : lang === 'en' ? 'Not provided' : '未提供'}
                           </td>
                         ))}
                       </tr>
                     ))}
 
-                    {allowInquiry && <tr
+                    {allowInquiry && grades.length > 0 && <tr
                       className="border-t-2"
                       style={{
                         borderColor: borderCol,
@@ -532,7 +537,7 @@ export default async function ProductDetailPage({
             site={site}
             lang={lang}
             defaultProductInterest={defaultInterest}
-            sourcePage={`/sites/${site.slug}/products/${product.slug}`}
+            sourcePage={'/sites/' + site.slug + productPath(product.slug)}
           />
         )}
     </PublicModuleFrame>

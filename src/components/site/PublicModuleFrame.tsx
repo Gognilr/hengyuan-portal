@@ -31,8 +31,10 @@ export async function PublicModuleFrame({ site, lang, path, publicHeading, legac
   if (isLegacySite(site)) {
     const allSites = siteSwitches(site, await getAllSites(lang))
     const tokens = getThemeTokens(site.theme)
+    const grades = path.startsWith('/products/') && detail?.filters?.grade
     return <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={Boolean(legacyHero)} />
+      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={Boolean(legacyHero)}
+        selectedGrades={Array.isArray(grades) ? grades.filter((code): code is string => typeof code === 'string') : undefined} />
       <main>{legacyHero}{children}</main>
       <SiteFooter site={site} allSites={allSites} lang={lang} />
     </div>

@@ -15,6 +15,8 @@ import { canReadPage, expandModules } from './context'
 import { visitorMenu } from './public-navigation'
 import { encodeRouteSlug, pageRouteEnabled, readablePageSlug, routeEnabled, validSlug } from './routes'
 import { publicModulePath } from './module-path'
+import { productPath } from './product-routes'
+import { publishedProductOwners } from './product-read'
 import { liveSite } from '../../access/publicSite'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { hasVisiblePublicationText } from '../builder/publication-language'
@@ -353,11 +355,13 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   if (products) {
     const {docs} = await payload.find({...products,collection:'products',where:permitted,sort:['name','id'],limit:12,
       select:{site:true,slug:true,name:true,summary:true,_status:true,updatedAt:true}})
-    lists.products = docs.filter(p => num(p.site) === site.id && p._status==='published' && validSlug(p.slug) && words(p.name) &&
+    const owners = visitor && await publishedProductOwners(payload,site.id,lang,docs.map(p=>p.slug),req?.transactionID)
+    lists.products = docs.filter(p => num(p.site) === site.id && p._status==='published' && productPath(p.slug) && words(p.name) &&
+      (!visitor || owners?.get(p.slug) === p.id) &&
       (visitor || req && can(req.user,'read',site.id,'products',p.id,lang)))
       .slice(0,listLimits.products).map(p => {
         if (req) referencesUsed.push(['product',p.id,p.updatedAt])
-        return {title:p.name,summary:words(p.summary),...(visitor ? {href:href('/products/'+p.slug)} : {disabledReason})}
+        return {title:p.name,summary:words(p.summary),...(visitor ? {href:href(productPath(p.slug)!)} : {disabledReason})}
       })
   }
   for (const topic of ['news','procurement'] as const) {

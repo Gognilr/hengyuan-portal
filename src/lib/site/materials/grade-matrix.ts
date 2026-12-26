@@ -1,5 +1,3 @@
-import { gradeChoices, type Material } from '../../../components/pilot/materials'
-
 export type GradeEntry = { gradeCode: string; value: string }
 type RawValue = { value?: unknown } | null | undefined
 type GradeHeader = { gradeCode?: unknown; gradeTag?: unknown }
@@ -38,7 +36,7 @@ function text(v: unknown): string | undefined {
 function optional(v: unknown): string | null | undefined {
   return v == null ? null : typeof v === 'string' ? v : undefined
 }
-function code(v: unknown): v is string {
+export function validGradeCode(v: unknown): v is string {
   // No alias guessing, normalization, rewriting, or index lookup outside a verified legacy snapshot.
   return typeof v === 'string' && v.length > 0 && v.length <= 128 && v.trim() === v &&
     !/[\u0000-\u001f\u007f]/.test(v)
@@ -47,10 +45,35 @@ function codes(values: readonly unknown[]): string[] | undefined {
   if (!Array.isArray(values)) return
   const found: string[] = []
   for (const value of values) {
-    if (!code(value) || found.includes(value)) return
+    if (!validGradeCode(value) || found.includes(value)) return
     found.push(value)
   }
   return found
+}
+
+/** A repeated header is ambiguous even if its visible label is identical. */
+export function gradeOptions(headers?: readonly GradeHeader[] | null) {
+  const counts = new Map<string,number>()
+  for (const h of headers ?? []) {
+    if (validGradeCode(h?.gradeCode)) counts.set(h.gradeCode, (counts.get(h.gradeCode) ?? 0) + 1)
+  }
+  return (headers ?? []).flatMap(h => validGradeCode(h?.gradeCode) && counts.get(h.gradeCode) === 1
+    ? [{ gradeCode: h.gradeCode, gradeTag: optional(h.gradeTag) ?? null }] : [])
+}
+
+type Grade = ReturnType<typeof gradeOptions>[number]
+export function selectedGrades(grades: readonly Grade[], requested: readonly unknown[]) {
+  const available = new Map(grades.map(g => [g.gradeCode, g]))
+  const selected: Grade[] = []
+  for (const value of requested) {
+    if (!validGradeCode(value)) continue
+    const grade = available.get(value)
+    if (!grade) continue
+    selected.push(grade)
+    available.delete(value)
+    if (selected.length === 2) break
+  }
+  return selected
 }
 
 type Value = { ok: true; value: string | null } | { ok: false }
@@ -103,7 +126,7 @@ function newEntries(raw: readonly unknown[], all: string[]) {
   for (const item of raw) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return { reason: 'INVALID_CELL' as const }
     const { gradeCode, value } = item as Record<string, unknown>
-    if (!code(gradeCode) || !all.includes(gradeCode)) return { reason: 'UNKNOWN_GRADE' as const }
+    if (!validGradeCode(gradeCode) || !all.includes(gradeCode)) return { reason: 'UNKNOWN_GRADE' as const }
     if (used.has(gradeCode)) return { reason: 'DUPLICATE_CELL' as const }
     used.add(gradeCode)
     // New format uses an absent entry for unprovided values, not empty placeholders.
@@ -124,6 +147,9 @@ function checkedRows(matrix: RawMatrix, proof?: LegacyMatrixProof): Checked {
   const hasLegacy = rows.some(row => row?.valueMode == null || row.valueMode === 'gradeValues')
   const legacy = hasLegacy ? matchProof(matrix, all, proof) : undefined
   if (hasLegacy && !legacy) return blocked(proof ? 'LEGACY_PROOF_MISMATCH' : 'LEGACY_PROOF_REQUIRED')
+  if (legacy && legacy.rows.size !== rows.filter(row => row?.valueMode == null || row.valueMode === 'gradeValues').length) {
+    return blocked('LEGACY_PROOF_MISMATCH')
+  }
   const result: StableRow[] = []
   const used = new Set<string>()
   for (const row of rows) {
@@ -134,8 +160,9 @@ function checkedRows(matrix: RawMatrix, proof?: LegacyMatrixProof): Checked {
     if (unit === undefined || method === undefined) return blocked('INVALID_ROW', id)
     let gradeEntries: GradeEntry[]
     if (row.valueMode === 'gradeEntries') {
-      if (!Array.isArray(row.gradeEntries)) return blocked('INVALID_ROW_MODE', id)
-      const read = newEntries(row.gradeEntries, all)
+      if (!Array.isArray(row.gradeEntries ?? []) || !Array.isArray(row.gradeValues ?? []) ||
+          row.gradeValues?.length) return blocked('INVALID_ROW_MODE', id)
+      const read = newEntries(row.gradeEntries ?? [], all)
       if (read.reason) return blocked(read.reason, id)
       gradeEntries = read.entries
     } else if (legacy && (row.valueMode == null || row.valueMode === 'gradeValues')) {
@@ -145,7 +172,7 @@ function checkedRows(matrix: RawMatrix, proof?: LegacyMatrixProof): Checked {
       const saved = legacy.rows.get(id)
       const old = row.gradeValues ?? []
       if (!saved || differs(old, saved.gradeValues ?? [])) return blocked('LEGACY_PROOF_MISMATCH', id)
-      if (old.length > legacy.order.length) return blocked('INVALID_CELL', id)
+      if (old.length !== legacy.order.length) return blocked('INVALID_CELL', id)
       gradeEntries = []
       for (let i = 0; i < old.length; i++) {
         const read = legacyValue(old[i])
@@ -164,24 +191,93 @@ export function convertLegacySpec(matrix: RawMatrix, proof: LegacyMatrixProof) {
   return checkedRows(matrix, proof)
 }
 
+function columnsFor(grades: Grade[], requested: unknown) {
+  return Array.isArray(requested) && requested.length ? selectedGrades(grades, requested) : grades.slice(0, 2)
+}
+
+function cellsFor(columns: Grade[], entries: GradeEntry[]) {
+  const values = new Map(entries.map(({ gradeCode, value }) => [gradeCode, value]))
+  return columns.map(({ gradeCode }) => {
+    const value = values.get(gradeCode)
+    return value === undefined ? { gradeCode, state: 'not-provided' as const }
+      : { gradeCode, state: 'provided' as const, value }
+  })
+}
+
+export type OriginalValues = {
+  reason: Reason
+  values: { gradeCode?: string; value: string | number | null }[]
+}
+// Invalid storage types cannot be converted. A finite numeric original can
+// still be read as recorded, including zero, without inventing a text cell.
+function originalValue(value: unknown) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : text(value) ?? null
+}
+type GradeRow = {
+  id: string; indicator: string; unit: string | null; method: string | null
+  cells: ReturnType<typeof cellsFor>
+  original?: OriginalValues
+}
+
 export function materialGradeTable(matrix: RawMatrix, requested: unknown, proof?: LegacyMatrixProof) {
   const checked = checkedRows(matrix, proof)
   if (!checked.ok) return { state: 'needs-review' as const, ...checked }
   const { grades, rows } = checked
-  const ask = Array.isArray(requested) && requested.length ? requested.filter(code) : grades.map(g => g.gradeCode)
-  const material: Material = { id: matrix.productId, grades, slug: '', name: '', seriesCode: '' }
-  const selected = gradeChoices(material, ask)
-  const columns = selected.map(grade => grades.find(h => h.gradeCode === grade)!)
+  const columns = columnsFor(grades, requested)
   return {
     state: grades.length ? 'ready' as const : 'no-grades' as const,
     columns,
-    rows: rows.map(({ id, indicator, unit, method, gradeEntries }) => {
-      const values = new Map(gradeEntries.map(({ gradeCode, value }) => [gradeCode, value]))
-      return { id, indicator, unit, method, cells: selected.map(gradeCode => {
-        const value = values.get(gradeCode)
-        return value === undefined ? { gradeCode, state: 'not-provided' as const }
-          : { gradeCode, state: 'provided' as const, value }
-      }) }
-    }),
+    rows: rows.map(({ id, indicator, unit, method, gradeEntries }): GradeRow => ({
+      id, indicator, unit, method, cells: cellsFor(columns, gradeEntries),
+    })),
   }
+}
+
+/** Read-only recovery stays separate from a conversion proposal. A missing
+ * historical header never hides an adjacent coded row. Preserve positions
+ * without assigning a current grade, sorting, or treating a blank as zero. */
+export function publishedGradeTable(matrix: RawMatrix, requested: unknown, proof?: LegacyMatrixProof) {
+  const table = materialGradeTable(matrix, requested, proof)
+  if (table.state !== 'needs-review') return table
+  if (!Array.isArray(matrix.specMatrix)) return table
+  const grades = gradeOptions(Array.isArray(matrix.grades) ? matrix.grades : [])
+  const columns = columnsFor(grades, requested)
+  const all = grades.map(g => g.gradeCode)
+  const counts = new Map<string,number>()
+  for (const row of matrix.specMatrix) {
+    const id = text(row?.id)
+    if (id) counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  const rows: GradeRow[] = []
+  for (const row of matrix.specMatrix) {
+    const indicator = text(row?.indicator)
+    if (!indicator) continue
+    const id = text(row.id) ?? ''
+    const meta = { id, indicator, unit: optional(row.unit) ?? null, method: optional(row.method) ?? null }
+    const old: readonly RawValue[] = Array.isArray(row.gradeValues) ? row.gradeValues : []
+    const entries: readonly unknown[] = Array.isArray(row.gradeEntries) ? row.gradeEntries : []
+    let reason: Reason = table.reason
+    if (!id || counts.get(id) !== 1) reason = 'INVALID_ROW'
+    else if (row.valueMode === 'gradeEntries' && !old.length && Array.isArray(row.gradeEntries ?? []) &&
+        Array.isArray(row.gradeValues ?? [])) {
+      const read = newEntries(entries, all)
+      if (read.reason) reason = read.reason
+      else {
+        rows.push({ ...meta, cells: cellsFor(columns, read.entries) })
+        continue
+      }
+    } else if ((row.valueMode != null && row.valueMode !== 'gradeValues') || entries.length) reason = 'INVALID_ROW_MODE'
+    else if (!Array.isArray(row.gradeValues ?? []) || old.some(cell => !legacyValue(cell).ok)) reason = 'INVALID_CELL'
+    else if (table.reason === 'INVALID_HEADERS') reason = 'INVALID_HEADERS'
+    else if (old.length !== all.length) reason = 'INVALID_CELL'
+    else if (!proof) reason = 'LEGACY_PROOF_REQUIRED'
+    const values: OriginalValues['values'] = Array.from(old, cell => ({ value: originalValue(cell?.value) }))
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object') continue
+      const cell = entry as Record<string,unknown>
+      values.push({ gradeCode: text(cell.gradeCode), value: originalValue(cell.value) })
+    }
+    rows.push({ ...meta, cells: [], original: { reason, values } })
+  }
+  return { state: grades.length ? 'ready' as const : 'no-grades' as const, columns, rows }
 }

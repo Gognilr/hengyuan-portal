@@ -107,7 +107,7 @@ export function pageRouteEnabled(site: Parameters<typeof moduleEnabled>[0], valu
 /** Stored legacy menus and actions can target a specific module inside a
  * shared route. Only the local target is checked here, never another site. */
 export function publishedActionEnabled(site: Parameters<typeof moduleEnabled>[0], href: unknown,
-  visiblePost?: (slug: string) => boolean) {
+  visiblePost?: (slug: string) => boolean, visibleProduct?: (slug: string) => boolean) {
   if (typeof href !== 'string' || !href.trim()) return false
   if (/^https?:\/\//i.test(href)) return true
   const [address, anchor] = href.split('#')
@@ -126,6 +126,7 @@ export function publishedActionEnabled(site: Parameters<typeof moduleEnabled>[0]
   if (anchor === 'inquiry' && !moduleEnabled(site,'inquiries')) return false
   if ((anchor === 'pricing' || anchor === 'prices') && path === 'products') return moduleEnabled(site,'prices')
   if (path === 'products') return moduleEnabled(site,'products')
+  if (path.startsWith('products/')) return visibleProduct?.(parts[1]) === true
   if (path === 'news') {
     const tab = params.get('tab')
     if (tab === 'news') return moduleEnabled(site,'news')

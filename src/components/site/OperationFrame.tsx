@@ -89,7 +89,8 @@ export async function OperationFrame({ site, lang, route, title, filters, page, 
   const targets = siteSwitches(site, all.filter(row => members.has(row.slug) || row.slug === site.slug))
   const header = legacyHeader(site, lang)
   return <>
-    <SiteHeader site={header} allSites={targets} lang={lang} overlayHero={false} />
+    <SiteHeader site={header} allSites={targets} lang={lang} overlayHero={false}
+      selectedGrades={route === '/products' ? filters.grade : undefined} />
     <main className="hyb-frame hyp-portal hyp-legacy-list" lang={en ? 'en' : 'zh-CN'}
       style={palette({ paper: t.pageBg, ink: t.pageText, action: t.primary, onAction: '#fff', accent: t.accent })}>
       {body}

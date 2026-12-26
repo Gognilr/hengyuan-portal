@@ -1,4 +1,6 @@
 import { encodeRouteSlug, pageRouteEnabled, readableSegment } from '@/lib/site/routes'
+import { productPath } from '@/lib/site/product-routes'
+import { publishedProductOwners } from '@/lib/site/product-read'
 import {moduleEnabled,postEnabled,resolvePublicSite} from '@/access/publicSite'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
@@ -84,13 +86,14 @@ export async function GET(req: Request) {
 
     const root = '/sites/' + encodeURIComponent(siteSlug)
     const langSuffix = lang === 'en' ? '?lang=en' : ''
+    const owners = await publishedProductOwners(payload,site.id,lang,productsRes.docs.map(row => row.slug))
     const results = [
-      ...productsRes.docs.filter(p=>p.name?.trim() && readableSegment(p.slug)).map((p: any) => ({
+      ...productsRes.docs.filter(p=>p.name?.trim() && owners.get(p.slug) === p.id).map(p => ({
         type: 'product',
         badge: lang === 'en' ? 'Product' : '核心产品',
         title: p.name,
         subtitle: `${p.seriesCode || ''} · ${p.subtitle || ''}`,
-        href: `${root}/products/${encodeURIComponent(p.slug)}${langSuffix}`,
+        href: root + productPath(p.slug) + langSuffix,
       })),
       ...postsRes.docs.filter(p=>p.title?.trim() && readableSegment(p.slug) && postEnabled(site,p.category)).map((p: any) => ({
         type: 'post',

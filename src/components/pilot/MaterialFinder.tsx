@@ -2,7 +2,7 @@
 import React, {useState,useEffect} from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import type { LocaleCode } from '../../lib/format'
-import { applications, applicationFacets, facetLabel, catalogueHref, materialFilter, materialHref, type Material } from './materials'
+import { applications, applicationFacets, facetLabel, catalogueHref, materialFilter, materialHref, productApplicationId, type Material } from './materials'
 import s from './pilot.module.css'
 export function MaterialFinder({site,products,lang,initialUse='',initialQuery=''}:{site:string;products:Material[];lang:LocaleCode;initialUse?:string;initialQuery?:string}) {
   const en=lang==='en', uses=applicationFacets(products)
@@ -22,7 +22,7 @@ export function MaterialFinder({site,products,lang,initialUse='',initialQuery=''
     <p role="status" className={s.kicker}>{en?'Matching materials: ':'符合条件的材料：'}{visible.length}</p>
     {visible.length===0?<p className={s.empty}>{en?'No matching materials. Clear a filter or change the search term.':'暂无符合条件的材料，请清除筛选或更换关键词。'}</p>:
     <ul className={s.results}>{visible.map(p=><li key={p.id}>
-      <div><span className={s.kicker}>{p.seriesCode}</span><h2><a href={materialHref(site,p,lang,use,q,(p.applications||[]).find(a=>a.label?.trim()===label)?.id||'')}>{p.name} <ArrowUpRight aria-hidden="true" size={22}/></a></h2><p>{p.subtitle||p.summary}</p></div>
+      <div><span className={s.kicker}>{p.seriesCode}</span><h2><a href={materialHref(site,p,lang,use,q,productApplicationId(p,label,use))}>{p.name} <ArrowUpRight aria-hidden="true" size={22}/></a></h2><p>{p.subtitle||p.summary}</p></div>
       <dl className={s.mini}><div><dt>{en?'Applications':'应用'}</dt><dd>{applications([p]).join(' / ')||'—'}</dd></div><div><dt>{en?'Grades':'牌号'}</dt><dd>{p.grades?.map(g=>g.gradeCode).join(' / ')||'—'}</dd></div></dl>
     </li>)}</ul>}</div>
   </section>

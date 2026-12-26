@@ -6,7 +6,7 @@ import type { Locale } from '../../lib/design/public-model'
 import { listingHref } from './operation-paths'
 
 type Options = { value: string; label: string }[]
-type Selection = { category: string; q: string; use: string }
+type Selection = { category: string; q: string; use: string; app?: string; grade?: readonly string[] }
 
 /** Only facet labels/keys reach this island. The results, total and every page remain server-owned. */
 export function CatalogueFilters({ lang, path, compare, categories, applications, initial }: {
@@ -82,10 +82,11 @@ export function CatalogueFilters({ lang, path, compare, categories, applications
           update(draft, true)
         }}>
         {en && <input type="hidden" name="lang" value="en" />}
+        {draft.grade?.map(code => <input key={code} type="hidden" name="grade" value={code} />)}
         {(compare || applications.length > 0 || draft.use) && <label>
           <span id={filterId + '-use'}>{en ? 'Application' : '应用用途'}</span>
           <select name="use" value={draft.use} aria-labelledby={filterId + '-use'}
-            onChange={event => update({ ...draft, use: event.target.value }, true)}>
+            onChange={event => update({ ...draft, use: event.target.value, app: undefined }, true)}>
             <option value="">{en ? 'All applications' : '全部用途'}</option>
             {draft.use && !applications.some(option => option.value === draft.use) &&
               <option value={draft.use}>{en ? 'Unavailable application' : '此用途已不可用'}</option>}

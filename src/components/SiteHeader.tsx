@@ -21,11 +21,13 @@ interface SiteHeaderProps {
   site: any
   allSites: any[]
   lang: LocaleCode
+  /** Resolved against this product before limiting the query to two codes. */
+  selectedGrades?: readonly string[]
   /** 是否覆盖在 100vh 首屏大图上方（默认 true） */
   overlayHero?: boolean
 }
 
-export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHeaderProps) {
+export function SiteHeader({ site, allSites, lang, selectedGrades, overlayHero = true }: SiteHeaderProps) {
   const tokens = getThemeTokens(site.theme)
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -90,7 +92,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
     // arbitrary query parameters while switching a public view.
     const params = new URLSearchParams()
     for (const key of ['q','category','use','app','tab','year','page','grade']) {
-      const values = searchParams?.getAll(key) ?? []
+      const values = key === 'grade' && selectedGrades ? selectedGrades : searchParams?.getAll(key) ?? []
       if (key !== 'grade' && values.length > 1) continue
       for (const value of new Set(values)) {
         if (key === 'grade' && params.getAll('grade').length === 2) break

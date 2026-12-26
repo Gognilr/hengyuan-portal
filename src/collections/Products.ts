@@ -1,4 +1,5 @@
 import { validateProductFacts } from '../lib/site/industry-guards'
+import { guardProductAddress, indexProductAddress, releaseProductAddress } from '../lib/site/product-claims'
 import { gradeFields, supplyField } from '../fields/industry'
 import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
@@ -37,7 +38,9 @@ export const Products: CollectionConfig = {
   },
   hooks: {
     beforeOperation: [tenantOperation],
-    beforeChange: [validateProductFacts],
+    beforeChange: [validateProductFacts, guardProductAddress],
+    afterChange: [indexProductAddress],
+    afterDelete: [releaseProductAddress],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
@@ -92,7 +95,10 @@ export const Products: CollectionConfig = {
                   type: 'text',
                   label: 'URL 标识（Slug）',
                   required: true,
-                  admin: { width: '35%' },
+                  admin: {
+                    width: '35%',
+                    description: '新标识限 1 至 48 位小写字母、数字和单个连接短横线。已有地址请保留原文。',
+                  },
                 },
                 {
                   name: 'featured',

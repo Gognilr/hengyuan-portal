@@ -1,3 +1,5 @@
+import { productPath } from './product-routes'
+
 /** E9 read-side contracts. Server callers supply freshly read, anonymous,
  * access-filtered snapshots in the requested locale (no fallback), never
  * request JSON, draft previews, editor data or a cached approval. */
@@ -141,8 +143,7 @@ export function projectApplications(input: {
   if (!scope) return { applications, products }
 
   const productIndex = new Map<number, ProductLink>()
-  if (scope.productsEnabled) for (const { id, row, path } of unique(input.products, scope.siteId,
-    slug => e9Slug(slug) ? '/products/' + slug : undefined)) {
+  if (scope.productsEnabled) for (const { id, row, path } of unique(input.products, scope.siteId, productPath)) {
     const title = e9Text(row.name, 256)
     if (!title) continue
     productIndex.set(id, { id, title, href: scope.href(path),

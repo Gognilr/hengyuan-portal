@@ -14,6 +14,7 @@ import { completeModuleLocale } from './site/module-locale'
 import { expandModules } from './site/context'
 import { decodeRoutePath, encodeRouteSlug, isDedicated, publishedActionEnabled, readableAliasSlug, routeCollisionKey, routeEnabled } from './site/routes'
 import { publishedRouteKeys, reachableRedirectTarget } from './site/redirect-target'
+import { addressableProducts, productPath } from './site/product-routes'
 import { liveSite, moduleEnabled, postEnabled } from '../access/publicSite'
 import { headers } from 'next/headers'
 import { permitsPreview } from '../access/preview'
@@ -69,12 +70,16 @@ export function siteSwitches(site: any, sites: any[]) {
   )
 }
 
-/** Resolve hand-entered links to posts in one anonymous read. A tab or a
- * link label cannot identify which of the two publishing modules owns it. */
+/** Resolve hand-entered detail links in batches against the scoped public
+ * versions. A link label cannot identify a product or a post's module. */
 export async function legacyActions(site: any, locale: LocaleCode, rows: any[]) {
   const wanted = new Set<string>()
+  const products = new Set<string>()
   const inspect = (href: unknown) => publishedActionEnabled(site,href,slug => {
     wanted.add(slug)
+    return false
+  },slug => {
+    products.add(slug)
     return false
   })
   for (const row of rows) {
@@ -102,7 +107,19 @@ export async function legacyActions(site: any, locale: LocaleCode, rows: any[]) 
           postEnabled(site,row.category)) allowed.add(row.slug)
     }
   }
-  return (href: unknown) => publishedActionEnabled(site,href,slug => allowed.has(slug))
+  const allowedProducts = new Set<string>()
+  if (products.size) {
+    const payload = await getPayload({config})
+    const result = await payload.find({collection:'products', locale, draft:false, depth:0, limit:0, pagination:false,
+      ...(site.designVersion === 'v1' && {fallbackLocale:false as const}),
+      overrideAccess:false, context:{publicSiteScope:site.id},
+      where:{and:[{site:{equals:site.id}},{_status:{equals:'published'}},{slug:{in:[...products]}}]},
+      select:{slug:true,name:true,site:true,_status:true}})
+    for (const row of addressableProducts(result.docs,site.id)) {
+      if (row.name?.trim()) allowedProducts.add(row.slug)
+    }
+  }
+  return (href: unknown) => publishedActionEnabled(site,href,slug => allowed.has(slug),slug => allowedProducts.has(slug))
 }
 
 export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, locale: LocaleCode = 'zh', preview?: string, page='home'): Promise<any> {
@@ -318,7 +335,7 @@ export async function getSiteProducts(siteId: string | number, locale: LocaleCod
 
   return {
     categories: (policy.fallbackLocale === false ? categoriesRes.docs.filter(item => item.name?.trim()) : categoriesRes.docs) as any[],
-    products: (policy.fallbackLocale === false ? productsRes.docs.filter(item => item.name?.trim()) : productsRes.docs) as any[],
+    products: addressableProducts(productsRes.docs,siteId).filter(item => item.name?.trim()),
   }
 }
 
@@ -327,6 +344,7 @@ export async function getProductBySlug(
   productSlug: string,
   locale: LocaleCode = 'zh',
 ) {
+  if (!productPath(productSlug)) return null
   const policy = await localizedRead(siteId,locale)
   if (!policy) return null
   const payload = await getPayload({ config })
@@ -340,12 +358,13 @@ export async function getProductBySlug(
         { _status: { equals: 'published' } },
       ],
     },
-    limit: 1,
+    // Do not let collation, a translation or query order choose an owner.
+    limit: 0, pagination: false, draft: false,
     depth: 2,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
-  if (policy.fallbackLocale === false && !res.docs[0]?.name?.trim()) return null
-  return (res.docs[0] as any) || null
+  const product = addressableProducts(res.docs,siteId).find(row => row.slug === productSlug)
+  return product?.name?.trim() ? product : null
 }
 
 export async function getSitePrices(siteId: string | number, locale: LocaleCode = 'zh') {

@@ -1,8 +1,8 @@
 """Business-role, real Payload admin queue. Start with the unmodified 51-record X1 fixture."""
 import json,sys,os,re
 from pathlib import Path
-from urllib.parse import urlsplit
-from playwright.sync_api import sync_playwright,expect
+from urllib.parse import parse_qs,urlsplit
+from playwright.sync_api import sync_playwright,expect,TimeoutError as PlaywrightTimeoutError
 base,fixture,out=sys.argv[1:4]
 assert urlsplit(base).scheme=='http' and urlsplit(base).hostname in {'127.0.0.1','localhost'}
 fixture=Path(fixture);assert re.fullmatch('hy-x1-[a-zA-Z0-9_-]+',fixture.name)
@@ -20,7 +20,7 @@ with sync_playwright() as w:
  assert login.ok,login.status
  p=c.new_page();p.on('crash',lambda _:print('X1_BROWSER_CRASH: admin',flush=True));p.on('pageerror',lambda e:print('X1_PAGE_ERROR:',re.sub(r'[A-Za-z0-9_+=/-]{20,}','[ref]',str(e)[:270]),flush=True));p.set_default_navigation_timeout(180000);p.set_default_timeout(30000)
  assert p.goto(inbox,wait_until='networkidle').status==200
- widget=p.locator('.hy-kpi-card').filter(has_text='未闭环线索总数')
+ widget=p.locator('.hy-kpi-card').filter(has=p.locator('.hy-kpi-label',has_text=re.compile(r'^碳材验收站 · 原后台未闭环线索$')))
  expect(widget.locator('.hy-kpi-value')).to_have_text('1',timeout=30000)
  expect(p.locator('.hy-table')).to_contain_text('最早一张待办')
  expect(p.get_by_text('最早一张待办',exact=True)).to_be_visible(timeout=45000)
@@ -28,7 +28,10 @@ with sync_playwright() as w:
  expect(p.locator('#inbox .hy-table tbody tr')).to_have_count(1)
  expect(p.locator('#inbox .hy-table tbody tr a.hy-row-link')).to_have_attribute('href','/admin/collections/inquiries/'+oldest)
  # Use the actual anchor; verify Payload's own paginated list, not a reconstruction.
- detail=widget.get_by_role('link');assert detail.get_attribute('href').startswith('/admin/collections/inquiries?')
+ detail=widget.get_by_role('link');href=detail.get_attribute('href')
+ assert href.startswith('/admin/collections/inquiries?')
+ assert parse_qs(urlsplit(href).query)=={'where[site][equals]':[str(secret['siteId'])],
+   'where[status][in][0]':['new'],'where[status][in][1]':['processing']}
  detail.click();p.wait_for_url('**/admin/collections/inquiries?*',timeout=60000,wait_until='networkidle')
  print('X1 real filtered admin route:',urlsplit(p.url).path,flush=True)
  # The default list omits contactName. Match the actual record link and read
@@ -55,6 +58,22 @@ with sync_playwright() as w:
   assert other.request.post(base+'/api/users/login',data={'email':'peer-x1@example.invalid','password':pw},timeout=120000).ok
   peer=other.new_page();peer.set_default_navigation_timeout(180000)
   assert other.request.get(base+'/api/users/me').json()['user']['id']==secret['peerId']!=secret['deskId']
+  # Clone the peer's unread conflict before router.refresh(), leaving the original fetch promise intact.
+  peer.add_init_script("""(() => {
+    const target = %s, original = window.fetch;
+    if (window !== window.top || location.origin !== new URL(target).origin) return;
+    window.fetch = function(input, init) {
+      const pending = original.apply(this, arguments);
+      if ((init?.method ?? input?.method) === 'POST' &&
+          new URL(input instanceof Request ? input.url : input, location.href).href === target) {
+        pending.then(async response => {
+          if (response.url === target && response.status === 409)
+            window.__x1ClaimConflict = {body: await response.clone().json()};
+        }).catch(() => { window.__x1ClaimConflict = {error: true}; });
+      }
+      return pending;
+    };
+  })()""" % json.dumps(claim_url))
   assert peer.goto(inbox,wait_until='networkidle').status==200
   peer_row=peer.locator('#inbox .hy-table tbody tr').filter(has_text='最早一张待办')
   expect(peer_row.locator('a.hy-row-link')).to_have_attribute('href','/admin/collections/inquiries/'+oldest)
@@ -65,7 +84,12 @@ with sync_playwright() as w:
   assert result['claimedBy']==result['assignedTo']==secret['deskId'] and result['replayed'] is False
   with peer.expect_response(lambda r:r.url==claim_url and r.request.method=='POST') as rejected: peer_claim.click()
   assert rejected.value.status==409
-  assert rejected.value.json()=={'ok':False,'code':'NOT_CLAIMABLE'}
+  try:
+   conflict=peer.wait_for_function('() => window.__x1ClaimConflict',timeout=10000).json_value()
+  except PlaywrightTimeoutError as exc:
+   raise AssertionError('X1 peer claim: timed out waiting for the 409 JSON body') from exc
+  assert 'body' in conflict,'X1 peer claim: could not read the 409 JSON body'
+  assert conflict['body']=={'ok':False,'code':'NOT_CLAIMABLE'}
   record_id=urlsplit(response.url).path.rstrip('/').split('/')[-2]
   row=c.request.get(base+'/api/inquiries/'+record_id+'?depth=0').json()
   assert str(row['id'])==record_id==oldest and row['assignedTo']==secret['deskId']

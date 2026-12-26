@@ -8,9 +8,14 @@ const sample = { site: site.id, id: 100, slug: 'journal/issue-1', featureKind: '
   issueYear: 2025, issueNumber: 1, title: '隔离样刊', summary: '合成文字，非企业资料。', coverMedia: 9,
   relatedDocuments: [7, { id: 8 }, 8] }
 const doc = { id: 7, site: 1, category: 'journal', languageTag: 'zh', title: '核准的测试版',
-  file: { id: 40, url: '/private/file' }, originalApproval: { mediaId: 40, revision: 'fixture-01',
-    issuedAt: '2000-01-01T00:00:00Z', sha256: 'a'.repeat(64) } }
+  docCode: 'TEST-JOURNAL', version: 'fixture-01', revision: 2, summary: '合成期刊摘要', applicability: [],
+  publicationState: 'approved', accessMode: 'download', publishedAt: '2000-01-02T00:00:00.000Z',
+  issuedAt: '2000-01-01T00:00:00.000Z', sourceRef: 'private-journal-source', license: 'private-journal-license',
+  file: { id: 40, url: '/private/file' }, fileDigest: 'a'.repeat(64),
+  originalApproval: { mediaId: 40, revision: 'fixture-01', issuedAt: '2000-01-01T00:00:00.000Z', sha256: 'a'.repeat(64) } }
 const cover = { id: 9, site: 1, filename: '合成封面.png', mimeType: 'image/png',
+  category: 'photo', source: 'private-image-source', license: 'private-image-license',
+  authorized: true, expiresAt: null, revision: 1, fileDigest: 'b'.repeat(64),
   alt: '仅用于验收', visibility: 'public', purpose: 'editorial', url: 'https://unknown.example.invalid/file' }
 const input = { pages: [sample], documents: [doc], media: [cover] }
 
@@ -45,8 +50,12 @@ test('E7 T07-3 public archive sorts by year and issue, and never chooses an ambi
 test('E7 T07-3 same-site display art and original approval project without private material', () => {
   const row = projectJournal(site, 'zh', input).entries[0]
   assert.deepEqual(row.cover, { src: '/api/media/file/' + encodeURIComponent(cover.filename), alt: cover.alt })
-  assert.deepEqual(row.originals, [{ title: doc.title, href: '/api/documents/7/download?site=sample-group' }])
-  assert.doesNotMatch(JSON.stringify(row), /(?:private|mediaId|sha256|unknown\.example)/i)
+  assert.deepEqual(row.originals, [{ title: doc.title,
+    href: '/api/documents/7/download?site=sample-group&version=fixture-01&lang=zh' }])
+  assert.doesNotMatch(JSON.stringify(row), /(?:private|mediaId|sha256|fileDigest|sourceRef|license|unknown\.example|[ab]{64})/i)
+  const english = { ...doc, languageTag: 'zh-en' }
+  assert.deepEqual(projectJournal(site, 'en', { ...input, documents: [english] }).entries[0].originals,
+    [{ title: doc.title, href: '/api/documents/7/download?site=sample-group&version=fixture-01&lang=en' }])
   for (const invalid of [{ ...doc, file: 41 }, { ...doc, site: 2 }, { ...doc, _status: 'draft' },
     { ...doc, originalApproval: undefined }, { ...doc, originalApproval: { ...doc.originalApproval, revision: 1 } }]) {
     const view = projectJournal(site, 'zh', { ...input, documents: [invalid], media: [] }).entries[0]
@@ -57,6 +66,7 @@ test('E7 T07-3 same-site display art and original approval project without priva
   assert.deepEqual(projectJournal(site, 'en', input).entries[0].originals, [])
   assert.deepEqual(projectJournal({ ...site, downloads: false }, 'zh', input).entries[0].originals, [])
   assert.equal(projectJournal(site, 'zh', { ...input, media: [{ ...cover, site: 2 }] }).entries[0].cover, null)
+  assert.equal(projectJournal(site, 'zh', { ...input, media: [{ ...cover, visibility: 'private' }] }).entries[0].cover, null)
 })
 
 test('E7 T07-4 channel targets require the exact verified purpose; unknown does not fall back', () => {

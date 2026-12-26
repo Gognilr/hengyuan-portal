@@ -1,11 +1,34 @@
 import assert from 'node:assert/strict'
+import { fork } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { resolvePortalRuntime } from '../../src/portal-runtime'
 import { checkTarget, snapshot, sqliteFixture, trace } from './sqlite-fixture'
 
-await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
+// POSIX record locks belong to the process. node:sqlite and libSQL have
+// separate lock tables, so a same-process reader cannot reliably block libSQL.
+// Only the reader runs separately. Keep the same live writer for recovery.
+if (process.send && process.argv[2] === '--sqlite-reader') {
+  const {databasePath, profile} = resolvePortalRuntime(process.env)
+  assert.equal(profile, 'demo')
+  assert.equal(databasePath, join(process.argv[3], 'hengyuan-demo.sqlite'))
+  const reader = new DatabaseSync(databasePath, {readOnly:true})
+  try {
+    assert.equal(reader.prepare('PRAGMA journal_mode').get()?.journal_mode, 'delete')
+    reader.exec('BEGIN')
+    const sites = reader.prepare('SELECT count(*) AS n FROM sites')
+    const before = sites.get()?.n
+    assert.equal(typeof before, 'number')
+    const release = once(process, 'disconnect')
+    process.send('shared')
+    await release
+    assert.equal(sites.get()?.n, before)
+    reader.exec('ROLLBACK')
+  } finally { reader.close() }
+} else await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
   assert.notEqual(process.env.NODE_ENV, 'production')
   const file = join(dir, 'hengyuan-demo.sqlite')
   Object.assign(process.env, {
@@ -46,17 +69,31 @@ await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
   // A SHARED lock permits BEGIN IMMEDIATE and writes, but prevents the
   // exclusive upgrade at COMMIT. Keep the same live adapter for recovery.
   async function holdReader(write: () => Promise<unknown>, code: string) {
-    const reader = new DatabaseSync(file, {readOnly:true})
+    const reader = fork(new URL(import.meta.url), ['--sqlite-reader', dir], {execArgv:['--import','tsx']})
+    const closed = new Promise<number | null>(resolve => { reader.once('close', resolve) })
     try {
-      assert.equal(reader.prepare('PRAGMA journal_mode').get()?.journal_mode, 'delete')
-      reader.exec('BEGIN')
-      reader.prepare('SELECT count(*) FROM sites').get()
+      const [message] = await Promise.race([
+        once(reader, 'message'),
+        closed.then(exit => ['reader exited before acquiring the lock: ' + exit]),
+      ])
+      assert.equal(message, 'shared')
+      const probe = new DatabaseSync(file)
+      try {
+        probe.exec('BEGIN IMMEDIATE; ROLLBACK')
+        assert.throws(() => probe.exec('BEGIN EXCLUSIVE'), {errcode:5})
+      } finally { probe.close() }
+      trace('shared-lock', {reader:reader.pid, writer:process.pid, journal:'delete', immediate:true, exclusive:'SQLITE_BUSY'})
       await assert.rejects(write(), (error: NodeJS.ErrnoException) => {
         trace('commit-rejected', {code:error.code, message:error.message})
         assert.equal(error.code, code)
         return true
       })
-    } finally { reader.close() }
+      assert.ok(reader.connected)
+    } finally {
+      if (reader.connected) reader.disconnect()
+      trace('reader-exit', {code:await closed})
+    }
+    assert.equal(await closed, 0)
     assert.deepEqual(Object.keys(payload.db.sessions ?? {}), [])
     const probe = new DatabaseSync(file)
     try { probe.exec('BEGIN EXCLUSIVE; ROLLBACK') } finally { probe.close() }

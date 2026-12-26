@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { PayloadRequest } from 'payload'
+import type { Grant, Policy } from '../../../src/access/policy'
 import { directoryChanges, requireDirectoryOperator } from '../../../src/lib/builder/directory-command'
 import { assertDirectoryReadback, compareDirectory, planDirectoryRelease } from '../../../src/lib/builder/directory-release'
-import { replay } from '../../../src/lib/builder/request'
+import { replay, type LockScope } from '../../../src/lib/builder/request'
 import { directoryVisible, sameDirectory } from '../../../src/lib/builder/legacy'
 
 const current = { listed: true, directoryGroup: 'alpha' }
@@ -55,12 +56,37 @@ test('E4 directory: never consume unrelated drafts or accept stale, invalid or u
 })
 
 test('E4 directory: authority reruns on receipt replay, even when ordinary site edits are allowed', () => {
-  const receipt = { kind: 'directory', receipt: { revision: 4, eventId: '1' } }
-  const req = (role: string) => ({ user: { collection: 'users', id: 8, role, sites: [7] } }) as unknown as PayloadRequest
-  assert.deepEqual(replay(req('super_admin'), '7', receipt), receipt.receipt)
-  for (const role of ['site_admin', 'site_editor']) {
-    assert.throws(() => requireDirectoryOperator(req(role)), { code: 'DENIED' })
-    assert.throws(() => replay(req(role), '7', receipt), { code: 'DENIED' })
+  const siteId = String(site.id)
+  const scope: LockScope = { kind: 'site', siteId, directory: true }
+  const receipt = { kind: 'directory', scope, receipt: { revision: 4, eventId: '1' } }
+  const directory: Grant = { id: 'directory', duty: 'directory', actions: ['directory'] }
+  const configure: Grant = { id: 'configure-7', duty: 'site_admin', site: site.id, resource: 'sites', actions: ['configure'] }
+  const policy: Policy = { version: 1, frozen: false, grants: [directory, configure] }
+  const actor = { collection: 'users', id: 8, role: 'super_admin' as const, sites: [site.id] }
+  type Principal = Pick<NonNullable<PayloadRequest['user']>, 'id' | 'role' | 'sites'> &
+    { collection: string; accessPolicy?: Policy }
+  const request = (user: Principal | null) => ({ user } as PayloadRequest)
+  const operator = request({ ...actor, accessPolicy: policy })
+  assert.doesNotThrow(() => requireDirectoryOperator(operator, siteId))
+  assert.deepEqual(replay(operator, siteId, receipt), receipt.receipt)
+  assert.throws(() => requireDirectoryOperator(operator), { code: 'DENIED' })
+  assert.throws(() => replay(operator, siteId, { ...receipt, scope: { ...scope, siteId: '9' } }), { code: 'NOT_FOUND' })
+
+  function denied(req: PayloadRequest) {
+    assert.throws(() => requireDirectoryOperator(req, siteId), { code: 'DENIED' })
+    assert.throws(() => replay(req, siteId, receipt), { code: 'DENIED' })
   }
+  for (const role of ['super_admin', 'site_admin', 'site_editor'] as const) {
+    const legacy = request({ ...actor, role })
+    assert.throws(() => requireDirectoryOperator(legacy), { code: 'DENIED' })
+    denied(legacy)
+  }
+  // The same account loses access to its existing receipt when either grant is withdrawn.
+  for (const grants of [[], [directory], [configure]]) {
+    denied(request({ ...actor, accessPolicy: { ...policy, version: 2, grants } }))
+  }
+  denied(request({ ...actor, accessPolicy: { ...policy, grants: [directory, { ...configure, site: 9 }] } }))
+  denied(request({ ...actor, collection: 'sites', accessPolicy: policy }))
   assert.throws(() => requireDirectoryOperator({ user: null }), { code: 'LOGIN' })
+  assert.throws(() => replay(request(null), siteId, receipt), { code: 'LOGIN' })
 })

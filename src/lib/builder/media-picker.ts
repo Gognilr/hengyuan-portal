@@ -5,8 +5,9 @@ import { join } from 'node:path'
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest, Where } from 'payload'
 import { privateMediaDir } from '../../access/mediaStorage'
-import { can, hasAction, siteIds } from '../../access/policy'
+import { can, hasAction } from '../../access/policy'
 import { spaceAsciiControls } from '../ascii-controls'
+import { studioSites } from '../site/context'
 import { documentById, fail, record, scoped, type Language } from './command-utils'
 import { database } from './store'
 import { channelFlags } from './channel-access'
@@ -115,7 +116,8 @@ export async function availableSiteImage(
     return candidate.choice
   } catch (e) {
     if (e && typeof e === 'object' && 'code' in e &&
-        ['ENOENT','ENOTDIR','EACCES','EPERM','ELOOP','ENAMETOOLONG','EBUSY','EIO'].includes(String(e.code))) return
+        ['ENOENT','ENOTDIR','EACCES','EPERM','ELOOP','ENAMETOOLONG','EBUSY'].includes(String(e.code))) return
+    // Storage I/O failure cannot establish that an individual photo is missing.
     throw e
   }
 }
@@ -176,7 +178,7 @@ export async function readImageRevisions(req: PayloadRequest, siteId: string, me
 }
 
 export async function readSiteImages(req: PayloadRequest, siteId: string, locale: Language, page: number, query?: unknown) {
-  if (!siteIds(req.user).includes(+siteId)) fail('NOT_FOUND')
+  if (!studioSites(req.user).includes(+siteId)) fail('NOT_FOUND')
   const manage = can(req.user,'upload',siteId,'media')
   if (!manage) {
     const allowed = hasAction(req.user,'edit',siteId,'pages') || hasAction(req.user,'edit',siteId,'footage') ||

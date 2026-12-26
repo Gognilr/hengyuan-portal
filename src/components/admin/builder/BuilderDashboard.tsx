@@ -162,6 +162,11 @@ export function BuilderDashboard(props: DashboardProps) {
       const item = /公众号|抖音|视频号|企业微信|二维码|社交账号|官方账号/.test(query.search) ? 'accounts'
         : /友链|友情链接|页脚链接/.test(query.search) ? 'links'
         : /相册|视频|影像|海报|字幕|文字稿/.test(query.search) ? 'footage'
+        : /互链|资料许可|跨站|共享|撤销/.test(query.search) ? 'sharing'
+        : /企业资料|文化|方针|沿革|里程碑/.test(query.search) ? 'profiles'
+        : /成员|单位|业务分工/.test(query.search) ? 'units'
+        : /期刊|总号|年度号|期次/.test(query.search) ? 'journal'
+        : /基地|导览|点位|文字路线/.test(query.search) ? 'tour'
         : /资料|文件|原件|下载|撤回/.test(query.search) ? 'documents'
         : /资质|荣誉|证书|续证|到期/.test(query.search) ? 'qualifications' : ''
       return actions(site).actions.get(item) ?? actions(site).primary

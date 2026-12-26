@@ -3,6 +3,8 @@ import { hasPlatform } from '../../access/policy'
 import { beginRequest, completeRequest } from './store'
 import { replayImage } from './image-command'
 import { replayFootage } from './footage-command'
+import { replayEnterprise } from './enterprise-command'
+import { replaySharing } from './sharing-command'
 import { replayDocument } from './document-command'
 import { replayDocumentUpload } from './document-upload'
 import { replayCertificate } from './certificate-command'
@@ -56,6 +58,8 @@ export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   const stored = record(input)
   if (stored.kind === 'image') return replayImage(req, siteId, stored)
   if (stored.kind === 'footage') return replayFootage(req, siteId, stored)
+  if (stored.kind === 'profiles' || stored.kind === 'units') return replayEnterprise(req, siteId, stored)
+  if (stored.kind === 'sharing') return replaySharing(req, siteId, stored)
   if (stored.kind === 'document') return replayDocument(req, siteId, stored)
   if (stored.kind === 'document-upload') return replayDocumentUpload(req, siteId, stored)
   if (stored.kind === 'certificate') return replayCertificate(req, siteId, stored)

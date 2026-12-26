@@ -30,7 +30,7 @@ export function validGrant(value: unknown): value is GrantInput {
       g.duty === 'accounts' || g.duty === 'security' || g.duty === 'creator')) return false
   if (template.platform) return g.site === undefined && g.resource === undefined && g.objectId === undefined && g.locale === undefined
   if (!positiveId(g.site) || (g.resource !== undefined && !template.resources.includes(g.resource))) return false
-  if (g.objectId !== undefined && (!positiveId(g.objectId) || !g.resource || ['sites','links','accounts'].includes(g.resource))) return false
+  if (g.objectId !== undefined && (!positiveId(g.objectId) || !g.resource || ['sites','links','accounts','sharing'].includes(g.resource))) return false
   if (g.duty === 'forms' && (g.resource !== 'form' || !g.objectId)) return false
   if (g.locale !== undefined && (!['zh', 'en'].includes(g.locale) ||
       !['pages', 'posts', 'products'].includes(g.resource ?? '') ||

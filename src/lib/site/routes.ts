@@ -70,14 +70,22 @@ export function validOrdinarySlug(value: unknown): value is string {
 
 // An industry record can keep using its own native creation path. A title,
 // generic feature role or disabled module does not reserve a business URL.
-export function industryPagePath(value: unknown, page: { featureKind?: unknown; tourStops?: unknown }) {
+export function industryPagePath(value: unknown, page: { featureKind?: unknown; tourStops?: unknown; pageRole?:unknown }) {
   if (typeof value !== 'string') return false
+  if (value === 'journal') return page.pageRole === 'feature' && page.featureKind == null
   if (value === 'tour') return Array.isArray(page.tourStops) && page.tourStops.length > 0
   const parts = value.split('/')
   return parts.length === 2 && validSlug(parts[1]) && (
     (parts[0] === 'journal' && page.featureKind === 'journalIssue') ||
     (parts[0] === 'applications' && page.featureKind === 'application') ||
     (parts[0] === 'research' && page.featureKind === 'research'))
+}
+
+export function specialPage(page: { slug?:unknown;pageRole?:unknown;featureKind?:unknown;tourStops?:unknown }) {
+  if (page.pageRole !== 'feature' || !industryPagePath(page.slug,page)) return null
+  if (page.slug === 'tour' && page.featureKind == null) return 'tour'
+  if (page.slug === 'journal' || page.featureKind === 'journalIssue') return 'journal'
+  return null
 }
 
 export function readableAliasSlug(value: unknown): value is string {

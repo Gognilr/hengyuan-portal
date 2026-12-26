@@ -31,7 +31,7 @@ export async function publicClip(payload:Payload,site:number,locale:Language,pag
   return releasedClip(db,owner,locale,live,kind)
 }
 
-async function publicImages(payload:Payload,site:number,locale:Language,ids:number[]) {
+export async function publicImages(payload:Payload,site:number,locale:Language,ids:number[]) {
   const images = new Map<number,SiteImageChoice>()
   for (let i=0; i<ids.length; i+=50) {
     const batch = ids.slice(i,i+50)

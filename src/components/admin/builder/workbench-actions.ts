@@ -5,7 +5,8 @@ import { canPublish, type Locale } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
 
 export type WorkAction = 'edit' | 'preview' | 'history' | 'appearance' | 'navigation' | 'settings' | 'images' |
-  'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications'
+  'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
+  'profiles' | 'units' | 'sharing' | 'journal' | 'tour'
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
 
@@ -43,6 +44,11 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
   if (studio && p.footage) add('footage','相册与视频',() => open(id,'footage'))
   if (studio && p.documents) add('documents','资料与文件版本',() => open(id,'documents'))
   if (studio && p.qualifications) add('qualifications','资质与荣誉',() => open(id,'qualifications'))
+  if (studio && p.profiles) add('profiles','企业资料与文化',() => open(id,'profiles'))
+  if (studio && p.units) add('units','成员与业务单位',() => open(id,'units'))
+  if (studio && p.journal) add('journal','期刊',() => open(id,'journal'))
+  if (studio && p.tour) add('tour','基地与导览',() => open(id,'tour'))
+  if (studio && p.sharing) add('sharing','互链与资料许可',() => open(id,'sharing'))
   if (studio && p.history) add('history', '查看版本', () => open(id, 'history', site.readLocale))
   if (studio && state === 'staging' && !published && canPublish(site, 'first') && site.pageCount) {
     add('first', '核对首次发布', () => open(id, 'first',undefined,undefined,site.thumbnail))
@@ -67,6 +73,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
   }
   const first = (...keys: string[]) => keys.map(key => actions.get(key)).find(Boolean)
   const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'images', 'footage', 'documents', 'qualifications',
+    'profiles','units','sharing','journal','tour',
     'pages', 'site', 'inbox', 'suppliers', 'forms',
     'anonymous', 'posts', 'products', 'history', 'publishAppearance', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback

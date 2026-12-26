@@ -70,6 +70,11 @@ export type SiteRow = {
     footage?: boolean
     documents?: boolean
     qualifications?: boolean
+    profiles?: boolean
+    units?: boolean
+    sharing?: boolean
+    journal?: boolean
+    tour?: boolean
     edit: boolean
     createPage?: boolean
     withdraw?: boolean

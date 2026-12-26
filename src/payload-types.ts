@@ -97,6 +97,8 @@ export interface Config {
     'workbench-marks': WorkbenchMark;
     'site-channels': SiteChannel;
     'site-footage': SiteFootage;
+    'site-enterprise-records': SiteEnterpriseRecord;
+    'site-sharing': SiteSharing;
     'certificate-drafts': CertificateDraft;
     'builder-events': BuilderEvent;
     'payload-kv': PayloadKv;
@@ -136,6 +138,8 @@ export interface Config {
     'workbench-marks': WorkbenchMarksSelect<false> | WorkbenchMarksSelect<true>;
     'site-channels': SiteChannelsSelect<false> | SiteChannelsSelect<true>;
     'site-footage': SiteFootageSelect<false> | SiteFootageSelect<true>;
+    'site-enterprise-records': SiteEnterpriseRecordsSelect<false> | SiteEnterpriseRecordsSelect<true>;
+    'site-sharing': SiteSharingSelect<false> | SiteSharingSelect<true>;
     'certificate-drafts': CertificateDraftsSelect<false> | CertificateDraftsSelect<true>;
     'builder-events': BuilderEventsSelect<false> | BuilderEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -372,6 +376,21 @@ export interface Page {
   featureKind?: ('case' | 'research' | 'application' | 'journalIssue') | null;
   relatedProducts?: (number | Product)[] | null;
   relatedDocuments?: (number | Document)[] | null;
+  journalKey?: string | null;
+  journalName?: string | null;
+  issueTotal?: number | null;
+  issueDate?: string | null;
+  issueContents?: string | null;
+  archivePostIds?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  coverRevision?: number | null;
   issueYear?: number | null;
   issueNumber?: number | null;
   coverMedia?: (number | null) | Media;
@@ -382,6 +401,8 @@ export interface Page {
         title: string;
         body: string;
         image?: (number | null) | Media;
+        imageRevision?: number | null;
+        readingPageId?: number | null;
         id?: string | null;
       }[]
     | null;
@@ -1489,6 +1510,30 @@ export interface SiteFootage {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-enterprise-records".
+ */
+export interface SiteEnterpriseRecord {
+  id: number;
+  siteId: string;
+  locale: string;
+  kind: string;
+  content: string;
+  version: number;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-sharing".
+ */
+export interface SiteSharing {
+  id: number;
+  siteId: string;
+  targetId: string;
+  kind: string;
+  content: string;
+  version: number;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "certificate-drafts".
  */
 export interface CertificateDraft {
@@ -1780,6 +1825,13 @@ export interface PagesSelect<T extends boolean = true> {
   featureKind?: T;
   relatedProducts?: T;
   relatedDocuments?: T;
+  journalKey?: T;
+  journalName?: T;
+  issueTotal?: T;
+  issueDate?: T;
+  issueContents?: T;
+  archivePostIds?: T;
+  coverRevision?: T;
   issueYear?: T;
   issueNumber?: T;
   coverMedia?: T;
@@ -1791,6 +1843,8 @@ export interface PagesSelect<T extends boolean = true> {
         title?: T;
         body?: T;
         image?: T;
+        imageRevision?: T;
+        readingPageId?: T;
         id?: T;
       };
   site?: T;
@@ -2788,6 +2842,28 @@ export interface SiteFootageSelect<T extends boolean = true> {
   footageKey?: T;
   siteId?: T;
   locale?: T;
+  content?: T;
+  version?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-enterprise-records_select".
+ */
+export interface SiteEnterpriseRecordsSelect<T extends boolean = true> {
+  siteId?: T;
+  locale?: T;
+  kind?: T;
+  content?: T;
+  version?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-sharing_select".
+ */
+export interface SiteSharingSelect<T extends boolean = true> {
+  siteId?: T;
+  targetId?: T;
+  kind?: T;
   content?: T;
   version?: T;
 }

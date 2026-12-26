@@ -3,12 +3,12 @@ import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionBe
 import { APIError } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
 import { can, hasPlatform } from '../../access/policy'
-import { isDirectoryAction, isRestoreAction } from '../../access/tenantAccess'
+import { isDirectoryAction, isRestoreAction, isWithdrawAction } from '../../access/tenantAccess'
 import { addressKey, placementsOf, slotsOf, validImageBlock } from './image-slots'
 import { checkSitePath, claimSitePath, guardSiteStatus } from './site-identity'
 import { filingOpeningIssues } from './filing'
 import { moduleKeys } from '../site/context'
-import { decodeRoutePath, industryPagePath, readableAliasSlug, readablePageSlug, validOrdinarySlug, validSlug } from '../site/routes'
+import { decodeRoutePath, industryPagePath, readableAliasSlug, readablePageSlug, specialPage, validOrdinarySlug, validSlug } from '../site/routes'
 import { relId } from '../trust/records'
 import {
   assertPagePathAvailable, BuilderStoreError, claimPath, claimRedirect, guardPageRemoval,
@@ -143,7 +143,9 @@ export const guardPage: CollectionBeforeChangeHook = async ({ req, data, origina
         !readablePageSlug(page.slug,home) ||
         (page.intakePlacement === 'contact' && page.pageRole !== 'contact')) invalid()
   } else if (v !== 'legacy') refuse()
-  const business = v === 'legacy' && industryPagePath(page.slug, page)
+  const business = v === 'legacy' ? industryPagePath(page.slug,page) : !!specialPage(page)
+  if (v === 'v1' && operation === 'update' && (specialPage(originalDoc) || specialPage(page)) &&
+      (changed || specialPage(page) !== specialPage(originalDoc))) invalid()
   if (changed && (home ? page.slug !== 'home' : !business && !validOrdinarySlug(page.slug))) invalid()
   if (operation === 'update' && !changed && v === 'legacy' && !business &&
       industryPagePath(originalDoc.slug,originalDoc)) invalid()
@@ -152,6 +154,9 @@ export const guardPage: CollectionBeforeChangeHook = async ({ req, data, origina
     await routeWrite(req,assertPagePathAvailable(req,siteId,originalDoc?.id ?? null,
       home ? 'home' : page.slug,page._status === 'published',business ? page : undefined))
   }
+  // Withdrawal re-reads the complete live document before and after writing.
+  // An expired original or photo must never make its host impossible to retire.
+  if (v === 'v1' && isWithdrawAction(req) && specialPage(page) && !changed && page._status === 'draft') return data
   await validateIndustryPage(req,page,originalDoc)
   const references = v === 'v1' ? { ...page } : data
   if (v === 'v1' && operation === 'update' && page._status === 'draft') {

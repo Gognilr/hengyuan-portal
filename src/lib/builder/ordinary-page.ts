@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
 import { hasAsciiControl } from '../ascii-controls'
-import { readableAliasSlug, validOrdinarySlug } from '../site/routes'
+import { readableAliasSlug, specialPage, validOrdinarySlug } from '../site/routes'
+import type { SpecialKind } from './special-contract'
 import { documentById, fail, fields, id, positive, record, requireGrant, scoped, type Obj } from './command-utils'
 import { appendEvent, expectRevision, getRevision } from './store'
 import { editableText } from './editable-layout'
@@ -90,6 +91,11 @@ function content({updatedAt:_updated,createdAt:_created,_status,_version,...fiel
 
 export async function withdrawOrdinaryPage(req:PayloadRequest,siteId:string,pageId:string,input:Obj,requestId:string):Promise<Mutation> {
   requireGrant(req,siteId,'site','configure')
+  return withdrawPage(req,siteId,pageId,input,requestId)
+}
+
+export async function withdrawPage(req:PayloadRequest,siteId:string,pageId:string,input:Obj,requestId:string,
+  kind?:SpecialKind):Promise<Mutation> {
   requireGrant(req,siteId,'page','withdraw',pageId)
   const body = fields(input,['requestId','siteId','siteRevision','baseRevision','confirmSlug'])
   if (id(body.siteId) !== siteId) fail('NOT_FOUND')
@@ -98,12 +104,18 @@ export async function withdrawOrdinaryPage(req:PayloadRequest,siteId:string,page
   if (await getRevision(req,'site',siteId) !== positive(body.siteRevision) ||
       await getRevision(req,'page',pageId) !== base) fail('STALE','/baseRevision','站点或页面版本已变化，请重新确认')
   if (liveSite._status !== 'published' || liveSite.siteStatus !== 'active') {
-    fail('SCOPE_VIOLATION','/scope','只可下架运行中的站点普通页')
+    fail('SCOPE_VIOLATION','/scope','只可下架运行中站点的公开页面')
   }
   const current = await documentById(req,'page',pageId,'all')
   const live = await documentById(req,'page',pageId,'all',false)
-  ordinary(current,siteId)
-  ordinary(live,siteId)
+  if (kind) {
+    if (String(current.site) !== siteId || String(live.site) !== siteId ||
+        specialPage(current) !== kind || specialPage(live) !== kind) fail('NOT_FOUND')
+  } else {
+    requireGrant(req,siteId,'site','configure')
+    ordinary(current,siteId)
+    ordinary(live,siteId)
+  }
   if (current._status !== 'published' || live._status !== 'published' || typeof live.slug !== 'string' ||
       live.slug !== body.confirmSlug || !isDeepStrictEqual(content(current),content(live))) {
     fail('STALE','/confirmSlug','请核实公开路径；页面有未发布的更改时不允许直接下架')

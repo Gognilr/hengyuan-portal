@@ -3,6 +3,13 @@ import type { Field } from 'payload'
 // No defaults that would reinterpret legacy rows. The feature discriminator
 // belongs to the existing page record and to the same Payload version.
 export const industryPageFields: Field[] = [
+  { name:'journalKey', type:'text', label:'刊物标识', maxLength:48 },
+  { name:'journalName', type:'text', localized:true, label:'刊物名称', maxLength:100 },
+  { name:'issueTotal', type:'number', min:1, label:'总期号' },
+  { name:'issueDate', type:'text', label:'已核实出版日期', maxLength:10 },
+  { name:'issueContents', type:'textarea', localized:true, label:'本期目录', maxLength:6000 },
+  { name:'archivePostIds', type:'json', label:'往期报道编号' },
+  { name:'coverRevision', type:'number', min:1, label:'封面版本' },
   { name:'issueYear', type:'number', min:1, label:'期刊年份' },
   { name:'issueNumber', type:'number', min:1, label:'当年期号' },
   { name:'coverMedia', type:'upload', relationTo:'media', label:'本站期刊封面' },
@@ -13,6 +20,8 @@ export const industryPageFields: Field[] = [
       {name:'title',type:'text',localized:true,label:'名称',required:true,maxLength:120},
       {name:'body',type:'textarea',localized:true,label:'说明',required:true,maxLength:5000},
       {name:'image',type:'upload',relationTo:'media',label:'本站图片'},
+      {name:'imageRevision',type:'number',min:1,label:'图片版本'},
+      {name:'readingPageId',type:'number',min:1,label:'延伸阅读页面'},
     ],
   },
 ]

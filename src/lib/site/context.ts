@@ -9,7 +9,8 @@ export function canWriteSite(user: unknown, siteId: string | number, kind: 'site
 
 export function libraryPermissions(user: unknown, siteId: number) {
   const allowed = (kind: string) => scopes(user,'read',kind).some(scope => scope.site === siteId)
-  return { footage:allowed('footage') || can(user,'upload',siteId,'media'),
+  return { profiles:allowed('profiles'), units:allowed('units'), sharing:can(user,'read',siteId,'sharing'),
+    journal:allowed('pages'), tour:allowed('pages'), footage:allowed('footage') || can(user,'upload',siteId,'media'),
     documents:allowed('documents') || can(user,'upload',siteId,'media'), qualifications:allowed('certificates') }
 }
 

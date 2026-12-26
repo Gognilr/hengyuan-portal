@@ -9,7 +9,7 @@ import {
 import { modulePresentation } from '@/lib/design/module-presentation'
 import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { SubpageHero } from '@/components/SubpageHero'
-import { DownloadsClient } from '@/components/DownloadsClient'
+import { SharedDocuments } from '@/components/site/SharedDocuments'
 
 export const dynamic = 'force-dynamic'
 
@@ -69,7 +69,8 @@ export default async function SiteDownloadsPage({
           breadcrumbs={[{ label: lang === 'en' ? 'Downloads' : '资料下载中心' }]}
         />
       }>
-      <DownloadsClient site={presentation ? { slug: site.slug, theme: site.theme } : site} presentation={presentation} documents={documents} lang={lang} />
+      <SharedDocuments siteId={site.id} site={presentation ? { slug: site.slug, theme: site.theme } : site}
+        presentation={presentation} documents={documents} lang={lang} />
     </PublicModuleFrame>
   )
 }

@@ -1,10 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 import { sql } from '@payloadcms/db-sqlite'
 import { APIError, type CollectionBeforeChangeHook, type PayloadRequest } from 'payload'
-import { database, BuilderStoreError, firstRow } from '../builder/store'
+import { database, BuilderStoreError, firstRow, isBuilderTransaction } from '../builder/store'
 import { relId } from '../trust/records'
 import { validGradeCode } from './materials/grade-matrix'
 import { validSlug } from './routes'
+import { issueIdentity } from './journal'
+import { fail } from '../builder/command-utils'
 
 type Row = Record<string, any>
 const positive = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
@@ -75,11 +77,15 @@ export const validateProductFacts: CollectionBeforeChangeHook = ({req,data,origi
 
 export async function validateIndustryPage(req: PayloadRequest, page:Row, previous?:Row) {
   const journal = page.featureKind === 'journalIssue'
-  if (journal && (!positive(page.issueYear) || !positive(page.issueNumber) ||
+  if (journal && (!issueIdentity(page) ||
       !page.slug?.startsWith('journal/') || !validSlug(page.slug.slice(8)))) {
-    bad('请指定正整数年份、期号和 journal/ 下的单期路径。')
+    bad('请填写总期号或完整的年度期号，并使用期刊详情地址。')
   }
-  if (!journal && (page.issueYear != null || page.issueNumber != null || page.coverMedia != null)) {
+  const present = (v:unknown) => v != null && v !== ''
+  const localized = (v:unknown) => v && typeof v === 'object' ? Object.values(v).some(present) : present(v)
+  if (!journal && ([page.issueYear,page.issueNumber,page.issueTotal,page.coverMedia,page.coverRevision,
+    page.journalKey,page.issueDate].some(present) || [page.journalName,page.issueContents].some(localized) ||
+    (Array.isArray(page.archivePostIds) ? page.archivePostIds.length : present(page.archivePostIds)))) {
     bad('期号与封面仅供期刊使用。')
   }
   if (page.tourStops?.length && page.slug !== 'tour') bad('导览点位只可用于导览页。')
@@ -115,20 +121,37 @@ export async function claimIssue(req: PayloadRequest, site: number, pageId: numb
   const db = await database(req)
   const owner = 'issue/' + pageId
   const prefix = 'issue:' + site + ':'
-  const key = page.featureKind === 'journalIssue' ? prefix + page.issueYear + ':' + page.issueNumber : ''
-  if (key) {
-    const conflict = await firstRow(db, sql`SELECT 1 FROM pages WHERE site_id=${site} AND id<>${pageId}
-      AND feature_kind='journalIssue' AND issue_year=${page.issueYear} AND issue_number=${page.issueNumber}
-      UNION ALL SELECT 1 FROM _pages_v WHERE latest=1 AND version_site_id=${site} AND parent_id<>${pageId}
-      AND version_feature_kind='journalIssue' AND version_issue_year=${page.issueYear}
-      AND version_issue_number=${page.issueNumber} LIMIT 1`)
-    if (conflict) throw new BuilderStoreError('PATH_TAKEN')
+  const identity = page.featureKind === 'journalIssue' ? issueIdentity(page) : null
+  const own = new Set(identity?.keys.map(k => prefix+k) ?? [])
+  const live = await firstRow<Row>(db,sql`SELECT journal_key AS journalKey,issue_year AS issueYear,
+    issue_number AS issueNumber,issue_total AS issueTotal FROM pages
+    WHERE id=${pageId} AND site_id=${site} AND _status='published' AND feature_kind='journalIssue'`)
+  if (live) for (const key of issueIdentity(live)?.keys ?? []) own.add(prefix+key)
+  // Include pre-migration editions without claims. Never expose the id or
+  // draft title of another editor's record when reporting a conflict.
+  if (identity) {
+    const others = await db.all<Row>(sql`SELECT id, journal_key AS journalKey,issue_year AS issueYear,
+        issue_number AS issueNumber,issue_total AS issueTotal FROM pages
+      WHERE site_id=${site} AND id<>${pageId} AND feature_kind='journalIssue'
+        AND (_status='published' OR NOT EXISTS (SELECT 1 FROM _pages_v v WHERE v.parent_id=pages.id AND v.latest=1))
+      UNION ALL SELECT parent_id,version_journal_key,version_issue_year,version_issue_number,version_issue_total
+      FROM _pages_v WHERE latest=1 AND version_site_id=${site} AND parent_id<>${pageId}
+        AND version_feature_kind='journalIssue'`)
+    const matches = new Set(others.filter(row =>
+      issueIdentity(row)?.keys.some(k => identity.keys.includes(k))).map(row => row.id))
+    if (matches.size) {
+      if (await isBuilderTransaction(req)) fail('PATH_TAKEN','/issueTotal',matches.size > 1
+        ? '总号与年度号分别对应不同记录，请核对两期后再处理。'
+        : '本站本刊已有相同期号，请在目录中打开原记录补齐资料。')
+      throw new BuilderStoreError('PATH_TAKEN')
+    }
+  }
+  for (const key of own) {
     const row = await firstRow(db, sql`INSERT INTO route_claims(site_id,path,kind,owner_key,normalized_key)
       VALUES(${String(site)},${'/'+page.slug},'issue',${owner},${key})
       ON CONFLICT(normalized_key) DO UPDATE SET path=excluded.path WHERE owner_key=excluded.owner_key RETURNING id`)
     if (!row) throw new BuilderStoreError('PATH_TAKEN')
   }
-  await db.run(sql`DELETE FROM route_claims WHERE owner_key=${owner} AND normalized_key<>${key}
-    AND NOT EXISTS (SELECT 1 FROM pages WHERE id=${pageId} AND _status='published' AND feature_kind='journalIssue'
-      AND route_claims.normalized_key=(${prefix}||issue_year||':'||issue_number))`)
+  const retained = sql.join([...own,''].map(key => sql`${key}`),sql`,`)
+  await db.run(sql`DELETE FROM route_claims WHERE owner_key=${owner} AND normalized_key NOT IN (${retained})`)
 }

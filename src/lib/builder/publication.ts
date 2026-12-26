@@ -1,5 +1,6 @@
 import type { PayloadRequest } from 'payload'
-import { encodeRouteSlug, pageRouteEnabled, validOrdinarySlug, validSlug } from '../site/routes'
+import { encodeRouteSlug, pageRouteEnabled, specialPage, validOrdinarySlug, validSlug } from '../site/routes'
+import { reviewSpecial, specialDifferences } from './special-records'
 import { resolveDesign } from '../design/resolve'
 import { record as entry } from '../design/text'
 import { appendEvent, assertPagePathAvailable, BuilderStoreError, getRevision } from './store'
@@ -123,6 +124,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
   const required: Language[] = record(site.enabledModules).bilingual === true ||
     openingEnglish || independent?.bilingual ? ['zh','en'] : ['zh']
   const photos = new Map<string,ImageReview>()
+  const specialReferences:Record<string,number> = {}
   let pageIndex = 0
   for (const target of obj) {
     requireGrant(req, siteId, target.kind, 'publish', target.id)
@@ -136,7 +138,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
       // Check shared addresses once per object, not once per language. The
       // same review runs again inside the publication transaction.
       if (pageRouteEnabled(site,page.slug,!!page.isHome)) {
-        if (!page.isHome && !validOrdinarySlug(page.slug)) {
+        if (!page.isHome && !validOrdinarySlug(page.slug) && !specialPage(page)) {
           const original = await documentById(req,'page',target.id,'zh',false)
           if (String(original.site) !== siteId) fail('NOT_FOUND')
           if (original._status !== 'published' || original.slug !== page.slug || original.isHome) {
@@ -197,6 +199,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
       const local = [...pageIssues(page, localized,locale).filter(i => !specific.has(i.path) ||
         (i.code !== 'FORMAT' && i.code !== 'MISSING_TRANSLATION')), ...languageIssues]
       try {
+        if (specialPage(page)) await reviewSpecial(req,localized,page,locale,specialReferences)
         local.push(...await checkReferences(req, siteId, page, !first, localized,'publish',locale))
       } catch (e) {
         if (!(e instanceof CommandError) || e.code !== 'INVALID_PLAN') throw e
@@ -216,8 +219,12 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
             if (snapshot.publicPath && (prior?.publicPageId !== +objectId || prior?.publicVersion !== snapshot.publicVersion)) {
               fail('STALE','/revisionSet','公开版本已变化，请重新检查')
             }
-            candidates.push({ pageId:objectId,locale,candidateId,revisionSet:snapshot.revisionSet,
-              changes:previewDifferences(prior,snapshot.props) })
+            const changes = previewDifferences(prior,snapshot.props)
+            if (specialPage(page)) {
+              const live = prior ? await documentById(req,'page',objectId,locale,false) : undefined
+              changes.push(...specialDifferences(live,page))
+            }
+            candidates.push({pageId:objectId,locale,candidateId,revisionSet:snapshot.revisionSet,changes})
           }
         } catch (e) {
           if (!(e instanceof CommandError) || e.code !== 'INVALID_PLAN') throw e
@@ -228,7 +235,8 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
     }
   }
   const imageCheck = await bindImageReview(req,site,scope,effective,revisionSet,photos)
-  if (pageIds.size) revisionSet['render/' + signature('render',{scope,siteId,effective,revisionSet})] = 1
+  if (pageIds.size) revisionSet['render/' + signature('render',{scope,siteId,effective,revisionSet,
+    ...(Object.keys(specialReferences).length && {specialReferences})})] = 1
   return { scope, site, obj, visitorPath, required:effective, photos, imageCheck, projection:independent?.projection, checked: {
     canPublish: !issues.some(i => i.severity === 'error'), issues, revisionSet,
     ...(independent && {affectedLocales:effective,...independent.summary}),

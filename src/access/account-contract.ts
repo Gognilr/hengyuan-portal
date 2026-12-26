@@ -9,6 +9,7 @@ export const actionLabels = {
 }
 export type Action = keyof typeof actionLabels
 export const resourceLabels = {
+  profiles: '企业资料与文化', units: '成员与业务单位', sharing: '互链与资料许可',
   links: '友情链接', accounts: '官方账号与二维码',
   sites: '站点', pages: '页面', posts: '新闻与公告', products: '产品', 'product-categories': '产品分类',
   footage: '相册与视频', documents: '文档', certificates: '证书', prices: '报价', jobs: '岗位', faqs: '常见问题',
@@ -17,10 +18,11 @@ export const resourceLabels = {
 }
 export type Resource = keyof typeof resourceLabels
 const content: Resource[] = ['pages', 'posts', 'products', 'product-categories', 'footage', 'documents', 'certificates',
-  'prices', 'jobs', 'faqs', 'ir-reports', 'custom-forms']
+  'prices', 'jobs', 'faqs', 'ir-reports', 'custom-forms', 'profiles', 'units']
 const template = (actions: Action[], resources: Resource[] = []) => ({ actions, resources, platform: !resources.length })
 const queue = (resource: Resource) => template(['receive', 'process', 'claim', 'attachment'], [resource])
 export const grantTemplates = {
+  sharing_manager: template(['read', 'edit', 'publish', 'withdraw'], ['sharing']),
   link_editor: template(['edit'], ['links']), channel_editor: template(['edit'], ['accounts']),
   designer: template(['arrange'], ['pages']),
   site_admin: template(['read', 'configure', 'people', 'handover'], ['sites', 'redirects']),
@@ -35,6 +37,7 @@ export const grantTemplates = {
 }
 export type Duty = keyof typeof grantTemplates
 export const dutyLabels: Record<Duty, string> = {
+  sharing_manager: '资源负责人',
   link_editor: '链接编辑', channel_editor: '渠道编辑',
   designer: '页面设计（需同时有页面编辑权）',
   site_admin: '网站管理员', site_editor: '内容编辑', publisher: '发布负责人', uploader: '素材管理员',

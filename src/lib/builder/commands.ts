@@ -9,6 +9,9 @@ import { readStudio } from './reader'
 import { workbenchCommand } from './workbench-command'
 import { writeImage } from './image-command'
 import { readFootage, writeFootage } from './footage-command'
+import { readEnterprise, writeEnterprise } from './enterprise-command'
+import { readSharing, writeSharing } from './sharing-command'
+import { readSpecial, writeSpecial } from './special-command'
 import { readCertificates, writeCertificate } from './certificate-command'
 import { readDocuments, writeDocument } from './document-command'
 import { uploadDocument } from './document-upload'
@@ -156,6 +159,18 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     return uploadDocument(req,id(objectId),input)
   }
   if (resource === 'sites' && parts.length === 3) {
+    if (action === 'profiles' || action === 'units') {
+      if (method === 'GET') return { status:200, body:await readEnterprise(req,id(objectId),action) }
+      if (post) return writeEnterprise(req,id(objectId),action,record(input))
+    }
+    if (action === 'sharing') {
+      if (method === 'GET') return { status:200, body:await readSharing(req,id(objectId)) }
+      if (post) return writeSharing(req,id(objectId),record(input))
+    }
+    if (action === 'journal' || action === 'tour') {
+      if (method === 'GET') return { status:200, body:await readSpecial(req,id(objectId),action) }
+      if (post) return writeSpecial(req,id(objectId),action,record(input))
+    }
     if (action === 'footage') {
       if (method === 'GET') return { status:200, body:await readFootage(req,id(objectId)) }
       if (post) return writeFootage(req,id(objectId),input instanceof FormData ? input : record(input))

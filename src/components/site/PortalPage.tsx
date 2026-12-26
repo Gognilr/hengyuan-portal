@@ -4,7 +4,7 @@ import type { BlockBinding, Locale, PortalPageProps, PortalSite } from '../../li
 import { resolveDesign } from '../../lib/design/resolve'
 import { records, words } from '../../lib/design/text'
 import { PortalBlock } from '../blocks/PortalBlocks'
-import { SiteFrame } from './builder-primitives'
+import { PublicFigure, SiteFrame } from './builder-primitives'
 import { Comparison } from './Comparison'
 import { Directory, SearchForm } from './Directory'
 import { OfficialAccounts } from './FooterChannels'
@@ -40,14 +40,16 @@ export function PortalFrame({ lang, site, children, imageLead = false }: {
 
 /** Import portal.css once at the host route. Call only for explicit v1. No fetching or client-side CMS queries.
  * The host handles redirects/404 status, unsupported versions and the legacy branch. */
-export function PortalPage({ lang, site, page, bindings = {}, formFor, children }: PortalPageProps & {
+export function PortalPage({ lang, site, page, bindings = {}, formFor, children, policy }: PortalPageProps & {
   children?: ReactNode
+  policy?: ReactNode
   formFor?: (blockKey: string) => ReactNode
 }) {
   const resolved = resolveDesign(site)
   if (resolved.kind !== 'v1') return null
   const design = resolved
   const en = lang === 'en'
+  const homePolicy = page.pageRole === 'home' ? policy : undefined
   const home = { label: en ? 'Home' : '首页', href: site.home, disabledReason:site.homeDisabledReason }
   if (page.state) return <PortalFrame lang={lang} site={site}>
     <div className="hyb-wrap hyp-status">
@@ -92,6 +94,7 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children 
     const mode = isLead || (index === 0 && leadMode === 'gallery' && block.type === 'contentList') ? leadMode : undefined
     return <PortalBlock key={block.key} design={design} block={block} lang={lang}
       isLead={isLead} binding={bindingOf(block.key)} leadMode={mode} prioritizeStill={block.key === priorityStill}
+      policy={isLead ? homePolicy : undefined}
       finder={isLead && finder ? finder : undefined}
       form={block.type === 'embeddedForm' && page.pageRole === 'contact' ? formFor?.(block.key) : null} />
   }
@@ -116,6 +119,13 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children 
         {plan.blocks.slice(index, index + galleryLength).map((figure, offset) => renderBlock(figure, index + offset))}
       </div> : null
     })}
+    {page.special?.map((row,index) => <section className="hyb-wrap hyr-section hyr-spread" key={index}>
+      {row.image && <div className="hyr-cover"><PublicFigure image={row.image}/></div>}
+      <div className="hyr-copy"><h2>{row.title}</h2>
+        {row.body && <p className="hyr-point-text">{row.body}</p>}
+        {!!row.links.length && <ul className="hyr-lines">{row.links.map((label,i) => <li key={i}>{label}</li>)}</ul>}
+      </div>
+    </section>)}
     {children}
     {!!contact?.length && <OfficialAccounts lang={lang} placement="contact" accounts={contact} />}
   </>
@@ -126,7 +136,7 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children 
     {page.notice && <p role="status" className="hyb-wrap hyp-notice">{page.notice}</p>}
     {!hasLead && <header className="hyb-wrap hyp-title">
       {page.eyebrow && <p className="hyp-eyebrow" data-page-field="pageHero.eyebrow">{page.eyebrow}</p>}
-      <h1 data-page-field="title">{page.title || site.name}</h1>
+      <h1 data-page-field={homePolicy ? undefined : 'title'}>{homePolicy || page.title || site.name}</h1>
       {(page.source || page.date) && <p className="hyp-meta">{[page.date, page.source].filter(Boolean).join(' · ')}</p>}
       {page.description && <p data-page-field="pageHero.summary">{page.description}</p>}
       {finder && <SearchForm lang={lang} search={finder} />}

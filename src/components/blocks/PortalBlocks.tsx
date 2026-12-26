@@ -15,6 +15,7 @@ interface BlockView {
   lang: Locale
   binding: BlockBinding
   isLead: boolean
+  policy?: ReactNode
   leadMode?: 'story' | 'split' | 'gallery'
   /** One leading gallery image can be above the fold without carrying the H1. */
   prioritizeStill?: boolean
@@ -64,13 +65,13 @@ function Facts({ facts, lang }: { facts: BlockBinding['facts']; lang: Locale }) 
   </dl>
 }
 
-function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, finder, form }: BlockView): ReactNode {
+function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, finder, form, policy }: BlockView): ReactNode {
   const { type, fields: f, variant } = block
   const title = words(f.title) || words(f.heading)
   const Title = isLead ? 'h1' : 'h2'
   const head = <>
     {words(f.eyebrow) && <p className="hyp-eyebrow">{words(f.eyebrow)}</p>}
-    {title && <Title>{title}</Title>}
+    {(policy || title) && <Title>{policy || title}</Title>}
   </>
   const actions = <Actions action={binding.action} secondary={binding.secondary} />
   const figure = <PublicFigure image={binding.image} lead={isLead} slot={type === 'intro' ? 'media' : undefined} />
@@ -147,7 +148,7 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
         return <article key={i} className="hyp-feature" data-split={split || undefined} data-primary-lead={primary || undefined}>
           <div className="hyp-feature-copy">
             {words(slide.eyebrow) && <p className="hyp-eyebrow">{words(slide.eyebrow)}</p>}
-            <Heading>{words(slide.title)}</Heading>
+            <Heading>{primary && policy || words(slide.title)}</Heading>
             <Words value={slide.subtitle} />
             <Actions action={ref?.action} secondary={ref?.secondary} />
           </div>

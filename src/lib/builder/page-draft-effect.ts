@@ -75,6 +75,17 @@ export async function planPageWrite(req: PayloadRequest, pageId: string, locale:
     else if (prior[name] != null) target[name] = pair
   }
   if ('title' in patch) translate(patch,before,'title')
+  for (const k of ['journalName','issueContents']) if (k in patch) translate(patch,before,k)
+  // A translated stop follows its stable record through moves and insertions.
+  // A new or reinstated row cannot inherit a neighbour's translation by index.
+  if ('tourStops' in patch) {
+    const prior = new Map(rows(before.tourStops).map(row => [row.id,row]))
+    for (const row of rows(patch.tourStops)) {
+      const source = prior.get(row.id)
+      if (source && source.key !== row.key) mismatch()
+      for (const k of ['title','body']) translate(row,source ?? {},k)
+    }
+  }
   for (const [name,keys] of [['pageHero',['eyebrow','summary']],['seo',['metaTitle','metaDescription','metaKeywords']]] as const) {
     if (!(name in patch)) continue
     const previous = group(before[name])
@@ -101,9 +112,8 @@ export async function planPageWrite(req: PayloadRequest, pageId: string, locale:
     }
   }
   Object.assign(expected, patch)
-  // The normal command is single-language. Only recreating a deleted translated
-  // row requires sending the server-assembled locale maps to Payload.
-  return { expected, removedRows, localized: recovered.size ? structuredClone(patch) : undefined,
+  // Structural writes of translated rows use server-assembled locale maps.
+  return { expected, removedRows, localized: recovered.size || 'tourStops' in patch ? structuredClone(patch) : undefined,
     live: live._status === 'published' ? structuredClone(live) : null }
 }
 
@@ -143,7 +153,9 @@ function content(page: Obj, normalizeLayout: boolean) {
   if (normalizeLayout) rest.layout = rows(page.layout).map(blockDefaults)
   rest.pageHero = localized(group(page.pageHero),['eyebrow','summary'])
   rest.seo = localized(group(page.seo),['metaTitle','metaDescription','metaKeywords'])
-  return localized(rest,['title'])
+  if (Array.isArray(page.tourStops)) rest.tourStops = rows(page.tourStops).map(row =>
+    localized(nullable(row,['image','imageRevision','readingPageId']),['title','body']))
+  return localized(rest,['title','journalName','issueContents'])
 }
 
 export async function confirmPageWrite(req: PayloadRequest, pageId: string, plan: Awaited<ReturnType<typeof planPageWrite>>,

@@ -51,6 +51,14 @@ export const BuilderRecords = [
     key('footageKey'), text('siteId'), text('locale'), text('content'),
     { name:'version', type:'number', required:true, min:1 },
   ]),
+  record('site-enterprise-records', [
+    text('siteId'), text('locale'), text('kind'), text('content'),
+    { name:'version', type:'number', required:true, min:1 },
+  ]),
+  record('site-sharing', [
+    text('siteId'), text('targetId'), text('kind'), text('content'),
+    { name:'version', type:'number', required:true, min:1 },
+  ]),
   record('certificate-drafts', [
     { name:'siteId', type:'number', required:true, min:1 },
     { name:'certificateId', type:'number', required:true, min:1, unique:true }, text('content'),

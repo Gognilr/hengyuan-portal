@@ -68,6 +68,9 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
     permissionLabel: [manager && '站点管理', edit && '内容编辑', can(req.user,'upload',siteId,'media') && '素材管理', (publish || pagePublish.length > 0) && '发布',
       channels?.links && can(req.user,'edit',siteId,'links') && '链接编辑',
       channels?.accounts && can(req.user,'edit',siteId,'accounts') && '渠道编辑',
+      can(req.user,'edit',siteId,'profiles') && '企业资料维护',
+      can(req.user,'edit',siteId,'units') && '单位维护',
+      can(req.user,'read',siteId,'sharing') && '资源负责人',
       withdraw && '下架', history && '恢复'].filter(Boolean).join(' · ') || (previewLocale ? '预览' : '只读'),
     permissions: {
       ...libraryPermissions(req.user,+siteId),

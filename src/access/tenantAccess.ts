@@ -14,6 +14,7 @@ type StudioAction = 'publish' | 'withdraw' | 'restore' | 'directory'
 const commands = new WeakMap<PayloadRequest, StudioAction>()
 export const isDirectoryAction = (req: PayloadRequest) => commands.get(req) === 'directory'
 export const isRestoreAction = (req: PayloadRequest) => commands.get(req) === 'restore'
+export const isWithdrawAction = (req: PayloadRequest) => commands.get(req) === 'withdraw'
 export async function withStudioAction<T>(req: PayloadRequest, action: StudioAction, fn: () => Promise<T>): Promise<T> {
   if (!await isBuilderTransaction(req) || commands.has(req)) return forbidden()
   if (action === 'directory' && !hasPlatform(await currentAccount(req), 'directory')) return forbidden()

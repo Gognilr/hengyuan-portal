@@ -17,6 +17,7 @@ import { builderSessionScope } from './session'
 import { firstPageLanguageIssues, hasVisiblePublicationText, siteLanguageIssues } from './publication-language'
 import { needsTranslationReview } from './offline/assist-command'
 import { getRevision, withPreviewRead } from './store'
+import { previewSpecial } from './special-records'
 
 const stale = (): never => fail('STALE','/revisionSet','版本已变化，请重新检查')
 const order = ([a]: [number,unknown], [b]: [number,unknown]) => a - b
@@ -55,6 +56,8 @@ export async function pageCandidate(req: PayloadRequest, siteId: string, pageId:
     filingPending:registration.pending },page,locale,action)
   if (!result) fail('INVALID_PLAN')
   const { media, props, dependencies, pageRevisions } = result
+  const special = await previewSpecial(req,{...site},{...page},locale,media)
+  if (special) props.page.special = special
   const layout = records(page.layout)
   const review = locale === 'en' && await needsTranslationReview(req,pageId,revision,locale)
   const issues = [...firstPageLanguageIssues({...page},locale), ...siteLanguageIssues({...site},locale,true),

@@ -25,6 +25,9 @@ import { SiteSettings } from './SiteSettings'
 import { SiteManagement } from './SiteManagement'
 import { ChannelManagement } from './ChannelManagement'
 import { FootageManagement } from './FootageManagement'
+import { EnterpriseManagement } from './EnterpriseManagement'
+import { SharingManagement } from './SharingManagement'
+import { SpecialManagement } from './SpecialManagement'
 import { DocumentManagement } from './DocumentManagement'
 import { CertificateManagement } from './CertificateManagement'
 import { validChannelReview } from './channel-view'
@@ -50,9 +53,10 @@ type Route =
   | { kind: 'navigationPreview' }
   | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string }
   | { kind: 'images' }
-  | { kind: 'footage' | 'documents' | 'qualifications' }
+  | { kind: 'footage' | 'documents' | 'qualifications' | 'profiles' | 'units' | 'sharing' }
+  | { kind: 'journal' | 'tour'; focusId?:string }
   | { kind: 'links' | 'accounts'; fromBrand?: boolean }
-  | { kind: 'publish'; scope: PublishScope; candidateId?:string }
+  | { kind: 'publish'; scope: PublishScope; candidateId?:string; fromLibrary?:'journal'|'tour' }
   | { kind: 'history'; filter?: HistoryTarget }
 type Location = { siteId: string; pageId?: string; locale: Locale; route: Route }
 function canPreviewNavigation({site,pages,navigation}: SiteBook) {
@@ -251,7 +255,9 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         (route.kind === 'edit' && first(candidates.filter(p => p.permissions?.edit))) || first(candidates)
       if ((route.kind === 'preview' && (!grant.preview || !current)) ||
           (route.kind === 'images' && !grant.edit && !grant.upload) ||
-          ((route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications') && !grant[route.kind]) ||
+          ((route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications' ||
+            route.kind === 'profiles' || route.kind === 'units' || route.kind === 'sharing' ||
+            route.kind === 'journal' || route.kind === 'tour') && !grant[route.kind]) ||
           ((route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'settings' || route.kind === 'translation') && !grant.configure) ||
           (route.kind === 'navigationPreview' && !canPreviewNavigation(book)) ||
           (route.kind === 'publish' && !canPublish(site, route.scope, current?.id))) return deny()
@@ -394,8 +400,17 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     const enter = (next: Route, pageId = current?.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
     const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
     const back = () => current?.permissions?.readable ? edit() : dashboard()
-    if (route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications') {
-      const Library = { footage:FootageManagement, documents:DocumentManagement, qualifications:CertificateManagement }[route.kind]
+    if (route.kind === 'profiles' || route.kind === 'units') {
+      return <EnterpriseManagement {...access} site={site} kind={route.kind} onBack={dashboard} backLabel="多站中心" />
+    }
+    if (route.kind === 'journal' || route.kind === 'tour') {
+      return <SpecialManagement {...access} site={site} kind={route.kind} onBack={dashboard}
+        focusId={route.focusId} initialLocale={locale}
+        publish={(id,lang,first) => enter({kind:'publish',scope:first ? 'first' : 'page',fromLibrary:route.kind},id,lang)} />
+    }
+    if (route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications' || route.kind === 'sharing') {
+      const Library = { footage:FootageManagement, documents:DocumentManagement,
+        qualifications:CertificateManagement, sharing:SharingManagement }[route.kind]
       return <Library {...access} site={site} onBack={dashboard} backLabel="多站中心" />
     }
     if ((route.kind === 'links' || route.kind === 'accounts') && screen.channels) {
@@ -452,6 +467,16 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       back={dashboard} />
     if (route.kind === 'publish') {
       const selected = route.scope === 'first' ? pages : route.scope === 'page' && current ? [current] : []
+      const {fromLibrary} = route
+      const revise = (id = current?.id, lang = locale, field?:string) => {
+        const page = selected.find(row => row.id === id)
+        const kind = page?.slug === 'tour' ? 'tour' : page?.slug === 'journal' || page?.slug.startsWith('journal/') ? 'journal' : undefined
+        if (kind && page?.role === 'feature' && site.permissions[kind] &&
+            (!field || /^\/(title|tourStops|issue|journal|archivePostIds|relatedDocuments|image)/.test(field))) {
+          return enter({kind,focusId:id},id,lang)
+        }
+        return edit(id,lang,field)
+      }
       const targets: SelectedTarget[] = []
       if (route.scope !== 'page') targets.push({
         kind: 'site', id: site.id, siteId: site.id, revision: site.revision, name: site.name,
@@ -483,7 +508,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           if (english && !site.locales.includes('en')) return { hint: hint + ' · 请先核对启用语言' }
           if (!page.permissions?.edit) return { hint: hint + ' · 请联系内容编辑' }
           return { hint, action: '定位到' + lang + (field === '/title' ? '标题' : '页面'),
-            open: () => edit(page.id, english ? 'en' : 'zh', field) }
+            open: () => translation ? edit(page.id,'en',field) : revise(page.id, english ? 'en' : 'zh', field) }
         }
         const nav = /^\/(?:site\/)?navigation(?:\/([0-9]+)(?:\/children\/([0-9]+))?)?\b/.exec(path)
         if (nav) {
@@ -522,8 +547,9 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       const affected: SiteContext = route.scope !== 'first' && site.liveEnglish && !site.locales.includes('en')
         ? { ...site, locales: ['zh','en'] } : site
       return <PublishPanel {...access} scope={route.scope} targets={targets} dirty={false} site={affected} describeIssue={describeIssue} onRefresh={dashboard}
-        pages={selected} candidateId={route.candidateId} onEdit={(pageId,lang) => edit(pageId,lang)}
-        onClose={route.scope === 'navigation' ? () => navigation() :
+        pages={selected} candidateId={route.candidateId} onEdit={(pageId,lang) => revise(pageId,lang)}
+        onClose={fromLibrary ? () => enter({kind:fromLibrary,focusId:current?.id},current?.id,locale) :
+          route.scope === 'navigation' ? () => navigation() :
           route.scope === 'appearance' && site.permissions.configure ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />
     }
     if (route.kind === 'settings' && screen.settings) return <SiteManagement {...access} site={site} initial={screen.settings}

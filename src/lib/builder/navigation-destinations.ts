@@ -1,5 +1,5 @@
 import type { Payload, PayloadRequest } from 'payload'
-import { liveSite, moduleEnabled } from '../../access/publicSite'
+import { moduleEnabled } from '../../access/publicSite'
 import { planLayout } from '../design/registry'
 import { records, words, readingLines, record } from '../design/text'
 import { moduleCatalog } from '../site/module-catalog'
@@ -10,6 +10,7 @@ import { publishedChannels } from './channel-records'
 import { type Language, type Obj, documentById, scoped } from './command-utils'
 import { destinationKey, navigationModules, type NavigationChoice } from './navigation-contract'
 import { hasVisiblePublicationText } from './publication-language'
+import { outgoingSites } from './sharing-records'
 import { database } from './store'
 
 export type Destination = NavigationChoice & { stamp?:number }
@@ -60,14 +61,12 @@ async function approvedLinks(payload:Payload, site:Obj, lang:Language, req?:Payl
   return { rows, revision:links.revision }
 }
 
-// An entry in the public directory, a common group or management access alone
-// does not grant inter-site navigation. Require this site's published approval
-// of the exact HTTPS homepage, then resolve the destination anonymously.
+// An approved external URL only grants that URL. Even an exact domain match
+// cannot create a typed site destination or authorize the reverse direction.
 export async function linkedDestinations(payload:Payload, site:Obj, lang:Language, req?:PayloadRequest) {
   const sources = await approvedLinks(payload,site,'zh',req)
   const translations = lang === 'en' && sources ? await approvedLinks(payload,site,'en',req) : undefined
   const choices:Destination[] = []
-  const hosts = new Set<string>()
   for (const row of sources?.rows ?? []) {
     // A shared link id is anchored to the Chinese approval. English needs
     // its own live approval of precisely the same final address.
@@ -76,30 +75,8 @@ export async function linkedDestinations(payload:Payload, site:Obj, lang:Languag
     const url = new URL(row.href)
     if ([...url.searchParams.keys()].some(k => /^(?:grant|preview|previewToken|token|secret|signature|sig|draft|accessToken)$/i.test(k))) continue
     choices.push({targetKind:'external',linkId:row.id,href:row.href,title:localized.label,published:true})
-    if (url.protocol === 'https:' && url.href === url.origin + '/') hosts.add(url.hostname)
   }
-  if (hosts.size) {
-    const { docs } = await payload.find({...anonymous(req),collection:'sites',locale:lang,fallbackLocale:false,
-      depth:0,draft:false,overrideAccess:false,pagination:false,limit:0,sort:'id',
-      where:{and:[liveSite,{listed:{equals:true}},{domain:{in:[...hosts]}}]},
-      select:{slug:true,domain:true,listed:true,name:true,shortName:true,designVersion:true,enabledModules:true,
-        updatedAt:true,siteStatus:true,_status:true}})
-    for (const target of docs) {
-      if (target.id === site.id || target._status !== 'published' || target.siteStatus !== 'active' ||
-          !target.listed || !target.domain || !hosts.has(target.domain) || !validSlug(target.slug) ||
-          !hasVisiblePublicationText(target.name) || lang === 'en' && (!moduleEnabled(target,'bilingual') ||
-            !hasVisiblePublicationText(target.shortName))) continue
-      const homes = await payload.find({...anonymous(req),collection:'pages',locale:lang,fallbackLocale:false,
-        depth:0,draft:false,overrideAccess:false,context:{publicSiteScope:target.id},limit:2,
-        where:{and:[{site:{equals:target.id}},{isHome:{equals:true}},{_status:{equals:'published'}}]},
-        select:{site:true,slug:true,title:true,updatedAt:true}})
-      const home = homes.docs[0]
-      if (homes.docs.length !== 1 || home.site !== target.id || home.slug !== 'home' || !hasVisiblePublicationText(home.title)) continue
-      const stamp = Math.max(Date.parse(target.updatedAt),Date.parse(home.updatedAt))
-      if (Number.isSafeInteger(stamp) && stamp > 0) choices.push({targetKind:'site',targetSiteId:target.id,
-        title:target.name,href:'/sites/'+target.slug,published:true,stamp})
-    }
-  }
+  choices.push(...await outgoingSites(payload,String(site.id),site.slug,lang,req))
   return {choices,revision:sources?.revision}
 }
 

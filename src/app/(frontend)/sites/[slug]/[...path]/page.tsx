@@ -5,6 +5,7 @@ import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { readIndustryPage } from '@/lib/site/industry-read'
 import { PortalPage } from '@/components/site/PortalPage'
 import { PageFootage } from '@/components/site/PageFootage'
+import { enterpriseContent } from '@/components/site/Enterprise'
 import { getPublicSitePage } from '@/lib/site/queries'
 import { signedPage } from '@/lib/site/signed-preview'
 import { encodeRouteSlug, readablePageSlug, readableSegment, routeEnabled } from '@/lib/site/routes'
@@ -42,7 +43,7 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ slug: string; path: string[] }>
-  searchParams: Promise<{ lang?: string; preview?: string; year?: string | string[] }>
+  searchParams: Promise<{ lang?: string; preview?: string; year?: string | string[]; total?:string | string[] }>
 }): Promise<Metadata> {
   const { slug, path } = await params
   const sp = await searchParams
@@ -66,7 +67,7 @@ export default async function CustomSiteSubpage({
   searchParams,
 }: {
   params: Promise<{ slug: string; path: string[] }>
-  searchParams: Promise<{ lang?: string; preview?: string; year?: string | string[] }>
+  searchParams: Promise<{ lang?: string; preview?: string; year?: string | string[]; total?:string | string[] }>
 }) {
   const { slug, path } = await params
   const sp = await searchParams
@@ -96,26 +97,31 @@ export default async function CustomSiteSubpage({
     permanentRedirect(dest)
   }
 
-  const entry = preview ? null : await readIndustryPage(site,pageSlug,lang,sp.year)
+  const entry = preview ? null : await readIndustryPage(site,pageSlug,lang,sp.year,sp.total)
   const roleContent = entry && <IndustryPage lang={lang} siteSlug={slug} path={pageSlug}
     year={typeof sp.year==='string' ? sp.year : undefined} entry={entry}/>
   if (site.designVersion === 'v1') {
     if (preview) notFound()
     const props = await getPublicSitePage(slug, pageSlug, lang)
     if (!props) notFound()
-    // Keep only a year in the current anonymous issue projection. Never
-    // forward an arbitrary incoming query (especially a preview token).
+    const enterprise = await enterpriseContent({siteId:site.id,pageId:props.publicPageId,locale:lang})
+    // Keep only explicit filters in the current anonymous projection.
     const activeIssue = entry?.kind === 'journal' && 'issue' in entry ? entry.issue : undefined
     const year = entry?.kind === 'journal' && typeof sp.year === 'string'
       ? entry.data.years.find(value => String(value) === sp.year && (!activeIssue || activeIssue.year === value))
       : undefined
     const alternate = props.site.alternate
-    const shell = year && alternate ? { ...props.site, alternate: { ...alternate,
-      href: alternate.href + (alternate.href.includes('?') ? '&' : '?') + 'year=' + year } } : props.site
+    const params = new URLSearchParams()
+    if (year) params.set('year',String(year))
+    if (entry?.kind === 'journal' && typeof sp.total === 'string' && entry.data.entries.some(i =>
+        i.total && String(i.total) === sp.total && (!activeIssue || activeIssue.total === i.total))) params.set('total',sp.total)
+    const shell = params.size && alternate ? { ...props.site, alternate: { ...alternate,
+      href: alternate.href + (alternate.href.includes('?') ? '&' : '?') + params } } : props.site
     return <div data-public-page={props.publicPageId} data-public-language={lang}
       data-public-version={props.publicVersion} style={{display:'contents'}}>
       <PortalPage {...props} site={shell}>
         {roleContent}
+        {enterprise.content}
         <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />
       </PortalPage>
     </div>

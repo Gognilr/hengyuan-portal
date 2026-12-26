@@ -188,6 +188,11 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
       libraries && libraries.footage ? '相册与视频 影像 海报 字幕 文字稿' : '',
       libraries && libraries.documents ? '资料与文件版本 原件 下载 撤回' : '',
       libraries && libraries.qualifications ? '资质与荣誉 企业证书 续证 到期' : '',
+      libraries && libraries.profiles ? '企业资料与文化 方针 沿革 里程碑' : '',
+      libraries && libraries.units ? '成员与业务单位 单位卡 业务分工' : '',
+      libraries && libraries.sharing ? '互链与资料许可 跨站 授权 共享 撤销' : '',
+      libraries && libraries.journal ? '期刊 总号 年度号 编辑期次' : '',
+      libraries && libraries.tour ? '基地与导览 点位 文字路线' : '',
       flags?.links ? '友情链接 友链 页脚链接' : '', flags?.accounts ? '官方账号 社交账号 二维码 微信公众号 抖音号 视频号 企业微信' : '']
       .some(text => words(text).normalize('NFKC').toLowerCase().includes(keyword))) return []
     const position = site.designVersion === 'v1' && mark?.position && locales.includes(mark.position.locale)

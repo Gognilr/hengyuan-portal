@@ -1,6 +1,7 @@
 import '@/components/site/portal.css'
 import { PortalPage } from '@/components/site/PortalPage'
 import { PageFootage } from '@/components/site/PageFootage'
+import { enterpriseContent } from '@/components/site/Enterprise'
 import { getPublicSitePage } from '@/lib/site/queries'
 import { signedPage } from '@/lib/site/signed-preview'
 import { usesComparison } from '@/lib/builder/legacy'
@@ -83,9 +84,11 @@ export default async function SiteHomePage({
     if (preview) notFound()
     const props = await getPublicSitePage(slug, 'home', lang)
     if (!props) notFound()
+    const enterprise = await enterpriseContent({siteId:site.id,pageId:props.publicPageId,locale:lang})
     return <div data-public-page={props.publicPageId} data-public-language={lang}
       data-public-version={props.publicVersion} style={{display:'contents'}}>
-      <PortalPage {...props}>
+      <PortalPage {...props} policy={enterprise.policy}>
+        {enterprise.content}
         <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />
       </PortalPage>
     </div>

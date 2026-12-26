@@ -11,9 +11,11 @@ import { publicDocuments } from '../trust/document-read'
 import { gradeOptions, publishedGradeTable } from './materials/grade-matrix'
 import { projectNotice } from './materials/procurement-notice'
 import { memberTargets } from './operation-lists'
+import { publicImages } from '../builder/footage-public'
+import { outgoingSites } from '../builder/sharing-records'
 import { addressableProducts, productPath } from './product-routes'
 import { publishedProductOwners } from './product-read'
-import { validSlug, routeEnabled } from './routes'
+import { encodeRouteSlug, pageRouteEnabled, validSlug, routeEnabled } from './routes'
 
 // Call only from public route loaders. Authenticated preview and editor requests
 // are not eligible for this projection, and never supply linked object records.
@@ -38,35 +40,45 @@ export function industryImage(site:Site,media: Media | null | number | undefined
   return '/api/media/file/'+encodeURIComponent(media.filename)
 }
 
-async function issues(site: Site, locale: LocaleCode, year: unknown, path: string) {
+async function issues(site: Site, locale: LocaleCode, year: unknown, path: string, total?:unknown) {
   const payload = await getPayload({config})
   const base = scope(site,locale)
   const {docs} = await payload.find({...base,collection:'pages',sort:'id',limit:0,pagination:false,
-    where:{and:[published(site),{featureKind:{equals:'journalIssue'}}]},
+    where:{and:[published(site),{or:[{featureKind:{equals:'journalIssue'}},{slug:{equals:'journal'}}]}]},
     select:{site:true,slug:true,_status:true,title:true,pageHero:{summary:true},featureKind:true,
-      issueYear:true,issueNumber:true,coverMedia:true,relatedDocuments:true}})
+      journalKey:true,journalName:true,issueYear:true,issueNumber:true,issueTotal:true,issueDate:true,
+      issueContents:true,archivePostIds:true,coverMedia:true,coverRevision:true,relatedDocuments:true}})
   const pages = docs.map(row=>({...row,summary:row.pageHero?.summary}))
   const descriptor = { id:site.id,slug:site.slug,_status:site._status ?? '',siteStatus:site.siteStatus ?? '',
     downloads:moduleEnabled(site,'downloads'),bilingual:moduleEnabled(site,'bilingual') }
   const selected = path==='journal' ? year : undefined
   // Detect duplicate years/paths over the entire site before narrowing assets.
-  const preliminary = projectJournal(descriptor,locale,{pages,year:selected})
+  const serial = path === 'journal' ? total : undefined
+  const preliminary = projectJournal(descriptor,locale,{pages,year:selected,total:serial})
   const root = '/sites/'+site.slug+'/'
   const entries = new Set(preliminary.entries.map(i=>i.href.split('?')[0]))
   const chosen = pages.filter(row=>(path==='journal'||row.slug===path) && entries.has(root+row.slug))
   const docIds = ids(chosen.flatMap(p=>p.relatedDocuments ?? []))
   const covers = ids(chosen.map(p=>p.coverMedia))
-  const [files,images] = await Promise.all([
+  const reports = ids(chosen.flatMap(p => Array.isArray(p.archivePostIds) ? p.archivePostIds : []))
+  const [files,images,photos,posts] = await Promise.all([
     descriptor.downloads && docIds.length ? publicDocuments(payload,site.id,locale,{ ids:docIds,journal:true }) : [],
-    covers.length ? payload.find({...base,collection:'media',limit:0,pagination:false,
+    site.designVersion !== 'v1' && covers.length ? payload.find({...base,collection:'media',limit:0,pagination:false,
       where:{and:[{site:{equals:site.id}},{category:{in:['photo','brand']}},{id:{in:covers}}]},
       select:{site:true,filename:true,alt:true,visibility:true,purpose:true,mimeType:true}}) : null,
+    publicImages(payload,site.id,locale,covers),
+    moduleEnabled(site,'news') && reports.length ? payload.find({...base,collection:'posts',limit:0,pagination:false,
+      where:{and:[published(site),{id:{in:reports}},{category:{in:['company_news','industry_news']}}]},
+      select:{site:true,slug:true,title:true,category:true,publishedAt:true,_status:true}}) : null,
   ])
-  const data = projectJournal(descriptor,locale,{pages,year:selected,
+  const data = projectJournal(descriptor,locale,{pages,year:selected,total:serial,photos,reports:posts?.docs.map(p=>({...p})),
     documents:files.map(({row})=>({...row})),media:images?.docs.map(m=>({...m}))})
   if (path==='journal') return {kind:'journal',data} as const
   const issue = data.entries.find(i=>i.href.split('?')[0]===root+path)
-  return issue ? {kind:'journal',data,issue} as const : null
+  const archiveAvailable = pages.some(p => p.slug === 'journal' && p.site === site.id &&
+    p._status === 'published' && p.title?.trim())
+  return issue ? {kind:'journal',data:{...data,archiveAvailable,selectedTotal:issue.total && total === String(issue.total)
+    ? issue.total : undefined},issue} as const : null
 }
 
 async function applications(site: Site, locale: LocaleCode, page?: Page, product?: Pick<Product,'id'|'site'|'slug'|'name'|'updatedAt'|'_status'|'supplyState'>) {
@@ -87,22 +99,47 @@ async function applications(site: Site, locale: LocaleCode, page?: Page, product
     products:owners ? products.filter(row => owners.get(row.slug) === row.id) : products})
 }
 
-export async function readIndustryPage(site:Site, path:string, locale:LocaleCode, year?: unknown) {
+export async function readIndustryPage(site:Site, path:string, locale:LocaleCode, year?: unknown,total?:unknown) {
   if (!visible(site,locale) || !routeEnabled(site,path) ||
       !/^(journal(\/[^/]+)?|applications\/[^/]+|tour|members)$/.test(path)) return null
   const page = await getSitePage(site.id,path,locale,undefined,site.slug,true) as Page | null
   if (!page || page._status!=='published' || page.site!==site.id || page.slug!==path || !page.title?.trim()) return null
   if (path==='journal' || (path.startsWith('journal/') && page.featureKind==='journalIssue')) {
-    return issues(site,locale,year,path)
+    return issues(site,locale,year,path,total)
   }
   if (path==='members') {
+    if (site.designVersion === 'v1') {
+      const destinations = await outgoingSites(await getPayload({config}),String(site.id),site.slug,locale)
+      return {kind:'members',data:destinations.flatMap(row => row.targetSiteId ? [{
+        id:row.targetSiteId,slug:row.href.slice('/sites/'.length),name:row.title,shortName:row.title,
+        href:row.href+(locale === 'en' ? '?lang=en' : '')}] : [])} as const
+    }
     return {kind:'members',data:memberTargets(site,await getAllSites(locale),locale)} as const
   }
   if (path==='tour') {
     const data=projectTourStops({site,page,locale,stops:(page.tourStops??[]).map(p=>({
       key:p.key,title:p.title,body:p.body,order:p.sortOrder,
     }))})
-    return data ? {kind:'tour',data} as const : null
+    if (!data) return null
+    const points = page.tourStops ?? []
+    const photos = ids(points.map(p => p.image))
+    const reading = ids(points.map(p => p.readingPageId))
+    if (!photos.length && !reading.length) return {kind:'tour',data} as const
+    const payload = await getPayload({config})
+    const images = await publicImages(payload,site.id,locale,photos)
+    const targets = reading.length ? (await payload.find({...scope(site,locale),collection:'pages',limit:0,pagination:false,
+      where:{and:[published(site),{id:{in:reading}}]},
+      select:{site:true,_status:true,title:true,slug:true,isHome:true}})).docs : []
+    return {kind:'tour',data:{...data,points:data.points.map(point => {
+      const source = points.find(p => p.key === point.key)
+      const image = images.get(Number(relId(source?.image)))
+      const target = targets.find(p => p.id === source?.readingPageId && p.id !== page.id &&
+        p.site === site.id && p._status === 'published' && p.title?.trim() && pageRouteEnabled(site,p.slug,!!p.isHome))
+      return {...point,...(image && image.revision === source?.imageRevision && {
+        image:{src:image.src,alt:image.alt || point.title}}),
+        ...(target && {reading:{title:target.title,href:'/sites/'+site.slug+
+          (target.isHome ? '' : '/'+encodeRouteSlug(target.slug))+(locale === 'en' ? '?lang=en' : '')}})}
+    })}} as const
   }
   if (page.featureKind!=='application') return null
   const graph = await applications(site,locale,page)

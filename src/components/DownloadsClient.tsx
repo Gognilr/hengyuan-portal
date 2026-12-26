@@ -1,6 +1,7 @@
 'use client'
 
 import { documentLink } from '@/lib/trust/document-policy'
+import { sharedDownload } from '@/lib/builder/sharing-contract'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Download, FileText, Search } from 'lucide-react'
 import { getThemeTokens } from '@/lib/themes'
@@ -61,7 +62,7 @@ export function DownloadsClient({
     return current.filter((d) => {
       if (cat !== 'all' && d.category !== cat) return false
       if (!q) return true
-      return [d.title, d.docCode, d.summary, d.version, ...d.targets].filter(Boolean).join(' ').toLowerCase().includes(q)
+      return [d.title, d.docCode, d.summary, d.version, d.sourceName, ...d.targets].filter(Boolean).join(' ').toLowerCase().includes(q)
     })
   }, [current, cat, keyword])
 
@@ -176,6 +177,7 @@ export function DownloadsClient({
                         {doc.available && <span>PDF</span>}
                         <span>{doc.languageTag === 'zh-en' ? '中文 / English' : doc.languageTag === 'zh' ? '中文' : 'English'}</span>
                         {doc.targets.length > 0 && <span>{doc.targets.join(' · ')}</span>}
+                        {doc.sourceName && <span>{lang === 'en' ? 'Source: ' : '来源　'}{doc.sourceName}</span>}
                         <span>
                           {lang === 'en' ? 'Updated: ' : '发布：'}
                           {formatDateStr(doc.publishedAt, lang)}
@@ -188,7 +190,8 @@ export function DownloadsClient({
 
                 <div className="lg:col-span-3 flex lg:justify-end">
                   {doc.available
-                    ? <a href={documentLink(site.slug,doc.id,doc.version,lang,doc.target)}
+                    ? <a href={doc.shareId ? sharedDownload(site.slug,doc.shareId,doc.shareVersion,lang) :
+                        documentLink(site.slug,doc.id,doc.version,lang,doc.target)}
                         className="inline-flex items-center gap-2 text-sm font-semibold underline underline-offset-4">
                       <Download aria-hidden="true" size={16} />{lang === 'en' ? 'Download original PDF' : '下载核准 PDF 原件'}
                     </a>

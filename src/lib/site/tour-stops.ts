@@ -11,6 +11,8 @@ export type TourPoint = Readonly<{
   previous: PointLink | null
   next: PointLink | null
   back: PointLink
+  image?: {src:string;alt:string}
+  reading?: PointLink
 }>
 
 /** E9.2 static navigation. The caller reads points from the same published

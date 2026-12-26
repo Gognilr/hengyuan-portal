@@ -254,3 +254,48 @@
   .hyp-portal .hyr-section :focus-visible { outline-color: Highlight; }
   .hyp-portal .hyr-grades-key span:target { border-block-start-color: Highlight; }
 }
+.hyp-portal .hyr-serial {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-block-end: 20px;
+}
+.hyp-portal .hyr-serial input {
+  inline-size: 9em;
+  min-block-size: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--hyp-line);
+  color: inherit;
+  background: transparent;
+}
+.hyp-portal .hyr-facts > div {
+  display: grid;
+  grid-template-columns: minmax(6em, 28%) minmax(0,1fr);
+  border-block-start: 1px solid var(--hyp-line);
+  padding-block: 16px;
+}
+.hyp-portal .hyr-facts dd { margin: 0; font-weight: 600; }
+.hyp-portal .hyr-issue > .hyr-reports { grid-column: 1/-1; padding-block: var(--hyp-gap); }
+.hyp-portal .hyr-issue > .hyr-cover { grid-template-columns: 1fr; border: 0; }
+.hyp-portal .hyr-point-text { white-space: pre-line; }
+.hyp-portal .hyr-point-reading { border-block-start: 1px solid var(--hyp-line); padding-block: 16px; }
+.hyp-portal .hyr-point-image img { display: block; inline-size: 100%; block-size: auto; margin-block: 16px; }
+.hyp-portal .hyr-point-image summary { cursor: pointer; padding-block: 12px; }
+.hyp-portal .hyr-point-image a, .hyp-portal .hyr-point-reading a { text-decoration: underline; }
+.hyp-portal .hyr-route .hyr-route-index, .hyp-portal .hyr-route .hyr-route-body { grid-column: 1/-1; }
+.hyp-portal .hyr-route .hyr-route-index ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr));
+  margin-block-start: 24px;
+}
+.hyp-portal .hyr-route .hyr-route-index li { padding-inline: 16px; border-inline-start: 1px solid var(--hyp-line); }
+@media (min-width: 768px) {
+  .hyp-portal .hyr-spread.hyr-issue > .hyr-copy { grid-column: 1 / span 4; }
+  .hyp-portal .hyr-spread.hyr-issue > .hyr-cover { grid-column: 5 / -1; }
+  .hyp-portal .hyr-reports { display:grid; grid-template-columns: 38% minmax(0,1fr); gap:var(--hy-gap); }
+}
+@media (min-width: 1200px) {
+  .hyp-portal .hyr-spread.hyr-issue > .hyr-copy { grid-column: 1 / span 5; }
+  .hyp-portal .hyr-spread.hyr-issue > .hyr-cover { grid-column: 7 / -1; }
+}

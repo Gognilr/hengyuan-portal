@@ -4,6 +4,7 @@ import { supplyLabel, type SupplyState } from '../../../lib/site/applications'
 import { productLinkRoot } from '../../../lib/site/product-routes'
 import { isPublicPath, RouteLink } from '../links'
 import { Journal } from './Journal'
+import { TourPhoto } from './TourPhoto'
 import type { ApplicationLinks, Channels, IndustryPageProps, Members, ProductLinks, Tour } from './models'
 
 const ordinal = (index: number) => String(index + 1).padStart(2, '0')
@@ -62,7 +63,12 @@ function TourGuide({ data, lang }: { data: Tour; lang: Locale }) {
             : '第 ' + (i + 1) + ' 站 / 共 ' + data.points.length + ' 站'}
         </p>
         <h2 id={'tour-title-' + point.key}>{point.title}</h2>
-        <p>{point.body}</p>
+        <p className="hyr-point-text">{point.body}</p>
+        {point.reading && isPublicPath(point.reading.href) && <aside className="hyr-point-reading">
+          <h3>{en ? 'Further reading' : '延伸阅读'}</h3>
+          <a href={point.reading.href}>{point.reading.title}</a>
+        </aside>}
+        {point.image && <TourPhoto point={point} en={en}/>}
         <nav className="hyr-route-nav" aria-label={en ? 'From ' + point.title : '从' + point.title + '出发'}>
           {point.previous && <a href={point.previous.href}>
             <span aria-hidden="true">← </span>{en ? 'Previous: ' : '上一站：'}{point.previous.title}

@@ -30,6 +30,11 @@ function fileClient(config: Options['client']) {
     // In @libsql/client 0.14.0 the file client is now empty. Only the
     // transaction owns the handle. Drizzle commits or rolls it back.
     owner.close()
+    // A prepared COMMIT that returns SQLITE_BUSY can remain active until
+    // its statement is finalized, pinning a read lock even after ROLLBACK.
+    // Use the same transaction's native exec path for this one statement.
+    // It releases the statement on error before Drizzle rolls back the handle.
+    if (mode !== 'read') transaction.commit = () => transaction.executeMultiple('COMMIT')
     return transaction
   }
   return shared

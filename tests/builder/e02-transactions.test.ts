@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import type { PayloadRequest } from 'payload'
 import { resolvePortalRuntime } from '../../src/portal-runtime'
 import { checkTarget, snapshot, sqliteFixture, trace } from './sqlite-fixture'
 
@@ -60,12 +61,29 @@ if (process.send && process.argv[2] === '--sqlite-reader') {
   const creator = await login(initialAccount)
   assert.equal(creator.id, id)
   const seed = {locale:'zh' as const, fallbackLocale:false as const, depth:0, overrideAccess:false}
+  const adapter = payload.db
+  const client = adapter.drizzle.$client
+  const failures = new WeakSet<Error>()
+  let attempts = 0
   // The platform creator may only create a draft. Keep this write on the
   // native Local API transaction so the reader blocks the physical commit.
-  const createSite = () => payload.create({collection:'sites', ...seed, user:creator, draft:true, data:{
-    slug:'busy-site', name:'busy-site', shortName:'busy-site', theme:'industrial-blue-dark',
-    designVersion:'legacy', siteStatus:'active', _status:'draft',
-  }})
+  async function createSite() {
+    const attempt = ++attempts
+    const req: Partial<PayloadRequest> = {}
+    try {
+      const site = await payload.create({collection:'sites', ...seed, req, user:creator, draft:true, data:{
+        slug:'busy-site', name:'busy-site', shortName:'busy-site', theme:'industrial-blue-dark',
+        designVersion:'legacy', siteStatus:'active', _status:'draft',
+      }})
+      trace('site-committed', {attempt, id:site.id})
+      return site
+    } catch (error) {
+      trace('site-rejected', {attempt, sameError:error instanceof Error && failures.has(error),
+        transactionAttached:req.transactionID != null, sessions:Object.keys(adapter.sessions ?? {}).length})
+      if (error instanceof Error) failures.add(error)
+      throw error
+    }
+  }
 
   // A SHARED lock permits BEGIN IMMEDIATE and writes, but prevents the
   // exclusive upgrade at COMMIT. Keep the same live adapter for recovery.
@@ -96,6 +114,7 @@ if (process.send && process.argv[2] === '--sqlite-reader') {
     }
     assert.equal(reader.exitCode, 0)
     assert.equal(reader.signalCode, null)
+    assert.ok(payload.db === adapter && adapter.drizzle.$client === client && !client.closed)
     assert.deepEqual(Object.keys(payload.db.sessions ?? {}), [])
     const probe = new DatabaseSync(file)
     try { probe.exec('BEGIN EXCLUSIVE; ROLLBACK') } finally { probe.close() }
@@ -120,12 +139,11 @@ if (process.send && process.argv[2] === '--sqlite-reader') {
   const invite = {email:'publisher@example.invalid', displayName:'publisher', password:randomBytes(32).toString('hex')}
   const invited = await payload.create({collection:'users', user:creator, overrideAccess:false,
     data:{...invite, role:'site_editor'}})
-  const manager = await createLocalReq({user:creator}, payload)
-  const view = await accountView(manager)
+  const view = await accountView(await createLocalReq({user:creator}, payload))
   const target = view.accounts.find(account => account.id === invited.id)
   assert.ok(target)
   assert.deepEqual(target.grants, [])
-  await changeAccount(manager, {
+  await changeAccount(await createLocalReq({user:creator}, payload), {
     sessionScope:view.sessionScope, requestId:'busy_grant', action:'bind',
     target:target.id, version:target.version, reason:'隔离事务回归的本站读回与发布',
     grant:{site:saved.id, duty:'publisher', actions:['read','publish']},
@@ -139,10 +157,11 @@ if (process.send && process.argv[2] === '--sqlite-reader') {
   assert.equal(afterSite.siteVersions, 1)
   trace('local-recovered', {id:stored.id, sites:afterSite.sites, versions:afterSite.siteVersions})
 
-  const req = await createLocalReq({user}, payload)
+  // Replay the business key on the same client, never the failed request.
+  const request = () => createLocalReq({user}, payload)
   const claim = {actorId:user.id, requestId:'busy_write', operation:'fixture', inputHash:'one'}
   let calls = 0
-  const write = () => store.withBuilderTransaction(req, async tx => {
+  const write = async () => store.withBuilderTransaction(await request(), async tx => {
     calls++
     assert.equal((await store.beginRequest(tx,claim)).state, 'claimed')
     await store.recordWrite(tx,'page',152,true,true)
@@ -151,14 +170,14 @@ if (process.send && process.argv[2] === '--sqlite-reader') {
   await holdReader(write, 'RETRY_LATER')
   assert.equal(calls, 1)
   assert.deepEqual(counts(), afterSite)
-  assert.equal(await store.readRequest(req,claim), null)
+  assert.equal(await store.readRequest(await request(),claim), null)
   await write()
   assert.equal(calls, 2)
   const committed = counts()
   assert.equal(committed.matching, 1)
   assert.equal(committed.results, 1)
   assert.equal(committed.revision, 1)
-  await store.withBuilderTransaction(req, async tx => {
+  await store.withBuilderTransaction(await request(), async tx => {
     assert.deepEqual(await store.beginRequest(tx,claim), {state:'ready',result:{id:152}})
     assert.equal((await store.beginRequest(tx,{...claim,inputHash:'two'})).state,'conflict')
   })

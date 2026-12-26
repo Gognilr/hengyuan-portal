@@ -1,11 +1,13 @@
 import { cache } from 'react'
-import { directoryVisible, sameDirectory } from './builder/legacy'
-import { englishDirectory } from './site/directory-language'
+import { directoryVisible, isLegacySite } from './builder/legacy'
+import { hasVisiblePublicationText } from './builder/publication-language'
+import { legacySwitch } from './site/operation-lists'
+import { englishDirectory, publicDirectory } from './site/directory-language'
 import { completeModuleLocale } from './site/module-locale'
 import { expandModules } from './site/context'
-import { decodeRoutePath, encodeRouteSlug, isDedicated, readableAliasSlug, routeCollisionKey, routeEnabled } from './site/routes'
+import { decodeRoutePath, encodeRouteSlug, isDedicated, publishedActionEnabled, readableAliasSlug, routeCollisionKey, routeEnabled } from './site/routes'
 import { publishedRouteKeys, reachableRedirectTarget } from './site/redirect-target'
-import { liveSite, moduleEnabled } from '../access/publicSite'
+import { liveSite, moduleEnabled, postEnabled } from '../access/publicSite'
 import { headers } from 'next/headers'
 import { permitsPreview } from '../access/preview'
 import { currentAccount } from '../access/current'
@@ -25,36 +27,75 @@ export const getAllSites = cache(async function getAllSites(locale: LocaleCode =
   const payload = await getPayload({ config })
   const select = {
     name:true, shortName:true, slug:true, domain:true, industrySector:true, updatedAt:true,
-    siteStatus:true, _status:true, designVersion:true, listed:true, directoryGroup:true, enabledModules:true,
+    siteStatus:true, _status:true, designVersion:true, theme:true, themeVersion:true,
+    listed:true, directoryGroup:true, enabledModules:true,
   } as const
   const base = { overrideAccess:false, fallbackLocale:false, draft:false, depth:0, pagination:false, limit:0 } as const
   // Always have an explicit Chinese destination. Never let fallback text
-  // certify English availability. All three reads are batched, not per-site.
+  // certify English availability. Batch the home projections by locale.
   const res = await payload.find({...base, collection:'sites', locale:'zh', where:liveSite,
     sort:['createdAt','id'], select })
-  const listed=res.docs.filter(directoryVisible)
+  const readHomes = (ids: number[], lang: LocaleCode) => payload.find({...base,collection:'pages',locale:lang,
+    select:{site:true,_status:true,isHome:true,slug:true,title:true,pageRole:true},
+    where:{and:[{site:{in:ids}},{_status:{equals:'published'}},
+      {or:[{isHome:{equals:true}},{slug:{equals:'home'}}]}]} })
+  const current = res.docs.filter(site => site.designVersion === 'v1' && directoryVisible(site)).map(site => site.id)
+  const listed = publicDirectory(res.docs, current.length ? (await readHomes(current, 'zh')).docs : [])
   if (locale !== 'en') return listed
   const eligible=listed.filter(site=>moduleEnabled(site,'bilingual')).map(site=>site.id)
   if (!eligible.length) return listed
   const [translated,homes] = await Promise.all([
     payload.find({...base, collection:'sites', locale:'en', select,
       where:{and:[liveSite,{id:{in:eligible}}]} }),
-    payload.find({...base, collection:'pages', locale:'en',
-      select:{site:true,_status:true,isHome:true,slug:true,title:true,pageRole:true},
-      where:{and:[{site:{in:eligible}},{_status:{equals:'published'}},
-        {or:[{isHome:{equals:true}},{slug:{equals:'home'}}]}]} }),
+    readHomes(eligible, 'en'),
   ])
   return englishDirectory(listed,translated.docs,homes.docs)
 })
 
 /** Only the shell projection may cross a client component boundary. */
 export function siteSwitches(site: any, sites: any[]) {
-  return sites.filter(other => sameDirectory(site, other)).map(
+  return sites.filter(other => legacySwitch(site, other)).map(
     ({ slug, shortName, industrySector, domain, enabledModules, designVersion }) => ({
       slug, shortName, industrySector, domain,
       bilingual: moduleEnabled({ enabledModules, designVersion }, 'bilingual'),
     }),
   )
+}
+
+/** Resolve hand-entered links to posts in one anonymous read. A tab or a
+ * link label cannot identify which of the two publishing modules owns it. */
+export async function legacyActions(site: any, locale: LocaleCode, rows: any[]) {
+  const wanted = new Set<string>()
+  const inspect = (href: unknown) => publishedActionEnabled(site,href,slug => {
+    wanted.add(slug)
+    return false
+  })
+  for (const row of rows) {
+    if (!row || row.hidden) continue
+    inspect(row.href)
+    inspect(row.ctaHref)
+    inspect(row.primaryHref)
+    inspect(row.secondaryHref)
+    for (const item of row.children ?? []) inspect(item.href)
+    for (const item of row.items ?? []) inspect(item.linkHref)
+    for (const slide of row.slides ?? []) {
+      inspect(slide.primaryCtaHref)
+      inspect(slide.secondaryCtaHref)
+    }
+  }
+  const allowed = new Set<string>()
+  if (wanted.size) {
+    const payload = await getPayload({config})
+    const result = await payload.find({collection:'posts', locale, draft:false, depth:0, limit:0, pagination:false,
+      overrideAccess:false, context:{publicSiteScope:site.id},
+      where:{and:[{site:{equals:site.id}},{_status:{equals:'published'}},{slug:{in:[...wanted]}}]},
+      select:{slug:true,category:true,title:true,site:true,_status:true}})
+    for (const row of result.docs) {
+      if (row.site === site.id && row._status === 'published' && row.title?.trim() &&
+          postEnabled(site,row.category)) allowed.add(row.slug)
+    }
+  }
+  return (href: unknown) => publishedActionEnabled(site,href,slug => allowed.has(slug))
 }
 
 export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, locale: LocaleCode = 'zh', preview?: string, page='home'): Promise<any> {
@@ -67,20 +108,28 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
     where._status = { equals: 'published' }
     where.siteStatus = { equals: 'active' }
   }
-  const res = await payload.find({
+  const readSite = (strict: boolean) => payload.find({
     collection: 'sites',
     locale,
-    ...(preview ? { fallbackLocale: false as const } : {}),
+    ...(strict ? { fallbackLocale: false as const } : {}),
     draft: Boolean(preview),
     where,
     limit: 1,
     overrideAccess: false, user, depth:0,
   })
-  const site=res.docs[0]
+  const initial = (await readSite(Boolean(preview) || locale === 'en')).docs[0]
+  if (!initial || (locale === 'en' && !moduleEnabled(initial,'bilingual'))) return null
+  // Only an already eligible historical site may use its original fallback.
+  const legacyFallback = !preview && locale === 'en' && isLegacySite(initial)
+  const site = legacyFallback ? (await readSite(false)).docs[0] : initial
+  if (!site || site.id !== initial.id || site.updatedAt !== initial.updatedAt || site.designVersion !== initial.designVersion) return null
+  if (!preview && locale === 'en' && site.designVersion === 'v1' &&
+      (!hasVisiblePublicationText(site.name) || !hasVisiblePublicationText(site.shortName))) return null
   if(preview && (!site || !permitsPreview(payload.secret,user,preview,{site:slug,page,lang:locale},site.id)))return null
   if (!site || site.slug !== slug || (!preview && (site._status !== 'published' || site.siteStatus !== 'active')) ||
-      (site.designVersion === 'v1' && locale === 'en' && !moduleEnabled(site,'bilingual'))) return null
+      (locale === 'en' && !moduleEnabled(site,'bilingual'))) return null
   const enabledModules = expandModules(site)
+  const available = await legacyActions(site,locale,isLegacySite(site) ? site.navigation ?? [] : [])
   // Do not carry a stale module link onto a public route.
   function links(items: any[]): any[] {
     return items.filter(n => {
@@ -88,15 +137,9 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
       // V1 page relations are projected from the current published page ID,
       // so a previous slug stored in href cannot hide a newly renamed page.
       if (site.designVersion === 'v1' && n.targetKind === 'page' && n.pageId) return true
-      const raw = n.href.split(/[?#]/)[0]
-      if (/^https?:\/\//i.test(raw)) return true
-      const path = decodeRoutePath(raw.startsWith('/') ? raw : '/' + raw)
-      if (path == null) return false
-      if (path.startsWith('/sites/')) {
-        const [, , target, ...parts] = path.split('/')
-        return target !== site.slug || routeEnabled(site,parts.join('/'))
-      }
-      return routeEnabled(site,path.slice(1))
+      // v1 module links identify the shared listing, not an old product CTA.
+      if (site.designVersion === 'v1' && n.targetKind === 'module') return routeEnabled(site,n.href.replace(/^\//,''))
+      return available(n.href)
     })
       .map(n => ({...n, ...(Array.isArray(n.children) ? { children: links(n.children) } : {})}))
   }
@@ -229,7 +272,7 @@ const localizedRead = cache(async (siteId: string | number, locale: LocaleCode, 
   const {docs} = await payload.find({collection:'sites',where:{and:[liveSite,{id:{equals:siteId}}]},
     overrideAccess:false,depth:0,limit:1,select:{designVersion:true,enabledModules:true}})
   const site = docs[0]
-  if (!site || (site.designVersion === 'v1' && locale === 'en' && !moduleEnabled(site,'bilingual'))) return null
+  if (!site || (locale === 'en' && !moduleEnabled(site,'bilingual'))) return null
   return site.designVersion === 'v1' ? {locale,fallbackLocale:false as const} : {locale}
 })
 
@@ -292,10 +335,12 @@ export async function getProductBySlug(
 }
 
 export async function getSitePrices(siteId: string | number, locale: LocaleCode = 'zh') {
+  const policy = await localizedRead(siteId,locale)
+  if (!policy) return {active:[], archived:[]}
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'prices',
-    locale,
+    ...policy,
     where: { and: [{ site: { equals: siteId } },{publicationState:{equals:'approved'}},{quotedAt:{less_than_equal:new Date().toISOString()}}] },
     sort: '-quotedAt',
     pagination: false, limit: 0,

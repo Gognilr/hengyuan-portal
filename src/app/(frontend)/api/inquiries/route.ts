@@ -3,7 +3,7 @@ import {withinBudget,slowDown} from '@/access/traffic'
 import {saveIntake} from '@/access/saveIntake'
 import {readJson,validTextFields,invalid} from '@/access/intake'
 import {publicReceipt,privateHeaders} from '@/access/receipt'
-import {resolvePublicSite} from '@/access/publicSite'
+import {moduleEnabled,resolvePublicSite} from '@/access/publicSite'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
@@ -64,6 +64,8 @@ export async function POST(req: Request) {
       }
     }
 
+    if (body.selection !== undefined && (!moduleEnabled(site, 'products') ||
+        ((body.selection as {locale?:unknown} | null)?.locale === 'en' && !moduleEnabled(site, 'bilingual')))) return invalid()
     const selection=body.selection===undefined ? null : await inquirySelection(payload,resolvedSiteId,body.selection)
     if(body.selection!==undefined && (category!=='inquiry'||!selection)) return invalid()
     const created = await saveIntake(payload, req, 'inquiries', {

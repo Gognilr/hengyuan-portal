@@ -25,7 +25,7 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site) return { title: '客户自助中心' }
+  if (!site?.enabledModules.selfService) return { title: '页面未找到' }
   return {
     title:
       lang === 'en'

@@ -1,0 +1,302 @@
+'use client'
+
+import React, { useState } from 'react'
+import { Building2, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react'
+import { businessKeys, moduleCatalog, moduleImpacts, moduleKeys } from '../../../lib/site/module-catalog'
+import { editableKeys, profileFields, settingDifferences, validReview,
+  type SiteReview, type ProfileKey, type Settings, type Term } from '../../../lib/builder/settings-contract'
+import { language, type BuilderAccess, type BuilderRequest, type Issue, type Locale, type SiteContext } from './contracts'
+import { same } from './merge'
+import { api, failure, isObject, issuesOf, numericId, requestKey, savedRevision } from './transport'
+import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
+import s from './studio.module.css'
+import a from './management.module.css'
+
+type Props = BuilderAccess & {
+  site: SiteContext
+  initial: SiteReview
+  onBack: () => void
+  onReload: () => void
+  onTranslate: () => void
+}
+type Panel = 'profile' | 'modules' | 'language' | 'terms' | 'domain'
+const titles = { profile: '网站基本信息', modules: '站点模块', language: '语言与术语', terms: '本站术语', domain: '域名申请' }
+const states = { staging: '筹备中', active: '已启用', paused: '暂停访问' }
+type Confirm = 'save' | 'publish' | 'leave' | 'reload'
+type Attempt = { command: BuilderRequest; publish: boolean }
+type Diff = ReturnType<typeof settingDifferences>
+
+function Differences({ rows }: { rows: Diff }) {
+  return <ul className={a.changes}>{rows.map(row => <li key={row.path}>
+    <strong>{row.label}</strong><del>{row.before || '未填写'}</del><span>{row.after || '清空'}</span>
+  </li>)}</ul>
+}
+
+export function SiteManagement(props: Props) {
+  const { site, initial, onBack, onReload, onTranslate } = props
+  const { busy, denied, run } = useOperation(props)
+  const [base,setBase] = useState(initial)
+  const [draft,setDraft] = useState(initial.draft)
+  const [terms,setTerms] = useState(initial.preferences.terms)
+  const [domain,setDomain] = useState(initial.preferences.requestedDomain ?? '')
+  const [panel,setPanel] = useState<Panel>('profile')
+  const [locale,setLocale] = useState<Locale>('zh')
+  const [selected,setSelected] = useState<keyof Settings['modules']>('products')
+  const [confirm,setConfirm] = useState<Confirm>()
+  const [attempt,setAttempt] = useState<Attempt>()
+  const [issues,setIssues] = useState<Issue[]>([])
+  const [stale,setStale] = useState(false)
+  const [message,setMessage] = useState('')
+  const [receipt,setReceipt] = useState('')
+  const [waiting,setWaiting] = useState(false)
+  const root = api + '/sites/' + site.id + '/settings'
+  const preferences = panel === 'terms' || panel === 'domain'
+  const local = settingDifferences(base.draft,draft)
+  const pending = base.current ? settingDifferences(base.current,base.draft) : []
+  const dirty = !!local.length || !same(terms,base.preferences.terms) || domain !== (base.preferences.requestedDomain ?? '')
+  const locked = busy || waiting || !!attempt || stale
+  const invalid = panel === 'modules' && !draft.modules.products && draft.catalogMode === 'compare'
+  const disabled = locked || dirty
+  const canRelease = !!base.current && base.state === 'active' && site.permissions.publish &&
+    !!pending.length && !base.blockers.length
+  const impacts = moduleImpacts(base.draft.modules,draft.modules)
+  const savedImpacts = base.current ? moduleImpacts(base.current.modules,base.draft.modules) : []
+  const title = panel === 'terms' ? '保存术语' : panel === 'domain' ?
+    (domain.trim() ? '记录域名申请' : '撤销域名申请') : '保存草稿'
+  useLeaveWarning(!denied && (dirty || !!attempt))
+  if (denied || !site.permissions.configure || initial.siteId !== site.id) return <NoAccess />
+
+  function reset(next: SiteReview) {
+    setBase(next)
+    setDraft(next.draft)
+    setTerms(next.preferences.terms)
+    setDomain(next.preferences.requestedDomain ?? '')
+    setMessage('')
+    setIssues([])
+    if (!next.draft.modules.bilingual) setLocale('zh')
+  }
+  function choose(next: Panel) {
+    if (disabled) return
+    setPanel(next)
+    setLocale('zh')
+    setIssues([])
+    setMessage('')
+  }
+  function setField(key: ProfileKey, value: string) {
+    setDraft({ ...draft,profile:{ ...draft.profile,[locale]:{ ...draft.profile[locale],[key]:value } } })
+  }
+  function toggle(key: keyof Settings['modules']) {
+    setSelected(key)
+    setDraft({ ...draft,modules:{ ...draft.modules,[key]:!draft.modules[key] } })
+  }
+  function payload() {
+    if (preferences) return { section: 'preferences', changes: panel === 'terms' ?
+      { terms } : { requestedDomain:domain.trim() || null } }
+    if (panel === 'profile') {
+      const changes = Object.fromEntries(editableKeys(locale).filter(key =>
+        draft.profile[locale][key] !== base.draft.profile[locale][key]).map(key => [key,draft.profile[locale][key]]))
+      return { section:'profile', locale, changes }
+    }
+    return { section:'modules', changes:{ modules:businessKeys.filter(key => draft.modules[key]),
+      catalogMode:draft.catalogMode,locales:draft.modules.bilingual ? ['zh','en'] : ['zh'] } }
+  }
+  async function commit(publish: boolean) {
+    if (waiting || busy || stale || (!attempt && (publish ? !canRelease || dirty : !dirty || invalid))) return
+    const operation: Attempt = attempt ?? { publish,command:{
+      method:publish ? 'POST' : 'PATCH', path:publish ? root + '-publish' : root,
+      body:{ requestId:requestKey(),baseRevision:base.revision,...(publish ?
+        { current:base.current,draft:base.draft,locales:base.locales,dependencies:base.dependencies } : payload()) },
+    } }
+    setAttempt(operation)
+    setWaiting(true)
+    setReceipt('')
+    setMessage('')
+    setIssues([])
+    try {
+      const reply = await run(operation.command,false,20000)
+      if (!reply) return
+      setConfirm(undefined)
+      const next = savedRevision(reply,base.revision)
+      if (next !== base.revision + 1 || !isObject(reply.body) || !numericId(reply.body.eventId)) {
+        if (reply.status >= 400 && reply.status < 500) setAttempt(undefined)
+        if (reply.status === 409) setStale(true)
+        setIssues(issuesOf(reply.body) ?? [])
+        setMessage(failure(reply.status ? reply : undefined))
+        return
+      }
+      const fresh = await run({ method:'GET',path:root },false,15000)
+      if (!fresh) return
+      if (fresh.status !== 200 || !validReview(fresh.body,site.id) || fresh.body.revision !== next ||
+          (publish ? !same(fresh.body.current,base.draft) || !same(fresh.body.draft,base.draft) :
+            !same(fresh.body.current,base.current))) {
+        setAttempt(undefined)
+        setStale(true)
+        setMessage('请求已返回版本 ' + next + '，尚未核对最新内容。请复制本地输入后重新读取。')
+        return
+      }
+      reset(fresh.body)
+      setAttempt(undefined)
+      setReceipt((publish ? '已发布站点设置' : preferences ? '已保存本站内部设置，公开内容不变' :
+        '已保存草稿，公开内容不变') + ' · v' + next + ' · 回执 ' + reply.body.eventId)
+    } finally {
+      setWaiting(false)
+    }
+  }
+
+  const primaryPanel = panel === 'terms' ? 'language' : panel === 'domain' ? 'profile' : panel
+  return <section className={s.studio + ' ' + a.shell} aria-label="站点设置">
+    <div className={a.inner}>
+      <div className={s.split}>
+        <div><small>工作台　/　{base.draft.profile.zh.name}　/　管理设置</small><h1>站点设置</h1></div>
+        <div className={s.row}>
+          <button type="button" disabled={waiting} onClick={() => dirty || attempt ? setConfirm('leave') : onBack()}>
+            <Building2 size={17} />多站中心</button>
+          <button type="button" className={s.primary} disabled={locked || !dirty || invalid}
+            onClick={() => setConfirm('save')}><Save size={17} />{title}</button>
+        </div>
+      </div>
+      <div className={s.split}>
+        <div className={a.tabs} role="group" aria-label="站点设置栏目">
+          {(['profile','modules','language'] as const).map(key => <button type="button" key={key}
+            aria-pressed={primaryPanel === key} disabled={disabled} onClick={() => choose(key)}>{titles[key]}</button>)}
+        </div>
+        <span className={a.scope}><ShieldCheck size={16} />当前操作仅限{base.draft.profile.zh.name}</span>
+      </div>
+      {receipt && <Notice tone="success">{receipt}</Notice>}
+      {message && <Notice tone="warning">{message}</Notice>}
+      <IssueList issues={issues} />
+      {(dirty || attempt || stale) && <div className={s.row}>
+        {dirty && <small>切换栏目或语言前，请先保存或放弃当前输入。</small>}
+        {attempt && <button type="button" disabled={waiting} onClick={() => void commit(attempt.publish)}>原编号重试</button>}
+        {stale ? <button type="button" disabled={waiting} onClick={() => setConfirm('reload')}>重新读取</button> :
+          !locked && <button type="button" onClick={() => reset(base)}>放弃本次输入</button>}
+      </div>}
+      <div className={a.layout}>
+        <section className={a.panel}>
+          <header className={a.head}><h2>{titles[panel]}</h2>
+            {panel === 'profile' && <div className={s.row}>
+              {base.draft.modules.bilingual && (['zh','en'] as const).map(lang => <button type="button" key={lang}
+                aria-pressed={locale === lang} disabled={disabled} onClick={() => setLocale(lang)}>{language(lang)}</button>)}
+              <button type="button" disabled={disabled} onClick={() => choose('domain')}>域名申请</button>
+            </div>}
+            {(panel === 'domain' || panel === 'terms') && <button type="button" disabled={disabled}
+              onClick={() => choose(primaryPanel)}>返回{titles[primaryPanel]}</button>}
+          </header>
+          <fieldset disabled={locked && !stale}>
+            {panel === 'profile' && <div className={a.fields}>
+              {editableKeys(locale).map(key => {
+                const [name,limit,localized] = profileFields[key]
+                const value = draft.profile[locale][key] ?? ''
+                const hint = locale === 'en' ? draft.profile.zh[key] : undefined
+                const suggestion = hint && terms.find(term => term.zh === hint.trim())?.en
+                return <div key={key} className={key === 'overview' ? a.full : undefined}>
+                  <label>{name}{localized ? ' · ' + language(locale) : ' · 共用'}
+                    {hint && <small>中文原文　{hint}</small>}
+                    {key === 'overview' ? <textarea rows={4} readOnly={stale} maxLength={limit} value={value}
+                      onChange={e => setField(key,e.target.value)} /> :
+                      <input type={key === 'contact.email' ? 'email' : 'text'} value={value} maxLength={limit}
+                        readOnly={stale} onChange={e => setField(key,e.target.value)} />}
+                  </label>
+                  {suggestion && suggestion !== value && suggestion.length <= limit && <button type="button" disabled={locked}
+                    onClick={() => setField(key,suggestion)}>采用本站术语 · {suggestion}</button>}
+                </div>
+              })}
+            </div>}
+            {panel === 'domain' && <div className={a.body}>
+              <p>当前域名　{base.domain ?? '未绑定'}</p>
+              <label>申请域名<input readOnly={stale} value={domain} maxLength={253} onChange={e => setDomain(e.target.value)} /></label>
+              <small>只保存本站申请。域名需另行核准，保存不会更改解析、证书或访问地址。清空并保存可撤销申请。</small>
+            </div>}
+            {panel === 'modules' && <>
+              <div className={a.labels}><span>模块</span><span>启用前核对</span><span>草稿状态</span></div>
+              {moduleKeys.map(key => <div key={key} className={a.module} data-selected={selected === key}>
+                <button type="button" aria-pressed={selected === key} onClick={() => setSelected(key)}>{moduleCatalog[key][0]}</button>
+                <span>{moduleCatalog[key][1]}</span>
+                {key === 'bilingual' ? <button type="button" disabled={disabled} onClick={() => choose('language')}>
+                  {draft.modules.bilingual ? '中英文' : '中文'}</button> :
+                  <label className={a.switch}><input type="checkbox" checked={draft.modules[key]} disabled={locked}
+                    aria-label={moduleCatalog[key][0]} onChange={() => toggle(key)} />{draft.modules[key] ? '开启' : '关闭'}</label>}
+              </div>)}
+              <div className={a.body}>
+                <label className={a.switch}><input type="checkbox" disabled={locked || !draft.modules.products && !invalid}
+                  checked={draft.catalogMode === 'compare'} onChange={e => setDraft({ ...draft,catalogMode:e.target.checked ? 'compare' : 'standard' })} />
+                  允许产品对比</label>
+                {invalid && <Notice tone="warning">关闭产品与服务前，请取消产品对比。</Notice>}
+              </div>
+            </>}
+            {panel === 'language' && <div className={a.body}>
+              <h3>主语言 · 中文</h3>
+              <label className={a.switch}><input type="checkbox" disabled={locked} checked={draft.modules.bilingual}
+                onChange={() => toggle('bilingual')} />启用英文</label>
+              <p>双语范围包括网站资料、菜单和页面。缺译处保留空白，必填项补齐后才能发布。关闭英文会停止英文访问，已录入的译文保留。</p>
+              <div className={s.row}>
+                {base.draft.modules.bilingual && <button type="button" disabled={disabled} onClick={onTranslate}>补译站名与导航</button>}
+                <button type="button" disabled={disabled} onClick={() => choose('terms')}>维护术语 · {terms.length} 对</button>
+              </div>
+            </div>}
+            {panel === 'terms' && <Terms terms={terms} change={setTerms} locked={locked} />}
+          </fieldset>
+        </section>
+        <aside className={a.panel}>
+          <header className={a.head}><h2>操作影响</h2><small>v{base.revision}</small></header>
+          <div className={a.body}>
+            <div className={a.summary}><strong>{base.draft.profile.zh.name}</strong>
+              <small>{states[base.state]} · /sites/{site.slug}</small></div>
+            {panel === 'modules' && <>
+              <h3>{moduleCatalog[selected][0]}</h3>
+              <small>公开版　{!base.current ? '未首发' : base.current.modules[selected] ? '开启' : '关闭'}</small>
+              <p>{moduleCatalog[selected][2]}</p>
+              {!!base.dependencies[selected] && <small>公开页面中有 {base.dependencies[selected]} 处关联。</small>}
+            </>}
+            {impacts.map(row => <Notice key={row.key} tone={row.enabled ? 'info' : 'warning'}>
+              {row.label} · {row.enabled ? '启用前核对' : '停用影响'}　{row.detail}</Notice>)}
+            {preferences ? <small>只供本站管理使用，不随公开版本发布。</small> :
+              <small>保存只更新站点草稿。手机和电脑共用同一版本。停用模块保留原记录，不改变人员授权。</small>}
+            <h3>待发布的站点设置</h3>
+            {!base.current ? <p>筹备中的设置随首次发布生效。</p> :
+              pending.length ? <Differences rows={pending} /> : <small>与公开版一致</small>}
+            {base.state === 'paused' && <Notice tone="warning">网站已暂停，恢复访问后才能发布。</Notice>}
+            {pending.length > 0 && base.blockers.map(reason => <Notice key={reason} tone="warning">{reason}</Notice>)}
+            {canRelease && <button type="button" disabled={disabled} className={s.primary} onClick={() => setConfirm('publish')}>
+              核对并发布设置</button>}
+            {!site.permissions.publish && !!pending.length && <small>请交由有本站发布权限的管理员处理。</small>}
+          </div>
+        </aside>
+      </div>
+      {confirm && <Dialog title={confirm === 'publish' ? '确认发布站点设置' : confirm === 'save' ? title : '放弃本次输入？'}
+        close={() => setConfirm(undefined)} busy={waiting}>
+        <p>{base.draft.profile.zh.name} · v{base.revision}</p>
+        {confirm === 'save' && (preferences ? <p>只保存{titles[panel]}，不修改公开网站。</p> :
+          <><Differences rows={local} /><p>保存后仍需发布，公开网站不变。</p></>)}
+        {confirm === 'publish' && <>
+          <p>生效语言　{base.locales.map(language).join('、')}</p>
+          <Differences rows={pending} />
+          {savedImpacts.map(row => <p key={row.key}>{row.label} · {row.detail}
+            {!!base.dependencies[row.key] && ' 公开页面关联 ' + base.dependencies[row.key] + ' 处。'}</p>)}
+          <small>仅发布以上设置，不发布目录、导航、外观或页面。</small>
+        </>}
+        {(confirm === 'leave' || confirm === 'reload') && <p>本地输入将丢失。离开不会取消已提交的请求。</p>}
+        <div className={s.row}><button type="button" disabled={waiting} onClick={() => setConfirm(undefined)}>继续核对</button>
+          <button type="button" className={s.primary} disabled={waiting} onClick={() =>
+            confirm === 'leave' ? onBack() : confirm === 'reload' ? onReload() : void commit(confirm === 'publish')}>
+            {confirm === 'publish' ? '确认发布' : confirm === 'save' ? '确认保存' : '确认放弃'}</button></div>
+      </Dialog>}
+    </div>
+  </section>
+}
+
+function Terms({ terms, change, locked }: { terms: Term[]; change: (terms: Term[]) => void; locked: boolean }) {
+  return <div className={a.body}>
+    <small>最多保存 100 对。中文和英文各自不能重复。补译时可选用完全匹配的术语，原译文不会自动替换。</small>
+    {terms.map((term,i) => <div key={i} className={a.term}>
+      {(['zh','en'] as const).map(lang => <label key={lang}>{language(lang)}术语 {i + 1}
+        <input lang={lang} value={term[lang]} readOnly={locked} maxLength={120} onChange={e =>
+          change(terms.map((row,index) => i === index ? { ...row,[lang]:e.target.value } : row))} />
+      </label>)}
+      <button type="button" disabled={locked} aria-label={'移除术语 ' + (i+1)}
+        onClick={() => change(terms.filter((_,index) => i !== index))}><Trash2 size={16} /></button>
+    </div>)}
+    <button type="button" disabled={locked || terms.length >= 100}
+      onClick={() => change([...terms,{ zh:'',en:'' }])}><Plus size={16} />添加术语</button>
+  </div>
+}

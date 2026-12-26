@@ -1,5 +1,5 @@
-import { encodeRouteSlug, pageRouteEnabled } from '@/lib/site/routes'
-import {moduleEnabled,resolvePublicSite} from '@/access/publicSite'
+import { encodeRouteSlug, pageRouteEnabled, readableSegment } from '@/lib/site/routes'
+import {moduleEnabled,postEnabled,resolvePublicSite} from '@/access/publicSite'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
@@ -85,14 +85,14 @@ export async function GET(req: Request) {
     const root = '/sites/' + encodeURIComponent(siteSlug)
     const langSuffix = lang === 'en' ? '?lang=en' : ''
     const results = [
-      ...productsRes.docs.filter((p:any)=>p.name?.trim()).map((p: any) => ({
+      ...productsRes.docs.filter(p=>p.name?.trim() && readableSegment(p.slug)).map((p: any) => ({
         type: 'product',
         badge: lang === 'en' ? 'Product' : '核心产品',
         title: p.name,
         subtitle: `${p.seriesCode || ''} · ${p.subtitle || ''}`,
         href: `${root}/products/${encodeURIComponent(p.slug)}${langSuffix}`,
       })),
-      ...postsRes.docs.filter((p:any)=>p.title?.trim()).map((p: any) => ({
+      ...postsRes.docs.filter(p=>p.title?.trim() && readableSegment(p.slug) && postEnabled(site,p.category)).map((p: any) => ({
         type: 'post',
         badge:
           p.category === 'procurement'

@@ -5,6 +5,7 @@ import { readablePageSlug, readableSegment } from '../../../lib/site/routes'
 import { openPublicationJournal, type PublicationJournal } from './publication-journal'
 import type { Appearance, NavItem } from './SiteSettings'
 import { pairLanguages, siteTranslation, type SiteLanguages, type SiteTranslation } from './site-translation'
+import { validReview } from '../../../lib/builder/settings-contract'
 
 export type Identity = { actorId: string; role: string }
 export type SiteBook = {
@@ -26,11 +27,19 @@ async function get(request: BuilderTransport, path: string, signal: AbortSignal)
   return reply.body
 }
 
+export async function readSettings(request: BuilderTransport, site: SiteContext, signal: AbortSignal) {
+  if (!site.permissions.configure) return unauthorized()
+  const result = await get(request, '/sites/' + site.id + '/settings', signal)
+  if (!validReview(result,site.id) || result.revision !== site.revision || result.state !== site.state) return malformed()
+  return result
+}
+
 function isSite(s: unknown): s is SiteContext {
   if (!isObject(s) || !numericId(s.id) || !text(s.name) || !readableSegment(s.slug) ||
       !isRevision(s.revision) || !text(s.permissionLabel) || !text(s.updatedAt) ||
       !oneOf(s.state, 'staging', 'active', 'paused') || !text(s.theme) || !Object.hasOwn(themeNames, s.theme) ||
       !Array.isArray(s.modules) || !s.modules.every(m => text(m) && Object.hasOwn(moduleNames, m)) ||
+      (s.liveEnglish !== undefined && typeof s.liveEnglish !== 'boolean') ||
       !Array.isArray(s.locales) || s.locales[0] !== 'zh' ||
       !(s.locales.length === 1 || (s.locales.length === 2 && s.locales[1] === 'en')) ||
       ![s.published, s.listed, s.hasDrafts].every(x => typeof x === 'boolean') ||

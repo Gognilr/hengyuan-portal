@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, Award, Check, FileText } from 'lucide-react'
 import { getThemeTokens, resolveMediaUrl, resolveSiteHref } from '@/lib/themes'
 import type { LocaleCode } from '@/lib/format'
+import { legacyActions } from '@/lib/portal-data'
+import { moduleEnabled } from '@/access/publicSite'
 import { HeroSlider } from './HeroSlider'
 import { IndustryAccordion } from './IndustryAccordion'
 import { IndustrialAnalyticsSection, ProcessFlowTopology } from './IndustrialCharts'
@@ -17,14 +19,16 @@ interface BlockRendererProps {
   lang: LocaleCode
 }
 
-export function BlockRenderer({ blocks, site, products = [], lang }: BlockRendererProps) {
+export async function BlockRenderer({ blocks, site, products = [], lang }: BlockRendererProps) {
   const tokens = getThemeTokens(site.theme)
   const isDarkTheme = tokens.isDarkBase
   if (!Array.isArray(blocks) || blocks.length === 0) return null
+  const available = await legacyActions(site, lang, blocks)
 
   return (
     <>
       {blocks.map((block, index) => {
+        if (!block || block.hidden) return null
         const key = block.id || `${block.blockType}-${index}`
 
         switch (block.blockType) {
@@ -32,7 +36,11 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
             return (
               <HeroSlider
                 key={key}
-                slides={block.slides || []}
+                slides={(block.slides || []).map((slide: any) => ({
+                  ...slide,
+                  ...(!available(slide.primaryCtaHref) && {primaryCtaLabel: null, primaryCtaHref: null}),
+                  ...(!available(slide.secondaryCtaHref) && {secondaryCtaLabel: null, secondaryCtaHref: null}),
+                }))}
                 siteSlug={site.slug}
                 theme={site.theme}
                 lang={lang}
@@ -154,7 +162,8 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
             return (
               <IndustryAccordion
                 key={key}
-                block={block}
+                block={{...block, items:(block.items || []).map((item: any) =>
+                  available(item.linkHref) ? item : {...item, linkLabel:null, linkHref:null})}}
                 siteSlug={site.slug}
                 theme={site.theme}
                 lang={lang}
@@ -162,7 +171,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
             )
 
           case 'featuredProducts': {
-            if (site.enabledModules?.products === false) return null
+            if (!moduleEnabled(site,'products')) return null
             const maxItems = Number(block.maxItems || 4)
             const list = products.slice(0, maxItems)
             if (list.length === 0) return null
@@ -209,7 +218,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
                       )}
                     </div>
 
-                    {block.ctaLabel && (
+                    {block.ctaLabel && available(block.ctaHref || '/products') && (
                       <Link
                         href={resolveSiteHref(site.slug, block.ctaHref || '/products', lang)}
                         className="group inline-flex items-center gap-2.5 border px-6 py-3.5 text-[13px] font-semibold tracking-wider transition-colors shrink-0"
@@ -330,7 +339,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
                               </div>
 
                               <div className="flex items-center gap-4">
-                                <OriginalDownload row={prod} endpoint={`/api/tds/${encodeURIComponent(prod.slug)}`} siteSlug={site.slug} lang={lang} />
+                                {moduleEnabled(site,'downloads') && <OriginalDownload row={prod} endpoint={`/api/tds/${encodeURIComponent(prod.slug)}`} siteSlug={site.slug} lang={lang} />}
                                 <Link
                                   href={detailHref}
                                   className="inline-flex items-center gap-1 text-[13px] font-semibold transition-colors"
@@ -556,7 +565,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
                         </ul>
                       )}
 
-                      {block.ctaLabel && (
+                      {block.ctaLabel && available(block.ctaHref) && (
                         <div className="mt-8">
                           <Link
                             href={resolveSiteHref(site.slug, block.ctaHref, lang)}
@@ -644,6 +653,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
           }
 
           case 'honors': {
+            if (!moduleEnabled(site,'certificates')) return null
             const items: any[] = block.items || []
             const borderCol = isDarkTheme ? tokens.borderDark : tokens.borderLight
             const mutedText = isDarkTheme ? tokens.mutedOnDark : tokens.mutedOnLight
@@ -775,7 +785,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
                     </div>
 
                     <div className="flex flex-wrap gap-4 shrink-0">
-                      {block.primaryLabel && (
+                      {block.primaryLabel && available(block.primaryHref) && (
                         <Link
                           href={resolveSiteHref(site.slug, block.primaryHref, lang)}
                           className="inline-flex items-center gap-2.5 px-7 py-4 text-[14px] font-semibold tracking-wider text-white transition-all hover:brightness-110"
@@ -785,7 +795,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
                           <ArrowRight className="h-4 w-4" />
                         </Link>
                       )}
-                      {block.secondaryLabel && (
+                      {block.secondaryLabel && available(block.secondaryHref) && (
                         <Link
                           href={resolveSiteHref(site.slug, block.secondaryHref, lang)}
                           className="inline-flex items-center gap-2.5 border border-white/40 bg-white/10 px-7 py-4 text-[14px] font-semibold tracking-wider text-white backdrop-blur-sm transition-colors hover:border-white hover:bg-white/20"
@@ -801,7 +811,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
           }
 
           case 'globalFootprint':
-            if (site.enabledModules?.footprint === false) return null
+            if (!moduleEnabled(site,'footprint')) return null
             return (
               <GlobalFootprintMap
                 key={key}
@@ -812,7 +822,7 @@ export function BlockRenderer({ blocks, site, products = [], lang }: BlockRender
             )
 
           case 'embeddedForm': {
-            if (site.enabledModules?.customForms === false) return null
+            if (!moduleEnabled(site,'customForms')) return null
             const formObj =
               block.form && typeof block.form === 'object' ? block.form : null
             if (!formObj) return null

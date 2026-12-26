@@ -21,7 +21,8 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site) return { title: '阳光供应链' }
+  if (!site?.enabledModules.suppliers) return { title: '页面未找到' }
+  if (!supplierComplaintVisible(site)) return { title: (lang === 'en' ? 'Supplier registration' : '供应商准入') + ' | ' + site.shortName }
   return {
     title:
       lang === 'en'
@@ -45,6 +46,7 @@ export default async function SiteSuppliersPage({
 
   if (!site || site.enabledModules?.suppliers === false) notFound()
   const presentation = modulePresentation(site)
+  const canReport = supplierComplaintVisible(site)
 
   return (
     <PublicModuleFrame site={site} lang={lang} path="/suppliers"
@@ -53,14 +55,14 @@ export default async function SiteSuppliersPage({
         <SubpageHero
           site={site}
           lang={lang}
-          eyebrow={lang === 'en' ? 'TRANSPARENT SUPPLY CHAIN & ETHICS' : '阳光供应链与合规治理专区'}
+          eyebrow={canReport ? (lang === 'en' ? 'TRANSPARENT SUPPLY CHAIN & ETHICS' : '阳光供应链与合规治理专区') : site.shortName}
           title={
-            lang === 'en'
+            !canReport ? (lang === 'en' ? 'Supplier Registration' : '供应商准入') : lang === 'en'
               ? 'Supplier Registration & Anti-Fraud Channel'
               : `${site.shortName}供应商准入与廉洁监督`
           }
           summary={
-            lang === 'en'
+            !canReport ? undefined : lang === 'en'
               ? 'Register online to join our qualified supplier pool or submit confidential compliance reports directly to our Audit & Supervision desk.'
               : '公开受理优质原料、设备、工程与物流供应商在线注册入库，并设立独立加密的阳光廉洁反舞弊举报专线。'
           }
@@ -68,7 +70,7 @@ export default async function SiteSuppliersPage({
           breadcrumbs={[{ label: lang === 'en' ? 'Suppliers & Ethics' : '阳光供应链' }]}
         />
       }>
-      <SuppliersClient site={presentation ? { id: site.id, slug: site.slug, theme: site.theme } : site} presentation={presentation} canReport={supplierComplaintVisible(site)} lang={lang} />
+      <SuppliersClient site={presentation ? { id: site.id, slug: site.slug, theme: site.theme } : site} presentation={presentation} canReport={canReport} lang={lang} />
     </PublicModuleFrame>
   )
 }

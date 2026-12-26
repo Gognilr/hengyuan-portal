@@ -124,7 +124,7 @@ export function SuppliersClient({ site, lang, presentation, canReport = true }: 
       <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
         {/* 阳光供应链准入原则条 */}
         {!presentation && <div
-          className="grid grid-cols-1 md:grid-cols-3 border-t border-l mb-14"
+          className={`grid grid-cols-1 ${canReport ? 'md:grid-cols-3' : 'md:grid-cols-2'} border-t border-l mb-14`}
           style={{ borderColor: borderCol }}
         >
           {[
@@ -152,7 +152,7 @@ export function SuppliersClient({ site, lang, presentation, canReport = true }: 
                   ? 'Independent audit committee channel with strict whistleblower confidentiality and receipt tracking.'
                   : '设立独立审计监察举报通道，支持实名/匿名加密提交，严守举报人信息保密义务。',
             },
-          ].map((item) => (
+          ].filter(item => canReport || item.code !== '03').map((item) => (
             <div
               key={item.code}
               className="border-r border-b p-7"

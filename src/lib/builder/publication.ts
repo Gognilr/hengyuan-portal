@@ -115,7 +115,11 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
     if (obj.length !== targets.length) fail('STALE', '/targets', '页面范围发生变化，请重新检查')
   } else obj.push(...targets)
 
-  const required: Language[] = record(site.enabledModules).bilingual === true ? ['zh','en'] : ['zh']
+  // A page release promotes the complete locale record. During a language
+  // transition both the live language and the pending one need confirmation.
+  const openingEnglish = scope === 'page' && record(live.enabledModules).bilingual !== true &&
+    record((await documentById(req,'site',siteId)).enabledModules).bilingual === true
+  const required: Language[] = record(site.enabledModules).bilingual === true || openingEnglish ? ['zh','en'] : ['zh']
   if (required.length !== locales.length || required.some(locale => !locales.includes(locale))) {
     issues.push({ path: '/locales', code: 'LOCALE_SCOPE', message: '请确认全部生效语言', severity: 'error' })
   }
@@ -160,7 +164,10 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
     // documentById uses scoped(fallbackLocale:false). Missing English text is
     // not substituted from Chinese; the same review is repeated inside publish.
     const localized = await documentById(req, 'site', siteId, locale, scope !== 'page')
-    issues.push(...[...siteProblems(localized, first, pageIds), ...siteLanguageIssues(localized, locale, first)]
+    const stagedEnglish = openingEnglish && locale === 'en'
+    // An English page may be prepared before enabling public English. The
+    // settings release separately requires the site's translated identity.
+    issues.push(...[...siteProblems(localized, first, pageIds), ...(stagedEnglish ? [] : siteLanguageIssues(localized, locale, first))]
       .map(i => ({ ...i, message: locale + ' · ' + i.message })))
     for (const [index, objectId] of [...pageIds].entries()) {
       const page = await documentById(req, 'page', objectId, locale)
@@ -168,7 +175,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
       if (scope === 'page' && locale === 'zh' && !page.isHome && pageRouteEnabled(localized,page.slug,false)) {
         visitorPath += '/' + encodeRouteSlug(page.slug)
       }
-      const languageIssues = first ? firstPageLanguageIssues(page, locale) : []
+      const languageIssues = first || stagedEnglish ? firstPageLanguageIssues(page, locale) : []
       const specific = new Set(languageIssues.map(i => i.path))
       // Keep layout and link blockers; replace only duplicate generic text errors.
       const local = [...pageIssues(page, localized).filter(i => !specific.has(i.path) ||
@@ -182,7 +189,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
       issues.push(...local.map(i => ({ ...i, path: '/pages/' + index + i.path, message: locale + ' · ' + i.message })))
     }
   }
-  return { scope, obj, visitorPath, checked: { canPublish: !issues.some(i => i.severity === 'error'), issues, revisionSet } }
+  return { scope, obj, visitorPath, required, checked: { canPublish: !issues.some(i => i.severity === 'error'), issues, revisionSet } }
 }
 
 export async function checkPublication(req: PayloadRequest, siteId: string, body: Obj) {
@@ -192,7 +199,7 @@ export async function checkPublication(req: PayloadRequest, siteId: string, body
 
 export async function publish(req: PayloadRequest, siteId: string, body: Obj, requestId: string) {
   fields(body, ['scope','targets','locales','requestId','revisionSet'])
-  const { obj, scope, visitorPath, checked } = await review(req, siteId, body)
+  const { obj, scope, visitorPath, required, checked } = await review(req, siteId, body)
   if (!sameRevisions(checked.revisionSet, body.revisionSet)) fail('STALE', '/revisionSet', '版本已变化，请重新检查')
   if (!checked.canPublish) throw new CommandError('PUBLISH_BLOCKED', checked.issues)
   const revisions = new Map<string, number>()
@@ -206,7 +213,8 @@ export async function publish(req: PayloadRequest, siteId: string, body: Obj, re
     if (next !== base + 1) fail('RETRY_LATER')
     revisions.set(ref(t), next)
     eventId = await appendEvent(req, { actorId: req.user!.id, siteId, requestId, action: 'publish',
-      objectKind: t.kind, objectId: t.id, fromRev: base, toRev: next, outcome: 'success' })
+      objectKind: t.kind, objectId: t.id, fromRev: base, toRev: next, outcome: 'success',
+      details: JSON.stringify({ scope, locales: required }) })
   }
   const objects = obj.map(target => ({ ...target, state: 'published', revision: revisions.get(ref(target))! }))
   return { siteId, result: { eventId, objects, visitorPath } }

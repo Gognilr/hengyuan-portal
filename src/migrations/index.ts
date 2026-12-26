@@ -6,6 +6,7 @@ import * as migration_20261215_095102_e789_industry_read from './20261215_095102
 
 import * as accountAccess from './20261226_121900_qy06_account_access';
 import * as siteOwnership from './20261226_124400_qy07_site_ownership';
+import * as sitePreferences from './20261226_130300_qy08_site_preferences';
 
 export const migrations = [
   {
@@ -35,4 +36,5 @@ export const migrations = [
   },
   { up: accountAccess.up, down: accountAccess.down, name: '20261226_121900_qy06_account_access' },
   { up: siteOwnership.up, down: siteOwnership.down, name: '20261226_124400_qy07_site_ownership' },
+  { up: sitePreferences.up, down: sitePreferences.down, name: '20261226_130300_qy08_site_preferences' },
 ];

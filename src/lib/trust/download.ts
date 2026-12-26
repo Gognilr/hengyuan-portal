@@ -1,6 +1,6 @@
 import { createLocalReq, getPayload } from 'payload'
 import config from '@payload-config'
-import {resolvePublicSite} from '@/access/publicSite'
+import {moduleEnabled,postEnabled,resolvePublicSite} from '@/access/publicSite'
 import {privateMediaDir} from '@/access/mediaStorage'
 import {editorialMediaFilter} from '@/access/inbox'
 import {hasOriginal,relId} from './records'
@@ -13,13 +13,19 @@ export async function downloadOriginal(req:Request, collection:'products'|'docum
   const module={products:'products', documents:'downloads', 'ir-reports':'investorRelations', posts:undefined} as const
   const payload=await getPayload({config})
   const site=await resolvePublicSite(payload,{siteSlug},module[collection])
-  if(!site) return unavailable()
+  if(!site || !moduleEnabled(site,'downloads') ||
+      (query.get('lang')==='en' && !moduleEnabled(site,'bilingual'))) return unavailable()
   const bySlug=collection==='products'||collection==='posts'
-  const results=await payload.find({collection,overrideAccess:false,depth:0,limit:2,
+  const results=await payload.find({collection,overrideAccess:false,depth:0,limit:2,draft:false,context:{publicSiteScope:site.id},
     where:{and:[{site:{equals:site.id}},{[bySlug?'slug':'id']:{equals:key}},...(bySlug?[{_status:{equals:'published'}}]:[])]}})
   if(results.docs.length!==1) return unavailable()
   const record:any=results.docs[0]
-  if(collection==='posts' && !await resolvePublicSite(payload,{siteSlug,siteId:site.id},['procurement','disclosure'].includes(record.category)?'procurement':'news')) return unavailable()
+  if(String(relId(record.site))!==String(site.id)) return unavailable()
+  if(collection==='documents' && record.languageTag==='en' && !moduleEnabled(site,'bilingual')) return unavailable()
+  if(collection==='posts') {
+    const current=await resolvePublicSite(payload,{siteSlug,siteId:site.id},'downloads')
+    if(!current || !postEnabled(current,record.category)) return unavailable()
+  }
   const row=collection==='posts'?record.attachments?.find((r:any)=>r.id===query.get('attachment')):record
   const relation=collection==='products'?row?.tdsFile:row?.file
   if(!hasOriginal(row?.originalApproval) || relId(relation)!==row.originalApproval.mediaId) return unavailable()

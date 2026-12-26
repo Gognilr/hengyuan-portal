@@ -4,6 +4,7 @@ import { IndustryNotice } from '@/components/site/roles'
 import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { industryImage, readIndustryNotice } from '@/lib/site/industry-read'
 import { listHref } from '@/lib/site/routes'
+import { postEnabled } from '@/access/publicSite'
 import {OriginalDownload} from '@/components/OriginalDownload'
 import React from 'react'
 import Link from 'next/link'
@@ -36,7 +37,7 @@ export async function generateMetadata({
   const site = await getSiteBySlug(slug, lang)
   if (!site) return { title: '公告详情' }
   const post = await getPostBySlug(site.id, postSlug, lang)
-  if (!post) return { title: site.shortName }
+  if (!post || !postEnabled(site, post.category)) return { title: site.shortName }
   return {
     title: post.seo?.metaTitle || `${post.title} | ${site.shortName}`,
     description: post.seo?.metaDescription || post.summary || '',
@@ -58,7 +59,10 @@ export default async function PostDetailPage({
   if (!site) notFound()
 
   const post = await getPostBySlug(site.id, postSlug, lang)
-  if (!post) notFound()
+  if (!post || !postEnabled(site, post.category)) notFound()
+  const tab = post.category === 'company_news' || post.category === 'industry_news' ? 'news' : post.category
+  const filters = !sp.tab || sp.tab === tab ? sp : {}
+  const backHref = listHref(site.slug, 'news', lang, filters) + '#post-' + post.id
 
   const presentation = modulePresentation(site)
   const tokens = presentation ?? getThemeTokens(site.theme)
@@ -70,20 +74,20 @@ export default async function PostDetailPage({
   const paragraphs = String(post.content || '')
     .split(/\n+/)
     .filter(Boolean)
-  const attachments: any[] = post.attachments || []
+  const attachments: any[] = site.enabledModules.downloads ? post.attachments || [] : []
   const notice = await readIndustryNotice(site,post,lang)
 
   const cover = post.coverImage
   const approvedFigure = site.designVersion === 'v1' && coverImg && typeof cover?.alt === 'string' && cover.alt.trim()
     ? { src: coverImg, alt: cover.alt, width: cover.width, height: cover.height } : undefined
   return (
-    <PublicModuleFrame site={site} lang={lang} path={'/news/' + post.slug} detail={{ id: post.id, revision: post.updatedAt, filters: sp }}
+    <PublicModuleFrame site={site} lang={lang} path={'/news/' + post.slug} detail={{ id: post.id, revision: post.updatedAt, filters }}
       publicHeading={{
         title: post.title, summary: post.summary, image: approvedFigure,
         eyebrow: [post.noticeCode, formatDateStr(post.publishedAt, lang)].filter(Boolean).join(' · '),
         crumbs: [{
           label: lang === 'en' ? 'News & Tenders' : '资讯与招采',
-          href: listHref(site.slug, 'news', lang, sp) + '#post-' + post.id,
+          href: backHref,
         }],
       }}
       legacyHero={
@@ -101,7 +105,7 @@ export default async function PostDetailPage({
           breadcrumbs={[
             {
               label: lang === 'en' ? 'News & Tenders' : '资讯与招采',
-              href: listHref(site.slug, 'news', lang, sp) + '#post-' + post.id,
+              href: backHref,
             },
             { label: post.noticeCode || (lang === 'en' ? 'Article' : '正文详情') },
           ]}
@@ -115,7 +119,7 @@ export default async function PostDetailPage({
               style={{ borderColor: borderCol }}
             >
               <Link
-                href={listHref(site.slug, 'news', lang, sp) + '#post-' + post.id}
+                href={backHref}
                 className="inline-flex items-center gap-2 text-[13px] font-semibold hover:opacity-100 opacity-75"
               >
                 <ArrowLeft className="h-4 w-4" />

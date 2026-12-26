@@ -17,7 +17,7 @@ import { DeviceSize, Dialog, IssueList, NoAccess, Notice, useLeaveWarning, Viewp
 import s from './studio.module.css'
 
 export type Destination =
-  | { kind: 'dashboard' | 'appearance' | 'navigation' }
+  | { kind: 'dashboard' | 'appearance' | 'navigation' | 'settings' }
   | { kind: 'page'; id: string; locale: Locale }
   | { kind: 'publish'; scope: 'page' | 'first' | 'appearance'; id: string }
   | { kind: 'assist'; id: string; blockKey?: string; locale: Locale }
@@ -251,6 +251,7 @@ function Editor(props: StudioProps) {
           </li>)}
         </ol>
       </>}
+    {manager && <button type="button" onClick={() => navigate({ kind: 'settings' })}>站点设置</button>}
     {manager && props.appearanceEnabled && <button type="button" onClick={() => navigate({ kind: 'appearance' })}>
       主题与品牌
     </button>}

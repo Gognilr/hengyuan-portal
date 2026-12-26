@@ -41,8 +41,8 @@ export function catalogue(siteId: string | number, categories: Category[], produ
   return { options, selectedOptions, label, filters, result }
 }
 
-export function Catalogue({ data, lang, compare, path, siteSlug }: {
-  data: ReturnType<typeof catalogue>; lang: Locale; compare: boolean; path: string; siteSlug: string
+export function Catalogue({ data, lang, compare, path, siteSlug, downloads }: {
+  data: ReturnType<typeof catalogue>; lang: Locale; compare: boolean; path: string; siteSlug: string; downloads: boolean
 }) {
   const en = lang === 'en'
   const { result, filters, options, selectedOptions, label } = data
@@ -75,7 +75,7 @@ export function Catalogue({ data, lang, compare, path, siteSlug }: {
                     {uses && <div><dt>{en ? 'Applications' : '应用'}</dt><dd>{uses}</dd></div>}
                     {grades && <div><dt>{en ? 'Grades' : '牌号'}</dt><dd>{grades}</dd></div>}
                   </dl>}
-                  {!compare && <div className="hyp-document"><OriginalDownload row={product}
+                  {!compare && downloads && <div className="hyp-document"><OriginalDownload row={product}
                     endpoint={'/api/tds/' + encodeURIComponent(product.slug)} siteSlug={siteSlug} lang={lang} /></div>}
                 </div>
               </div>

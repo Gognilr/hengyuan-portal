@@ -5,7 +5,7 @@ const roles = ['home', 'standard', 'contact', 'feature'] as const
 const leadModes = ['auto', 'story', 'finder', 'split', 'gallery', 'none'] as const
 export type PageRole = typeof roles[number]
 export type LeadMode = typeof leadModes[number]
-export type Dependency = 'media' | 'pages' | 'products' | 'news' | 'procurement' | 'customForms'
+export type Dependency = 'media' | 'pages' | 'products' | 'news' | 'procurement' | 'customForms' | 'certificates' | 'footprint'
 export type LayoutIssue = { path: string; code: string; message: string; severity: 'error' | 'warning' }
 export type LayoutRequest = {
   layout: readonly unknown[]
@@ -36,12 +36,12 @@ export const blockRegistry = {
   featuredProducts: describe('featuredProducts', '精选产品', ['gallery'], ['eyebrow', 'heading', 'description', 'maxItems', 'ctaLabel', 'ctaHref'], '无产品时隐藏', 'products'),
   industryAccordion: describe('industryAccordion', '产业索引', ['index'], ['eyebrow', 'heading', 'description', 'items'], '无图保留文字索引'),
   timeline: describe('timeline', '时间轴', ['rows'], ['eyebrow', 'heading', 'milestones'], '无节点时隐藏'),
-  honors: describe('honors', '资质', ['rows'], ['eyebrow', 'heading', 'description', 'items'], '不补发证或下载信息'),
+  honors: describe('honors', '资质', ['rows'], ['eyebrow', 'heading', 'description', 'items'], '不补发证或下载信息', 'certificates'),
   statsWall: describe('statsWall', '指标', ['figures'], ['eyebrow', 'heading', 'description', 'items', 'styleVariant'], '无核准指标时隐藏'),
   dataAnalytics: describe('dataAnalytics', '数据分析', ['table'], ['eyebrow', 'heading', 'description', 'barChartTitle', 'barChartUnit', 'capacityBars', 'radarTitle', 'radarAxes'], '无依据时不画图'),
   processChain: describe('processChain', '流程', ['steps'], ['eyebrow', 'heading', 'description', 'steps'], '无节点时隐藏'),
   rdInnovation: describe('rdInnovation', '研发专题', ['split'], ['eyebrow', 'heading', 'description', 'image', 'highlights', 'capabilities'], '缺指标保留说明'),
-  globalFootprint: describe('globalFootprint', '地区目录', ['rows'], ['eyebrow', 'heading', 'description', 'locations'], '以文字目录替代地图'),
+  globalFootprint: describe('globalFootprint', '地区目录', ['rows'], ['eyebrow', 'heading', 'description', 'locations'], '以文字目录替代地图', 'footprint'),
   embeddedForm: describe('embeddedForm', '本站表单', ['contact'], ['eyebrow', 'heading', 'form'], '未核准或关闭则无入口', 'customForms', ['contact']),
 } as const
 
@@ -134,7 +134,7 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
       continue
     }
     const variant = words(f.variant) || descriptor.variants[0]
-    const flag = descriptor.dependency ?? (type === 'globalFootprint' ? 'footprint' : undefined)
+    const flag = descriptor.dependency
     if (flag && !enabled(flag)) {
       report(path + '/blockType', 'MODULE_OFF', '关联模块未开启。')
       continue

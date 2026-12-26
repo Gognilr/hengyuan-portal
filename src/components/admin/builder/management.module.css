@@ -1,0 +1,77 @@
+/* 千屿 A20 的分栏、操作影响、行高与断点。以工作室可用宽度切换。 */
+.shell.shell {
+  --studio-brand: #08765d;
+  --studio-line: #e1e8e8;
+  --studio-muted: #596d74;
+  --studio-fg: #142c30;
+  --studio-dark: #066b54;
+  --studio-chip: #f0faf6;
+  --in: 22px;
+  --gap: 20px;
+  background: linear-gradient(158deg,#eaf5f1,#f5f8f8 39%,#f2f6f7 80%);
+  font: 14px/1.5 Arial,"Noto Sans SC","Microsoft YaHei",sans-serif;
+}
+.inner { display: grid; padding: 24px 5cqi; gap: var(--gap); }
+.shell.shell h1 { font-size: 26px; letter-spacing: -.5px; margin-top: 6px; }
+.shell.shell h2 { font-size: 17px; }
+.shell.shell h3 { font-size: 16px; }
+.shell.shell small { font-size: 13px; }
+.shell.shell button { border-radius: 8px; font-size: 14px; }
+.scope, .tabs { display: flex; align-items: center; gap: 6px; }
+.scope { color: var(--studio-muted); font-weight: 450; }
+.tabs { background: #dfeae8; padding: 4px; border-radius: 10px; gap: 0; }
+.shell .tabs button {
+  padding: 0 17px; min-block-size: 32px; height: 32px; border: none; background: transparent; color: #52686b;
+}
+.shell .tabs button[aria-pressed=true] { color: #08765d; background: white; box-shadow: 0 1px 3px #142c3014; }
+.layout { display: grid; grid-template-columns: minmax(0,1fr) 31%; gap: var(--gap); align-items: start; }
+.panel {
+  min-inline-size: 0; background: white; border: 1px solid #dfe7e6; border-radius: 14px;
+  box-shadow: 0 2px 3px #1b334004,0 5px 15px #15312905; overflow-wrap: anywhere;
+}
+.head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  padding: 12px var(--in); min-height: 78px; border-bottom: 1px solid var(--studio-line); gap: 8px;
+}
+.fields, .body { display: grid; padding: var(--in); gap: 17px; }
+.fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.full { grid-column: 1/-1; }
+.term { display: grid; align-items: end; grid-template-columns: 1fr 1fr auto; gap: 10px; }
+.labels, .module {
+  display: grid; grid-template-columns: 1.2fr 2.1fr minmax(88px,.82fr);
+  align-items: center; padding-inline: var(--in); gap: 8px;
+}
+.labels { background: #f4f7f8; color: #586f74; font-size: 13px; height: 41px; }
+.module { min-height: 68px; border-top: 1px solid #e9efee; }
+.module > span { color: #52686b; }
+.module[data-selected=true] { background: #edf8f4; box-shadow: inset 3px 0 #119478; border-color: #dcefe9; }
+.shell .module button:first-child {
+  background: transparent; color: var(--studio-fg); justify-content: flex-start;
+  border: none; padding-inline: 0; text-align: left; font-size: 15px; font-weight: 600;
+}
+.shell .switch { display: flex; align-items: center; gap: 8px; min-height: 44px; color: #23745f; cursor: pointer; }
+.summary { padding: 13px; background: #f4f7f7; border-radius: 10px; }
+.summary strong { display: block; margin-bottom: 3px; }
+.shell .changes { padding: 0; list-style: none; overflow-wrap: anywhere; }
+.changes li { display: grid; gap: 4px; border-top: 1px solid #eaf0ef; padding-top: 10px; }
+.changes del { color: var(--studio-muted); }
+.changes span { color: #08765d; white-space: pre-wrap; }
+@container workspace (max-width: 1100px) {
+  .layout { grid-template-columns: minmax(0,1fr); }
+  .head { min-height: 65px; }
+  .module { min-height: 55px; }
+  .scope { display: none; }
+}
+@container workspace (max-width: 680px) {
+  .inner { padding: 16px 12px; --in: 14px; --gap: 14px; }
+  .tabs { width: 100%; justify-content: space-between; }
+  .shell .tabs button { flex: 1; padding-inline: 7px; height: auto; min-block-size: 35px; font-size: 13px; }
+  .head { padding-block: 16px; }
+  .fields { grid-template-columns: minmax(0,1fr); }
+  .term { grid-template-columns: minmax(0,1fr) auto; }
+  .term button { grid-column: 2; grid-row: 1/3; }
+  .labels { display: none; }
+  .module { grid-template-columns: minmax(0,1fr) auto; min-height: 77px; padding-block: 7px; gap: 3px 10px; }
+  .module > span { grid-column: 1/-1; grid-row: 2; font-size: 12px; }
+  .shell .module button:first-child { font-size: 14px; }
+}

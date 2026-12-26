@@ -63,7 +63,7 @@ export default async function SiteNewsPage({ params, searchParams }: SiteRequest
   ])
   const items: PortalItem[] = result.docs.map(post => {
     const deadline = publishedDate(post.deadline, lang)
-    const attachments = records(post.attachments).filter(row =>
+    const attachments = moduleEnabled(site, 'downloads') && records(post.attachments).filter(row =>
       typeof row.originalApproval === 'object' && hasOriginal(row.originalApproval)).length
     const info = [labels.get(post.category), words(post.noticeCode),
       deadline && (en ? 'Deadline: ' : '截止日期：') + deadline,

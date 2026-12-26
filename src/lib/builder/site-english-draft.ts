@@ -93,8 +93,12 @@ export function planSiteEnglishChange(all: Obj, en: Obj, input: unknown) {
     data[key] = text
     return true
   }
-  changeText(expected,'name',changes,draft,120,'/name')
-  changeText(expected,'shortName',changes,draft,32,'/shortName')
+  for (const [key,limit] of [['name',120],['shortName',32]] as const) {
+    if (Object.hasOwn(draft,key) && (entry(all[key])?.en ?? null) !== (en[key] ?? null)) {
+      fail('STALE','/'+key,'英文站名与当前版本不一致，请重新载入')
+    }
+    changeText(expected,key,changes,draft,limit,'/'+key)
+  }
 
   if (Object.hasOwn(draft,'navigation')) {
     const seen = new Set<string>()
@@ -136,12 +140,50 @@ export function planSiteEnglishChange(all: Obj, en: Obj, input: unknown) {
   return { changes,expected }
 }
 
-export function matchesSiteEnglishDraft(actual: Obj, expected: Obj) {
-  return actual._status === 'draft' && isDeepStrictEqual(versionContent(actual),expected)
+// SQLite stores the site, each parent and each child in separate locale rows.
+// A first English write materializes NULL for the other columns of that row.
+// Never apply this rule to a whole group, an arbitrary locale map or a public copy.
+function localizedRows(doc: Obj) {
+  const contact = entry(doc.contact), footer = entry(doc.footer), seo = entry(doc.seo)
+  const rows = new Map<string,unknown[]>()
+  rows.set('site',[doc.name,doc.shortName,doc.industrySector,doc.tagline,doc.overview,
+    contact?.address,contact?.workHours,footer?.copyright,seo?.metaTitle,seo?.metaDescription,seo?.metaKeywords])
+  if (Array.isArray(doc.navigation)) for (const value of doc.navigation) {
+    const parent = entry(value)
+    if (!parent || !navId(parent.id)) continue
+    rows.set('navigation/'+parent.id,[parent.label,parent.badge])
+    if (Array.isArray(parent.children)) for (const item of parent.children) {
+      const child = entry(item)
+      if (child && navId(child.id)) {
+        rows.set('navigation/'+parent.id+'/'+child.id,[child.label,child.description])
+      }
+    }
+  }
+  return rows
 }
 
-function publicSiteSnapshot(doc: Obj) {
-  return doc._status === 'published' ? structuredClone(doc) : null
+export function matchesSiteEnglishDraft(actual: Obj, expected: Obj, before?: Obj) {
+  if (actual._status !== 'draft') return false
+  const saved = versionContent(actual)
+  const target = versionContent(expected)
+  if (isDeepStrictEqual(saved,target)) return true
+
+  const materialized = structuredClone(target)
+  const originals = before && localizedRows(before)
+  const returned = localizedRows(saved)
+  for (const [key,columns] of localizedRows(materialized)) {
+    const prior = originals?.get(key)
+    const observed = returned.get(key)
+    if (!observed || !columns.some(column => hasVisiblePublicationText(entry(column)?.en))) continue
+    if (originals && (!prior || prior.some(column => Object.hasOwn(entry(column) ?? {},'en')))) continue
+    columns.forEach((column,i) => {
+      const pair = entry(column)
+      if (pair && Object.hasOwn(pair,'zh') && !Object.hasOwn(pair,'en') && entry(observed[i])?.en === null) {
+        Object.assign(pair,{ en:null })
+      }
+    })
+  }
+  return isDeepStrictEqual(saved,materialized)
 }
 
 export async function saveSiteEnglishDraft(req: PayloadRequest, siteId: string, body: Obj, requestId: string): Promise<Mutation> {
@@ -154,13 +196,15 @@ export async function saveSiteEnglishDraft(req: PayloadRequest, siteId: string, 
   if (entry(all.enabledModules)?.bilingual !== true) fail('INVALID_PLAN','/locale','本站未启用英文')
   const en = await documentById(req,'site',siteId,'en')
   const { changes,expected } = planSiteEnglishChange(all,en,body.changes)
-  const before = publicSiteSnapshot(await documentById(req,'site',siteId,'all',false))
+  const before = structuredClone(await documentById(req,'site',siteId,'all',false))
   const next = await save(req,'site',siteId,base,changes,'en')
   if (next !== base + 1) fail('RETRY_LATER')
   const after = await documentById(req,'site',siteId,'all')
-  if (!matchesSiteEnglishDraft(after,expected) ||
-      !isDeepStrictEqual(before,publicSiteSnapshot(await documentById(req,'site',siteId,'all',false)))) {
-    fail('STALE','/locale','英文改动之外的字段或公开版与预期不符，本次保存已回滚')
+  if (!matchesSiteEnglishDraft(after,expected,all)) {
+    fail('STALE','/locale','中英文草稿或共用字段与预期不符，本次保存已回滚')
+  }
+  if (!isDeepStrictEqual(before,await documentById(req,'site',siteId,'all',false))) {
+    fail('STALE','/locale/public','站点公开记录发生变化，本次保存已回滚')
   }
   await appendEvent(req,{ actorId:req.user!.id,siteId,requestId,action:'save-site-en',objectKind:'site',
     objectId:siteId,fromRev:base,toRev:next,outcome:'success' })

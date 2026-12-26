@@ -24,7 +24,7 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site) return { title: '资料下载中心' }
+  if (!site?.enabledModules.downloads) return { title: '页面未找到' }
   return {
     title:
       lang === 'en'
@@ -48,7 +48,8 @@ export default async function SiteDownloadsPage({
 
   if (!site || site.enabledModules?.downloads === false) notFound()
   const presentation = modulePresentation(site)
-  const documents = await getSiteDocuments(site.id, lang)
+  const documents = (await getSiteDocuments(site.id, lang))
+    .filter(doc => site.enabledModules.bilingual || doc.languageTag !== 'en')
 
   return (
     <PublicModuleFrame site={site} lang={lang} path="/downloads"

@@ -57,7 +57,8 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
       contact: { phone: site.contact?.phone, email: site.contact?.email,
         address: site.contact?.address, workHours: site.contact?.workHours },
     }} lang={lang} sourcePage={path} />}>
-    {data && <Catalogue data={data} lang={lang} compare={compare} siteSlug={slug} path={path} />}
+    {data && <Catalogue data={data} lang={lang} compare={compare} siteSlug={slug} path={path}
+      downloads={moduleEnabled(site, 'downloads')} />}
     {prices && <QuoteLedger prices={prices} siteId={site.id} lang={lang} standalone={!hasProducts}
       canInquire={canInquire} primary={getThemeTokens(site.theme).primary} />}
   </OperationFrame>

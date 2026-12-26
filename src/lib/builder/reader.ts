@@ -2,7 +2,6 @@ import { projectFeature } from './page-feature'
 import type { PayloadRequest } from 'payload'
 import { canReadPage, canWriteSite, moduleKeys, studioPlatform, studioSites } from '../site/context'
 import { can, hasAction, hasPlatform, scopes } from '../../access/policy'
-import { withStudioAction } from '../../access/tenantAccess'
 import { encodeRouteSlug, readablePageSlug, validSlug } from '../site/routes'
 import { resolveDesign } from '../design/resolve'
 import { canArrange, editableLayout, simpleFields } from './editable-layout'
@@ -13,6 +12,7 @@ import { history } from './history'
 import { checkReferences } from './draft'
 import { mediaPickerPage, readSiteImages } from './media-picker'
 import { projectSiteTranslation } from './site-english-draft'
+import { readPreferences } from './site-preferences'
 import { platformSites } from './site-lifecycle'
 
 export { editableLayout, editableText } from './editable-layout'
@@ -28,7 +28,7 @@ async function context(req: PayloadRequest, site: Obj) {
   const live = await documentById(req, 'site', siteId, 'zh', false)
   const published = live._status === 'published' && live.siteStatus === 'active'
   const listed = live._status === 'published' && live.listed === true
-  const directory = hasPlatform(req.user, 'directory')
+  const directory = manager && hasPlatform(req.user, 'directory')
   const currentGroup = directoryGroupKey(live.directoryGroup)
   const draftGroup = directoryGroupKey(site.directoryGroup)
   const directoryGroupChange = directory && published && site._status === 'draft' &&
@@ -50,6 +50,7 @@ async function context(req: PayloadRequest, site: Obj) {
   return {
     id: siteId, name: site.name, slug: site.slug,
     locales, previewLocale, readLocale,
+    liveEnglish: live._status === 'published' && record(live.enabledModules).bilingual === true,
     state: live.siteStatus, published,
     // Directory draft values are not proof that the visitor directory changed.
     listed, hasDrafts: site._status === 'draft', updatedAt: site.updatedAt,
@@ -115,21 +116,10 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
       const summary = await context(req, record(site))
       sites.push({ ...summary, hasDrafts: summary.hasDrafts || withDrafts.has(summary.id) })
     }
-    // A directory operator can select a live site without seeing its page list,
-    // draft status, module configuration, or any operational counts.
-    const directorySites = platform.directory ? await withStudioAction(req, 'directory', async () => {
-      const live = await req.payload.find({
-        ...scoped(req), collection: 'sites', draft: false, pagination: false, limit: 0, sort: 'id',
-        select: { slug: true, name: true, listed: true },
-        where: { and: [{ designVersion: { equals: 'v1' } }, { siteStatus: { equals: 'active' } },
-          { _status: { equals: 'published' } }] },
-      })
-      return live.docs.filter(row => !allowed.includes(row.id)).map(row => ({
-        id: String(row.id), name: row.name, slug: row.slug, listed: row.listed === true, published: true,
-      }))
-    }) : []
+    // The directory duty cannot enumerate additional tenants. All eligible
+    // sites already appear in the account's own management list.
     const management = platform.lifecycle ? await platformSites(req) : {}
-    return { sites, directorySites, platform, ...management,
+    return { sites, directorySites: [], platform, ...management,
       actorId: String(req.user!.id), account: req.user!.displayName, role: req.user!.role }
   }
   if (parts[0] === 'sites' && parts[2] === 'images' && parts.length === 5) {
@@ -203,7 +193,8 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
         shell: { ...design.shell, fontPreset: shell.fontPreset ?? 'inherit' },
       } : undefined
   const siteTranslation = canWriteSite(req.user,siteId,'site') && record(site.enabledModules).bilingual === true
-    ? projectSiteTranslation(await documentById(req,'site',siteId,'all'),locale,summary.revision,new Set(paths.keys()))
+    ? { ...projectSiteTranslation(await documentById(req,'site',siteId,'all'),locale,summary.revision,new Set(paths.keys())),
+        ...(locale === 'en' ? { terms: (await readPreferences(req,siteId)).terms } : {}) }
     : undefined
   return { site: { ...summary, hasDrafts: summary.hasDrafts || pages.some(page => page.draft) },
     pages, appearance, navigation, siteTranslation }

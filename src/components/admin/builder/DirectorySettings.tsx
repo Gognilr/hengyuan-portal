@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
-import type { BuilderAccess, BuilderRequest, DirectorySite } from './contracts'
+import type { BuilderAccess, BuilderRequest, SiteRow } from './contracts'
 import { api, failure, isObject, isRevision, issuesOf, numericId, requestKey, savedRevision, validSegment } from './transport'
 import { Dialog, Notice, useOperation } from './ui'
 import s from './studio.module.css'
@@ -9,23 +9,32 @@ import s from './studio.module.css'
 type Setting = { listed: boolean; directoryGroup: string | null }
 type Review = { siteId: string; revision: number; current: Setting; draft: Setting; blockers: string[] }
 
+function exact(input: unknown, names: string[]): input is Record<string, unknown> {
+  return isObject(input) && Object.keys(input).length === names.length && names.every(name => Object.hasOwn(input, name))
+}
 function setting(input: unknown): input is Setting {
-  return isObject(input) && typeof input.listed === 'boolean' &&
+  return exact(input, ['listed', 'directoryGroup']) && typeof input.listed === 'boolean' &&
     (input.directoryGroup === null || (typeof input.directoryGroup === 'string' && validSegment(input.directoryGroup)))
 }
 function review(input: unknown, id: string): input is Review {
-  return isObject(input) && input.siteId === id && isRevision(input.revision) &&
+  return exact(input, ['siteId', 'revision', 'current', 'draft', 'blockers']) &&
+    input.siteId === id && isRevision(input.revision) &&
     setting(input.current) && setting(input.draft) && Array.isArray(input.blockers) &&
-    input.blockers.every(x => typeof x === 'string' && x.length > 0)
+    input.blockers.every(x => typeof x === 'string' && x.trim().length > 0)
 }
 const same = (a: Setting, b: Setting) => a.listed === b.listed && a.directoryGroup === b.directoryGroup
 const summary = (value: Setting) =>
   (value.listed ? '列入总目录' : '不列入总目录') + ' · ' + (value.directoryGroup ?? '未分组')
 
-export function DirectorySettings({ site, refresh, ...access }: BuilderAccess & {
-  site: DirectorySite; refresh: () => void
-}) {
-  const { busy, run } = useOperation(access)
+type Props = BuilderAccess & { site: SiteRow; refresh: () => void }
+export function DirectorySettings(props: Props) {
+  const { session, site } = props
+  if (!session.platform?.directory || !site.permissions.configure || site.state !== 'active' ||
+      !site.published || !numericId(site.id)) return null
+  return <DirectoryEditor key={session.scopeKey + ':' + site.id} {...props} />
+}
+function DirectoryEditor({ site, refresh, ...access }: Props) {
+  const { busy, denied, run } = useOperation(access)
   const [open, setOpen] = useState(false)
   const [wrote, setWrote] = useState(false)
   const [pair, setPair] = useState<Review>()
@@ -34,7 +43,7 @@ export function DirectorySettings({ site, refresh, ...access }: BuilderAccess & 
   const [pending, setPending] = useState<BuilderRequest>()
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  if (!access.session.platform?.directory || !site.published || !numericId(site.id)) return null
+  if (denied) return null
   const path = api + '/sites/' + site.id + '/directory'
   const changed = pair && input && !same(input, pair.draft)
   const hasDraft = pair && !same(pair.current, pair.draft)
@@ -47,6 +56,7 @@ export function DirectorySettings({ site, refresh, ...access }: BuilderAccess & 
     setConfirm(false)
     setPending(undefined)
     setError('')
+    setMessage('')
     const reply = await run({ method: 'GET', path }, false, 15000)
     if (!reply) return
     if (reply.status !== 200 || !review(reply.body, site.id)) {
@@ -55,17 +65,19 @@ export function DirectorySettings({ site, refresh, ...access }: BuilderAccess & 
     }
     setPair(reply.body)
     setInput(reply.body.draft)
+    return reply.body
   }
 
   async function send(command: BuilderRequest) {
-    if (busy || !pair) return
+    if (busy || !pair || !input) return
     setWrote(true)
     setMessage('')
     setError('')
     const reply = await run(command, false, 20000)
     if (!reply) return
-    if (savedRevision(reply, pair.revision) !== pair.revision + 1 ||
-        !isObject(reply.body) || !numericId(reply.body.eventId)) {
+    if (!exact(reply.body, ['revision', 'issues', 'eventId']) || !numericId(reply.body.eventId) ||
+        savedRevision(reply, pair.revision) !== pair.revision + 1 ||
+        issuesOf(reply.body)?.some(issue => issue.severity === 'error')) {
       const unknown = reply.status < 400 || reply.status >= 500
       setPending(unknown ? command : undefined)
       setConfirm(false)
@@ -73,8 +85,18 @@ export function DirectorySettings({ site, refresh, ...access }: BuilderAccess & 
         issuesOf(reply.body)?.[0]?.message ?? failure(reply))
       return
     }
-    setMessage(command.method === 'PATCH' ? '已保存目录草稿，尚未发布。' : '已发布目录与分组，站点访问和页面内容未变。')
-    await load()
+    // A replay can return a valid receipt even after another operator has
+    // changed the site. Only a fresh GET can confirm what is live now.
+    const next = await load()
+    if (!next) return
+    const publish = command.method === 'POST'
+    if (next.revision !== reply.body.revision || !same(next.current, publish ? pair.draft : pair.current) ||
+        !same(next.draft, publish ? pair.draft : input) || (publish && next.blockers.length)) {
+      setError('当前目录与本次操作的预期结果不一致，请重新载入后核对。')
+      return
+    }
+    setMessage(publish ? '已发布目录与分组，站点访问和页面内容未变。' :
+      same(next.current, next.draft) ? '已恢复当前公开设置。' : '已保存目录草稿，尚未发布。')
   }
 
   function close() {
@@ -87,7 +109,7 @@ export function DirectorySettings({ site, refresh, ...access }: BuilderAccess & 
     <button type="button" onClick={() => void load()}>目录与分组</button>
     {open && <Dialog title={site.name + ' · 目录与分组'} busy={busy} close={close}>
       <div className={s.stack}>
-        <p>只调整门户总目录和同组站点切换。移出目录后仍可按原地址访问，不改变站点权限、导航或正文。</p>
+        <p>分组仅用于整理公开目录，不会自动建立站间链接或共享权限。移出目录后仍可按原地址访问。</p>
         {message && <Notice tone="success">{message}</Notice>}
         {error && <Notice tone="danger">{error}</Notice>}
         {pair && input && <>
@@ -98,7 +120,7 @@ export function DirectorySettings({ site, refresh, ...access }: BuilderAccess & 
           {!!pair.blockers.length && <Notice tone="warning">
             站点另有未发布的{pair.blockers.join('、')}，请先处理。{hasDraft && '如需撤回目录修改，可恢复当前公开设置后保存草稿。'}
           </Notice>}
-          {confirm ? <Notice tone="warning">确认仅发布以上目录与分组差异？未列入总目录或未分组的站点不会出现在同组切换中。</Notice> :
+          {confirm ? <Notice tone="warning">确认仅发布以上目录与分组差异？站点导航、正文和访问权限保持不变。</Notice> :
             <fieldset className={s.stack} disabled={busy || !!error || !!pair.blockers.length}>
               <legend>编辑目录草稿</legend>
               <label className={s.check}><input type="checkbox" checked={input.listed}

@@ -8,6 +8,7 @@ import { permission, replay, write, type LockScope, type Mutation } from './requ
 import { readStudio } from './reader'
 import { publishDirectory, readDirectory } from './directory-release'
 import { directoryDraft, requireDirectoryOperator } from './directory-command'
+import { readSettings, saveSettings, publishSettings } from './site-settings'
 import { chineseRestore, matchesChineseRestore } from './chinese-restore'
 import { builderSessionScope, sessionMatches } from './session'
 import { issuePreview } from '../../access/preview'
@@ -122,8 +123,11 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     return { status: 200, body: { ...result, state: row.state, step: row.state === 'ready' ? 'complete' : row.step, retryable: row.state === 'failed' } }
   }
   if (method === 'GET' && parts.length === 3 && resource === 'sites' && action === 'directory') {
-    requireDirectoryOperator(req)
+    requireDirectoryOperator(req, id(objectId))
     return { status: 200, body: await withStudioAction(req, 'directory', () => readDirectory(req, id(objectId))) }
+  }
+  if (method === 'GET' && parts.length === 3 && resource === 'sites' && action === 'settings') {
+    return { status: 200, body: await readSettings(req, id(objectId)) }
   }
   if (method === 'GET' && parts.length === 3 && resource === 'sites' && action === 'legacy-routes') {
     requireLifecycle(req)
@@ -198,9 +202,17 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
         k => withStudioAction(req, 'directory', () => publishDirectory(req, siteId, body, k)))
     }
     if (method === 'PATCH' && action === 'directory') {
-      requireDirectoryOperator(req)
+      requireDirectoryOperator(req, siteId)
       return write(req, operation, body, { ...site, directory: true },
         k => withStudioAction(req, 'directory', () => directoryDraft(req, siteId, body, k)))
+    }
+    if (method === 'PATCH' && action === 'settings') {
+      return write(req, operation, body, site, k => saveSettings(req, siteId, body, k))
+    }
+    if (post && action === 'settings-publish') {
+      requireGrant(req, siteId, 'site')
+      return write(req, operation, body, { ...site, settings: true, action: 'publish', objectId: siteId }, k =>
+        withStudioAction(req, 'publish', () => publishSettings(req, siteId, body, k)))
     }
     if (method === 'PATCH' && action === 'draft') {
       fields(body, ['requestId','baseRevision','locale','changes'])

@@ -102,11 +102,16 @@ export function tenantScopedRead(options?: {
       }
       return anyOf(where)
     }
-    if (options?.isSiteCollection) return liveSite
+    const locale = req.locale ?? 'zh'
+    if (locale !== 'zh' && locale !== 'en') return false
+    if (options?.isSiteCollection && locale === 'zh') return liveSite
     // Keep the scope independent of the public collection API or nested request context.
     const sites = await req.payload.find({
       collection: 'sites',
       req,
+      locale,
+      fallbackLocale: req.fallbackLocale ?? false,
+      draft: false,
       depth: 0,
       overrideAccess: true,
       where: liveSite,
@@ -115,17 +120,13 @@ export function tenantScopedRead(options?: {
       select: { enabledModules: true, designVersion: true },
     })
 
-    const ids = (key?: Module) =>
-      sites.docs
-        .filter(
-          (s) =>
-            (req.context.publicSiteScope == null ||
-              String(s.id) === String(req.context.publicSiteScope)) &&
-            moduleEnabled(s, key),
-        )
-        .map((s) => s.id)
+    const visible = sites.docs.filter(site =>
+      (req.context.publicSiteScope == null || String(site.id) === String(req.context.publicSiteScope)) &&
+      (locale !== 'en' || moduleEnabled(site, 'bilingual')))
+    const ids = (key?: Module) => visible.filter(site => moduleEnabled(site, key)).map(site => site.id)
     const eligible = ids(modules[slug])
     if (!eligible.length) return { id: { exists: false } }
+    if (options?.isSiteCollection) return { and: [liveSite, { id: { in: eligible } }] }
     const clauses: Where[] = [{ site: { in: eligible } }]
     if (options?.hasDrafts) clauses.push({ _status: { equals: 'published' } })
     if (options?.publicFilter)
@@ -180,11 +181,16 @@ const editAction = (slug: string): Action => slug === 'sites' || slug === 'redir
 // Payload access.update sees only the document patch. Capture the actual
 // operation flags before dispatch: _status:draft alone can unpublish a live row.
 export const tenantOperation: CollectionBeforeOperationHook = async ({ req, collection, operation, args, overrideAccess }) => {
-  // Operational pauses live on the sites row. An anonymous ?draft=true
-  // must never select an older, still-active version of that row.
-  if (!overrideAccess && !req.user && ['read','readDistinct','count'].includes(operation) &&
-      collection.slug === 'sites' && 'draft' in args) {
-    args.draft = false
+  // Payload captures these options before access.read. Public reads must use
+  // current rows and a single language, including when populating a relation.
+  if (!overrideAccess && !req.user && ['read','readDistinct','count'].includes(operation)) {
+    if ('draft' in args) args.draft = false
+    if ('flattenLocales' in args) args.flattenLocales = true
+    // Only the legacy front-end Local API uses the default en -> zh fallback.
+    // Never let a Chinese read opt into English by supplying a fallback.
+    if (req.payloadAPI !== 'local' || req.locale !== 'en' || req.fallbackLocale !== 'zh') {
+      req.fallbackLocale = false
+    }
   }
   if (overrideAccess || !['create', 'update', 'restoreVersion'].includes(operation)) return
   const slug = collection.slug

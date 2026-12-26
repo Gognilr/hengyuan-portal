@@ -267,7 +267,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
             )}
 
             {/* 集团多站快捷切换 */}
-            <div className="relative hidden sm:block">
+            {allSites.length > 0 && <div className="relative hidden sm:block">
               <button
                 type="button"
                 onClick={() => setSiteMenuOpen((v) => !v)}
@@ -335,7 +335,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
                   </div>
                 </div>
               )}
-            </div>
+            </div>}
 
             <button
               type="button"

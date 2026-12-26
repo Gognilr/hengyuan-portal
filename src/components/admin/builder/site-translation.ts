@@ -1,17 +1,20 @@
 import type { Locale, PageSummary, SiteContext } from './contracts'
 import { isObject, isRevision } from './transport'
+import type { Term } from '../../../lib/builder/settings-contract'
 
 type Child = { id: string; label: string; pageId: number }
 type Menu = Child & { children: Child[] }
 type Slot = Pick<Child, 'id' | 'pageId'>
 type Structure = Slot & { children: Slot[] }
 export type SiteTranslation = {
+  terms?: Term[]
   locale: Locale
   name: string
   shortName: string
   navigation?: Menu[]
 }
 export type TextRow = {
+  suggestion?: string
   path: string
   label: string
   limit: number
@@ -57,7 +60,9 @@ export function siteTranslation(input: unknown, site: SiteContext, pages: PageSu
   if (!site.permissions.configure || !site.locales.includes('en') || !isObject(input) || input.locale !== locale ||
       input.revision !== site.revision ||
       typeof input.name !== 'string' || typeof input.shortName !== 'string') return
-  return { locale, name: input.name, shortName: input.shortName, navigation: readNavigation(input.navigation, pages) }
+  const terms = Array.isArray(input.terms) ? input.terms.filter((row): row is Term =>
+    isObject(row) && typeof row.zh === 'string' && typeof row.en === 'string') : undefined
+  return { locale, name: input.name, shortName: input.shortName, navigation: readNavigation(input.navigation, pages), terms }
 }
 
 const menuPath = (index: number) => '/site/navigation/' + index
@@ -80,7 +85,14 @@ export function pairLanguages(site: SiteContext, pages: PageSummary[], zh?: Site
   const snapshot: SiteLanguages = { siteId: site.id, revision: site.revision, rows }
   const source = zh.navigation
   const target = en.navigation
-  if (!source || !target || !sameMenu(source, target)) return snapshot
+  const suggest = () => {
+    for (const row of rows) {
+      const suggestion = en.terms?.find(term => term.zh === row.zh.trim())?.en
+      if (suggestion && Array.from(suggestion).length <= row.limit) row.suggestion = suggestion
+    }
+    return snapshot
+  }
+  if (!source || !target || !sameMenu(source, target)) return suggest()
   snapshot.navigation = target.map(({ id, pageId, children }) => ({
     id, pageId, children: children.map(child => ({ id: child.id, pageId: child.pageId })),
   }))
@@ -94,7 +106,7 @@ export function pairLanguages(site: SiteContext, pages: PageSummary[], zh?: Site
       target: links.get(child.pageId), zh: child.label, en: target[i].children[j].label,
     }))
   })
-  return snapshot
+  return suggest()
 }
 
 export const initialInputs = (snapshot: SiteLanguages): SiteInputs =>

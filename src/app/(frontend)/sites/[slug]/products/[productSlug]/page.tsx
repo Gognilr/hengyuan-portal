@@ -117,7 +117,7 @@ export default async function ProductDetailPage({
     }} lang={lang} product={historicalMaterial} initialUse={typeof sp.use==='string'?sp.use:''} initialQuery={typeof sp.q==='string'?sp.q:''}
       applicationId={typeof sp.app==='string'?sp.app:''} initialGrades={selected}
       approvedPrices={site.enabledModules?.prices!==false && relatedPrices.length>0 ? <section aria-label={lang==='en'?'Approved price records':'核准报价记录'}><PriceTrendChart prices={[...relatedPrices,...pricesData.archived.filter((pr)=>String(typeof pr.product==='object'&&pr.product!==null?pr.product.id:pr.product)===String(product.id))]} theme={site.theme} lang={lang}/></section>:null}
-      document={<OriginalDownload row={product} endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}/>
+      document={site.enabledModules.downloads && <OriginalDownload row={product} endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}/>
     if (site.designVersion === 'v1') {
       return <PublicModuleFrame site={site} lang={lang} path={path} detail={detail}>{material}</PublicModuleFrame>
     }
@@ -136,7 +136,7 @@ export default async function ProductDetailPage({
   const tdsTitle = product.tdsTitle || (site.designVersion === 'v1'
     ? [product.seriesCode, lang === 'en' ? 'Technical data sheet (TDS)' : 'TDS 技术数据手册'].filter(Boolean).join(' · ')
     : `${product.seriesCode} TDS 技术数据手册`)
-  const dataSheet = (
+  const dataSheet = site.enabledModules.downloads && (
     <div
       className={(textOnly ? '' : 'mt-6 ') + 'border p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4'}
       style={{

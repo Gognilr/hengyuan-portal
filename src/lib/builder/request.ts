@@ -5,7 +5,7 @@ import { requireDirectoryOperator } from './directory-command'
 import { fail, id, key, record, requireGrant, signature, type Kind, type Language, type Obj, type Reply, type StudioAction } from './command-utils'
 
 export type LockScope = {
-  siteId: string; kind: Kind; directory?: true; lifecycle?: true; action?: StudioAction
+  siteId: string; kind: Kind; directory?: true; lifecycle?: true; settings?: true; action?: StudioAction
   objectId?: string; locale?: Language; first?: boolean
 }
 export type Mutation = { siteId: string; result: Obj }
@@ -14,12 +14,13 @@ export function permission(req: PayloadRequest, scope: LockScope | null) {
     if (!hasPlatform(req.user, 'site.lifecycle')) fail('DENIED')
     return
   }
-  if (scope?.directory) return requireDirectoryOperator(req)
+  if (scope?.directory) return requireDirectoryOperator(req, scope.siteId)
   if (!scope) {
     if (!hasPlatform(req.user, 'site.create')) fail('DENIED')
     return
   }
   requireGrant(req, scope.siteId, scope.kind, scope.action, scope.objectId, scope.locale)
+  if (scope.settings) requireGrant(req, scope.siteId, 'site', 'configure')
   if (scope.first) requireGrant(req, scope.siteId, 'page', 'publish')
 }
 
@@ -43,7 +44,10 @@ export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
     return record(stored.receipt)
   }
   if (stored.kind === 'directory') {
-    permission(req, { kind: 'site', siteId: id(String(siteId)), directory: true })
+    const target = id(String(siteId))
+    permission(req, { kind: 'site', siteId: target, directory: true })
+    const scope = record(stored.scope)
+    if (scope.kind !== 'site' || scope.siteId !== target || scope.directory !== true || scope.lifecycle) fail('NOT_FOUND')
     return record(stored.receipt)
   }
   const receipt = record(stored.receipt)

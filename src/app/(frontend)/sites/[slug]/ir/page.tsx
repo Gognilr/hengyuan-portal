@@ -34,7 +34,7 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site) return { title: '投资者关系与公司治理' }
+  if (!site?.enabledModules.investorRelations) return { title: '页面未找到' }
   return {
     title:
       lang === 'en'
@@ -230,9 +230,9 @@ export default async function SiteIrPage({
                       </div>
                     </div>
 
-                    <div className="lg:col-span-2 flex lg:justify-end">
+                    {site.enabledModules.downloads && <div className="lg:col-span-2 flex lg:justify-end">
                       <OriginalDownload row={rep} endpoint={`/api/ir-pdf/${rep.id}`} siteSlug={site.slug} lang={lang} />
-                    </div>
+                    </div>}
                   </div>
                 )
               })}

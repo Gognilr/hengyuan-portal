@@ -1,5 +1,6 @@
 import { PlanFormatError, pointer } from './site-plan-input'
 import { validSlug } from '../site/routes'
+import { businessKeys } from '../site/module-catalog'
 
 // Mirrors docs/v2/plan/data/site-plan.schema.json v1.0 only. No coercion, trimming,
 // defaults, undocumented legacy block conversion, or mutation of the decoded input.
@@ -90,11 +91,8 @@ const locales: Rule<['zh'] | ['zh', 'en']> = (value, path) => {
   return value as ['zh'] | ['zh', 'en']
 }
 
-const moduleName = choice(
-  'products', 'prices', 'news', 'procurement', 'careers', 'inquiries', 'search',
-  'downloads', 'certificates', 'footprint', 'suppliers', 'selfService', 'customForms', 'investorRelations',
-)
-const moduleList = list(moduleName, 0, 14)
+const moduleName = choice(...businessKeys)
+const moduleList = list(moduleName, 0, businessKeys.length)
 const modules: typeof moduleList = (value, path) => {
   const names = moduleList(value, path)
   if (new Set(names).size !== names.length) throw new PlanFormatError(path, '模块不能重复')

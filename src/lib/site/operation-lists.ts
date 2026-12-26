@@ -1,6 +1,6 @@
-import { moduleEnabled } from '../../access/publicSite'
+import { moduleEnabled, postEnabled } from '../../access/publicSite'
 import { facetLabel, materialFilter, type Material } from '../../components/pilot/materials'
-import { directoryVisible, sameDirectory, type SitePolicy } from '../builder/legacy'
+import { directoryVisible, isLegacySite, type SitePolicy } from '../builder/legacy'
 import { slicePage, validSlug } from './routes'
 
 // Rendering helpers only. Never fetch an arbitrary first 50/100 and then page
@@ -37,10 +37,18 @@ export function directoryPage(sites: readonly SiteRow[], page: unknown, lang: un
   return paginate(sites.flatMap(site => destination(site, lang)), page)
 }
 
+// Only the pre-existing, ungrouped legacy switcher has an implicit audience.
+// A public directory group never supplies a station-to-station link grant.
+export function legacySwitch(source: SiteRow, target: SiteRow) {
+  return active(source) && active(target) && validSlug(source.slug) && validSlug(target.slug) &&
+    isLegacySite(source) && isLegacySite(target) && !source.directoryGroup && !target.directoryGroup &&
+    directoryVisible(source) && directoryVisible(target)
+}
+
 export function memberTargets(source: SiteRow, sites: readonly SiteRow[], lang: unknown) {
   if (!active(source) || !validSlug(source.slug)) return []
   return sites.flatMap(site => String(site.id) !== String(source.id) &&
-    site.slug !== source.slug && sameDirectory(source, site) ? destination(site, lang) : [])
+    site.slug !== source.slug && legacySwitch(source, site) ? destination(site, lang) : [])
 }
 
 type Post = {
@@ -55,11 +63,9 @@ export function newsPage<T extends Post>(site: SiteRow, posts: readonly T[], tab
     const owner = typeof row.site === 'object' ? row.site?.id : row.site
     if (!active(site) || row._status !== 'published' || owner == null ||
         String(owner) !== String(site.id)) return false
-    if (row.category === 'company_news' || row.category === 'industry_news') {
-      return moduleEnabled(site, 'news') && (filter === 'news' || filter === 'all')
-    }
-    return (row.category === 'disclosure' || row.category === 'procurement') &&
-      moduleEnabled(site, 'procurement') && (filter === 'all' || filter === row.category)
+    if (!postEnabled(site,row.category)) return false
+    const tab = row.category === 'company_news' || row.category === 'industry_news' ? 'news' : row.category
+    return filter === 'all' || filter === tab
   }), page)
 }
 

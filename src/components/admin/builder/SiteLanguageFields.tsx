@@ -295,6 +295,8 @@ function TranslationField({ row, value, editing, locked, update }: {
       <strong tabIndex={editing ? undefined : -1} data-translation-field={!editing ? row.path : undefined}>
         {row.zh || '中文未填写'}
       </strong>
+      {editing && row.suggestion && row.suggestion !== value && <button type="button" disabled={locked}
+        onClick={() => update(row.suggestion!)}>采用本站术语 · {row.suggestion}</button>}
     </div>
     {editing ? <label>
       <span>{row.label} · 英文</span>

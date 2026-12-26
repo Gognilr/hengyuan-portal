@@ -91,6 +91,7 @@ export interface Config {
     'account-policies': AccountPolicy;
     'site-enterprises': SiteEnterprise;
     'site-ownerships': SiteOwnership;
+    'site-preferences': SitePreference;
     'site-intents': SiteIntent;
     'builder-events': BuilderEvent;
     'payload-kv': PayloadKv;
@@ -124,6 +125,7 @@ export interface Config {
     'account-policies': AccountPoliciesSelect<false> | AccountPoliciesSelect<true>;
     'site-enterprises': SiteEnterprisesSelect<false> | SiteEnterprisesSelect<true>;
     'site-ownerships': SiteOwnershipsSelect<false> | SiteOwnershipsSelect<true>;
+    'site-preferences': SitePreferencesSelect<false> | SitePreferencesSelect<true>;
     'site-intents': SiteIntentsSelect<false> | SiteIntentsSelect<true>;
     'builder-events': BuilderEventsSelect<false> | BuilderEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -2564,6 +2566,17 @@ export interface SiteOwnershipsSelect<T extends boolean = true> {
   siteKey?: T;
   enterpriseKey?: T;
   resumeState?: T;
+}
+export interface SitePreference {
+  id: number;
+  siteKey: string;
+  terms: string;
+  requestedDomain?: string | null;
+}
+export interface SitePreferencesSelect<T extends boolean = true> {
+  siteKey?: T;
+  terms?: T;
+  requestedDomain?: T;
 }
 export interface SiteIntent {
   id: number;

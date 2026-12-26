@@ -17,12 +17,14 @@ import { clearPublicationJournal, type PublicationJournal } from './publication-
 import { PublicationInbox } from './PublicationRecovery'
 import { PublishPanel, RestorePanel } from './PublishPanel'
 import { SiteSettings } from './SiteSettings'
+import { SiteManagement } from './SiteManagement'
+import type { SiteReview } from '../../../lib/builder/settings-contract'
 import {
   canPublish, type BuilderAccess, type CreationReceipt, type DirectorySite, type HistoryVersion, type Issue, type Locale, type PageSnapshot,
   type PageSummary, type PublishScope, type SelectedTarget, type SiteContext,
 } from './contracts'
 import type { SiteLanguages } from './site-translation'
-import { AccessChanged, bootstrap, readHistory, readSite, readSiteLanguages, readSnapshot, resumeCreation, type HistoryTarget, type Identity, type SiteBook } from './reader'
+import { AccessChanged, bootstrap, readHistory, readSettings, readSite, readSiteLanguages, readSnapshot, resumeCreation, type HistoryTarget, type Identity, type SiteBook } from './reader'
 import { defaultIntent, planFor, type Intent } from './starter'
 import { requestKey } from './transport'
 import { Dialog, Notice, Viewport, type IssueDestination } from './ui'
@@ -32,7 +34,7 @@ export type BuilderWorkspaceProps = Identity & { assistEnabled?: boolean; startC
 type Route =
   | { kind: 'edit'; focusPath?: string }
   | { kind: 'assist'; blockKey?: string }
-  | { kind: 'appearance' | 'navigation'; focusPath?: string }
+  | { kind: 'appearance' | 'navigation' | 'settings'; focusPath?: string }
   | { kind: 'preview' }
   | { kind: 'publish'; scope: PublishScope }
   | { kind: 'history'; filter?: HistoryTarget }
@@ -46,7 +48,7 @@ type Scene =
   | { kind: 'example'; access: BuilderAccess }
   | { kind: 'generate'; access: BuilderAccess; mode: Purpose }
   | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
-      snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages }
+      snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview }
 
 /** Only the server-projected identity is passed through the RSC boundary. The
  * transport is built here, and the session binding never goes into a URL,
@@ -160,7 +162,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
       const current = pageId ? candidates.find(p => p.id === pageId) :
         (route.kind === 'edit' && first(candidates.filter(p => p.permissions?.edit))) || first(candidates)
       if ((route.kind === 'preview' && (!grant.preview || !current)) ||
-          ((route.kind === 'appearance' || route.kind === 'navigation') && !grant.configure) ||
+          ((route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'settings') && !grant.configure) ||
           (route.kind === 'publish' && !canPublish(site, route.scope, current?.id))) return deny()
       const scene: Scene = { kind: 'site', access, location, current, book }
       if (route.kind === 'edit' || route.kind === 'assist') {
@@ -177,6 +179,8 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
           if (original.revision !== snapshot.revision) throw new Error('Changed during read')
           scene.sourceTitle = original.fields.title
         }
+      } else if (route.kind === 'settings') {
+        scene.settings = await readSettings(access.request, site, signal)
       } else if (route.kind === 'navigation' && site.locales.includes('en')) {
         scene.languages = await readSiteLanguages(access.request, site.id, signal, { book, locale })
       } else if (route.kind === 'history') {
@@ -235,7 +239,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
       onExample={create ? () => setScreen({ kind: 'example', access }) : undefined}
       onOpen={(siteId, action) => {
         if (action === 'preview') launch(siteId, { kind: 'preview' }, undefined, screen.sites.find(s => s.id === siteId)?.previewLocale)
-        else if (action === 'appearance' || action === 'navigation') launch(siteId, { kind: action })
+        else if (action === 'appearance' || action === 'navigation' || action === 'settings') launch(siteId, { kind: action })
         else if (action === 'publishAppearance') launch(siteId, { kind: 'publish', scope: 'appearance' })
         else launch(siteId, { kind: 'edit' }, undefined, screen.sites.find(s => s.id === siteId)?.readLocale)
       }}
@@ -271,6 +275,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
       else if (to.kind === 'publish') enter({ kind: 'publish', scope: to.scope }, to.id)
       else if (to.kind === 'navigation') enter({ kind: 'navigation' }, current?.id, locale)
       else if (to.kind === 'appearance') enter({ kind: 'appearance' })
+      else if (to.kind === 'settings') enter({ kind: 'settings' })
     }
     if (route.kind === 'assist' && assistEnabled && snapshot && current) {
       const focusIndex = snapshot.fields.layout.findIndex(b => b.blockKey === route.blockKey)
@@ -341,6 +346,9 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
           // administrators to the ordinary Payload form as a write fallback.
           const field = path.endsWith('/name') ? '站点名称' : path.endsWith('/shortName') ? '站点简称' :
             path.endsWith('/slug') ? '站点标识' : '目录设置'
+          if (manager && !english && (path === '/site/name' || path === '/site/shortName')) {
+            return { hint: '中文 · ' + field, action: '核对网站基本信息', open: () => enter({ kind: 'settings' }) }
+          }
           if (manager && site.locales.includes('en') && (path === '/site/name' || path === '/site/shortName')) {
             return { hint: lang + ' · ' + field, action: '核对' + lang + field,
               open: () => enter({ kind: 'navigation', focusPath: path }, current?.id, english ? 'en' : 'zh') }
@@ -353,9 +361,14 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
         }
         return { hint: path }
       }
-      return <PublishPanel {...access} scope={route.scope} targets={targets} dirty={false} site={site} describeIssue={describeIssue} onRefresh={dashboard}
+      const affected: SiteContext = route.scope === 'page' && site.liveEnglish && !site.locales.includes('en')
+        ? { ...site, locales: ['zh','en'] } : site
+      return <PublishPanel {...access} scope={route.scope} targets={targets} dirty={false} site={affected} describeIssue={describeIssue} onRefresh={dashboard}
         onClose={route.scope === 'appearance' && site.permissions.configure ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />
     }
+    if (route.kind === 'settings' && screen.settings) return <SiteManagement {...access} site={site} initial={screen.settings}
+      onBack={dashboard} onReload={() => enter({ kind: 'settings' })}
+      onTranslate={() => enter({ kind: 'navigation' }, current?.id, 'en')} />
     if (route.kind === 'appearance' || route.kind === 'navigation') return <SiteSettings {...access} {...book} mode={route.kind} focusPath={route.focusPath}
       initialLocale={locale} languages={screen.languages}
       onBack={back} onPublishAppearance={site.state === 'active' && site.published && site.permissions.publish

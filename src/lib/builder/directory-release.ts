@@ -1,11 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
 import { validSlug } from '../site/routes'
-import { documentById, fail, fields, key, positive, save, type Obj } from './command-utils'
-import { directoryChanges, requireDirectoryOperator } from './directory-command'
+import { fail, fields, key, positive, save, type Obj } from './command-utils'
+import { assertDirectoryVersions, directoryChanges, directorySnapshots } from './directory-command'
 import { appearanceKeys } from './operation-scope'
 import type { Mutation } from './request'
-import { appendEvent, getRevision } from './store'
+import { appendEvent } from './store'
 
 const excluded = new Set(['listed', 'directoryGroup', 'updatedAt', '_version', '_status'])
 type Setting = ReturnType<typeof directoryChanges>
@@ -34,11 +34,7 @@ function differences(live: Obj, latest: Obj) {
 }
 
 export function compareDirectory(live: Obj, latest: Obj) {
-  if (live.designVersion !== 'v1' || latest.designVersion !== 'v1' || live.id !== latest.id ||
-      live.siteStatus !== 'active' || latest.siteStatus !== 'active' || live._status !== 'published' ||
-      (latest._status !== 'draft' && latest._status !== 'published')) {
-    fail('STALE', '/directory', '只能调整当前已启用、已发布的站点目录')
-  }
+  assertDirectoryVersions(live, latest)
   return { current: setting(live), draft: setting(latest), blockers: differences(live, latest) }
 }
 
@@ -64,30 +60,22 @@ export function assertDirectoryReadback(before: Obj, expected: Setting, live: Ob
   }
 }
 
-async function snapshots(req: PayloadRequest, siteId: string) {
-  requireDirectoryOperator(req)
-  const live = await documentById(req, 'site', siteId, 'all', false)
-  if (live._status !== 'published' || live.siteStatus !== 'active') fail('NOT_FOUND')
-  const latest = await documentById(req, 'site', siteId, 'all', true)
-  return { live, latest, revision: await getRevision(req, 'site', siteId) }
-}
-
 export async function readDirectory(req: PayloadRequest, siteId: string) {
-  const { live, latest, revision } = await snapshots(req, siteId)
+  const { live, latest, revision } = await directorySnapshots(req, siteId)
   return { siteId, revision, ...compareDirectory(live, latest) }
 }
 
 export async function publishDirectory(
   req: PayloadRequest, siteId: string, input: Obj, requestId: string,
 ): Promise<Mutation> {
-  const { live, latest, revision } = await snapshots(req, siteId)
+  const { live, latest, revision } = await directorySnapshots(req, siteId)
   if (key(input.requestId) !== requestId) fail('FORMAT')
   const patch = planDirectoryRelease(live, latest, revision, input)
   // Payload publishes the latest version, not just the provided patch. Reject a
   // mixed site before save; never recreate its other drafts or rewrite pages.
   const updated = await save(req, 'site', siteId, revision, patch, 'zh', true)
   if (updated !== revision + 1) fail('RETRY_LATER')
-  const after = await snapshots(req, siteId)
+  const after = await directorySnapshots(req, siteId)
   if (after.revision !== updated) fail('STALE')
   assertDirectoryReadback(live, patch, after.live, after.latest)
   const eventId = await appendEvent(req, { actorId: req.user!.id, siteId, objectKind: 'site', objectId: siteId,

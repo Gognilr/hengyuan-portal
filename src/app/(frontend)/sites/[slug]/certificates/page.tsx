@@ -24,7 +24,7 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site) return { title: '资质证书与专利库' }
+  if (!site?.enabledModules.certificates) return { title: '页面未找到' }
   return {
     title:
       lang === 'en'

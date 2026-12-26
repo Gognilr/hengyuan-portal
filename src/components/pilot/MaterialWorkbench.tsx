@@ -51,7 +51,7 @@ export function MaterialWorkbench({industry,controlledGrades,backHref,site,lang,
         <thead><tr><th scope="col">{en?'Parameter / unit':'指标 / 单位'}</th>{legacyColumns.map(code=><th scope="col" key={code}>{code}</th>)}</tr></thead>
         <tbody>{rows.map((r,i)=><tr key={i}><th scope="row">{r.indicator}{r.unit&&<small>{r.unit}</small>}{r.method&&<small>{r.method}</small>}</th>{legacyColumns.map(c=><td key={c}>{gradeValue(p,r,c)??'—'}</td>)}</tr>)}</tbody></table>:<p className={s.empty}>{en?'No comparable specifications are published for this selection.':'此选择暂无可对照的已发布规格。'}</p>}</>:<p className={s.empty}>{en?'No grades published.':'暂未发布牌号。'}</p>}
       </>}
-      <div className={s.document}><div><span className={s.kicker}>02 / {en?'Controlled document':'受控资料'}</span><h2>{en?'Technical data sheet':'技术数据表（TDS）'}</h2></div><div>{doc}</div></div>
+      {doc && <div className={s.document}><div><span className={s.kicker}>02 / {en?'Controlled document':'受控资料'}</span><h2>{en?'Technical data sheet':'技术数据表（TDS）'}</h2></div><div>{doc}</div></div>}
       {approvedPrices}
       {p.packaging&&<details className={s.fold}><summary>{en?'Packaging and handling':'包装与储运'}</summary><p>{p.packaging}</p></details>}
       {site.enabledModules?.inquiries!==false&&<a className={s.action} href="#inquiry">{en?'Enquire about this selection':'带当前选择询价'} <ArrowDownRight size={16} aria-hidden="true"/></a>}

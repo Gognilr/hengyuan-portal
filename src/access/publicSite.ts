@@ -30,6 +30,14 @@ export function moduleEnabled(site: any, key?: Module) {
       : site?.enabledModules?.[key] !== false)
   )
 }
+
+// The list route is shared, but each individual article and its attachments
+// belong to exactly one module. Unknown categories are never public.
+export function postEnabled(site: unknown, category: unknown) {
+  if (category === 'company_news' || category === 'industry_news') return moduleEnabled(site, 'news')
+  return (category === 'procurement' || category === 'disclosure') && moduleEnabled(site, 'procurement')
+}
+
 export async function resolvePublicSite(
   payload: Payload,
   target: { siteSlug?: unknown; siteId?: unknown },
@@ -42,10 +50,11 @@ export async function resolvePublicSite(
     where: { and: [liveSite, { slug: { equals: target.siteSlug } }] },
     limit: 1,
     depth: 0,
+    draft: false,
     overrideAccess: false,
   })
   const site = docs[0]
-  return site &&
+  return site && site.slug === target.siteSlug && site._status === 'published' && site.siteStatus === 'active' &&
     (target.siteId == null || String(site.id) === String(target.siteId)) &&
     moduleEnabled(site, module)
     ? site

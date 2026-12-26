@@ -30,6 +30,8 @@ export const BuilderRecords = [
   // grouping nor a grant, and stays out of site content versions.
   record('site-enterprises', [text('name')]),
   record('site-ownerships', [key('siteKey'), text('enterpriseKey', false), text('resumeState', false)]),
+  // Editorial guidance and unverified domain requests never enter public site versions.
+  record('site-preferences', [key('siteKey'), text('terms'), text('requestedDomain', false)]),
   record('site-intents', [
     key('actorRequest'), text('grantsHash'), text('inputHash'), text('expiresAt'), text('proposal'),
   ]),

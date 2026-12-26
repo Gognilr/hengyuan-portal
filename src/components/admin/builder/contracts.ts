@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { SitePlanV1 } from '../../../lib/builder/site-plan-contract'
 import type { TenantUser } from '../../../access/tenantAccess'
+import { businessKeys, moduleCatalog } from '../../../lib/site/module-catalog'
 
 export type { SitePlanV1 }
 export type Locale = 'zh' | 'en'
@@ -75,6 +76,7 @@ export type SiteRow = {
 }
 export type DirectorySite = Pick<SiteRow, 'id' | 'name' | 'slug' | 'published' | 'listed'>
 export type SiteContext = SiteRow & {
+  liveEnglish?: boolean
   revision: number
   theme: Theme
   modules: ModuleKey[]
@@ -196,11 +198,6 @@ export const themeNames: Record<Theme, string> = {
 export const starterNames: Record<Starter, string> = {
   blank: '空白', brand: '品牌展示', catalog: '产品目录', services: '项目服务',
 }
-export const moduleNames: Record<ModuleKey, string> = {
-  products: '产品', prices: '价格', news: '新闻', procurement: '采购与披露', careers: '招聘',
-  inquiries: '业务咨询', search: '搜索', downloads: '资料下载', certificates: '资质',
-  footprint: '业务分布', suppliers: '供应商', selfService: '自助服务', customForms: '自定义表单',
-  investorRelations: '投资者关系',
-}
+export const moduleNames = Object.fromEntries(businessKeys.map(key => [key, moduleCatalog[key][0]])) as Record<ModuleKey, string>
 export const themeKeys = Object.keys(themeNames) as Theme[]
-export const moduleKeys = Object.keys(moduleNames) as ModuleKey[]
+export const moduleKeys: ModuleKey[] = businessKeys

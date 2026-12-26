@@ -133,7 +133,9 @@ export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
                       href={resolveSiteHref(site.slug, '/suppliers', lang)}
                       className="text-slate-300 hover:text-white transition-colors"
                     >
-                      {lang === 'en' ? 'Suppliers & Integrity' : '阳光供应链与廉洁举报'}
+                      {site.enabledModules?.inquiries === false
+                        ? (lang === 'en' ? 'Supplier Registration' : '供应商准入')
+                        : (lang === 'en' ? 'Suppliers & Integrity' : '阳光供应链与廉洁举报')}
                     </Link>
                   </li>
                 )}
@@ -162,7 +164,7 @@ export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
           </div>
 
           {/* 集团成员企业网站矩阵 */}
-          <div className="lg:col-span-4">
+          {allSites.length > 0 && <div className="lg:col-span-4">
             <div className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-400 mb-4">
               {lang === 'en' ? 'Hengyuan Group Portals' : '恒源集团成员官网矩阵'}
             </div>
@@ -182,7 +184,7 @@ export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
                 </Link>
               ))}
             </div>
-          </div>
+          </div>}
         </div>
 
         {/* 底部备案与后台入口 */}

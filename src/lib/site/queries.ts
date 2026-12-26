@@ -69,7 +69,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     const { docs } = await payload.find({
       collection: 'sites', locale, fallbackLocale: false, draft: false, depth: 0, limit: 1, overrideAccess: false,
       where: { and: [liveSite, { id: { equals: site.id } }, { slug: { equals: slug } }] },
-      select: { name: true, shortName: true, navigation: true, footer: true, updatedAt: true },
+      select: { name: true, shortName: true, navigation: true, contact: true, footer: true, updatedAt: true },
     })
     const brand = docs[0]
     if (!brand) return null
@@ -84,7 +84,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     colorMode: site.colorMode, brandPrimary: site.brandPrimary, brandAccent: site.brandAccent,
     name: words(brand.name), shortName: words(brand.shortName), enabledModules, home,
     searchScope: !preview && enabledModules.search === true ? slug : undefined,
-    footerText: words(brand.footer?.copyright),
+    footerText: [brand.contact?.phone,brand.contact?.email,brand.contact?.address,brand.contact?.workHours,
+      brand.footer?.copyright,brand.footer?.icp,brand.footer?.policeRecord].map(value => words(value)).filter(Boolean).join('　·　'),
   }
   if (!moduleList && lang === 'en' && !words(page.title)) return {
     lang, site:shell, page: { pageRole: page.pageRole, title: '', layout: [],
@@ -209,8 +210,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   let alternate: PortalMenu | undefined
   if (!preview && enabledModules.bilingual) {
     const translated = moduleList ? null : await getSitePage(site.id,path,alternateLanguage,undefined,slug,true)
-    const moduleAlternate = moduleList && (!strictModule || await publishedBrand(alternateLanguage))
-    if (moduleAlternate || (translated?.id === page.id && words(translated.title))) {
+    const ready = (!strictModule && alternateLanguage === 'zh') || await publishedBrand(alternateLanguage)
+    if (ready && (moduleList || (translated?.id === page.id && hasVisiblePublicationText(translated.title)))) {
       alternate = {label:lang==='zh' ? 'English' : '中文',
         href:root+currentPath+(lang==='zh'?'?lang=en':'')}
     }

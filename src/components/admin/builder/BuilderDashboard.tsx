@@ -9,7 +9,7 @@ import { creationStorageKey, pendingCreation, resumableCreation } from './starte
 import { Notice } from './ui'
 import s from './studio.module.css'
 
-export type DashboardAction = 'edit' | 'preview' | 'history' | 'copy' | 'content' | 'appearance' | 'navigation' | 'publishAppearance'
+export type DashboardAction = 'edit' | 'preview' | 'history' | 'copy' | 'content' | 'appearance' | 'navigation' | 'publishAppearance' | 'settings'
 export type DashboardProps = {
   session: Session
   directoryRequest?: BuilderTransport
@@ -92,6 +92,7 @@ function Dashboard({ session, directoryRequest, directorySites = [], sites, stat
           {site.readLocale && <button type="button" className={s.action}
             onClick={() => onOpen(site.id, 'edit')}>进入工作室 <ArrowRight size={16} /></button>}
           {site.permissions.preview && <button type="button" onClick={() => onOpen(site.id, 'preview')}>预览</button>}
+          {site.permissions.configure && <button type="button" onClick={() => onOpen(site.id, 'settings')}>站点设置</button>}
           {site.permissions.configure && !site.permissions.edit && <>
             <button type="button" onClick={() => onOpen(site.id, 'appearance')}>主题与品牌</button>
             <button type="button" onClick={() => onOpen(site.id, 'navigation')}>站名与导航</button>
@@ -99,7 +100,7 @@ function Dashboard({ session, directoryRequest, directorySites = [], sites, stat
           {site.permissions.publish && !site.permissions.configure && site.published &&
             <button type="button" onClick={() => onOpen(site.id, 'publishAppearance')}>发布外观</button>}
           {site.permissions.history && onHistory && <button type="button" onClick={() => onHistory(site.id)}>查看版本</button>}
-          {directory && directoryRequest && site.published && <DirectorySettings session={session}
+          {directory && directoryRequest && site.permissions.configure && site.published && <DirectorySettings session={session}
             request={directoryRequest} site={site} refresh={onRetry} />}
           {create && site.permissions.copy && onCopy && <button type="button" onClick={() => onCopy(site.id)}>复制结构</button>}
           {onContent && <button type="button" onClick={() => onContent(site.id)}>业务与内容</button>}
@@ -193,14 +194,6 @@ function Dashboard({ session, directoryRequest, directorySites = [], sites, stat
                     </footer>
                   </section>}
                 </>}
-          {state === 'ready' && directory && directoryRequest && directorySites.length > 0 &&
-            <section className={s.panel}><h2>公开目录</h2>
-              <ul className={s.siteList}>{directorySites.map(site => <li key={site.id}>
-                <div><h3>{site.name}</h3><small>/sites/{site.slug}</small></div>
-                <small>{site.listed ? '已列入' : '未列入'}</small>
-                <DirectorySettings session={session} request={directoryRequest} site={site} refresh={onRetry} />
-              </li>)}</ul>
-            </section>}
         </div>
       </div>
     </div>

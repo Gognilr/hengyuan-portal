@@ -104,6 +104,38 @@ export function pageRouteEnabled(site: Parameters<typeof moduleEnabled>[0], valu
   return readablePageSlug(value,home) && routeEnabled(site,value)
 }
 
+/** Stored legacy menus and actions can target a specific module inside a
+ * shared route. Only the local target is checked here, never another site. */
+export function publishedActionEnabled(site: Parameters<typeof moduleEnabled>[0], href: unknown,
+  visiblePost?: (slug: string) => boolean) {
+  if (typeof href !== 'string' || !href.trim()) return false
+  if (/^https?:\/\//i.test(href)) return true
+  const [address, anchor] = href.split('#')
+  const [raw, query] = address.split('?')
+  const decoded = decodeRoutePath(raw.startsWith('/') ? raw : '/' + raw)
+  if (!decoded) return false
+  const parts = decoded.slice(1).split('/')
+  if (parts[0] === 'sites') {
+    if (parts[1] !== site.slug) return true
+    parts.splice(0, 2)
+  }
+  const path = parts.join('/')
+  if (!routeEnabled(site, path)) return false
+  const params = new URLSearchParams(query)
+  if (params.get('lang') === 'en' && !moduleEnabled(site,'bilingual')) return false
+  if (anchor === 'inquiry' && !moduleEnabled(site,'inquiries')) return false
+  if ((anchor === 'pricing' || anchor === 'prices') && path === 'products') return moduleEnabled(site,'prices')
+  if (path === 'products') return moduleEnabled(site,'products')
+  if (path === 'news') {
+    const tab = params.get('tab')
+    if (tab === 'news') return moduleEnabled(site,'news')
+    if (tab === 'procurement' || tab === 'disclosure') return moduleEnabled(site,'procurement')
+  }
+  // A hand-entered detail URL carries no authoritative category.
+  if (path.startsWith('news/')) return visiblePost?.(parts[1]) === true
+  return true
+}
+
 export function pageNumber(value: unknown): number {
   if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return 1
   const n = Number(value)

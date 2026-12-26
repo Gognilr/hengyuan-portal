@@ -1,5 +1,5 @@
 import type { Payload, PayloadRequest, Where } from 'payload'
-import { liveSite, moduleEnabled } from '../../access/publicSite'
+import { liveSite, moduleEnabled, postEnabled } from '../../access/publicSite'
 import { hasVisiblePublicationText } from '../builder/publication-language'
 import { resolveDesign } from '../design/resolve'
 import { publicModulePath } from './module-path'
@@ -50,7 +50,7 @@ export async function reachableRedirectTarget(
   if (!site || String(site.id) !== String(siteId) || resolveDesign(site).kind === 'unsupported' ||
       !routeEnabled(site,path.slice(1))) return false
   const v1 = site.designVersion === 'v1'
-  if (v1 && (!validSlug(site.slug) || (locale === 'en' && !moduleEnabled(site,'bilingual')))) return false
+  if ((v1 && !validSlug(site.slug)) || (locale === 'en' && !moduleEnabled(site,'bilingual'))) return false
   const route = publicModulePath(path)
   const key = routeCollisionKey(path)
   if (!key) return false
@@ -79,7 +79,5 @@ export async function reachableRedirectTarget(
   const matches = rows.docs.filter(row => routeCollisionKey('/news/' + row.slug) === key)
   const post = matches[0]
   if (matches.length !== 1 || post.slug !== route.slug || (v1 && !hasVisiblePublicationText(post.title))) return false
-  return post.category === 'procurement' || post.category === 'disclosure'
-    ? moduleEnabled(site,'procurement')
-    : (post.category === 'company_news' || post.category === 'industry_news') && moduleEnabled(site,'news')
+  return postEnabled(site,post.category)
 }

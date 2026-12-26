@@ -1,3 +1,4 @@
+import { hasAsciiControl } from '../ascii-controls'
 import { validPhotoText } from './editorial-image'
 import type { SiteImageChoice } from './media-picker'
 
@@ -90,7 +91,8 @@ export function enterpriseDraft(v:unknown,kind:EnterpriseKind):v is EnterpriseDr
   if (!object(v) || !positive(v.pageId) || !text(v.title,limits.title) ||
       typeof v.confirmed !== 'boolean' || !text(v.source,limits.source,true) || !text(v.edition,limits.edition,true) ||
       typeof v.order !== 'number' || !Number.isInteger(v.order) || v.order < 0 || v.order > limits.order ||
-      typeof v.body !== 'string' || v.body.length > limits.body || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069\uD800-\uDFFF]/u.test(v.body) ||
+      typeof v.body !== 'string' || v.body.length > limits.body || hasAsciiControl(v.body.replaceAll('\r',''),'TAB+LF') ||
+      /[\u202a-\u202e\u2066-\u2069\uD800-\uDFFF]/u.test(v.body) ||
       v.image !== null && !(object(v.image) && exact(v.image,['id','revision']) && positive(v.image.id) &&
         positive(v.image.revision))) return false
   if (kind === 'units') return v.type === 'unit' &&

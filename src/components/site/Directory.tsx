@@ -2,7 +2,7 @@ import React, { useId } from 'react'
 import type { Locale, PortalDirectory, PortalItem, PortalSearch } from '../../lib/design/public-model'
 import { PublicFigure } from './builder-primitives'
 import { Disclosure } from './builder-primitives/enhancements'
-import { isPublicPath, RouteLink, validLink } from './links'
+import { isImagePath, isPublicPath, linkAttributes, RouteLink, validLink } from './links'
 
 export function anchorId(value?: string) {
   return value && /^[a-zA-Z][\w-]{0,95}$/.test(value) && value !== 'hyb-main' ? value : undefined
@@ -13,7 +13,7 @@ export function IndexList({ items, variant = 'rows', heading = 'h3' }: {
 }) {
   const list = items.filter(item => item.title.trim() && (!item.href || isPublicPath(item.href)))
   if (!list.length) return null
-  const gallery = variant === 'gallery' && list.some(item => item.image && isPublicPath(item.image.src) && item.image.alt.trim())
+  const gallery = variant === 'gallery' && list.some(item => item.image && isImagePath(item.image.src) && item.image.alt.trim())
   const Title = heading
   return <ol className="hyp-index" data-layout={gallery ? 'gallery' : 'rows'}>
     {list.map((item, i) => <li key={i} id={anchorId(item.anchor)}>
@@ -24,7 +24,9 @@ export function IndexList({ items, variant = 'rows', heading = 'h3' }: {
             {item.eyebrow && <span>{item.eyebrow}</span>}
           </div>
           <div className="hyp-entry-copy">
-            <Title>{item.href ? <a href={item.href}>
+            <Title>{item.href || item.disabledReason ? <a {...linkAttributes({
+              label:item.title,href:item.href ?? '',disabledReason:item.disabledReason,
+            })}>
               <span>{item.title}</span><span aria-hidden="true">↗</span>
             </a> : item.title}</Title>
             {item.summary && <p>{item.summary}</p>}
@@ -39,24 +41,25 @@ export function IndexList({ items, variant = 'rows', heading = 'h3' }: {
 export function SearchForm({ search, lang }: { search: PortalSearch; lang: Locale }) {
   const en = lang === 'en'
   const fieldId = useId()
-  if (!isPublicPath(search.action) || !search.action.startsWith('/') || /[#?]/.test(search.action)) return null
+  if (!search.disabledReason && (!isPublicPath(search.action) || !search.action.startsWith('/') || /[#?]/.test(search.action))) return null
   const label = search.label || (en ? 'Search' : '搜索')
-  return <form className="hyp-search" role="search" method="get" action={search.action}
+  return <form className="hyp-search" role="search" method="get" action={search.disabledReason ? undefined : search.action}
+    aria-disabled={search.disabledReason ? true : undefined} title={search.disabledReason}
     aria-label={en ? 'Filter catalogue' : '筛选目录'}>
     {en && <input type="hidden" name="lang" value="en" />}
     <label><span id={fieldId + '-keyword'}>{label}</span>
-      <input type="search" name="q" aria-labelledby={fieldId + '-keyword'}
+      <input type="search" name="q" disabled={!!search.disabledReason} aria-labelledby={fieldId + '-keyword'}
         defaultValue={search.query ?? ''} enterKeyHint="search" />
     </label>
     {search.fields?.map(field => <label key={field.name}>
       <span id={fieldId + '-' + field.name}>{field.label}</span>
-      <select name={field.name} defaultValue={field.value ?? ''} aria-labelledby={fieldId + '-' + field.name}>
+      <select name={field.name} disabled={!!search.disabledReason} defaultValue={field.value ?? ''} aria-labelledby={fieldId + '-' + field.name}>
         <option value="">{en ? 'All' : '全部'}</option>
         {field.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
     </label>)}
     <div className="hyp-actions">
-      <button className="hyb-action" type="submit">{en ? 'Search' : '查询'}</button>
+      <button className="hyb-action" type="submit" disabled={!!search.disabledReason}>{en ? 'Search' : '查询'}</button>
       {validLink(search.clear) && <a href={search.clear.href}>{search.clear.label}</a>}
     </div>
   </form>

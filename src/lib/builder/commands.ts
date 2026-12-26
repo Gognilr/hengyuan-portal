@@ -17,8 +17,7 @@ import { readSettings, saveSettings, publishSettings } from './site-settings'
 import { changeChannel, channelAction, readChannels } from './channel-command'
 import { chineseRestore, imageRestore, matchesChineseRestore } from './chinese-restore'
 import { builderSessionScope, sessionMatches } from './session'
-import { issuePreview } from '../../access/preview'
-import { encodeRouteSlug, pageRouteEnabled, validSlug } from '../site/routes'
+import { issuePagePreview } from './page-preview'
 import {
   appendEvent, getRevision, legacyRouteInventory, readRequest, withBuilderTransaction,
 } from './store'
@@ -223,17 +222,7 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
         withStudioAction(req, 'withdraw', () => withdrawOrdinaryPage(req, siteId, objectId, body, k)))
     }
     if (post && action === 'preview') {
-      fields(body, ['locale'])
-      requireGrant(req, siteId, 'page', 'preview', objectId, locale)
-      const site = await documentById(req, 'site', siteId, locale)
-      if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('DENIED')
-      if (!validSlug(site.slug) || !pageRouteEnabled(site, doc.slug, !!doc.isHome)) fail('INVALID_PLAN')
-      const now = Date.now()
-      const token = issuePreview(req.payload.secret, req.user, { site: site.slug, page: doc.slug, lang: locale }, now, siteId, objectId)
-      if (!token) fail('DENIED')
-      const previewPath = '/sites/' + site.slug + (doc.isHome ? '' : '/' + encodeRouteSlug(doc.slug)) +
-        '?' + new URLSearchParams({ preview: token, lang: locale })
-      return { status: 200, body: { previewPath, expiresAt: new Date(now + 300000).toISOString() } }
+      return { status: 200, body: await issuePagePreview(req,siteId,objectId,body) }
     }
     if (method === 'PATCH' && action === 'draft') {
       fields(body, ['requestId','baseRevision','locale','changes','confirmEnglishTitle','imageBasis'])

@@ -92,10 +92,10 @@ export function PlacedStill({ views, lead }: {
   // Declare only the eligible sources, including the desktop source.
   const complete = !!(desk && tablet && phone)
   return <picture data-no-desk={!desk || undefined} data-no-tablet={!tablet || undefined} data-no-phone={!phone || undefined}>
-    {phone && <source media="(width < 768px)" srcSet={phone.src} width={phone.width} height={phone.height} />}
-    {tablet && <source media="(768px <= width < 1200px)" srcSet={tablet.src} width={tablet.width} height={tablet.height} />}
-    {!complete && desk && <source media={desktop} srcSet={desk.src} width={desk.width} height={desk.height} />}
-    <img src={complete ? desk?.src : undefined} alt={active.alt} width={active.width} height={active.height}
+    {phone && <source media="(width < 768px)" data-view-alt={phone.alt} srcSet={phone.src} width={phone.width} height={phone.height} />}
+    {tablet && <source media="(768px <= width < 1200px)" data-view-alt={tablet.alt} srcSet={tablet.src} width={tablet.width} height={tablet.height} />}
+    {!complete && desk && <source media={desktop} data-view-alt={desk.alt} srcSet={desk.src} width={desk.width} height={desk.height} />}
+    <img src={complete ? desk?.src : undefined} data-view-alt={desk?.alt ?? ''} alt={active.alt} width={active.width} height={active.height}
       loading={lead ? 'eager' : 'lazy'} fetchPriority={lead ? 'high' : undefined} decoding={lead ? 'auto' : 'async'}
       style={{ '--hy-position': desk?.position, '--hy-tablet-position': tablet?.position,
         '--hy-phone-position': phone?.position } as React.CSSProperties}

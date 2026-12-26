@@ -1,6 +1,6 @@
 import React from 'react'
 import type { Locale, PortalSite, PublicContact } from '../../lib/design/public-model'
-import { isPublicPath } from './links'
+import { isImagePath } from './links'
 import { Logo } from './builder-primitives/enhancements'
 
 export function FilingArea({ registration, filingPending, lang }: Pick<PortalSite, 'registration' | 'filingPending'> & {
@@ -8,7 +8,8 @@ export function FilingArea({ registration, filingPending, lang }: Pick<PortalSit
 }) {
   const en = lang === 'en'
   const { icp, police } = registration ?? {}
-  const showPolice = police && isPublicPath(police.icon) && police.icon.startsWith('/api/media/file/')
+  const showPolice = police && isImagePath(police.icon) && (police.icon.startsWith('/api/media/file/') ||
+    police.icon.startsWith('/api/site-preview/'))
   if (!icp && !showPolice && !filingPending) return null
   return <div className="hyb-filing" role="group" aria-label={en ? 'Website registration' : '网站备案'}>
     {icp && <div className="hyb-icp">

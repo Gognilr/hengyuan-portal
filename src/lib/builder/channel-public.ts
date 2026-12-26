@@ -1,4 +1,4 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 import { sql } from '@payloadcms/db-sqlite'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { positiveId } from '../../access/policy'
@@ -9,18 +9,25 @@ import { currentChannelRevision, publishedChannels } from './channel-records'
 import type { PublicChannels } from './channels-contract'
 import type { Language } from './command-utils'
 import { permittedPhotos, photoProjection } from './editorial-image'
-import { availableSiteImage, siteImageCandidate, siteImageSelect, type SiteImageChoice } from './media-picker'
-import { firstRow } from './store'
+import { availableSiteImage, readSiteImageMap, siteImageCandidate, siteImageSelect, type SiteImageChoice } from './media-picker'
+import { database, firstRow } from './store'
 
 type Site = { id:number; slug?:unknown; updatedAt?:unknown }
 type Page = { id:number | null; pageRole?:unknown }
+type PreviewChannels = {
+  req:PayloadRequest
+  revisions:Record<string,number>
+  media:Map<number,SiteImageChoice>
+}
 
 // A signed page preview can have a newer site timestamp. Its shared channels
 // still come exclusively from the independently approved public version.
-export async function publicChannels(payload: Payload, site: Site, locale: Language, page?: Page, preview = false):
+export async function publicChannels(payload: Payload, site: Site, locale: Language, page?: Page, preview = false,
+  capture?: PreviewChannels):
   Promise<PublicChannels | undefined> {
   if (!positiveId(site.id) || typeof site.updatedAt !== 'string') return
-  const db = payload.db.drizzle
+  const snapshot = preview && capture?.req.payload === payload ? capture : undefined
+  const db = snapshot ? await database(snapshot.req,true) : payload.db.drizzle
   const owner = await channelOwner(db,String(site.id))
   if (!owner?.active || owner.slug !== site.slug) return
   if (owner.updated !== site.updatedAt) {
@@ -44,8 +51,8 @@ export async function publicChannels(payload: Payload, site: Site, locale: Langu
   const visible = rows.filter(a => a.subject === subject && a.locale === locale && Date.parse(a.until) > Date.now()
     && a.positions.some(key => targets.has(key)))
   const ids = [...new Set(visible.flatMap(a => a.mediaId && Date.parse(a.codeUntil) > Date.now() ? [a.mediaId] : []))]
-  const images = new Map<number,SiteImageChoice>()
-  if (ids.length) {
+  const images = snapshot ? await readSiteImageMap(snapshot.req,String(site.id),locale,ids) : new Map<number,SiteImageChoice>()
+  if (ids.length && !snapshot) {
     const files = await payload.find({ collection:'media', locale, fallbackLocale:false,depth:0,
       pagination:false,limit:0,overrideAccess:false,select:siteImageSelect,
       context:{ ...photoProjection,publicSiteScope:site.id },where:{ and:[
@@ -69,9 +76,15 @@ export async function publicChannels(payload: Payload, site: Site, locale: Langu
   }
   const now = Date.now()
   result.groups = showGroups ? publicGroups(groups,locale,now) : []
+  if (snapshot && links && result.groups.length) snapshot.revisions.links = links.revision
   for (const item of showAccounts ? visible : []) {
-    const row = publicAccount(item,locale,subject,item.mediaId ? images.get(item.mediaId) : undefined,now)
+    const image = item.mediaId ? images.get(item.mediaId) : undefined
+    const row = publicAccount(item,locale,subject,image,now)
     if (!row) continue
+    if (snapshot && accounts) {
+      snapshot.revisions.accounts = accounts.revision
+      if (image && row.src === image.src) snapshot.media.set(image.id,image)
+    }
     for (const ref of item.positions) {
       const place = targets.get(ref)
       if (place) result[place].push(row)

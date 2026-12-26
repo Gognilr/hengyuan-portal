@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { sql } from '@payloadcms/db-sqlite'
+import { drizzle } from '@payloadcms/db-sqlite/drizzle/libsql'
 import type { PayloadRequest } from 'payload'
 import { currentAccount } from '../../access/current'
 import { hasPlatform } from '../../access/policy'
@@ -53,7 +54,19 @@ function isSQLiteLockFailure(error: unknown): boolean {
     (error.code === 'SQLITE_BUSY' || error.code === 'SQLITE_LOCKED')
 }
 
-export async function withBuilderTransaction<T>(req: PayloadRequest, fn: (tx: PayloadRequest) => Promise<T>) {
+export function withBuilderTransaction<T>(req: PayloadRequest, fn: (tx: PayloadRequest) => Promise<T>) {
+  return withSession(req,fn,false)
+}
+
+// All three frames and their images can arrive together. Use independent
+// read snapshots on the configured adapter, never BEGIN IMMEDIATE per file.
+// Only the projection reader enters this path. Commands retain the original
+// write transaction and its receipt/rollback checks.
+export function withPreviewRead<T>(req: PayloadRequest, fn: (tx: PayloadRequest) => Promise<T>) {
+  return withSession(req,fn,true)
+}
+
+async function withSession<T>(req: PayloadRequest, fn: (tx: PayloadRequest) => Promise<T>, preview:boolean) {
   if (req.transactionID || activeRequests.has(req)) retry()
   const adapter = req.payload.db
   const id = randomUUID()
@@ -70,7 +83,14 @@ export async function withBuilderTransaction<T>(req: PayloadRequest, fn: (tx: Pa
     try {
       // The pinned libSQL driver uses a write transaction (BEGIN IMMEDIATE).
       // Await the driver's actual completion, not Payload's swallowed commit Promise.
-      result = await db.transaction(async tx => {
+      // libSQL's Drizzle driver ignores the behavior option and invokes
+      // client.transaction() with no arguments. Override only that entry on
+      // a private facade; the shared client is never modified or replaced.
+      const transactionDB = preview ? drizzle({
+        client:Object.create(null,{ transaction:{value:() => db.$client.transaction('read')} }),
+        schema:adapter.schema,
+      }) as typeof db : db
+      result = await transactionDB.transaction(async tx => {
         entered = true
         if (req.transactionID || registry[id] || adapter.sessions !== registry ||
             req.payload.db !== adapter || adapter.drizzle !== db) retry()
@@ -99,7 +119,7 @@ export async function withBuilderTransaction<T>(req: PayloadRequest, fn: (tx: Pa
           sessions.delete(tx)
           if (registry[id] === entry) delete registry[id]
         }
-      }, { behavior: 'immediate' })
+      }, { behavior: preview ? 'deferred' : 'immediate' })
     } catch (error) {
       // Only map a physical begin/commit lock error. Do not hide errors from the
       // operation itself, replay the callback or treat a failed commit as success.

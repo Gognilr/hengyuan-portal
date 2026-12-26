@@ -9,7 +9,7 @@ import { assignedBrand, brandKeys, isBrandIdentity, textIdentity, type BrandIden
   type BrandOption, type BrandReview, type PublicBrand } from '../design/brand-contract'
 import { record, records, words } from '../design/text'
 import { permittedPhotos, photoProjection } from './editorial-image'
-import { availableSiteImage, originalDigest, siteImageCandidate, siteImageSelect } from './media-picker'
+import { availableSiteImage, originalDigest, siteImageCandidate, siteImageSelect, type SiteImageChoice } from './media-picker'
 import { database, firstRow } from './store'
 import { publicCopyright } from './filing-contract'
 import { fail, scoped, type Issue, type Obj } from './command-utils'
@@ -54,7 +54,8 @@ function imageIds(selection: Selection) {
   }).filter(positiveId))]
 }
 
-async function catalog(payload: Payload, site: Obj, identity: BrandIdentity, req?: PayloadRequest, editing = false):
+async function catalog(payload: Payload, site: Obj, identity: BrandIdentity, req?: PayloadRequest, editing = false,
+  media?: Map<number, SiteImageChoice>):
   Promise<Catalog | undefined> {
   const scope = await scopeFor(req ? await database(req) : payload.db.drizzle,site)
   if (!scope) return
@@ -83,7 +84,9 @@ async function catalog(payload: Payload, site: Obj, identity: BrandIdentity, req
     const image = await availableSiteImage(privateMediaDir(),candidate).catch(() => undefined)
     if (!image || !image.brandBackground) continue
     const { id, label, src, width, height, source, expiresAt, revision, brandBackground:background } = image
-    options.push({ ref:[scope.site,scope.stamp,'image',id,revision,background].join(':'), label, src, width, height,
+    const ref = [scope.site,scope.stamp,'image',id,revision,background].join(':')
+    if (slots.some(slot => identity[slot] === ref)) media?.set(id,image)
+    options.push({ ref, label, src, width, height,
       source, license:image.license, version:'v' + revision, expiresAt, background,
       combined:master ? brandAssets[master].lockup === 'combined' : false })
   }
@@ -120,10 +123,11 @@ export async function brandIssues(req: PayloadRequest, site: Obj): Promise<Issue
     message:'标志原件、版本、本站许可或获准底色已变化。请在品牌与页眉页脚重新选择，或改用本站简称。' }]
 }
 
-export async function publicBrand(payload: Payload, site: Obj): Promise<PublicBrand | undefined> {
+export async function publicBrand(payload: Payload, site: Obj,
+  preview?: { req:PayloadRequest; media:Map<number,SiteImageChoice> }): Promise<PublicBrand | undefined> {
   const identity = site.brandIdentity
   if (!isBrandIdentity(identity)) return
-  const choices = await catalog(payload,site,identity)
+  const choices = await catalog(payload,site,identity,preview?.req,false,preview?.media)
   if (!choices) return
   function mark(item?: BrandOption): BrandMark | undefined {
     if (!item) return

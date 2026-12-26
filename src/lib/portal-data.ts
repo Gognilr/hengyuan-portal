@@ -133,7 +133,7 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
   if (!site || site.id !== initial.id || site.updatedAt !== initial.updatedAt || site.designVersion !== initial.designVersion) return null
   if (!preview && locale === 'en' && site.designVersion === 'v1' &&
       (!hasVisiblePublicationText(site.name) || !hasVisiblePublicationText(site.shortName))) return null
-  if(preview && (!site || !permitsPreview(payload.secret,user,preview,{site:slug,page,lang:locale},site.id)))return null
+  if(preview && (!isLegacySite(site) || !permitsPreview(payload.secret,user,preview,{site:slug,page,lang:locale},site.id)))return null
   if (!site || site.slug !== slug || (!preview && (site._status !== 'published' || site.siteStatus !== 'active')) ||
       (locale === 'en' && !moduleEnabled(site,'bilingual'))) return null
   const enabledModules = expandModules(site)

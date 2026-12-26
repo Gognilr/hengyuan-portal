@@ -1,6 +1,6 @@
 import React, { type ReactNode } from 'react'
 import { resolveSection, type DesignV1 } from '../../../lib/design/resolve'
-import type { ImageView, PlacedImage, PortalImage, PortalMenu, PortalSite } from '../../../lib/design/public-model'
+import type { ImageView, PlacedImage, PortalImage, PortalLink, PortalMenu, PortalSite } from '../../../lib/design/public-model'
 import type { BrandMark } from '../../../lib/design/brand-contract'
 import { brandAssets } from '../../../lib/design/brand-assets'
 import { contactLines, FilingArea } from '../FooterDetails'
@@ -9,10 +9,10 @@ import channelStyles from '../FooterChannels.module.css'
 import '../shell.css'
 import '../brand-shell.css'
 import { Disclosure, Logo, PlacedStill, Still } from './enhancements'
-import { isPublicPath, validLink as usable } from '../links'
+import { isImagePath, isPublicPath, linkAttributes, visibleLink as usable } from '../links'
 import { palette as colors } from '../surface'
 
-export type PublicLink = { href: string; label: string; current?: boolean }
+export type PublicLink = PortalLink
 export type MenuItem = PortalMenu
 export type PublicStill = PortalImage
 
@@ -25,7 +25,7 @@ function local(url: string) {
 function LinkText({ item, action }: { item: PublicLink; action?: boolean }) {
   if (!usable(item)) return null
   return (
-    <a href={item.href} aria-current={item.current ? 'page' : undefined}
+    <a {...linkAttributes(item)} aria-current={item.current ? 'page' : undefined}
       className={action ? 'hyb-action' : undefined}>{item.label}</a>
   )
 }
@@ -52,7 +52,7 @@ function Menu({ items, top = false }: { items: readonly MenuItem[]; top?: boolea
   )
 }
 
-export function SiteFrame({ design, lang, name, shortName, home, navigation = [], footerLinks = [],
+export function SiteFrame({ design, lang, name, shortName, home, homeDisabledReason, navigation = [], footerLinks = [],
   footerText, children, identity, contact, registration, filingPending, channels, tools = [], searchControl, portal = false,
   imageLead = false }: Pick<PortalSite,'identity' | 'contact' | 'registration' | 'filingPending' | 'channels'> & {
   design: DesignV1
@@ -60,6 +60,7 @@ export function SiteFrame({ design, lang, name, shortName, home, navigation = []
   name: string
   shortName?: string
   home: string
+  homeDisabledReason?: string
   navigation?: readonly MenuItem[]
   footerLinks?: readonly MenuItem[]
   footerText?: string
@@ -88,16 +89,17 @@ export function SiteFrame({ design, lang, name, shortName, home, navigation = []
   const title = name.trim() && name.trim() !== brand ? `${brand} · ${name.trim()}` : brand
   function lockup(mark?: BrandMark) {
     if (!brand) return null
-    const file = mark && local(mark.src) ? mark : undefined
+    const file = mark && isImagePath(mark.src) ? mark : undefined
     const content = <>{file && <Logo src={file.src} key={file.src} alt="" width={file.width} height={file.height} />}
       <span>{brand}</span></>
-    return local(home)
-      ? <a className="hyb-brand" href={home} aria-label={title} data-background={file?.background ?? 'text'}
+    return local(home) || homeDisabledReason
+      ? <a className="hyb-brand" {...linkAttributes({ label:title,href:home,disabledReason:homeDisabledReason },true)}
+          data-background={file?.background ?? 'text'}
           data-combined={file?.combined || undefined}>{content}</a>
       : <span className="hyb-brand">{brand}</span>
   }
-  const languageLinks = utilities.map((item,index) => <a className="hyb-language" href={item.href} key={index}
-    aria-label={item.label} hrefLang={lang === 'zh' ? 'en' : 'zh-CN'}>
+  const languageLinks = utilities.map((item,index) => <a className="hyb-language" key={index}
+    {...linkAttributes(item,true)} hrefLang={lang === 'zh' ? 'en' : 'zh-CN'}>
     <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="10" /><ellipse cx="12" cy="12" rx="4.7" ry="10" /><path d="M2 12H22" />
@@ -122,7 +124,7 @@ export function SiteFrame({ design, lang, name, shortName, home, navigation = []
         )}
         {(utilities.length > 0 || searchControl || contactItem) && <div className="hyp-utilities">
           {searchControl}{languageLinks}
-          {contactItem && <a className="hyb-contact-link" href={contactItem.href}
+          {contactItem && <a className="hyb-contact-link" {...linkAttributes(contactItem)}
             aria-current={contactItem.current ? 'page' : undefined}>{contactItem.label}</a>}
         </div>}
       </header>
@@ -167,31 +169,31 @@ function dimensions(value?: Readonly<{ width?: number; height?: number }>) {
 }
 
 function approvedView(view?: ImageView | null) {
-  if (!view || !local(view.src) || view.src.includes(',') || !view.alt.trim()) return
+  if (!view || !isImagePath(view.src) || view.src.includes(',') || !view.alt.trim()) return
   return { src: view.src, alt: view.alt, ...dimensions(view),
     position: `${focal(view.focalX) * 100}% ${focal(view.focalY) * 100}%` }
 }
 
-export function PublicFigure({ image, caption, lead = false }: {
-  image?: PublicStill | PlacedImage | null; caption?: string; lead?: boolean
+export function PublicFigure({ image, caption, lead = false, slot }: {
+  image?: PublicStill | PlacedImage | null; caption?: string; lead?: boolean; slot?: 'media'
 }) {
   if (image && 'tablet' in image) {
     const desk = approvedView(image.src === null ? null : image)
     const tablet = approvedView(image.tablet), phone = approvedView(image.phone)
     if (!desk && !tablet && !phone) return caption?.trim() ? <p className="hyb-caption">{caption}</p> : null
-    return <figure className="hyb-figure">
+    return <figure className="hyb-figure" data-image-slot={slot}>
       <PlacedStill key={[desk?.src, tablet?.src, phone?.src].join('|')} views={{ desk, tablet, phone }} lead={lead} />
       {caption?.trim() && <figcaption className="hyb-caption">{caption}</figcaption>}
     </figure>
   }
-  if (!image || !local(image.src) || !image.alt.trim()) {
+  if (!image || !isImagePath(image.src) || !image.alt.trim()) {
     return caption?.trim() ? <p className="hyb-caption">{caption}</p> : null
   }
   const x = focal(image.focalX), y = focal(image.focalY)
   const phoneX = focal(image.phone?.focalX, x), phoneY = focal(image.phone?.focalY, y)
-  const phoneSrc = image.phone?.src && local(image.phone.src) && !image.phone.src.includes(',') ? image.phone.src : undefined
+  const phoneSrc = image.phone?.src && isImagePath(image.phone.src) && !image.phone.src.includes(',') ? image.phone.src : undefined
   return (
-    <figure className="hyb-figure">
+    <figure className="hyb-figure" data-image-slot={slot}>
       <Still key={image.src + ':' + (phoneSrc ?? '')} src={image.src} alt={image.alt} lead={lead}
         sourceSize={dimensions(image)} phoneSrc={phoneSrc} phoneSize={phoneSrc ? dimensions(image.phone) : undefined}
         position={`${x * 100}% ${y * 100}%`} mobilePosition={`${phoneX * 100}% ${phoneY * 100}%`} />

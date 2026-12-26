@@ -13,7 +13,7 @@ import { CreateSiteWizard } from './CreateSiteWizard'
 import { AssistantPolicy } from './AssistantViews'
 import { OfflineAssistant } from './OfflineAssistant'
 import type { Purpose, UndoRecord } from './assistant-contract'
-import { DraftPreview } from './DraftPreview'
+import { DraftPreview, type PreviewProps } from './DraftPreview'
 import { ImageLibrary } from './ImageLibrary'
 import { PageStudio, type Destination } from './PageStudio'
 import { clearDraftRedo } from './draft-redo'
@@ -39,13 +39,13 @@ import s from './studio.module.css'
 
 export type BuilderWorkspaceProps = Identity & { assistEnabled?: boolean; startCreate?: boolean; startOverview?: boolean }
 type Route =
-  | { kind: 'edit'; focusPath?: string; position?: WorkPosition }
+  | { kind: 'edit'; focusPath?: string; position?: WorkPosition; expected?:PreviewProps['expected'] }
   | { kind: 'assist'; blockKey?: string }
   | { kind: 'appearance' | 'navigation' | 'settings'; focusPath?: string }
-  | { kind: 'preview' }
+  | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string }
   | { kind: 'images' }
   | { kind: 'links' | 'accounts'; fromBrand?: boolean }
-  | { kind: 'publish'; scope: PublishScope }
+  | { kind: 'publish'; scope: PublishScope; candidateId?:string }
   | { kind: 'history'; filter?: HistoryTarget }
 type Location = { siteId: string; pageId?: string; locale: Locale; route: Route }
 type Scene =
@@ -252,7 +252,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           if (position.pageId !== current.id || position.locale !== locale || !current.permissions?.edit) return deny()
           if (position.blockKey) {
             if (snapshot.fields.layout.some(block => block.blockKey === position.blockKey)) {
-              scene.location = { ...location, route: { kind: 'edit', focusPath: '/blocks/' + position.blockKey + '/title' } }
+              scene.location = { ...location, route: { ...route, focusPath: '/blocks/' + position.blockKey + '/title' } }
             } else scene.resumeNotice = '上次编辑的区块已移除或当前无法编辑，已回到原页面。'
           }
           if (!scene.resumeNotice && position.revision !== snapshot.revision) {
@@ -340,10 +340,18 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           entry.scope === 'page' ? entry.objects[0].id : undefined)} />}
       onCreate={create ? () => void home('wizard') : undefined}
       onExample={create ? () => setScreen({ kind: 'example', access }) : undefined}
-      onOpen={(siteId, action, locale, position) => {
-        if (action === 'edit') return launch(siteId, { kind: 'edit', position }, position?.pageId, locale)
+      onOpen={(siteId, action, locale, position, thumbnail) => {
+        if (action === 'edit') return launch(siteId, { kind: 'edit', position,
+          expected:thumbnail && thumbnail.locale === locale && (!position || position.pageId === thumbnail.pageId)
+            ? {candidateId:thumbnail.candidateId,revisionSet:thumbnail.revisionSet} : undefined,
+        }, position?.pageId, locale)
+        if (action === 'preview' && thumbnail) return launch(siteId, { kind:'preview',
+          expected:{candidateId:thumbnail.candidateId,revisionSet:thumbnail.revisionSet},
+          blockKey:position?.pageId === thumbnail.pageId && position.locale === locale ? position.blockKey : undefined,
+        },thumbnail.pageId,thumbnail.locale)
         if (action === 'page' || action === 'first' || action === 'publishAppearance') {
-          return launch(siteId, { kind: 'publish', scope: action === 'publishAppearance' ? 'appearance' : action }, position?.pageId)
+          return launch(siteId, { kind: 'publish', scope: action === 'publishAppearance' ? 'appearance' : action,
+            candidateId:thumbnail?.candidateId }, position?.pageId)
         }
         launch(siteId, { kind: action }, undefined, locale)
       }} />
@@ -382,10 +390,10 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     const history = (filter: HistoryTarget) => enter({ kind: 'history', filter })
     function navigate(to: Destination) {
       if (to.kind === 'dashboard') dashboard()
-      else if (to.kind === 'page') edit(to.id, to.locale)
+      else if (to.kind === 'page') edit(to.id, to.locale, to.focusPath)
       else if (to.kind === 'assist' && assistEnabled) enter({ kind: 'assist', blockKey: to.blockKey }, to.id, to.locale)
-      else if (to.kind === 'publish') enter({ kind: 'publish', scope: to.scope }, to.id)
-      else if (to.kind === 'navigation') enter({ kind: 'navigation' }, current?.id, locale)
+      else if (to.kind === 'publish') enter({ kind: 'publish', scope: to.scope,candidateId:to.candidateId }, to.id)
+      else if (to.kind === 'navigation') enter({ kind: 'navigation',focusPath:to.focusPath }, current?.id, to.locale ?? locale)
       else if (to.kind === 'appearance') enter({ kind: 'appearance' })
       else if (to.kind === 'settings') enter({ kind: 'settings' })
     }
@@ -399,7 +407,16 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         undo={record => { setReversible(record); enter({ kind: 'assist', blockKey: 'projects' }, current.id, 'zh') }} />
     }
     if (route.kind === 'preview' && current) return <div className={s.studio}>
-      <DraftPreview {...access} site={site} page={current} initialLocale={locale} onClose={dashboard} />
+      <DraftPreview {...access} site={site} page={current} initialLocale={locale} onClose={dashboard}
+        expected={route.expected} blockKey={route.blockKey} returnLabel="返回工作台"
+        onLocate={(lang,path) => {
+          if (path.startsWith('/site/')) {
+            if (site.permissions.configure) enter({
+              kind:lang === 'zh' && (path === '/site/name' || path === '/site/shortName') ? 'settings' : 'navigation',
+              focusPath:path,
+            },current.id,lang)
+          } else if (current.permissions?.readLocales.includes(lang)) edit(current.id,lang,path)
+        }} />
     </div>
     if (route.kind === 'history' && versions && route.filter) return <HistoryList {...access} book={book}
       versions={versions} filter={route.filter} change={history}
@@ -480,6 +497,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       const affected: SiteContext = route.scope === 'page' && site.liveEnglish && !site.locales.includes('en')
         ? { ...site, locales: ['zh','en'] } : site
       return <PublishPanel {...access} scope={route.scope} targets={targets} dirty={false} site={affected} describeIssue={describeIssue} onRefresh={dashboard}
+        pages={selected} candidateId={route.candidateId} onEdit={(pageId,lang) => edit(pageId,lang)}
         onClose={route.scope === 'appearance' && site.permissions.configure ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />
     }
     if (route.kind === 'settings' && screen.settings) return <SiteManagement {...access} site={site} initial={screen.settings}
@@ -495,7 +513,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         ? () => enter({ kind: 'publish', scope: 'appearance' }) : undefined}
       onRestoreAppearance={site.permissions.restoreAppearance ? () => history({ scope: 'appearance', objectId: site.id }) : undefined} />
     if (route.kind === 'edit' && snapshot) return <PageStudio {...access} page={snapshot} site={site} pages={pages}
-      rememberPosition={screen.writer?.remember} resumeNotice={screen.resumeNotice}
+      rememberPosition={screen.writer?.remember} resumeNotice={screen.resumeNotice} expected={route.expected}
       readLatest={readSnapshot(access.request)} onNavigate={navigate} focusPath={route.focusPath} imagePickerEnabled
       appearanceEnabled={!!book.appearance} navigationEnabled={!!book.navigation || site.locales.includes('en')} assistEnabled={assistEnabled}
       renderBlock={input => <BlockPreview {...input} />}

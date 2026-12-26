@@ -5,7 +5,7 @@ import { resolveSection, type DesignV1 } from '../../lib/design/resolve'
 import { readingLines, records, words } from '../../lib/design/text'
 import { PublicFigure } from '../site/builder-primitives'
 import { anchorId, IndexList, SearchForm } from '../site/Directory'
-import { isPublicPath, RouteLink, validLink } from '../site/links'
+import { isImagePath, linkAttributes, RouteLink, visibleLink } from '../site/links'
 import { palette } from '../site/surface'
 import { MotionStage } from './motion/MotionStage'
 
@@ -42,7 +42,7 @@ function Words({ value }: { value: unknown }) {
 }
 
 function Actions({ action, secondary }: Pick<BlockBinding, 'action' | 'secondary'>) {
-  if (!validLink(action) && !validLink(secondary)) return null
+  if (!visibleLink(action) && !visibleLink(secondary)) return null
   return <div className="hyp-actions"><RouteLink link={action} action /><RouteLink link={secondary} /></div>
 }
 
@@ -73,7 +73,7 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
     {title && <Title>{title}</Title>}
   </>
   const actions = <Actions action={binding.action} secondary={binding.secondary} />
-  const figure = <PublicFigure image={binding.image} lead={isLead} />
+  const figure = <PublicFigure image={binding.image} lead={isLead} slot={type === 'intro' ? 'media' : undefined} />
   switch (type) {
     case 'intro':
     case 'editorialSplit':
@@ -88,8 +88,8 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
               if (!location?.title) return null
               return <div key={key} data-image-slot={`locations.${key}.media`}>
                 <PublicFigure image={location.image} lead={isLead} />
-                <h2>{validLink(location.action)
-                  ? <a href={location.action.href}>{location.title}</a> : location.title}</h2>
+                <h2>{visibleLink(location.action)
+                  ? <a {...linkAttributes(location.action)}>{location.title}</a> : location.title}</h2>
               </div>
             })}
           </div>
@@ -97,7 +97,7 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
       }
       const bullets = records(f.bullets).map(row => words(row.text)).filter(Boolean)
       const split = leadMode
-        ? leadMode === 'split' && isPublicPath(binding.image?.src) && !!words(binding.image?.alt)
+        ? leadMode === 'split' && isImagePath(binding.image?.src) && !!words(binding.image?.alt)
         : variant === 'split' || variant === 'columns' || type === 'ctaBanner'
       if (!title && !words(f.body) && !words(f.description) && !binding.image) return null
       return <div className="hyp-feature" data-split={split || undefined} data-primary-lead={isLead || undefined}
@@ -119,7 +119,7 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
       return binding.image || words(f.body) ? <div className="hyp-gallery-plate">
         <PublicFigure image={binding.image && !('tablet' in binding.image)
           ? { ...binding.image, alt: words(f.alt) || binding.image.alt } : binding.image}
-          caption={words(f.body)} lead={prioritizeStill} /></div> : null
+          slot="media" caption={words(f.body)} lead={prioritizeStill} /></div> : null
     case 'contentList':
     case 'featuredProducts': {
       const rawLimit = type === 'featuredProducts' ? f.maxItems : f.limit
@@ -143,7 +143,7 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
         const ref = rowBinding(binding, slide.id)
         const Heading = i === 0 ? Title : 'h2'
         const primary = i === 0 && isLead
-        const split = !primary || !leadMode || leadMode === 'split' && isPublicPath(ref?.image?.src) && !!words(ref?.image?.alt)
+        const split = !primary || !leadMode || leadMode === 'split' && isImagePath(ref?.image?.src) && !!words(ref?.image?.alt)
         return <article key={i} className="hyp-feature" data-split={split || undefined} data-primary-lead={primary || undefined}>
           <div className="hyp-feature-copy">
             {words(slide.eyebrow) && <p className="hyp-eyebrow">{words(slide.eyebrow)}</p>}
@@ -221,7 +221,7 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
       </>
     }
     case 'embeddedForm':
-      return form || (validLink(binding.action) ? <>{head}{actions}</> : null)
+      return form || (visibleLink(binding.action) ? <>{head}{actions}</> : null)
   }
 }
 
@@ -235,7 +235,7 @@ export function PortalBlock(view: BlockView) {
     density: f.density,
   })
   return <section id={anchorId(binding.anchor)} className="hyb-section hyp-section"
-    data-kind={block.type} data-layout={block.variant} data-density={section.density}
+    data-block-key={block.key} data-kind={block.type} data-layout={block.variant} data-density={section.density}
     data-lead={isLead || undefined} data-lead-mode={leadMode} style={palette(section.surface)}>
     <div className="hyb-wrap">
       {body}

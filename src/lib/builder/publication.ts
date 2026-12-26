@@ -9,9 +9,11 @@ import { filingOpeningIssues } from './filing'
 import { isDeepStrictEqual } from 'node:util'
 import { checkReferences, pageIssues } from './draft'
 import { firstPageLanguageIssues, siteLanguageIssues } from './publication-language'
+import { pageCandidate } from './page-preview'
+import { previewDifferences } from './preview-differences'
 import { assertPublishedImages, bindImageReview, rememberImages, requireImages, reviewImages, type ImageReview } from './image-release'
 import {
-  CommandError, documentById, fail, fields, id, language, record, requireGrant, save, scoped,
+  CommandError, documentById, fail, fields, id, language, record, requireGrant, save, scoped, signature,
   type Issue, type Kind, type Language, type Obj,
 } from './command-utils'
 
@@ -82,7 +84,7 @@ function siteProblems(site: Obj, first: boolean, pageIds: Set<string>): Issue[] 
 
 /** Re-read the exact objects in the same transaction as publication. Never use the
  * caller's revisionSet to choose the write set, or a draft site to validate a live page. */
-async function review(req: PayloadRequest, siteId: string, body: Obj) {
+async function review(req: PayloadRequest, siteId: string, body: Obj, compare = false) {
   const { scope, targets, locales } = publicationScope(body, siteId)
   requireGrant(req, siteId, scope === 'page' ? 'page' : 'site', 'publish', targets[0].id)
   const first = scope === 'first'
@@ -177,6 +179,8 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
     issues.push({ path:'/locales',code:'LOCALE_SCOPE',message:'请确认所有受影响的语言。',severity:'error' })
   }
   let visitorPath = '/sites/' + site.slug
+  const candidates: { pageId:string; locale:Language; candidateId:string; revisionSet:Record<string,number>
+    changes: ReturnType<typeof previewDifferences> }[] = []
   for (const locale of required) {
     // documentById uses scoped(fallbackLocale:false). Missing English text is
     // not substituted from Chinese; the same review is repeated inside publish.
@@ -203,19 +207,47 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
         if (!(e instanceof CommandError) || e.code !== 'INVALID_PLAN') throw e
         local.push(...e.issues)
       }
+      // Bind the exact same localized layout, media, site shell and linked
+      // versions as A08/A15. A dependency never becomes a publication target.
+      if (!local.some(i => i.severity === 'error')) {
+        try {
+          const snapshot = await pageCandidate(req,siteId,objectId,locale,'publish')
+          const {candidateId} = snapshot
+          revisionSet['candidate/' + objectId + ':' + locale + ':' + candidateId] = 1
+          if (compare) {
+            const { getPublicSitePage } = await import('../site/queries')
+            const prior = snapshot.publicPath
+              ? await getPublicSitePage(snapshot.target.site,snapshot.target.page,locale) : null
+            if (snapshot.publicPath && (prior?.publicPageId !== +objectId || prior?.publicVersion !== snapshot.publicVersion)) {
+              fail('STALE','/revisionSet','公开版本已变化，请重新检查')
+            }
+            candidates.push({ pageId:objectId,locale,candidateId,revisionSet:snapshot.revisionSet,
+              changes:previewDifferences(prior,snapshot.props) })
+          }
+        } catch (e) {
+          if (!(e instanceof CommandError) || e.code !== 'INVALID_PLAN') throw e
+          local.push({path:'/layout',code:'INVALID_PLAN',message:'当前模板或关联内容无法生成页面预览。',severity:'error'})
+        }
+      }
       issues.push(...local.map(i => ({ ...i, path: '/pages/' + index + i.path, message: locale + ' · ' + i.message })))
     }
   }
   const imageCheck = await bindImageReview(req,site,scope,effective,revisionSet,photos)
+  if (pageIds.size) revisionSet['render/' + signature('render',{scope,siteId,effective,revisionSet})] = 1
   return { scope, site, obj, visitorPath, required:effective, photos, imageCheck, checked: {
     canPublish: !issues.some(i => i.severity === 'error'), issues, revisionSet,
+    ...(compare && pageIds.size && {candidates}),
     ...(photos.size && {imageImpacts:[...photos.values()].flatMap(item => item.impacts),affectedLocales:effective}),
   } }
 }
 
 export async function checkPublication(req: PayloadRequest, siteId: string, body: Obj) {
-  fields(body, ['scope','targets','locales'])
-  const {checked,imageCheck} = await review(req, siteId, body)
+  fields(body, ['scope','targets','locales','candidateId'])
+  const {checked,imageCheck} = await review(req, siteId, body, true)
+  if (body.candidateId !== undefined && checked.canPublish &&
+      !checked.candidates?.some(row => row.candidateId === body.candidateId)) {
+    fail('STALE','/revisionSet','本次发布与刚才查看的版本不一致，请回到原页面重新核对。')
+  }
   if (imageCheck && checked.canPublish) await rememberImages(req,siteId,imageCheck)
   return checked
 }

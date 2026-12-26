@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, Eye, GripVertical, PanelLeft, Plus, Redo2, Save, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { language, type BlockRenderer, type BuilderAccess, type EditableBlock, type MediaChoice,
   type Locale, type PageFields, type PageSnapshot, type PageSummary, type ReadPage,
@@ -11,7 +11,8 @@ import { PageFeatureFields } from './PageFeatureFields'
 import { featureKinds, isFeatureKind } from '../../../lib/builder/feature-contract'
 import { planLayout } from '../../../lib/design/registry'
 import { DraftQueue } from './draft-queue'
-import { DraftPreview } from './DraftPreview'
+import { DraftPreview, usePagePreview, type PreviewProps } from './DraftPreview'
+import { CanvasFrame, type CanvasPosition } from './CanvasFrame'
 import { ImageLibrary } from './ImageLibrary'
 import { chosenImage, type ImageControlsProps } from './ImageControls'
 import { addressKey, placementsOf, slotsOf } from '../../../lib/builder/image-slots'
@@ -22,9 +23,10 @@ import { DeviceSize, Dialog, IssueList, NoAccess, Notice, useLeaveWarning, Viewp
 import s from './studio.module.css'
 
 export type Destination =
-  | { kind: 'dashboard' | 'appearance' | 'navigation' | 'settings' }
-  | { kind: 'page'; id: string; locale: Locale }
-  | { kind: 'publish'; scope: 'page' | 'first' | 'appearance'; id: string }
+  | { kind: 'dashboard' | 'appearance' | 'settings' }
+  | { kind: 'navigation'; locale?: Locale; focusPath?: string }
+  | { kind: 'page'; id: string; locale: Locale; focusPath?: string }
+  | { kind: 'publish'; scope: 'page' | 'first' | 'appearance'; id: string; candidateId?:string }
   | { kind: 'assist'; id: string; blockKey?: string; locale: Locale }
 
 export type StudioProps = BuilderAccess & {
@@ -42,6 +44,7 @@ export type StudioProps = BuilderAccess & {
   assistEnabled?: boolean
   focusPath?: string
   resumeNotice?: string
+  expected?: PreviewProps['expected']
   rememberPosition?: (revision: number, blockKey?: string) => Promise<boolean>
 }
 const statuses = {
@@ -53,10 +56,21 @@ const modeNames: Record<PageFields['leadMode'], string> = {
   auto: '跟随主题', story: '叙事', finder: '选材', split: '分栏', gallery: '图廊', none: '无',
 }
 
+// A missing location name is reported at the bare slot. A scoped address
+// identifies the replacement text for a particular language and device.
+function issueField(block: EditableBlock, field: string) {
+  const target = field.replace(/^locations\/(left|right)\/media\b/, 'locations.$1.media')
+  const location = /^locations\.(left|right)\.media$/.exec(target)
+  if (!location) return target
+  const index = block.locations?.findIndex(item => item.key === location[1])
+  return index != null && index >= 0 ? 'locations/' + index + '/title' : target
+}
+
 export function PageStudio(props: StudioProps) {
   const { page, site, session, pages } = props
   if (page.siteId !== site.id || !numericId(page.id) ||
-    !site.locales.includes(page.locale) || !pages.some(p => p.id === page.id && p.permissions?.readable) ||
+    !site.locales.includes(page.locale) || !pages.some(p => p.id === page.id &&
+      p.permissions?.readable && p.permissions.readLocales.includes(page.locale)) ||
     pages.some(p => p.siteId !== site.id || !numericId(p.id))) return <NoAccess />
   return <Editor key={JSON.stringify([session.scopeKey, session.role, site.id, page.id, page.locale])} {...props} />
 }
@@ -84,7 +98,13 @@ function Editor(props: StudioProps) {
   function rememberImage(image: MediaChoice) {
     setSelectedImages(items => [image,...items.filter(item => item.id !== image.id)].slice(0,72))
   }
-  const [preview, setPreview] = useState(false)
+  const [preview, setPreview] = useState<{ expected?: PreviewProps['expected'] }>()
+  const lastCandidate = useRef<PreviewProps['expected']>(undefined)
+  const [returnCandidate, setReturnCandidate] = useState<PreviewProps['expected']>(props.expected)
+  const rememberCandidate = useCallback<NonNullable<PreviewProps['onCandidate']>>((locale, expected) => {
+    if (locale === page.locale) lastCandidate.current = expected
+  }, [page.locale])
+  const bookmark = useRef<CanvasPosition | undefined>(undefined)
   const [leaving, setLeaving] = useState<Destination>()
   const intent = useRef<Destination | undefined>(undefined)
   const [placement, setPlacement] = useState('')
@@ -111,6 +131,19 @@ function Editor(props: StudioProps) {
     slug: fields.slug, revision: base.revision, draft: details.draft || base.revision > details.revision,
     untranslated: !fields.title.trim() })
   const live = visible.get(page.id)!
+  const canPreview = site.permissions.preview && details.permissions?.previewLocales.includes(page.locale) === true
+  const showSaved = canPreview && phase === 'clean' && !preview
+  function forVersion(candidate: PreviewProps['expected'], revision: number) {
+    return candidate?.revisionSet['page/' + page.id] === revision &&
+      candidate.revisionSet['site/' + site.id] === site.revision ? candidate : undefined
+  }
+  const { preview: grant, reload, stale } = usePagePreview({ session, request, site, page:live },
+    page.locale, showSaved, forVersion(returnCandidate, base.revision))
+  useLayoutEffect(() => {
+    if (typeof grant === 'object') {
+      lastCandidate.current = { candidateId:grant.candidateId, revisionSet:grant.revisionSet }
+    }
+  }, [grant])
   useLayoutEffect(() => {
     const deactivate = queue.activate()
     return () => { intent.current = undefined; deactivate() }
@@ -140,14 +173,27 @@ function Editor(props: StudioProps) {
   }, [])
   useLayoutEffect(() => {
     if (!focus) return
-    const destination = Array.from(properties.current?.querySelectorAll<HTMLElement>('[data-field]') ?? [])
-      .find(node => node.dataset.field === focus)
-    if (destination) {
-      const group = destination.closest('details')
-      if (group) group.open = true
-      destination.focus()
-    } else properties.current?.focus()
-    setFocus(undefined)
+    const image = /^(?:media|locations\.(?:left|right)\.media)\/(?:zh|en)\/(?:common|desk|tablet|phone)$/.test(focus)
+    function focusField() {
+      const controls = Array.from(properties.current?.querySelectorAll<HTMLElement>('[data-field]') ?? [])
+      const destination = controls.find(node => node.dataset.field === focus) ??
+        (image ? controls.find(node => node.dataset.field === 'alt') : undefined)
+      if (destination) {
+        const group = destination.closest('details')
+        if (group) group.open = true
+        if (destination.matches(':disabled')) {
+          destination.scrollIntoView({ block:'nearest' })
+          group?.querySelector('summary')?.focus({ preventScroll:true })
+        } else destination.focus()
+      } else properties.current?.focus()
+      setFocus(undefined)
+    }
+    if (image || focus === 'alt') {
+      // ImageControls switches from shared to localized controls on selection.
+      const next = requestAnimationFrame(focusField)
+      return () => cancelAnimationFrame(next)
+    }
+    focusField()
   }, [focus, drawer])
   useEffect(() => {
     if (props.focusPath) locate(props.focusPath)
@@ -170,9 +216,44 @@ function Editor(props: StudioProps) {
       Array.from(nodes ?? []).find(node => node.dataset.blockKey === block.blockKey)
         ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
-    if (block && part?.[3]) setImageFocus({blockKey:block.blockKey,field:part[3]})
+    const field = block && part?.[1] === 'layout' && part[3] ? issueField(block, part[3]) : part?.[3]
+    if (block && field) setImageFocus({blockKey:block.blockKey,
+      field:field === 'alt' && block.blockType === 'mediaFigure' ? 'media' : field})
     if (root.current && root.current.clientWidth <= 1100) setDrawer('properties')
-    setFocus(part?.[3] || path.slice(1) || 'title')
+    setFocus(field || path.slice(1) || 'title')
+  }
+  function closePreview() {
+    setReturnCandidate(lastCandidate.current)
+    setPreview(undefined)
+  }
+  function locatePreviewIssue(locale: Locale, path: string) {
+    closePreview()
+    if (!site.locales.includes(locale) || !details.permissions?.previewLocales.includes(locale)) return
+    // Indexes belong to the signed snapshot. Resolve the durable key before
+    // the host loads the same page in another language.
+    let field = path.startsWith('/') ? path : '/' + path.replaceAll('.', '/')
+    if (field.startsWith('/site/')) {
+      if (manager && locale === 'zh' && /^\/site\/(?:name|shortName)$/.test(field)) navigate({ kind:'settings' })
+      else if (manager && props.navigationEnabled) navigate({ kind:'navigation', locale, focusPath:field })
+      else setPlacement('请联系有权限的站点管理员核对' + language(locale) + '站名和导航。')
+      return
+    }
+    if (!details.permissions.readLocales.includes(locale)) {
+      setPlacement('当前账号无法打开该语言的编辑页面。')
+      return
+    }
+    const row = /^\/layout\/(\d+)\/(.+)$/.exec(field)
+    if (row) {
+      const block = fields.layout[Number(row[1])]
+      if (!block || !allowLayout) {
+        setPlacement('该区块无法在当前画布编辑，请核对原稿。')
+        return
+      }
+      field = '/blocks/' + block.blockKey + '/' + issueField(block, row[2])
+    }
+    bookmark.current = undefined
+    if (page.locale === locale) locate(field)
+    else navigate({ kind:'page', id:page.id, locale, focusPath:field })
   }
   function history(direction: 'undo' | 'redo') {
     if (locked || !(direction === 'undo' ? state.canUndo : state.canRedo)) return
@@ -265,7 +346,10 @@ function Editor(props: StudioProps) {
   function leave(destination: Destination) {
     const saved = queue.current()
     if (editable && saved.phase === 'clean') void props.rememberPosition?.(saved.base.revision, saved.selection)
-    onNavigate(destination)
+    if (destination.kind === 'publish' && saved.phase === 'clean') {
+      const candidateId = forVersion(lastCandidate.current ?? returnCandidate,saved.base.revision)?.candidateId
+      onNavigate({...destination,candidateId})
+    } else onNavigate(destination)
   }
   function navigate(destination: Destination) {
     if (intent.current || queue.current().phase === 'denied') return
@@ -291,15 +375,18 @@ function Editor(props: StudioProps) {
     else stay()
   }
   async function openPreview() {
+    if (!canPreview || stale) return
     if (pending && !await queue.save()) return
-    if (!intent.current && queue.current().phase === 'clean') setPreview(true)
+    const saved = queue.current()
+    if (intent.current || saved.phase !== 'clean') return
+    setPreview({ expected:forVersion(lastCandidate.current, saved.base.revision) })
   }
   function escape() {
     if (drawer) { setDrawer(undefined); return }
     queue.select(undefined)
     canvas.current?.focus()
   }
-  if (phase === 'denied') return <NoAccess />
+  if (phase === 'denied' || grant === 'denied' || (preview && !canPreview)) return <NoAccess />
   const canPublish = site.state === 'staging' ? site.permissions.first :
     site.state === 'active' && details.permissions?.publish
   function openOrdinary(mode:OrdinaryAction) {
@@ -459,9 +546,9 @@ function Editor(props: StudioProps) {
       <button type="button" disabled={!pending || locked || phase === 'saving'} onClick={() => void queue.save()}>
         <Save size={16} />{phase === 'retry' ? '重试' : '保存草稿'}
       </button>
-      {details.permissions?.previewLocales.includes(page.locale) && <button type="button" onClick={() => void openPreview()} disabled={(editable && locked) || phase === 'saving'}>
+      {canPreview && <button type="button" onClick={() => void openPreview()} disabled={(editable && locked) || phase === 'saving' || stale}>
         <Eye size={16} />预览</button>}
-      {canPublish && <button type="button" className={s.primary} disabled={editable && locked}
+      {canPublish && <button type="button" className={s.primary} disabled={stale || editable && locked}
         onClick={() => navigate({ kind: 'publish', id: page.id, scope: site.state === 'staging' ? 'first' : 'page' })}>发布检查</button>}
     </header>
     <div className={s.statusArea} aria-live="polite">
@@ -492,9 +579,20 @@ function Editor(props: StudioProps) {
         </div>
         <div className={s.split}>
           <span>{fields.title || '本页'}{selected && ' / ' + blockTitle(selected)}</span>
-          <small>排版缩略 · {viewport} px</small>
+          <small>{preview ? '设备预览' : showSaved ? '草稿画布' : pending ? '本地编辑示意 · 未保存' : '本地编辑示意'} · {viewport} px</small>
         </div>
-        <Viewport width={viewport} actual={actual} label="区块编辑画布">
+        {preview ? <div aria-hidden="true" /> : showSaved ? (
+          typeof grant === 'object' ? <CanvasFrame key={grant.candidateId + ':' + grant.expiresAt} grant={grant} width={viewport}
+            {...{ actual, outlines, selection, bookmark, locate, reload }} layout={allowLayout ? fields.layout : []} locale={page.locale} /> :
+          grant === 'waiting' ? <p role="status">正在读取已保存的页面…</p> :
+          stale ? <Notice tone="warning">页面或关联内容已更新，请重新读取后再核对。
+            <button type="button" onClick={() => navigate({ kind:'page', id:page.id, locale:page.locale,
+              focusPath:selection ? '/blocks/' + selection + '/title' : undefined })}>重新读取页面</button>
+          </Notice> :
+          <Notice tone="warning">{grant === 'expired' ? '画布预览已到期。' : '暂时无法读取已保存的页面。'}
+            <button type="button" onClick={reload}>重新获取</button>
+          </Notice>
+        ) : <Viewport width={viewport} actual={actual} label="区块编辑画布">
           <div className={s.canvas} data-outlines={outlines}>
             <button type="button" className={s.canvasTitle} aria-pressed={!selection} onClick={() => select(undefined, true)}>
               {fields.title || '填写页面标题'}
@@ -510,7 +608,7 @@ function Editor(props: StudioProps) {
               {renderBlock({ block, theme: site.theme, locale:page.locale, viewport, images })}
             </button>)}
           </div>
-        </Viewport>
+        </Viewport>}
         {canArrange && <button type="button" className={s.add} disabled={locked || fields.layout.length >= 24}
           onClick={() => setPicker(true)}><Plus size={16} />添加区块</button>}
         <small>{!editable ? '当前页面只读。' : allowLayout ? '停输 2 秒后自动保存草稿，不会发布。' : '布局不可在此改写，签名预览可查看已存页面。'}</small>
@@ -534,8 +632,9 @@ function Editor(props: StudioProps) {
         insert(chosenImage(newImage.block,{slot:'media',scope:page.locale,device:'common'},media,alt),newImage.before)
         setNewImage(undefined)
       }} />}
-    {preview && <DraftPreview request={request} session={session} site={site} page={live}
-      initialLocale={page.locale} initialWidth={viewport} onClose={() => setPreview(false)} />}
+    {preview && canPreview && <DraftPreview request={request} session={session} site={site} page={live}
+      initialLocale={page.locale} initialWidth={viewport} blockKey={selection} expected={preview.expected}
+      onCandidate={rememberCandidate} onLocate={locatePreviewIssue} onClose={closePreview} />}
     {leaving && <Dialog title="有尚未保存的更改" close={stay}>
       <p>{site.name} / {fields.title} · {language(page.locale)} · v{base.revision}</p>
       <p>{phase === 'saving' || phase === 'retry' ? '上次请求的结果尚未确认，不能撤销服务器可能已经接收的写入。'

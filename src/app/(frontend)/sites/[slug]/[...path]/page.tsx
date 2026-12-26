@@ -5,6 +5,7 @@ import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { readIndustryPage } from '@/lib/site/industry-read'
 import { PortalPage } from '@/components/site/PortalPage'
 import { getPublicSitePage } from '@/lib/site/queries'
+import { signedPage } from '@/lib/site/signed-preview'
 import { encodeRouteSlug, readablePageSlug, readableSegment, routeEnabled } from '@/lib/site/routes'
 import React from 'react'
 import { notFound, permanentRedirect, redirect } from 'next/navigation'
@@ -47,13 +48,13 @@ export async function generateMetadata({
   const lang = parseLocale(sp.lang)
   const preview = sp.preview
   const pageSlug = subpageSlug(path)
+  if (preview !== undefined) return { title:'页面预览',robots:{index:false,follow:false},referrer:'no-referrer' }
   if (!pageSlug) return { title: '页面未找到' }
   const site = await getSiteBySlug(slug, lang, preview, pageSlug)
   if (!site || site.slug !== slug || !routeEnabled(site,pageSlug)) return { title: '页面未找到' }
   const page = await getSitePage(site.id, pageSlug, lang, preview, slug, site.designVersion === 'v1')
   if (!page || page.slug !== pageSlug || page.isHome || page.pageRole === 'home') return { title: site.shortName }
   return {
-    ...(preview ? { robots: { index: false, follow: false }, referrer:'no-referrer' as const } : {}),
     title: page.seo?.metaTitle || `${page.title} | ${site.shortName}`,
     description: page.seo?.metaDescription || page.pageHero?.summary || site.tagline || '',
   }
@@ -73,6 +74,14 @@ export default async function CustomSiteSubpage({
 
   const pageSlug = subpageSlug(path)
   if (!pageSlug) notFound()
+  if (preview !== undefined) {
+    if (!preview || sp.lang !== lang) notFound()
+    const signed = await signedPage(preview,{site:slug,page:pageSlug,lang})
+    if (!signed) notFound()
+    if (!signed.legacy) return <div data-preview-candidate={signed.value.candidateId} style={{display:'contents'}}>
+      <LivePreviewListener enabled /><PortalPage {...signed.value.props} />
+    </div>
+  }
   const site = await getSiteBySlug(slug, lang, preview, pageSlug)
   if (!site || site.slug !== slug || !routeEnabled(site,pageSlug)) notFound()
 
@@ -90,7 +99,8 @@ export default async function CustomSiteSubpage({
   const roleContent = entry && <IndustryPage lang={lang} siteSlug={slug} path={pageSlug}
     year={typeof sp.year==='string' ? sp.year : undefined} entry={entry}/>
   if (site.designVersion === 'v1') {
-    const props = await getPublicSitePage(slug, pageSlug, lang, preview)
+    if (preview) notFound()
+    const props = await getPublicSitePage(slug, pageSlug, lang)
     if (!props) notFound()
     // Keep only a year in the current anonymous issue projection. Never
     // forward an arbitrary incoming query (especially a preview token).
@@ -101,7 +111,10 @@ export default async function CustomSiteSubpage({
     const alternate = props.site.alternate
     const shell = year && alternate ? { ...props.site, alternate: { ...alternate,
       href: alternate.href + (alternate.href.includes('?') ? '&' : '?') + 'year=' + year } } : props.site
-    return <><LivePreviewListener enabled={Boolean(preview)} /><PortalPage {...props} site={shell}>{roleContent}</PortalPage></>
+    return <div data-public-page={props.publicPageId} data-public-language={lang}
+      data-public-version={props.publicVersion} style={{display:'contents'}}>
+      <PortalPage {...props} site={shell}>{roleContent}</PortalPage>
+    </div>
   }
   const allSites = await getAllSites(lang)
   // 2. 加载自定义页面与区块编排

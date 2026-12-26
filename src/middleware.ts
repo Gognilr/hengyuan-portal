@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { decodeRoutePath, encodeRouteSlug, readablePageSlug } from './lib/site/routes'
 // Legacy uploads must never be accessible as static files, including on upgraded hosts.
 export function middleware(req: NextRequest) {
   if (req.nextUrl.pathname === '/media' || req.nextUrl.pathname.startsWith('/media/'))
@@ -8,9 +9,20 @@ export function middleware(req: NextRequest) {
   requestHeaders.set('x-hy-page-language',req.nextUrl.searchParams.get('lang')==='en'?'en':'zh-CN')
   const response = NextResponse.next({request:{headers:requestHeaders}})
   if (req.nextUrl.searchParams.has('preview')) {
+    const query = req.nextUrl.searchParams
+    const lang = query.get('lang')
+    const segments = decodeRoutePath(req.nextUrl.pathname)?.slice(1).split('/')
+    if (!segments || segments.length < 2 || segments[0] !== 'sites' ||
+        segments.length > 2 && !readablePageSlug(segments.slice(2).join('/'),false) ||
+        '/' + encodeRouteSlug(segments.join('/')) !== req.nextUrl.pathname ||
+        !query.get('preview') || query.getAll('preview').length !== 1 || query.getAll('lang').length !== 1 ||
+        (lang !== 'zh' && lang !== 'en') || [...query.keys()].some(key => !['preview','lang','_rsc'].includes(key))) {
+      return new NextResponse(null,{status:404,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
+    }
     response.headers.set('Cache-Control', 'private, no-store')
     response.headers.set('Referrer-Policy', 'no-referrer')
     response.headers.set('X-Robots-Tag', 'noindex, nofollow')
+    response.headers.set('Content-Security-Policy', "frame-ancestors 'self'; form-action 'none'; base-uri 'none'; img-src 'self' data:")
   }
   return response
 }

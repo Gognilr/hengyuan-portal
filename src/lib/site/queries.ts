@@ -1,4 +1,7 @@
-import { getPayload, type Where } from 'payload'
+import { createHash } from 'node:crypto'
+import { getPayload, type PayloadRequest, type Where } from 'payload'
+import type { Page, Site } from '../../payload-types'
+import { can, positiveId, scopes } from '../../access/policy'
 import { publicCopyright } from '../builder/filing-contract'
 import { publicChannels } from '../builder/channel-public'
 import config from '@payload-config'
@@ -8,14 +11,17 @@ import { resolveDesign } from '../design/resolve'
 import { record, records, words } from '../design/text'
 import { getSiteBySlug, getSitePage } from '../portal-data'
 import { relId } from '../trust/records'
-import { expandModules } from './context'
+import { canReadPage, expandModules } from './context'
 import { dedicated, encodeRouteSlug, pageRouteEnabled, readablePageSlug, routeEnabled, validSlug } from './routes'
 import { publicModulePath } from './module-path'
 import { liveSite } from '../../access/publicSite'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { hasVisiblePublicationText } from '../builder/publication-language'
-import { photoProjection } from '../builder/editorial-image'
-import { availableSiteImage, siteImageCandidate, siteImageSelect } from '../builder/media-picker'
+import { photoProjection, validPhotoText } from '../builder/editorial-image'
+import { availableSiteImage, readSiteImageMap, siteImageCandidate, siteImageSelect, type SiteImageChoice } from '../builder/media-picker'
+import { scoped, type Issue } from '../builder/command-utils'
+import { imageIssues } from '../builder/page-images'
+import { getRevision } from '../builder/store'
 import { resolveImage, slotsOf } from '../builder/image-slots'
 
 type Row = Readonly<Record<string,unknown>>
@@ -51,12 +57,14 @@ function selectedImages(block: Row, lang: Locale) {
   return result
 }
 
-function placedImage(selection: Selection, media: ReadonlyMap<number, ImageView>): PlacedImage | undefined {
+function placedImage(selection: Selection, media: ReadonlyMap<number, ImageView>, used:Set<number>): PlacedImage | undefined {
   function view(choice: View): ImageView | null {
     const file = choice.media && !choice.unavailable ? media.get(choice.media) : undefined
-    if (!file) return null
+    if (!file || !choice.media) return null
     const alt = words(choice.alt ?? file.alt)
-    return hasVisiblePublicationText(alt) ? { ...file, alt, focalX: choice.x, focalY: choice.y } : null
+    if (!hasVisiblePublicationText(alt) || !validPhotoText(alt,160)) return null
+    used.add(choice.media)
+    return { ...file, alt, focalX: choice.x, focalY: choice.y }
   }
   const desk = view(selection.desk), tablet = view(selection.tablet), phone = view(selection.phone)
   if (!desk && !tablet && !phone) return
@@ -69,10 +77,39 @@ function fields(input: Row) {
   return Object.fromEntries(publicFields.filter(k => input[k] != null).map(k => [k,input[k]]))
 }
 
-export async function getPublicSitePage(slug: string, path: string, lang: Locale, preview?: string):
-  Promise<PortalPageProps | null> {
+type ProjectedSite = Site & Pick<PortalSite,'identity'|'registration'|'filingPending'>
+type PreviewInput = { req:PayloadRequest; site:ProjectedSite; page:Page }
+type Projection = {
+  props:PortalPageProps
+  dependencies:unknown
+  pageRevisions:Record<string,number>
+  media:Map<number,SiteImageChoice>
+  imageLanguageIssues:Issue[]
+}
+
+/** Called only with the authorized saved page and strict-language site. The
+ * caller binds and rechecks the candidate before issuing any resource URL. */
+export async function projectPreview(req:PayloadRequest, site:ProjectedSite, page:Page, lang:Locale,
+  action:'preview'|'publish' = 'preview'):
+  Promise<Projection | null> {
+  if (!positiveId(site.id) || !positiveId(page.id) || num(page.site) !== site.id ||
+      !can(req.user,action,site.id,'pages',page.id,lang) || !canReadPage(req.user,site.id,page.id,lang) ||
+      !pageRouteEnabled(site,page.slug,!!page.isHome) || (lang === 'en' && !site.enabledModules?.bilingual)) return null
+  return readPortalProjection(site.slug,page.slug,lang,false,false,{req,site,page})
+}
+
+// The comparison frame reads anonymously. Its version marker must depend
+// solely on published records, never on a draft or an editor's session.
+export function publicPageStamp(site:Pick<Site,'id'|'updatedAt'>, page:Pick<Page,'id'|'updatedAt'>, lang:Locale) {
+  return createHash('sha256').update(JSON.stringify([site.id,site.updatedAt,page.id,page.updatedAt,lang])).digest('hex')
+}
+
+export async function getPublicSitePage(slug: string, path: string, lang: Locale):
+  Promise<(PortalPageProps & {publicPageId:number;publicVersion:string}) | null> {
   if (!readablePageSlug(path,path === 'home')) return null
-  return readPortalProjection(slug,path,lang,false,preview)
+  const result = await readPortalProjection(slug,path,lang,false)
+  return result && positiveId(result.pageId) && result.publicVersion
+    ? {...result.props,publicPageId:result.pageId,publicVersion:result.publicVersion} : null
 }
 
 /** Dedicated routes have no CMS Page. The caller still has to authorize and
@@ -85,26 +122,59 @@ export async function getPublicSiteShell(slug: string, lang: Locale, path: strin
   const strictModule = path !== '/products' && path !== '/news'
   // Keep the framework's original segment for identity. Encode only when
   // emitting links, including when the original segment contains Unicode.
-  return (await readPortalProjection(slug, path.slice(1), lang, true, undefined, strictModule))?.site ?? null
+  return (await readPortalProjection(slug, path.slice(1), lang, true, strictModule))?.props.site ?? null
 }
 
-async function readPortalProjection(slug: string, path: string, lang: Locale, moduleList: boolean, preview?: string,
-  strictModule = false): Promise<PortalPageProps | null> {
+async function readPortalProjection(slug: string, path: string, lang: Locale, moduleList: boolean,
+  strictModule = false, preview?:PreviewInput): Promise<(Projection & { pageId:number|null;publicVersion?:string }) | null> {
   if (!validSlug(slug)) return null
-  const site = await getSiteBySlug(slug,lang,preview,path)
-  if (site?.designVersion !== 'v1' || site.slug !== slug || resolveDesign(site).kind !== 'v1' || !routeEnabled(site,path)) return null
-  const page = moduleList
+  const loaded:ProjectedSite | null = preview ? preview.site : await getSiteBySlug(slug,lang,undefined,path)
+  if (loaded?.designVersion !== 'v1' || loaded.slug !== slug || resolveDesign(loaded).kind !== 'v1' || !routeEnabled(loaded,path)) return null
+  const site = loaded
+  const page:Omit<Page,'id'|'updatedAt'|'createdAt'> & {id:number|null;updatedAt?:string} = moduleList
     ? { id: null, site: site.id, slug:path, title:'', pageRole:'standard', layout:[] }
-    : await getSitePage(site.id,path,lang,preview,slug,true)
-  if (!page || num(page.site) !== site.id || page.slug !== path || (page.pageRole === 'home') !== (path === 'home') ||
+    : preview ? preview.page : await getSitePage(site.id,path,lang,undefined,slug,true)
+  if (!page || !page.pageRole || num(page.site) !== site.id || page.slug !== path || (page.pageRole === 'home') !== (path === 'home') ||
       (!moduleList && (!!page.isHome !== (path === 'home') || (!preview && page._status !== 'published')))) return null
 
-  const payload = await getPayload({config})
+  const payload = preview?.req.payload ?? await getPayload({config})
+  const req = preview?.req
+  const media = new Map<number,SiteImageChoice>()
+  const imageLanguageIssues:Issue[] = []
+  const pageRevisions:Record<string,number> = {}
+  const channels:Record<string,number> = {}
+  const referencesUsed:unknown[] = []
+  const dependencies = {channels, references:referencesUsed}
+  const publicVersion = !preview && page.id && page.updatedAt
+    ? publicPageStamp(site,{id:page.id,updatedAt:page.updatedAt},lang) : undefined
+  const result = (props:PortalPageProps) => ({ props,pageId:page.id,publicVersion,media,pageRevisions,dependencies,imageLanguageIssues })
   const root = '/sites/' + slug
   const currentPath = path === 'home' ? '' : '/' + encodeRouteSlug(path)
   const href = (relative: string) => root + relative + (lang === 'en' ? '?lang=en' : '')
-  const home = href('')
   const enabledModules = expandModules(site)
+  // Share only the transaction with public lookups, never the actor, headers,
+  // draft flags or request context. Each lookup starts with a fresh local req.
+  const anonymous = () => req?.transactionID ? {req:{transactionID:req.transactionID}} : {}
+  const base = {
+    overrideAccess:false, context:{publicSiteScope:site.id}, locale:lang,
+    fallbackLocale:false, draft:false, depth:0,
+  } as const
+  async function live() {
+    if (!req) return site
+    const {docs} = await payload.find({...anonymous(),...base,collection:'sites',limit:1,
+      where:{and:[liveSite,{id:{equals:site.id}},{slug:{equals:slug}}]},
+      select:{slug:true,siteStatus:true,_status:true,enabledModules:true,designVersion:true,
+        name:true,shortName:true,updatedAt:true}})
+    const row = docs[0]
+    if (!row || row.id !== site.id || row.slug !== slug || row.siteStatus !== 'active' ||
+        row._status !== 'published' || row.designVersion !== 'v1' ||
+        (lang === 'en' && (!row.enabledModules?.bilingual || !hasVisiblePublicationText(row.name) ||
+          !hasVisiblePublicationText(row.shortName)))) return null
+    referencesUsed.push(['site',row.id,row.updatedAt])
+    return row
+  }
+  const visitor = await live()
+  const disabledReason = lang === 'en' ? 'This destination is not publicly available.' : '目标尚未公开或当前语言不可用，预览中无法跳转。'
   async function publishedBrand(locale: Locale) {
     const { docs } = await payload.find({
       collection: 'sites', locale, fallbackLocale: false, draft: false, depth: 0, limit: 1, overrideAccess: false,
@@ -122,19 +192,16 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const shell = {
     designVersion: 'v1', theme: site.theme, themeVersion: site.themeVersion, shell: site.shell,
     colorMode: site.colorMode, brandPrimary: site.brandPrimary, brandAccent: site.brandAccent,
-    name: words(brand.name), shortName: words(brand.shortName), enabledModules, home,
+    name: words(brand.name), shortName: words(brand.shortName), enabledModules,
     searchScope: !preview && enabledModules.search === true ? slug : undefined,
     identity:site.identity, registration:site.registration, filingPending:site.filingPending,
-    channels:await publicChannels(payload,site,lang,moduleList || !words(page.title) ? undefined : page,!!preview),
+    channels:await publicChannels(payload,site,lang,moduleList || !hasVisiblePublicationText(page.title) ? undefined : page,!!preview,
+      req ? {req,revisions:channels,media} : undefined),
     contact: { phone:words(brand.contact?.phone), email:words(brand.contact?.email),
       address:words(brand.contact?.address), hours:words(brand.contact?.workHours) },
     footerText:publicCopyright(brand.footer?.copyright),
   }
-  const missing = !moduleList && lang === 'en' && !words(page.title)
-  const base = {
-    overrideAccess:false, context:{publicSiteScope:site.id}, locale:lang,
-    fallbackLocale:false, draft:false, depth:0,
-  } as const
+  const missing = !moduleList && lang === 'en' && !hasVisiblePublicationText(page.title)
   const permitted: Where = { and: [{site:{equals:site.id}},{_status:{equals:'published'}}] }
   const plan = planLayout({ layout: missing ? [] : page.layout ?? [], pageRole:page.pageRole, locale:lang,
     leadMode:page.leadMode ?? 'auto', enabledModules })
@@ -148,13 +215,16 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const navigation = records(brand.navigation)
   const contactPages = new Set<number>()
   for (const item of navigation) {
-    collect(references,item.pageId)
-    for (const child of records(item.children)) collect(references,child.pageId)
+    if (!words(item.label)) continue
+    if (item.targetKind === 'page') collect(references,item.pageId)
+    for (const child of records(item.children)) {
+      if (child.targetKind === 'page' && words(child.label)) collect(references,child.pageId)
+    }
   }
-  let listPages = false
+  const listLimits:Record<string,number> = Object.create(null)
   for (const b of plan.blocks) {
     const f = b.fields
-    const selected = selectedImages(f, lang)
+    const selected = plan.finder && b.key === plan.leadKey ? [] : selectedImages(f, lang)
     if (selected.length) selections.set(b.key, selected)
     for (const choice of selected) {
       for (const view of [choice.desk, choice.tablet, choice.phone]) {
@@ -164,28 +234,87 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     }
     if (b.type === 'intro' && b.variant !== 'locations') collect(references,f.targetPageId)
     if (b.type === 'contentList') {
-      if (f.source === 'pages') listPages = true
-      if (f.source === 'manual') for (const row of records(f.items)) collect(references,row.pageId)
+      const source = words(f.source)
+      listLimits[source] = Math.max(listLimits[source] ?? 0,Number(f.limit))
+      if (f.source === 'manual') for (const row of records(f.items).slice(0,req ? Number(f.limit) : undefined)) {
+        collect(references,row.pageId)
+      }
     }
   }
-  // Preview rights extend to the signed page only. Linked pages and media are
-  // resolved as an anonymous visitor, including when previewing a staging site.
+  // A link becomes live only through a visitor read. A separate, scoped lookup
+  // below may supply an authorized label, but never another page's draft URL.
   const targets = new Map<number,PortalItem>()
-  const media = new Map<number,ImageView>()
+  const views = new Map<number,ImageView>()
   const lists: Record<string,PortalItem[]> = Object.create(null)
-  if (references.size || listPages) {
-    const {docs} = await payload.find({...base,collection:'pages',
-      where:{and:[permitted,...(listPages ? [] : [{id:{in:[...references]}}])]},
-      limit:0,pagination:false,sort:'id',select:{site:true,slug:true,isHome:true,pageRole:true,title:true,_status:true}})
+  const pageLimit = listLimits.pages ?? 0
+  const pageSelect = {site:true,slug:true,isHome:true,pageRole:true,title:true,_status:true,updatedAt:true} as const
+  let publicHome = !req
+  if (visitor && (req || references.size || pageLimit)) {
+    const requested:Where[] = []
+    if (references.size) requested.push({id:{in:[...references]}})
+    if (req) requested.push({isHome:{equals:true}})
+    const {docs} = await payload.find({...anonymous(),...base,collection:'pages',
+      where:pageLimit ? permitted : {and:[permitted,{or:requested}]},
+      limit:0,pagination:false,sort:'id',select:pageSelect})
+    lists.pages = []
     for (const doc of docs) {
-      if (num(doc.site) !== site.id || doc._status !== 'published' || !words(doc.title) ||
-          (doc.pageRole === 'home') !== !!doc.isHome || !pageRouteEnabled(site,doc.slug,!!doc.isHome)) continue
-      targets.set(doc.id,{title:doc.title,href:href(doc.isHome?'':'/'+encodeRouteSlug(doc.slug))})
+      if (num(doc.site) !== site.id || doc._status !== 'published' || !hasVisiblePublicationText(doc.title) ||
+          (doc.pageRole === 'home') !== !!doc.isHome || !pageRouteEnabled(site,doc.slug,!!doc.isHome) ||
+          !pageRouteEnabled(visitor,doc.slug,!!doc.isHome)) continue
+      const inList = doc.id !== page.id && lists.pages.length < pageLimit
+      if (!inList && !references.has(doc.id) && !doc.isHome) continue
+      const target = {title:doc.title,href:href(doc.isHome?'':'/'+encodeRouteSlug(doc.slug))}
+      if (doc.isHome) publicHome = true
+      if (inList) lists.pages.push(target)
+      targets.set(doc.id,target)
       if (doc.pageRole === 'contact') contactPages.add(doc.id)
+      if (req) {
+        references.add(doc.id)
+        referencesUsed.push(['page',doc.id,doc.updatedAt])
+      }
     }
-    lists.pages = [...targets].filter(([id]) => id !== page.id).map(([,item])=>item)
   }
-  if (images.size) {
+  if (req) {
+    // Before first publication a pages index can only draw from this language's
+    // authorized first-release set. On a live site the index stays public.
+    const firstIndex = !visitor && site.siteStatus === 'staging' && pageLimit > 0
+    const allowed = [...references].filter(id => canReadPage(req.user,site.id,id,lang))
+    const candidates:Where[] = []
+    if (allowed.length) candidates.push({id:{in:allowed}})
+    if (!publicHome) candidates.push({isHome:{equals:true}})
+    if (firstIndex || candidates.length) {
+      const {docs} = await payload.find({...scoped(req,lang),collection:'pages',draft:true,
+        where:{and:[{site:{equals:site.id}},...(firstIndex ? [] : [{or:candidates}])]},
+        limit:0,pagination:false,sort:'id',select:pageSelect})
+      const index:PortalItem[] = []
+      for (const doc of docs) {
+        if (num(doc.site) !== site.id || !canReadPage(req.user,site.id,doc.id,lang)) continue
+        const visible = hasVisiblePublicationText(doc.title) && (doc.pageRole === 'home') === !!doc.isHome &&
+          pageRouteEnabled(site,doc.slug,!!doc.isHome)
+        const inList = visible && firstIndex && doc.id !== page.id && index.length < pageLimit
+        if (!inList && !references.has(doc.id) && !doc.isHome) continue
+        if (doc.id !== page.id) pageRevisions['page/' + doc.id] = await getRevision(req,'page',doc.id)
+        if (!visible || targets.has(doc.id)) continue
+        const disabled = {title:doc.title,disabledReason}
+        if (inList) index.push(disabled)
+        if (doc.pageRole === 'contact') contactPages.add(doc.id)
+        targets.set(doc.id,disabled)
+        referencesUsed.push(['unpublished',doc.id,doc.updatedAt])
+      }
+      if (firstIndex) lists.pages = index
+    }
+  }
+  const imageView = (image:SiteImageChoice) => ({
+    src:image.src,alt:image.alt,...dimensions(image.width,image.height),
+  })
+  const selectedMedia = req ? await readSiteImageMap(req,String(site.id),lang,images) : undefined
+  if (selectedMedia) {
+    // Report untranslated images before narrowing the file capability to the
+    // views that actually pass alt-text and placement checks.
+    imageLanguageIssues.push(...imageIssues(records(page.layout),selectedMedia,lang)
+      .filter(issue => issue.code === 'MISSING_TRANSLATION'))
+    for (const [id,image] of selectedMedia) views.set(id,imageView(image))
+  } else if (images.size) {
     const {docs} = await payload.find({...base, context:{...base.context,...photoProjection},
       collection:'media',where:{id:{in:[...images]}},limit:0,pagination:false,select:siteImageSelect})
     const project = async (file: typeof docs[number]) => {
@@ -194,7 +323,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       if (!candidate) return
       try {
         const image = await availableSiteImage(privateMediaDir(), candidate)
-        if (image) media.set(file.id, { src: image.src, alt: image.alt, ...dimensions(image.width, image.height) })
+        if (image) views.set(file.id,imageView(image))
       } catch {
         // Missing or unreadable originals leave this placement in its text state.
       }
@@ -202,70 +331,119 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     // Each file is checked against its recorded digest once per request.
     for (let i = 0; i < docs.length; i += 8) await Promise.all(docs.slice(i, i + 8).map(project))
   }
-  if (plan.blocks.some(b => (b.type === 'contentList' && b.fields.source === 'products') || b.type === 'featuredProducts') && enabledModules.products) {
-    const {docs} = await payload.find({...base,collection:'products',where:permitted,sort:['name','id'],limit:12,
-      select:{site:true,slug:true,name:true,summary:true,_status:true}})
-    lists.products = docs.flatMap(p => num(p.site) === site.id && p._status==='published' && validSlug(p.slug) && words(p.name)
-      ? [{title:p.name,summary:words(p.summary),href:href('/products/'+p.slug)}] : [])
+  // A staging site may already have independently approved products/posts.
+  // Keep the same published filter and ordering; never draw from queue drafts.
+  function listScope(collection:'products'|'posts') {
+    if (visitor) return {...anonymous(),...base}
+    if (!req || site.siteStatus === 'paused' ||
+        !scopes(req.user,'read',collection).some(g => g.site === site.id && (!g.locale || g.locale === lang))) return
+    return {...scoped(req,lang),draft:false as const}
+  }
+  const products = listLimits.products && enabledModules.products ? listScope('products') : undefined
+  if (products) {
+    const {docs} = await payload.find({...products,collection:'products',where:permitted,sort:['name','id'],limit:12,
+      select:{site:true,slug:true,name:true,summary:true,_status:true,updatedAt:true}})
+    lists.products = docs.filter(p => num(p.site) === site.id && p._status==='published' && validSlug(p.slug) && words(p.name) &&
+      (visitor || req && can(req.user,'read',site.id,'products',p.id,lang)))
+      .slice(0,listLimits.products).map(p => {
+        if (req) referencesUsed.push(['product',p.id,p.updatedAt])
+        return {title:p.name,summary:words(p.summary),...(visitor ? {href:href('/products/'+p.slug)} : {disabledReason})}
+      })
   }
   for (const topic of ['news','procurement'] as const) {
-    if (!enabledModules[topic] || !plan.dependencies.includes(topic)) continue
+    if (!enabledModules[topic] || !listLimits[topic]) continue
+    const posts = listScope('posts')
+    if (!posts) continue
     const categories = topic === 'news' ? ['company_news','industry_news'] : ['procurement','disclosure']
-    const {docs} = await payload.find({...base,collection:'posts',where:{and:[permitted,{category:{in:categories}}]},
-      sort:['-publishedAt','-id'],limit:12,select:{site:true,slug:true,title:true,summary:true,publishedAt:true,category:true,_status:true}})
-    lists[topic] = docs.flatMap(post => num(post.site)===site.id && post._status==='published' &&
-      categories.includes(post.category) && validSlug(post.slug) && words(post.title)
-      ? [{title:post.title,summary:words(post.summary),date:post.publishedAt,href:href('/news/'+post.slug)}] : [])
+    const {docs} = await payload.find({...posts,collection:'posts',where:{and:[permitted,{category:{in:categories}}]},
+      sort:['-publishedAt','-id'],limit:12,select:{site:true,slug:true,title:true,summary:true,publishedAt:true,category:true,_status:true,updatedAt:true}})
+    lists[topic] = docs.filter(post => num(post.site)===site.id && post._status==='published' &&
+      categories.includes(post.category) && validSlug(post.slug) && words(post.title) &&
+      (visitor || req && can(req.user,'read',site.id,'posts',post.id,lang)))
+      .slice(0,listLimits[topic]).map(post => {
+        if (req) referencesUsed.push([topic,post.id,post.updatedAt])
+        return {title:post.title,summary:words(post.summary),date:post.publishedAt,
+          ...(visitor ? {href:href('/news/'+post.slug)} : {disabledReason})}
+      })
+  }
+  function action(id:number,label?:string): PortalMenu | undefined {
+    if (!positiveId(id)) return req && label ? {label,href:'',disabledReason} : undefined
+    const target = targets.get(id)
+    if (target?.href) return { label:label || target.title,href:target.href }
+    if (req) return { label:label || target?.title || (lang === 'en' ? 'Linked page' : '目标页面'),
+      href:'',disabledReason }
   }
   function link(item: Row): PortalMenu[] {
     const label = words(item.label)
     if (!label) return []
     if (item.targetKind === 'page') {
-      const target = targets.get(num(item.pageId))
-      return target?.href ? [{label,href:target.href,current:num(item.pageId)===page.id,
-        ...(contactPages.has(num(item.pageId)) && { contact:true })}] : []
+      const id = num(item.pageId)
+      const target = action(id,label)
+      return target ? [{...target,current:id===page.id,...(contactPages.has(id) && { contact:true })}] : []
     }
     if (item.targetKind === 'module') {
       const name = words(item.href).replace(/^\//,'')
-      if (Object.hasOwn(dedicated,name) && routeEnabled(site,name)) return [{label,href:href('/'+name),current:moduleList && name===path}]
+      if (Object.hasOwn(dedicated,name) && routeEnabled(site,name)) {
+        if (req && (!visitor || !routeEnabled(visitor,name))) return [{label,href:'',disabledReason}]
+        return [{label,href:href('/'+name),current:moduleList && name===path}]
+      }
     }
     return []
   }
   const menu = navigation.flatMap(n => link(n).map(row=>({...row,children:records(n.children).flatMap(link)})))
   // The directory uses the same published target projection as the header,
   // including localized labels, renamed paths and disabled-module filtering.
-  const chrome = { ...shell,navigation:menu,footerLinks:menu }
-  if (missing) return {
+  const chrome = { ...shell,navigation:menu,footerLinks:menu,
+    home:publicHome ? href('') : '', ...(!publicHome && {homeDisabledReason:disabledReason}) }
+  if (missing) return result({
     lang,site:chrome,page:{ pageRole:page.pageRole,title:'',layout:[],
-      state:'missing-translation',back:{ label:'查看中文版',href:root+currentPath } },
-  }
+      state:'missing-translation',back:req ? {label:'查看中文版',href:'',disabledReason:'请在工作室重新打开中文预览。'}
+        : { label:'查看中文版',href:root+currentPath } },
+  })
+  const used = new Set<number>()
   const bindings: Record<string,BlockBinding> = Object.create(null)
   const layout = plan.blocks.map(b => {
     const f = b.fields
     const out: BlockBinding = {}
     for (const selected of selections.get(b.key) ?? []) {
-      const image = placedImage(selected, media)
+      const image = placedImage(selected,views,used)
       if (selected.location) {
         const { key, title, target } = selected.location
-        const dest = target && targets.get(target)
         out.locations = { ...out.locations, [key]: { title, image,
-          action: dest && dest.href ? { label: title, href: dest.href } : undefined } }
+          action:target ? action(target,title) : undefined } }
       } else if (image) out.image = image
     }
-    const target = b.type==='intro' && b.variant !== 'locations' ? targets.get(num(f.targetPageId)) : undefined
-    if (target?.href) out.action = {label:target.title,href:target.href}
+    if (b.type === 'intro' && b.variant !== 'locations' && f.targetPageId != null) {
+      out.action = action(num(f.targetPageId))
+    }
     if (b.type === 'contentList') {
       const items = f.source === 'manual' ? records(f.items).flatMap(item => {
-        const dest = targets.get(num(item.pageId))
-        return dest?.href ? [{title:words(item.label) || dest.title,href:dest.href}] : []
+        const dest = action(num(item.pageId),words(item.label))
+        return dest ? [{title:dest.label,href:dest.href,disabledReason:dest.disabledReason}] : []
       }) : lists[words(f.source)] ?? []
       out.items = items.slice(0,Number(f.limit))
+      if (req && !out.items.length && !visitor && f.source !== 'manual') out.directory = {
+        message:lang === 'en' ? 'No public items are available yet.' : '当前列表尚无可公开访问的内容。',
+      }
     }
     bindings[b.key] = out
     return fields(f)
   })
+  // Missing alt text, suppressed views, hidden blocks and unused overrides
+  // must not confer access to their files, even for a valid preview token.
+  for (const id of used) {
+    const choice = selectedMedia?.get(id)
+    if (choice) media.set(id,choice)
+  }
+  for (const [id,image] of [...media].sort(([a],[b]) => a-b)) {
+    referencesUsed.push(['media',id,image.revision,image.license,image.expiresAt])
+  }
   const alternateLanguage = lang === 'zh' ? 'en' : 'zh'
   let alternate: PortalMenu | undefined
+  if (req && enabledModules.bilingual) {
+    alternate = {label:lang === 'zh' ? 'English' : '中文',href:'',
+      disabledReason:lang === 'en' ? 'Switch languages in the studio to open a new preview.' : '请在工作室切换语言并重新获取预览。'}
+  }
   if (!preview && enabledModules.bilingual) {
     const translated = moduleList ? null : await getSitePage(site.id,path,alternateLanguage,undefined,slug,true)
     const ready = (!strictModule && alternateLanguage === 'zh') || await publishedBrand(alternateLanguage)
@@ -274,7 +452,11 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         href:root+currentPath+(lang==='zh'?'?lang=en':'')}
     }
   }
-  return {lang,site:{...chrome,alternate},
+  const finder = req && plan.finder
+    ? { action:'',label:lang === 'en' ? 'Product or grade' : '产品名称或牌号',
+        disabledReason:!visitor?.enabledModules?.products ? disabledReason :
+          lang === 'en' ? 'Search is unavailable in read-only preview.' : '只读预览不可提交查询。' } : undefined
+  return result({lang,site:{...chrome,alternate},
     page:{title:words(page.title),pageRole:page.pageRole,leadMode:page.leadMode??'auto',layout,
-      description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings}
+      ...(finder && {finder}),description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings})
 }

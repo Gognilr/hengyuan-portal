@@ -12,7 +12,7 @@ import { directoryVisible, isLegacySite } from './legacy'
 import { studioContext } from './reader'
 import { database } from './store'
 import { themeLabel, type WorkbenchPage, type WorkbenchQuery, type WorkbenchSite } from './workbench-contract'
-import { publicDestinations, workbenchCovers } from './workbench-cover'
+import { publicDestinations, workbenchCovers, workbenchThumbnail } from './workbench-cover'
 import { readMarks } from './workbench-marks'
 import { channelFlags } from './channel-access'
 
@@ -215,7 +215,8 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
   const visible = matches.slice((page - 1) * query.size, page * query.size)
   if (!query.state) destinations = await publicDestinations(req, visible.map(row => row.live))
   if (!query.draft) await includeContentDrafts(new Set(visible.map(row => row.id)))
-  const covers = await workbenchCovers(req, visible.filter(row => destinations.has(row.id)).map(row => row.live))
+  const covers = await workbenchCovers(req, visible.filter(row => destinations.has(row.id) &&
+    row.live.designVersion !== 'v1').map(row => row.live))
   const sites: WorkbenchSite[] = []
   const grants = accountPolicy(req.user).grants.filter(g => active(g))
   for (const entry of visible) {
@@ -228,17 +229,22 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
         can(req.user, 'publish', id, 'sites') || can(req.user, 'restore', id, 'sites'))
     const context = studio ? await studioContext(req, { ...site }, { ...live }, channels.get(id)) : undefined
     const published = destinations.has(id)
+    const preferred = query.locale || position?.locale
+    const previewLocale = preferred && scopes(req.user,'preview','pages').some(grant =>
+      grant.site === id && (!grant.locale || grant.locale === preferred)) ? preferred : locale(context?.previewLocale)
+    const thumbnail = context?.permissions.preview && previewLocale && pageCount && site.slug === live.slug
+      ? await workbenchThumbnail(req,site,previewLocale,position) : undefined
     const duties = new Set(grants.filter(g => g.site === id).map(g => dutyLabels[g.duty]))
     sites.push({
       id: String(id), name, shortName: words(site.shortName) || undefined, slug: words(live.slug),
       enterpriseId: owner?.id, enterpriseName: owner?.name, themeLabel: themeLabel(site.theme),
       state: state(entry), published, listed: published && directoryVisible(live), locales, updatedAt,
       favorite: mark?.favorite ?? false, favoriteVersion: mark?.favoriteVersion ?? 0,
-      position: studio ? position : undefined, cover: covers.get(id), hasDrafts: drafts.has(id),
+      position: studio ? position : undefined, cover: covers.get(id), thumbnail, hasDrafts: drafts.has(id),
       pageCount, productCount,
       studio, revision: context?.revision, draftListed: context?.draftListed,
       directoryGroupChange: context?.directoryGroupChange, readLocale: locale(context?.readLocale),
-      previewLocale: locale(context?.previewLocale), permissionLabel: [...duties].join(' · ') || '只读',
+      previewLocale, permissionLabel: [...duties].join(' · ') || '只读',
       permissions: context ? {
         ...context.permissions,
         first: context.permissions.first && live.siteStatus === 'staging' &&

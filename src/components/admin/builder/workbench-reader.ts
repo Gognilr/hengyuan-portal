@@ -1,4 +1,5 @@
-import { readableSegment } from '../../../lib/site/routes'
+import { readablePageSlug, readableSegment } from '../../../lib/site/routes'
+import { parsePreview } from './DraftPreview'
 import type { WorkbenchPage, WorkbenchQuery, WorkbenchSite, WorkPosition, WorkRecord } from '../../../lib/builder/workbench-contract'
 import type { BuilderTransport } from './contracts'
 import { AccessChanged } from './reader'
@@ -30,6 +31,18 @@ function site(item: unknown): item is WorkbenchSite {
   if (item.position !== undefined && (!item.studio || !position(item.position) || !item.locales.includes(item.position.locale))) return false
   if (item.studio && (!isRevision(item.revision) || !readableSegment(item.slug))) return false
   const p = item.permissions
+  if (item.thumbnail !== undefined) {
+    const entry = item.thumbnail
+    if (!item.studio || !p.preview || !isRevision(item.revision) || !isObject(entry) ||
+        !numericId(entry.pageId) || !readablePageSlug(entry.slug,entry.slug === 'home') ||
+        (entry.locale !== 'zh' && entry.locale !== 'en') || entry.locale !== item.previewLocale ||
+        !isObject(entry.revisionSet)) return false
+    const revision = entry.revisionSet['page/' + entry.pageId]
+    if (!isRevision(revision) || !parsePreview({ ...entry,previewPath:entry.path,issues:[] }, {
+      siteId:item.id,siteRevision:item.revision,pageId:entry.pageId,baseRevision:revision,
+      slug:item.slug,page:entry.slug,locale:entry.locale,
+    })) return false
+  }
   return ['edit', 'preview', 'configure', 'singlePage', 'publish', 'history', 'upload', 'copy']
     .every(key => typeof p[key] === 'boolean') &&
     [p.links,p.accounts].every(v => v === undefined || typeof v === 'boolean') &&

@@ -9,7 +9,7 @@ import { Comparison } from './Comparison'
 import { Directory, SearchForm } from './Directory'
 import { OfficialAccounts } from './FooterChannels'
 import channelStyles from './FooterChannels.module.css'
-import { isPublicPath, RouteLink, validLink } from './links'
+import { isImagePath, RouteLink, validLink, visibleLink } from './links'
 import { SiteSearch } from './SiteSearch'
 import { validSearchScope } from './search-model'
 
@@ -25,13 +25,14 @@ export function PortalFrame({ lang, site, children, imageLead = false }: {
 }) {
   const design = resolveDesign(site)
   if (design.kind !== 'v1') return null
-  const tools = site.enabledModules?.bilingual === true && validLink(site.alternate) ? [site.alternate] : []
+  const tools = site.enabledModules?.bilingual === true && visibleLink(site.alternate) ? [site.alternate] : []
   const scope = site.searchScope
   const search = site.enabledModules?.search === true && validSearchScope(scope) &&
     site.home === '/sites/' + scope + (lang === 'en' ? '?lang=en' : '')
     ? <SiteSearch scope={scope} lang={lang} /> : undefined
   return <SiteFrame design={design} lang={lang} portal name={site.name} shortName={site.shortName ?? undefined}
-    imageLead={imageLead} identity={site.identity} home={site.home} navigation={site.navigation}
+    imageLead={imageLead} identity={site.identity} home={site.home} homeDisabledReason={site.homeDisabledReason}
+    navigation={site.navigation}
     footerLinks={site.footerLinks} registration={site.registration} filingPending={site.filingPending} contact={site.contact}
     channels={site.channels}
     footerText={site.footerText} tools={tools} searchControl={search}>{children}</SiteFrame>
@@ -47,7 +48,7 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children 
   if (resolved.kind !== 'v1') return null
   const design = resolved
   const en = lang === 'en'
-  const home = { label: en ? 'Home' : '首页', href: site.home }
+  const home = { label: en ? 'Home' : '首页', href: site.home, disabledReason:site.homeDisabledReason }
   if (page.state) return <PortalFrame lang={lang} site={site}>
     <div className="hyb-wrap hyp-status">
       <h1>{states[page.state][en ? 1 : 0]}</h1>
@@ -76,8 +77,8 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children 
     const firstStill = figures.find(block => {
       const image = bindingOf(block.key).image
       if (image && 'tablet' in image) return [image, image.tablet, image.phone].some(view =>
-        isPublicPath(view?.src) && view.src.startsWith('/') && !!words(view.alt))
-      return isPublicPath(image?.src) && image.src.startsWith('/') && !!(words(block.fields.alt) || words(image.alt))
+        isImagePath(view?.src) && !!words(view.alt))
+      return isImagePath(image?.src) && !!(words(block.fields.alt) || words(image.alt))
     })
     if (firstStill) {
       galleryLength = figures.length
@@ -124,10 +125,10 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children 
     </nav>}
     {page.notice && <p role="status" className="hyb-wrap hyp-notice">{page.notice}</p>}
     {!hasLead && <header className="hyb-wrap hyp-title">
-      {page.eyebrow && <p className="hyp-eyebrow">{page.eyebrow}</p>}
-      <h1>{page.title || site.name}</h1>
+      {page.eyebrow && <p className="hyp-eyebrow" data-page-field="pageHero.eyebrow">{page.eyebrow}</p>}
+      <h1 data-page-field="title">{page.title || site.name}</h1>
       {(page.source || page.date) && <p className="hyp-meta">{[page.date, page.source].filter(Boolean).join(' · ')}</p>}
-      {page.description && <p>{page.description}</p>}
+      {page.description && <p data-page-field="pageHero.summary">{page.description}</p>}
       {finder && <SearchForm lang={lang} search={finder} />}
     </header>}
     {separateLead && renderBlock(first, 0)}

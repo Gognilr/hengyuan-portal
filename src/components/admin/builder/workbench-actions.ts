@@ -6,7 +6,8 @@ import type { SiteAction, WorkbenchSite } from './workbench-view'
 
 export type WorkAction = 'edit' | 'preview' | 'history' | 'appearance' | 'navigation' | 'settings' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts'
-export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition) => void
+export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
+  thumbnail?:WorkbenchSite['thumbnail']) => void
 
 export function actionsFor(site: WorkbenchSite, open: OpenWork) {
   const { id, studio, native, permissions: p, position, published, state } = site
@@ -19,11 +20,11 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
     add(key, label, () => window.location.assign(path))
   }
   if (studio && site.readLocale && site.pageCount) {
-    add('edit', p.edit ? '编辑页面' : '查看页面', () => open(id, 'edit', site.readLocale))
-    if (position && p.edit) add('resume', '继续编辑', () => open(id, 'edit', position.locale, position))
+    add('edit', p.edit ? '编辑页面' : '查看页面', () => open(id, 'edit', site.readLocale, undefined, site.thumbnail))
+    if (position && p.edit) add('resume', '继续编辑', () => open(id, 'edit', position.locale, position, site.thumbnail))
   }
   if (studio && p.preview && site.previewLocale && site.pageCount) {
-    add('preview', '预览草稿', () => open(id, 'preview', site.previewLocale))
+    add('preview', '预览草稿', () => open(id, 'preview', site.previewLocale, position, site.thumbnail))
   }
   if (published && readableSegment(site.slug)) {
     add('visit', '打开网站', () => window.open('/sites/' + encodeURIComponent(site.slug), '_blank', 'noopener,noreferrer'))
@@ -41,11 +42,12 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
   } else if (native.media) collection('images', '素材库', 'media')
   if (studio && p.history) add('history', '查看版本', () => open(id, 'history', site.readLocale))
   if (studio && state === 'staging' && !published && canPublish(site, 'first') && site.pageCount) {
-    add('first', '核对首次发布', () => open(id, 'first'))
+    add('first', '核对首次发布', () => open(id, 'first',undefined,undefined,site.thumbnail))
   }
   if (studio && published && state === 'active') {
     if (position?.draft && canPublish(site, 'page', position.pageId)) {
-      add('page', '去发布中心', () => open(id, 'page', position.locale, position))
+      add('page', '去发布中心', () => open(id, 'page', position.locale, position,
+        site.thumbnail?.pageId === position.pageId && site.thumbnail.locale === position.locale ? site.thumbnail : undefined))
     }
     if (p.publish) add('publishAppearance', '核对外观发布', () => open(id, 'publishAppearance'))
   }

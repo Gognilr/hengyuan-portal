@@ -1,13 +1,15 @@
 'use client'
 
-import React, { useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ShieldCheck } from 'lucide-react'
 import {
   canPublish, language, type BuilderAccess, type Issue, type PageTarget,
+  type Locale, type PageSummary,
   type PublicationReceipt, type PublishScope, type SelectedTarget, type SiteContext,
 } from './contracts'
 import { api, failure, isObject, isRevision, issuesOf, numericId, publicationReceipt, requestKey, targetKey } from './transport'
 import { PublicationRecovery } from './PublicationRecovery'
+import { CandidateComparison, type CheckedPage } from './CandidateComparison'
 import { pendingRelease, sameRelease, type PublicationAttempt } from './publication-journal'
 import type { ImageImpact } from '../../../lib/builder/image-release'
 import { devices, scopes } from '../../../lib/builder/image-slots'
@@ -19,6 +21,9 @@ export type PublishProps = BuilderAccess & {
   /** All stored drafts selected for first publication, or one page / appearance. */
   scope: PublishScope
   targets: SelectedTarget[]
+  pages?:PageSummary[]
+  candidateId?:string
+  onEdit?:(pageId:string,locale:Locale) => void
   dirty: boolean
   onLocate?: (issue: Issue) => void
   describeIssue?: (issue: Issue) => IssueDestination
@@ -28,6 +33,29 @@ export type PublishProps = BuilderAccess & {
 }
 
 const names = { first: '首次发布', page: '发布此页', appearance: '仅发布外观' }
+function readCandidates(input:unknown,site:SiteContext,targets:SelectedTarget[],versions:Record<string,unknown>) {
+  if (!Array.isArray(input)) return
+  const seen = new Set<string>()
+  const rows: CheckedPage[] = []
+  for (const item of input) {
+    if (!isObject(item) || !numericId(item.pageId) || (item.locale !== 'zh' && item.locale !== 'en') ||
+        !site.locales.includes(item.locale) || !targets.some(t => t.kind === 'page' && t.id === item.pageId) ||
+        typeof item.candidateId !== 'string' || !/^[a-f0-9]{64}$/.test(item.candidateId) ||
+        !isObject(item.revisionSet) || !Object.values(item.revisionSet).every(isRevision) ||
+        item.revisionSet['page/' + item.pageId] !== versions['page/' + item.pageId] ||
+        item.revisionSet['site/' + site.id] !== site.revision || !Array.isArray(item.changes) ||
+        !item.changes.every(row => isObject(row) && typeof row.label === 'string' &&
+          typeof row.before === 'string' && typeof row.after === 'string')) return
+    const key = 'candidate/' + item.pageId + ':' + item.locale
+    if (seen.has(key) || versions[key + ':' + item.candidateId] !== 1) return
+    seen.add(key)
+    rows.push({pageId:item.pageId,locale:item.locale,candidateId:item.candidateId,
+      revisionSet:item.revisionSet as Record<string,number>,changes:item.changes})
+  }
+  if (seen.size !== targets.filter(t => t.kind === 'page').length * site.locales.length ||
+      seen.size !== Object.keys(versions).filter(k => k.startsWith('candidate/')).length) return
+  return rows
+}
 const deviceLabel = {common:'通用',desk:'电脑',tablet:'平板',phone:'手机'}
 function validView(value:unknown) {
   return value === null || isObject(value) && isRevision(value.media) &&
@@ -82,6 +110,14 @@ function Publication(props: PublishProps) {
   const [confirmed, setConfirmed] = useState(false)
   const [dialog, setDialog] = useState(false)
   const [checked, setChecked] = useState<Record<string, number>>()
+  const [candidates,setCandidates] = useState<CheckedPage[]>([])
+  const [selection,setSelection] = useState(0)
+  const active = candidates[selection]
+  const selectedPage = props.pages?.find(page => page.id === active?.pageId)
+  const changed = useCallback(() => {
+    setChecked(undefined); setDialog(false); setConfirmed(false); setCandidates([]); setImpacts([])
+    setMessage('预览依赖已变化，请重新读取页面并检查本次发布。')
+  },[])
   const [impacts,setImpacts] = useState<ImageImpact[]>([])
   const [affected,setAffected] = useState(site.locales)
   const [recovery, setRecovery] = useState<PublicationAttempt | undefined>(() => journal?.forSite(site.id))
@@ -102,22 +138,26 @@ function Publication(props: PublishProps) {
       return
     }
     setChecked(undefined); setIssues([]); setConfirmed(false); setMessage(''); setImpacts([]); setAffected(site.locales)
-    const reply = await run({ method: 'POST', path: root + '/check', body: data }, false, 15_000)
+    setCandidates([]); setSelection(0)
+    const reply = await run({ method: 'POST', path: root + '/check',
+      body: { ...data,...(props.candidateId && {candidateId:props.candidateId}) } }, false, 15_000)
     if (!reply) return
     const found = issuesOf(reply.body)
     setIssues(found ?? [])
     if (reply.status !== 200 || !isObject(reply.body) || !found) { setMessage(failure(reply)); return }
     const revisions = reply.body.revisionSet
     const stamp = isObject(revisions) && Object.keys(revisions).find(key => /^photo\/[a-f0-9]{64}$/.test(key))
+    const render = isObject(revisions) && Object.keys(revisions).find(key => /^render\/[a-f0-9]{64}$/.test(key))
     if (!isObject(revisions) || !Object.entries(revisions).every(([key,value]) => isRevision(value) &&
-        (targets.some(t => targetKey(t) === key) || !!stamp && (key === stamp ||
+        (targets.some(t => targetKey(t) === key) || !!render && (key === render ||
+          /^candidate\/[1-9]\d*:(zh|en):[a-f0-9]{64}$/.test(key)) || !!stamp && (key === stamp ||
           /^(placement|asset|license|link)\/[a-z0-9.:-]+$/.test(key)))) ||
       !targets.every(t => revisions[targetKey(t)] === t.revision)) {
       setIssues([])
       setMessage('检查结果与当前版本不一致。请重新载入变更，再执行检查。')
       return
     }
-    if (retry && retry.imageCheck !== (stamp || undefined)) {
+    if (retry && (retry.imageCheck !== (stamp || undefined) || retry.renderCheck !== (render || undefined))) {
       setRetry(undefined); setRecovery(retry)
       return
     }
@@ -135,6 +175,16 @@ function Publication(props: PublishProps) {
       setMessage('检查未通过。草稿仍保留，修正后请重新检查。')
       return
     }
+    if (scope !== 'appearance') {
+      const rows = render && readCandidates(reply.body.candidates,site,targets,revisions)
+      if (!rows || !rows.length) { changed(); return }
+      if (props.candidateId) {
+        const selected = rows.findIndex(row => row.candidateId === props.candidateId)
+        if (selected < 0) { changed(); return }
+        setSelection(selected)
+      }
+      setCandidates(rows)
+    }
     setChecked(revisions as Record<string, number>)
   }
   async function publish() {
@@ -142,7 +192,8 @@ function Publication(props: PublishProps) {
     const controller = new AbortController()
     lock.current = controller
     setSending(true)
-    const entry = retry ?? pendingRelease(site, scope, targets, requestKey(),Object.keys(checked).find(key => key.startsWith('photo/')))
+    const entry = retry ?? pendingRelease(site, scope, targets, requestKey(),
+      Object.keys(checked).find(key => key.startsWith('photo/')),Object.keys(checked).find(key => key.startsWith('render/')))
     try {
       const saved = await journal?.save(entry, controller.signal, site)
       if (controller.signal.aborted) return
@@ -213,6 +264,21 @@ function Publication(props: PublishProps) {
           </li>)}
         </ul>
         {dirty && <Notice tone="warning">还有未保存的输入。请先保存草稿。</Notice>}
+        {checked && active && selectedPage && <section aria-label="页面版本对照">
+          <div className={s.split}>
+            {candidates.length > 1 && <select aria-label="选择核对页面与语言" disabled={busy}
+              value={selection} onChange={event => setSelection(Number(event.target.value))}>
+              {candidates.map((item,index) => <option key={item.candidateId} value={index}>
+                {targets.find(t => t.kind === 'page' && t.id === item.pageId)?.name} · {language(item.locale)}
+              </option>)}
+            </select>}
+            <small data-candidate-id={active.candidateId}>候选版本 {active.candidateId.slice(0,12)}</small>
+          </div>
+          <CandidateComparison key={active.candidateId} request={props.request} session={props.session} site={site}
+            checked={active} page={selectedPage} onStale={changed}
+            onEdit={!busy && props.onEdit && selectedPage.permissions?.edit && selectedPage.permissions.readLocales.includes(active.locale)
+              ? () => props.onEdit?.(active.pageId,active.locale) : undefined} />
+        </section>}
         {!!impacts.length && <section aria-label="图位变更">
           <h3>图位变更 · {affected.map(language).join('、')}</h3>
           <ul className={s.summaryRows}>{impacts.map(item => <li

@@ -40,6 +40,10 @@ export type WorkbenchSite = SiteRow & {
   enterpriseName?: string
   themeLabel: string
   cover?: string
+  thumbnail?: {
+    pageId:string; slug:string; locale:'zh'|'en'; path:string; expiresAt:string
+    candidateId:string; revisionSet:Record<string,number>
+  }
   revision?: number
   studio: boolean
   favorite: boolean

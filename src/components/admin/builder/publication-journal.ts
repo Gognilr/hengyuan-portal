@@ -10,6 +10,7 @@ export type PublicationAttempt = {
   scope: PublishScope
   locales: Locale[]
   imageCheck?: string
+  renderCheck?: string
   objects: Revision[]
   expires: number
 }
@@ -26,10 +27,10 @@ export type PublicationJournal = {
 }
 
 export function pendingRelease(
-  site: SiteContext, scope: PublishScope, targets: Revision[], requestId: string, imageCheck?: string,
+  site: SiteContext, scope: PublishScope, targets: Revision[], requestId: string, imageCheck?: string, renderCheck?:string,
 ): PublicationAttempt {
   return {
-    siteId: site.id, requestId, scope, locales: [...site.locales], ...(imageCheck && {imageCheck}),
+    siteId: site.id, requestId, scope, locales: [...site.locales], ...(imageCheck && {imageCheck}), ...(renderCheck && {renderCheck}),
     objects: targets.map(({ kind, id, revision }) => ({ kind, id, revision })),
     expires: Date.now() + lifetime,
   }
@@ -47,6 +48,7 @@ function permitted(value: unknown, site: SiteContext, now: number): value is Pub
       !isRevision(value.expires) || value.expires <= now || value.expires > now + lifetime ||
       typeof value.requestId !== 'string' || !/^[a-f0-9]{32}$/.test(value.requestId) ||
       value.imageCheck !== undefined && (typeof value.imageCheck !== 'string' || !/^photo\/[a-f0-9]{64}$/.test(value.imageCheck)) ||
+      value.renderCheck !== undefined && (typeof value.renderCheck !== 'string' || !/^render\/[a-f0-9]{64}$/.test(value.renderCheck)) ||
       !Array.isArray(value.locales) || value.locales[0] !== 'zh' ||
       !(value.locales.length === 1 || value.locales.length === 2 && value.locales[1] === 'en') ||
       !Array.isArray(value.objects) || !value.objects.length || value.objects.length > 25) return false

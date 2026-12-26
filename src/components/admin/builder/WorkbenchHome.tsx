@@ -7,6 +7,7 @@ import {
   Plus, Search, Send, ShieldCheck, SlidersHorizontal, SquarePen, Star, Upload, X,
 } from 'lucide-react'
 import { language } from './contracts'
+import { PageThumbnail } from './PageThumbnail'
 import { Dialog } from './ui'
 import type { SiteAction, WorkbenchQuery, WorkbenchSite, WorkbenchView } from './workbench-view'
 import studio from './studio.module.css'
@@ -173,6 +174,11 @@ function CommonTasks({ view, site, actions, mobile = false }: {
 
 function SiteCover({ site, compact = false }: { site: WorkbenchSite; compact?: boolean }) {
   const [failed, setFailed] = useState(false)
+  if (site.thumbnail || (site.studio && site.published)) {
+    if (compact && site.position?.draft && site.position.pageId !== site.thumbnail?.pageId) return null
+    return <PageThumbnail key={site.thumbnail ? site.thumbnail.candidateId + site.thumbnail.expiresAt : site.id}
+      site={site} className={s.cover} />
+  }
   if (!site.cover || failed) return compact ? null : <div className={s.summary}>
     <b>{site.themeLabel}</b>
     {site.pageCount != null && <span>{site.pageCount} 个页面</span>}

@@ -2,7 +2,7 @@ import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { PayloadRequest } from 'payload'
 import { privateMediaDir } from '../../access/mediaStorage'
-import { positiveId } from '../../access/policy'
+import { can, positiveId } from '../../access/policy'
 import type { Site } from '../../payload-types'
 import { planLayout } from '../design/registry'
 import { record, records } from '../design/text'
@@ -13,9 +13,37 @@ import { resolveImage, slotsOf } from './image-slots'
 import { isLegacySite, usesComparison } from './legacy'
 import { availableSiteImage, siteImageCandidate, siteImageSelect } from './media-picker'
 import { hasVisiblePublicationText } from './publication-language'
+import { issuePagePreview } from './page-preview'
+import { CommandError, scoped, type Language } from './command-utils'
+import type { WorkbenchSite, WorkPosition } from './workbench-contract'
+import { pageRouteEnabled } from '../site/routes'
 
 type PublishedSite = Pick<Site, 'id' | 'designVersion' | 'theme' | 'themeVersion' | 'name' | 'slug' |
   'enabledModules' | 'updatedAt' | 'siteStatus' | '_status' | 'coverImageUrl'>
+
+// The current editing position wins over the home page only when it is
+// readable and previewable in this exact language. No other page's title,
+// bindings or grant is returned to the workbench.
+export async function workbenchThumbnail(req:PayloadRequest,site:PublishedSite,locale:Language,
+  position?:WorkPosition):Promise<WorkbenchSite['thumbnail']> {
+  const {docs} = await req.payload.find({ ...scoped(req,locale), collection:'pages', draft:true,
+    where:{site:{equals:site.id}}, sort:'id', pagination:false,limit:0,
+    select:{site:true,slug:true,pageRole:true,isHome:true} })
+  const allowed = docs.filter(page => page.site === site.id && can(req.user,'preview',site.id,'pages',page.id,locale) &&
+    can(req.user,'read',site.id,'pages',page.id,locale) && pageRouteEnabled(site,page.slug,!!page.isHome))
+  const row = allowed.find(p => position?.locale === locale && String(p.id) === position.pageId)
+    ?? allowed.find(p => p.slug === 'home' && p.isHome) ?? allowed[0]
+  if (!row) return
+  const pageId = String(row.id)
+  try {
+    const grant = await issuePagePreview(req,String(site.id),pageId,{locale},'thumbnail')
+    return { pageId,locale,slug:row.slug,path:grant.previewPath,expiresAt:grant.expiresAt,
+      candidateId:grant.candidateId,revisionSet:grant.revisionSet }
+  } catch (e) {
+    // An incompatible saved layout must not conceal the entire site card.
+    if (!(e instanceof CommandError) || !['INVALID_PLAN','STALE','NOT_FOUND'].includes(e.code)) throw e
+  }
+}
 
 // Keep the transaction, but never inherit editorial access, a preview or the
 // logged-in request's data loader when resolving a public destination.

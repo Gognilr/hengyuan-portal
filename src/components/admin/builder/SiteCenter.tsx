@@ -6,6 +6,7 @@ import {
   Ellipsis, ExternalLink, Eye, FilePenLine, Languages, LayoutGrid, List, Menu, Plus, Search, SlidersHorizontal, Star,
 } from 'lucide-react'
 import { language } from './contracts'
+import { PageThumbnail } from './PageThumbnail'
 import { enterpriseLabel } from './starter'
 import type { WorkbenchQuery, WorkbenchSite, WorkbenchView } from './workbench-view'
 import s from './site-center.module.css'
@@ -137,7 +138,9 @@ function SiteItem({ site, view }: { site: WorkbenchSite; view: WorkbenchView }) 
   const description = paused ? '暂停访问' : visible ? (site.listed ? '已加入目录' : '未加入目录') : '尚未公开'
   return <article className={s.grid + ' ' + s.item} aria-label={name}>
     <div className={s.site}>
-      {site.cover && site.cover !== missingCover && <figure>
+      {site.thumbnail || site.studio && site.published
+        ? <PageThumbnail site={site} key={site.thumbnail ? site.thumbnail.candidateId + site.thumbnail.expiresAt : site.id} />
+        : site.cover && site.cover !== missingCover && <figure>
         <img key={site.cover} src={site.cover} loading="lazy" alt="" onError={() => setMissingCover(site.cover)} />
       </figure>}
       <div className={s.identity}>

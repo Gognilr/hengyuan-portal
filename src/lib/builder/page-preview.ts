@@ -1,0 +1,149 @@
+import { createHmac } from 'node:crypto'
+import { createLocalReq, type PayloadRequest } from 'payload'
+import { currentAccount, type Actor } from '../../access/current'
+import { can } from '../../access/policy'
+import { issuePreview, previewLifetime, type PreviewTarget } from '../../access/preview'
+import { moduleEnabled } from '../../access/publicSite'
+import { records } from '../design/text'
+import { encodeRouteSlug, pageRouteEnabled, validSlug } from '../site/routes'
+import { publicBrand } from './brand-identity'
+import { canonical, fail, fields, id, language, positive, record, requireGrant, scoped,
+  type Language, type Obj } from './command-utils'
+import { publicFiling, previewFiling } from './filing'
+import { readImageRevisions, type SiteImageChoice } from './media-picker'
+import { addressKey, addresses, placementsOf } from './image-slots'
+import { imageIds, placementKey } from './page-images'
+import { builderSessionScope } from './session'
+import { firstPageLanguageIssues, hasVisiblePublicationText, siteLanguageIssues } from './publication-language'
+import { needsTranslationReview } from './offline/assist-command'
+import { getRevision, withPreviewRead } from './store'
+
+const stale = (): never => fail('STALE','/revisionSet','版本已变化，请重新检查')
+const order = ([a]: [number,unknown], [b]: [number,unknown]) => a - b
+
+/** Page publication uses the currently public shell. Only first launch and an
+ * English edition still being prepared have no such shell. Never preview an
+ * unrelated pending navigation release as if it accompanied a page edit. */
+export async function pageCandidate(req: PayloadRequest, siteId: string, pageId: string, locale: Language,
+  action: 'preview' | 'publish' = 'preview') {
+  requireGrant(req,siteId,'page',action,pageId,locale)
+  if (!can(req.user,'read',siteId,'pages',pageId,locale)) fail('DENIED')
+  const base = scoped(req,locale)
+  const siteVersion = (draft: boolean) => req.payload.findByID({ ...base, collection:'sites',
+    id:+siteId, draft, disableErrors:true })
+  const draft = await siteVersion(true)
+  const live = await siteVersion(false)
+  if (!draft || !live || draft.id !== +siteId || live.id !== draft.id ||
+      draft.designVersion !== 'v1' || live.designVersion !== 'v1') fail('NOT_FOUND')
+  if (locale === 'en' && !moduleEnabled(draft,'bilingual') &&
+      (action !== 'publish' || !moduleEnabled(live,'bilingual'))) fail('DENIED')
+  const opening = live._status !== 'published' || locale === 'en' && !moduleEnabled(live,'bilingual')
+  const site = opening ? draft : live
+  const page = await req.payload.findByID({ ...base, collection:'pages', id:+pageId,
+    draft:true, disableErrors:true })
+  if (!page || page.id !== +pageId || page.site !== site.id) fail('NOT_FOUND')
+  if (!validSlug(site.slug) || !pageRouteEnabled(site,page.slug,!!page.isHome) ||
+      (page.slug === 'home') !== !!page.isHome || (page.pageRole === 'home') !== !!page.isHome) fail('INVALID_PLAN')
+  const siteRevision = positive(await getRevision(req,'site',siteId))
+  const revision = positive(await getRevision(req,'page',pageId))
+  const brand = { req, media:new Map<number,SiteImageChoice>() }
+  const identity = await publicBrand(req.payload,{...site},brand)
+  const registration = opening ? await previewFiling(req.payload,site,brand)
+    : { pending:false, filing:await publicFiling(req.payload,site,brand) }
+  const { projectPreview, publicPageStamp } = await import('../site/queries')
+  const result = await projectPreview(req,{ ...site, identity, registration:registration.filing,
+    filingPending:registration.pending },page,locale,action)
+  if (!result) fail('INVALID_PLAN')
+  const { media, props, dependencies, pageRevisions } = result
+  const layout = records(page.layout)
+  const review = locale === 'en' && await needsTranslationReview(req,pageId,revision,locale)
+  const issues = [...firstPageLanguageIssues({...page},locale), ...siteLanguageIssues({...site},locale,true),
+    ...result.imageLanguageIssues]
+  if (review) issues.push({ code:'UNVERIFIED_TRANSLATION', severity:'error', path:'/title',
+    message:'请人工核对英文标题并重新保存草稿。' })
+  for (const [key,image] of brand.media) media.set(key,image)
+  // Retain clocks for independent language/device overrides, empty placements,
+  // hidden rows and withdrawn originals. They confer no right to fetch a file.
+  const clocks = await readImageRevisions(req,siteId,new Set([...imageIds(layout),...media.keys()]))
+  const revisionSet: Record<string,number> = { ...pageRevisions,
+    ['site/' + siteId]:siteRevision, ['page/' + pageId]:revision }
+  const hasGrid = layout.some(block => placementsOf(block).length || block.variant === 'locations')
+  for (const block of hasGrid ? layout : []) {
+    const slots = addresses(block)
+    if (!slots.length) continue
+    if (!validSlug(block.blockKey)) fail('INVALID_PLAN')
+    const rows = new Map(placementsOf(block).map(row => [addressKey(row),row]))
+    for (const address of slots) {
+      const name = placementKey(siteId,pageId,block.blockKey,address)
+      revisionSet[name] = positive(rows.get(addressKey(address))?.revision ?? 1)
+    }
+  }
+  for (const [key,image] of media) {
+    if (image.owner.siteId !== siteId || clocks.get(key) !== image.revision ||
+        (image.expiresAt && Date.parse(image.expiresAt) <= Date.now())) stale()
+    revisionSet['asset/' + key] = image.revision
+    revisionSet['license/' + siteId + ':' + key] = image.revision
+  }
+  const published = live.siteStatus === 'active' && !opening && live.slug === site.slug &&
+    hasVisiblePublicationText(live.name) && (locale === 'zh' || hasVisiblePublicationText(live.shortName))
+    ? await req.payload.findByID({ req:{ transactionID:req.transactionID }, collection:'pages',
+      id:page.id, locale, fallbackLocale:false, draft:false, overrideAccess:false, depth:0, disableErrors:true,
+      select:{ site:true, slug:true, title:true, isHome:true, pageRole:true, _status:true, updatedAt:true } }) : null
+  const comparable = published && !!published.updatedAt && published.site === site.id && published.id === page.id &&
+    published._status === 'published' && published.slug === page.slug && !!published.isHome === !!page.isHome &&
+    (published.pageRole === 'home') === !!page.isHome && hasVisiblePublicationText(published.title)
+  const path = '/sites/' + site.slug + (page.isHome ? '' : '/' + encodeRouteSlug(page.slug))
+  // Device and ticket expiry do not change a candidate. The active authorization
+  // generation does. Redacted references stay inside the keyed commitment.
+  const actor = req.user
+  if (!actor || !('_sid' in actor) || typeof actor._sid !== 'string' || !actor._sid) fail('LOGIN')
+  const input = JSON.parse(JSON.stringify({ locale, revisionSet, site, page, props, issues, dependencies,
+    published:comparable ? published : null, clocks:[...clocks].sort(order), media:[...media].sort(order) }))
+  const candidateId = createHmac('sha256',req.payload.secret).update('qy/page-candidate/v1\0')
+    .update(builderSessionScope(req.payload.secret,actor,actor._sid)).update('\0').update(canonical(input)).digest('hex')
+  return { candidateId, revisionSet, props, media, issues, path,
+    publicVersion:comparable && published ? publicPageStamp(live,published,locale) : undefined,
+    target:{site:site.slug,page:page.slug,lang:locale}, publicPath:comparable ? path + '?lang=' + locale : undefined }
+}
+
+export type PageCandidate = Awaited<ReturnType<typeof pageCandidate>>
+
+function sign(req:PayloadRequest, candidate:PageCandidate, siteId:string, pageId:string,
+  view:'studio'|'native'|'thumbnail') {
+  const now = Date.now()
+  const token = issuePreview(req.payload.secret,req.user,candidate.target,now,siteId,pageId,
+    { candidateId:candidate.candidateId,view })
+  if (!token) fail('DENIED')
+  return { token, expiresAt:new Date(now + previewLifetime).toISOString() }
+}
+
+export async function issuePagePreview(req:PayloadRequest,siteId:string,pageId:string,body:Obj,
+  view:'studio'|'thumbnail' = 'studio') {
+  fields(body,['locale','siteId','siteRevision','baseRevision','revisionSet','candidateId'])
+  const locale = language(body.locale)
+  if (body.siteId !== undefined && id(body.siteId) !== siteId) fail('NOT_FOUND')
+  const snapshot = await pageCandidate(req,siteId,pageId,locale)
+  const { candidateId, revisionSet, path, publicPath, publicVersion, issues } = snapshot
+  if ((body.baseRevision !== undefined && positive(body.baseRevision) !== revisionSet['page/' + pageId]) ||
+      (body.siteRevision !== undefined && positive(body.siteRevision) !== revisionSet['site/' + siteId]) ||
+      (body.candidateId !== undefined && body.candidateId !== candidateId) ||
+      (body.revisionSet !== undefined && canonical(record(body.revisionSet)) !== canonical(revisionSet))) stale()
+  const {token,expiresAt} = sign(req,snapshot,siteId,pageId,view)
+  const previewPath = path + '?' + new URLSearchParams({ preview:token,lang:locale })
+  return { previewPath, expiresAt, candidateId, revisionSet, issues, publicPath, publicVersion }
+}
+
+export async function issueNativeCandidate(req:PayloadRequest,user:Actor,target:PreviewTarget,site:number,page:number) {
+  if (req.transactionID) return ''
+  const local = await createLocalReq({user,fallbackLocale:false},req.payload)
+  try {
+    return await withPreviewRead(local,async tx => {
+      const account = await currentAccount(tx)
+      if (!account?._sid || account._sid !== user._sid) return ''
+      tx.user = account
+      const candidate = await pageCandidate(tx,String(site),String(page),language(target.lang))
+      if (candidate.target.site !== target.site || candidate.target.page !== target.page) return ''
+      return sign(tx,candidate,String(site),String(page),'native').token
+    })
+  } catch { return '' }
+}

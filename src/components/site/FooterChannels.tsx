@@ -4,7 +4,7 @@ import React, { useEffect, useId, useRef, useState } from 'react'
 import { platformNames, type PublicAccount, type PublicChannels } from '../../lib/builder/channels-contract'
 import type { BrandKey } from '../../lib/design/brand-assets'
 import type { Locale } from '../../lib/design/public-model'
-import { isPublicPath } from './links'
+import { isImagePath } from './links'
 import styles from './FooterChannels.module.css'
 
 // The server has already selected usable records for this site, page and
@@ -131,7 +131,8 @@ export function OfficialAccounts({ lang, accounts, placement }: {
   const [failed, setFailed] = useState<string[]>([])
   const now = useExpiry(accounts.flatMap(item => [item.until, item.codeUntil]))
   function source(item: PublicAccount) {
-    return isPublicPath(item.src) && item.src.startsWith('/api/media/file/') && !failed.includes(item.src) &&
+    return isImagePath(item.src) && (item.src.startsWith('/api/media/file/') ||
+      item.src.startsWith('/api/site-preview/')) && !failed.includes(item.src) &&
       Date.parse(item.codeUntil ?? item.until) > now ? item.src : undefined
   }
   function unavailable(src: string) {
@@ -172,11 +173,14 @@ export function OfficialAccounts({ lang, accounts, placement }: {
   function list(items: PublicAccount[]) {
     return <ul className={styles.accounts}>{items.map((item, index) => {
       const src = source(item)
+      const preview = src?.startsWith('/api/site-preview/')
       const name = <><strong>{item.platform}</strong><span>{item.name}</span></>
-      return <li key={[item.platform, item.name, item.account, item.src, index].join('|')}>
-        {src ? <a className={styles.open} href={src} aria-haspopup="dialog" aria-controls={dialogId}
-          aria-label={caption(item) + (en ? ' · Enlarge QR code' : ' · 放大二维码')}
-          onClick={event => show(event, item)}>
+      return <li key={[item.platform, item.name, item.account, index].join('|')}>
+        {src ? <a className={styles.open} href={preview ? undefined : src}
+          aria-disabled={preview || undefined} title={preview ? (en ? 'Read-only preview' : '仅供预览，不可打开原件。') : undefined}
+          aria-haspopup={preview ? undefined : 'dialog'} aria-controls={preview ? undefined : dialogId}
+          aria-label={preview ? caption(item) : caption(item) + (en ? ' · Enlarge QR code' : ' · 放大二维码')}
+          onClick={preview ? undefined : event => show(event, item)}>
           <OriginalCode src={src} alt="" failed={unavailable} />
           {name}
           <span className={styles.view}>{en ? 'View QR code' : '查看二维码'}</span>

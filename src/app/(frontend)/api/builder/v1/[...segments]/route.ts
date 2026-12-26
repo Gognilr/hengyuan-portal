@@ -1,6 +1,7 @@
 import { createLocalReq, getPayload } from 'payload'
 import config from '@payload-config'
 import { privateHeaders } from '@/access/receipt'
+import { previewBinding, previewCookie, previewLifetime } from '@/access/preview'
 import { portalPublicOrigin } from '@/lib/server/publicOrigin'
 import { runBuilderCommand } from '@/lib/builder/commands'
 import { CommandError, fail, failStatus, type Failure, type Issue } from '@/lib/builder/command-utils'
@@ -54,8 +55,20 @@ async function handle(req: Request, { params }: { params: Promise<{ segments: st
     if (!user || user.collection !== 'users') return error('LOGIN')
     const body = write ? await input(req) : null
     const tx = await createLocalReq({ user, fallbackLocale: false, req: { signal: req.signal } }, payload)
-    const result = await runBuilderCommand(tx, req.method, (await params).segments, body, req.headers.get('x-builder-session'))
-    return Response.json(result.body, { status: result.status, headers: privateHeaders })
+    const { segments } = await params
+    const result = await runBuilderCommand(tx, req.method, segments, body, req.headers.get('x-builder-session'))
+    const response = Response.json(result.body, { status: result.status, headers: privateHeaders })
+    // Rotating the active studio preview also invalidates a copied old URL
+    // in the same browser. Each thumbnail is independent of this selection.
+    if (segments[0] === 'pages' && segments[2] === 'preview' && 'previewPath' in result.body &&
+        typeof result.body.previewPath === 'string') {
+      const token = new URL(result.body.previewPath,req.url).searchParams.get('preview')
+      if (!token) fail('DENIED')
+      const secure = portalPublicOrigin().startsWith('https:') ? '; Secure' : ''
+      response.headers.append('Set-Cookie', previewCookie + '=' + previewBinding(token) +
+        '; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + previewLifetime / 1000 + secure)
+    }
+    return response
   } catch (e) {
     if (e instanceof CommandError) return error(e.code, e.issues)
     if (e instanceof BuilderStoreError) return error(e.code)

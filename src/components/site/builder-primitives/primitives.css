@@ -42,6 +42,7 @@
 }
 .hyb-frame summary { display: list-item; }
 .hyb-frame a:is(:hover, :active, [aria-current="page"]) { text-decoration: underline 2px; }
+.hyb-frame a[aria-disabled="true"] { cursor: not-allowed; }
 .hyb-frame :focus-visible { outline: 3px solid var(--hy-focus, var(--hy-ink)); outline-offset: 3px; }
 .hyb-frame main:focus-visible { outline-offset: -3px; }
 .hyb-frame .hyb-skip:not(:focus) { position: absolute; clip-path: inset(50%); pointer-events: none; }

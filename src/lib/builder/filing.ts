@@ -8,7 +8,7 @@ import { sampleICP, samplePolice } from '../../seed-data/filing-examples'
 import { fail, fields, requireGrant, type Issue, type Obj } from './command-utils'
 import { isoExpiry, permittedPhotos, photoProjection } from './editorial-image'
 import { emptyFiling, filingInputs, filingKeys, miitQuery, validFiling, type Filing, type FilingContext } from './filing-contract'
-import { availableSiteImage, readSiteImage, siteImageCandidate, siteImageSelect } from './media-picker'
+import { availableSiteImage, readSiteImage, siteImageCandidate, siteImageSelect, type SiteImageChoice } from './media-picker'
 import { database, firstRow } from './store'
 
 export type PublicFiling = {
@@ -146,7 +146,8 @@ async function anonymousIcon(payload: Payload, siteId: number, id: number) {
   if (candidate) return availableSiteImage(privateMediaDir(),candidate)
 }
 
-async function inspect(payload: Payload, db: DB, at: Binding, value: unknown, req?: PayloadRequest): Promise<Status> {
+async function inspect(payload: Payload, db: DB, at: Binding, value: unknown, req?: PayloadRequest,
+  media?: Map<number,SiteImageChoice>): Promise<Status> {
   const entry = stored(value)
   if (!entry) return { reasons:['请在“备案与版权”中核实两项备案的适用性。'] }
   if (entry.state === 'withdrawn') return { reasons:['备案已撤回，请在正式开通前重新核对。'] }
@@ -181,6 +182,7 @@ async function inspect(payload: Payload, db: DB, at: Binding, value: unknown, re
       if (eligible && entry.policeNumber && entry.policeHref) visible.police = {
         number:entry.policeNumber,href:entry.policeHref,icon:image.src,
       }
+      if (visible.police) media?.set(image.id,image)
     } else reasons.push('请选择本站有效的公安图标。素材撤回、授权变更或到期后需要重新核对。')
   }
   return { reasons, icon, visible:visible.icp || visible.police ? visible : undefined }
@@ -188,9 +190,9 @@ async function inspect(payload: Payload, db: DB, at: Binding, value: unknown, re
 
 export async function publicFiling(payload: Payload, site: {
   id:number; domain?:string | null; filing?:unknown; updatedAt?:unknown; slug?:unknown
-}): Promise<PublicFiling | undefined> {
+}, preview?: { req:PayloadRequest; media:Map<number,SiteImageChoice> }): Promise<PublicFiling | undefined> {
   if (!positiveId(site.id) || typeof site.updatedAt !== 'string' || !domain(site.domain)) return
-  const db = payload.db.drizzle
+  const db = preview ? await database(preview.req) : payload.db.drizzle
   const live = await firstRow<{ id:number; domain:string; name:string; filing:string; slug:string; updatedAt:string }>(db,sql`
     SELECT s.id,s.domain,l.name,s.filing,s.slug,s.updated_at AS updatedAt FROM sites s
       JOIN sites_locales l ON l._parent_id=s.id AND l._locale='zh'
@@ -200,16 +202,16 @@ export async function publicFiling(payload: Payload, site: {
   let entry: unknown
   try { entry = JSON.parse(live.filing) } catch { return }
   const at = await binding(db,live)
-  return (await inspect(payload,db,at,entry)).visible
+  return (await inspect(payload,db,at,entry,preview?.req,preview?.media)).visible
 }
 
 // Called only after the page's signed preview and membership checks. Show only
-// reviewed entries from that exact candidate. The image still needs public access.
+// reviewed entries from that exact candidate. Keep the icon in the page's grant.
 export async function previewFiling(payload: Payload, site: {
   id:number; updatedAt?:unknown; domain?:string | null; slug?:unknown
-}): Promise<{ pending:boolean; filing?:PublicFiling }> {
+}, preview?: { req:PayloadRequest; media:Map<number,SiteImageChoice> }): Promise<{ pending:boolean; filing?:PublicFiling }> {
   if (!positiveId(site.id) || typeof site.updatedAt !== 'string') return { pending:true }
-  const db = payload.db.drizzle
+  const db = preview ? await database(preview.req) : payload.db.drizzle
   const draft = await firstRow<{ id:number; slug:string; name:string; domain:string | null; filing:string | null; updatedAt:string }>(
     db,sql`SELECT v.parent_id AS id,v.version_slug AS slug,l.version_name AS name,v.version_domain AS domain,
       v.version_filing AS filing,v.version_updated_at AS updatedAt
@@ -221,7 +223,7 @@ export async function previewFiling(payload: Payload, site: {
   let entry: unknown
   try { entry = JSON.parse(draft.filing) } catch { return { pending:true } }
   const at = await binding(db,draft)
-  const status = await inspect(payload,db,at,entry)
+  const status = await inspect(payload,db,at,entry,preview?.req,preview?.media)
   return { pending:status.reasons.length > 0,...(status.visible && { filing:status.visible }) }
 }
 

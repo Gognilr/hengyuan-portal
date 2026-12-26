@@ -2,7 +2,8 @@ import type { DesignInput } from './resolve'
 import type { LeadMode, PageRole } from './registry'
 
 export type Locale = 'zh' | 'en'
-export type PortalLink = { label: string; href: string; current?: boolean }
+/** An unavailable preview target has no address. Only the server supplies the reason. */
+export type PortalLink = { label: string; href: string; current?: boolean; disabledReason?: string }
 export type PortalMenu = PortalLink & { children?: readonly PortalLink[]; contact?: boolean }
 export type PublicContact = { phone?: string; email?: string; address?: string; hours?: string }
 export type ImageView = {
@@ -26,6 +27,7 @@ export type PlacedImage = (ImageView | { src: null; alt: '' }) & {
 export interface PortalItem {
   title: string
   href?: string
+  disabledReason?: string
   summary?: string
   date?: string
   eyebrow?: string
@@ -60,6 +62,7 @@ export interface PortalFilter {
 export interface PortalSearch {
   /** Canonical root-relative path without query. GET replaces query; locale is preserved separately. */
   action: string
+  disabledReason?: string
   query?: string
   label?: string
   fields?: readonly PortalFilter[]
@@ -92,6 +95,7 @@ export interface PortalSite extends DesignInput {
   name: string
   shortName?: string | null
   home: string
+  homeDisabledReason?: string
   logo?: PortalImage | null
   identity?: import('./brand-contract').PublicBrand
   contact?: PublicContact

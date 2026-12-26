@@ -1,6 +1,7 @@
 import '@/components/site/portal.css'
 import { PortalPage } from '@/components/site/PortalPage'
 import { getPublicSitePage } from '@/lib/site/queries'
+import { signedPage } from '@/lib/site/signed-preview'
 import { usesComparison } from '@/lib/builder/legacy'
 import React from 'react'
 import Link from 'next/link'
@@ -39,12 +40,12 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const preview = sp.preview
+  if (preview !== undefined) return { title:'页面预览', robots:{ index:false,follow:false },referrer:'no-referrer' }
   const site = await getSiteBySlug(slug, lang, preview, 'home')
   if (!site) return { title: '站点未找到' }
   const homePage = await getSitePage(site.id, 'home', lang, preview, slug, site.designVersion === 'v1')
 
   return {
-    ...(preview ? { robots: { index: false, follow: false }, referrer:'no-referrer' as const } : {}),
     title: homePage?.seo?.metaTitle || site.seo?.metaTitle || `${site.name}`,
     description:
       homePage?.seo?.metaDescription || site.seo?.metaDescription || site.tagline || '',
@@ -64,14 +65,27 @@ export default async function SiteHomePage({
   const lang = parseLocale(sp.lang)
   const preview = sp.preview
 
+  if (preview !== undefined) {
+    if (!preview || sp.lang !== lang) notFound()
+    const signed = await signedPage(preview,{site:slug,page:'home',lang})
+    if (!signed) notFound()
+    if (!signed.legacy) return <div data-preview-candidate={signed.value.candidateId} style={{display:'contents'}}>
+      <LivePreviewListener enabled /><PortalPage {...signed.value.props} />
+    </div>
+  }
+
   const site = await getSiteBySlug(slug, lang, preview, 'home')
 
   if (!site) notFound()
 
   if (site.designVersion === 'v1') {
-    const props = await getPublicSitePage(slug, 'home', lang, preview)
+    if (preview) notFound()
+    const props = await getPublicSitePage(slug, 'home', lang)
     if (!props) notFound()
-    return <><LivePreviewListener enabled={Boolean(preview)} /><PortalPage {...props} /></>
+    return <div data-public-page={props.publicPageId} data-public-language={lang}
+      data-public-version={props.publicVersion} style={{display:'contents'}}>
+      <PortalPage {...props} />
+    </div>
   }
   const allSites = await getAllSites(lang)
   const homePage = await getSitePage(site.id, 'home', lang, preview, slug)

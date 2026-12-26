@@ -59,6 +59,17 @@ export const BuilderRecords = [
     text('siteId'), text('targetId'), text('kind'), text('content'),
     { name:'version', type:'number', required:true, min:1 },
   ]),
+  record('substances', [
+    text('siteId'), text('ownerKey'), text('content'),
+    { name:'version', type:'number', required:true, min:1 },
+  ]),
+  {
+    ...record('site-supply-evidence', [
+      text('siteId'), text('productId'), text('formKey'), text('content'),
+      { name:'version', type:'number', required:true, min:1 },
+    ]),
+    indexes:[{ fields:['siteId','productId','formKey','version'] }],
+  },
   record('certificate-drafts', [
     { name:'siteId', type:'number', required:true, min:1 },
     { name:'certificateId', type:'number', required:true, min:1, unique:true }, text('content'),

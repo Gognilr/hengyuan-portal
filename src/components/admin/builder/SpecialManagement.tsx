@@ -2,7 +2,10 @@
 
 import React, { useEffect, useState } from 'react'
 import { BookOpen, Languages, MapPin, Plus, Search } from 'lucide-react'
-import { newSpecial, specialLabels, specialNames, type SpecialDraft, type SpecialEntry, type SpecialKind,
+import { featureIds } from '../../../lib/builder/feature-contract'
+import { validSlug } from '../../../lib/site/routes'
+import { validFormKey } from '../../../lib/trust/document-policy'
+import { newSpecial, specialLabels, specialNames, validApplicationForms, type SpecialDraft, type SpecialEntry, type SpecialKind,
   type SpecialLibrary } from '../../../lib/builder/special-contract'
 import { language, type BuilderAccess, type Locale, type SiteContext } from './contracts'
 import { SpecialFields } from './SpecialFields'
@@ -24,15 +27,24 @@ function valid(value:unknown,props:Pick<Props,'site'|'kind'>):value is SpecialLi
     value.locales.length > 0 && value.locales.every(v => v === 'zh' || v === 'en') &&
     [value.pages,value.documents,value.reports].every(rows => Array.isArray(rows) &&
       rows.every(r => isRevision(r.id) && typeof r.label === 'string')) &&
+    (props.kind !== 'application' || Array.isArray(value.products) && value.products.every(p =>
+      isRevision(p.id) && typeof p.label === 'string' && (p.locale === 'zh' || p.locale === 'en') &&
+      Array.isArray(p.forms) && p.forms.every((form:unknown) => isObject(form) &&
+        validFormKey(form.key) && typeof form.name === 'string'))) &&
     Array.isArray(value.entries) && value.entries.every(row => numericId(row.id) && isRevision(row.revision) &&
       (row.locale === 'zh' || row.locale === 'en') && typeof row.draft?.title === 'string' &&
-      Array.isArray(row.versions) && (props.kind === 'tour' ? row.slug === 'tour' && row.draft.type === 'tour' &&
+      Array.isArray(row.versions) && (props.kind === 'application' ? row.draft.type === 'application' &&
+        validSlug(row.draft.slug) && row.slug === 'applications/'+row.draft.slug &&
+        typeof row.draft.body === 'string' && typeof row.draft.source === 'string' &&
+        featureIds(row.draft.products) && validApplicationForms(row.draft.forms,row.draft.products) :
+        props.kind === 'tour' ? row.slug === 'tour' && row.draft.type === 'tour' &&
         Array.isArray(row.draft.stops) : row.draft.type === 'archive' && row.slug === 'journal' ||
         row.draft.type === 'issue' && /^journal\/[a-z0-9-]+$/.test(row.slug) &&
         Array.isArray(row.draft.documents) && Array.isArray(row.draft.reports)))
 }
 
 function describe(p:SpecialDraft) {
+  if (p.type === 'application') return '/applications/'+p.slug+' · '+p.products.length+' 个产品'
   if (p.type === 'tour') return p.stops.length + ' 个点位 · ' + p.stops.map(s => s.title).filter(Boolean).join('、')
   if (p.type === 'archive') return specialLabels.archive
   return [p.journalName,p.issueTotal && '总第 '+p.issueTotal+' 期',
@@ -82,8 +94,9 @@ function Board(props:Props) {
   const entries = library?.entries.filter(e => e.locale === locale) ?? []
   const term = query.trim().toLowerCase()
   const rows = entries.filter(e => (!filter || filter === e.draft.type) && (!onlyDrafts || e.pending) &&
-    [e.draft.title,describe(e.draft),e.slug].some(v => v.toLowerCase().includes(term)))
-  const categories = kind === 'tour' ? [['tour','文字路线']] : [['','全部栏目'],['issue','期刊单期'],['archive','期刊目录']]
+    [e.draft.title,describe(e.draft),e.slug,...(kind === 'application' ? ['#'+e.id] : [])].some(v => v.toLowerCase().includes(term)))
+  const categories = kind === 'tour' ? [['tour','文字路线']] : kind === 'application' ? [['application','应用专题']] :
+    [['','全部栏目'],['issue','期刊单期'],['archive','期刊目录']]
   const create = (type:SpecialDraft['type']) => open({locale:'zh',draft:newSpecial(type)})
   const title = specialNames[kind]
   function reload() {
@@ -98,7 +111,7 @@ function Board(props:Props) {
       <div className={s.split}>
         <div>
           <div className={i.crumb+' '+d.crumb}><button type="button" className={s.action} onClick={onBack}>多站中心</button>
-            / <b>{site.name}</b> / 内容管理</div>
+            / <b>{site.name}</b> / {kind === 'application' ? '产品与服务' : '内容管理'}</div>
           <h1 className={d.deskTitle}>{title}</h1>
         </div>
         {library?.canCreate && locale === 'zh' && <div className={s.row}>
@@ -106,7 +119,9 @@ function Board(props:Props) {
             {!entries.some(e => e.draft.type === 'archive') &&
               <button type="button" onClick={() => create('archive')}>建立期刊目录</button>}
             <button type="button" className={s.primary} onClick={() => create('issue')}><Plus size={18}/>新建期刊</button>
-          </> : !entries.length && <button type="button" className={s.primary} onClick={() => create('tour')}>
+          </> : kind === 'application' ?
+            <button type="button" className={s.primary} onClick={() => create('application')}><Plus size={18}/>新建应用</button> :
+            !entries.length && <button type="button" className={s.primary} onClick={() => create('tour')}>
             <Plus size={18}/>建立文字路线</button>}
         </div>}
       </div>
@@ -118,10 +133,10 @@ function Board(props:Props) {
             <div className={a.body}>
               <h2>业务分类</h2>
               <div className={c.nav}>
-                {categories.map(([key,label]) => <button type="button" key={key} aria-pressed={key === filter || kind === 'tour'}
+                {categories.map(([key,label]) => <button type="button" key={key} aria-pressed={key === filter || kind !== 'journal'}
                   onClick={() => choose(key)}>{kind === 'tour' ? <MapPin size={17}/> : <BookOpen size={17}/>}{label}</button>)}
               </div>
-              <select className={c.select} aria-label="业务分类" value={kind === 'tour' ? 'tour' : filter}
+              <select className={c.select} aria-label="业务分类" value={kind === 'journal' ? filter : kind}
                 onChange={e => choose(e.target.value)}>
                 {categories.map(([key,label]) => <option key={key} value={key}>{label}</option>)}
               </select>
@@ -134,7 +149,8 @@ function Board(props:Props) {
           <section className={a.panel}>
             <div className={a.head}>
               <div className={c.search}><Search size={16} aria-hidden/>
-                <input type="search" placeholder={kind === 'tour' ? '搜索标题、地点或工序' : '搜索标题、刊名或期号'}
+                <input type="search" placeholder={kind === 'tour' ? '搜索标题、地点或工序' :
+                  kind === 'application' ? '搜索标题、应用地址或编号' : '搜索标题、刊名或期号'}
                   aria-label="搜索内容" value={query} onChange={e => search(e.target.value)}/></div>
               <label className={s.check}><input type="checkbox" checked={onlyDrafts}
                 onChange={e => showDrafts(e.target.checked)}/>仅看草稿</label>
@@ -143,12 +159,14 @@ function Board(props:Props) {
             {rows.map(entry => {
               const en = library.entries.find(e => e.locale === 'en' && e.id === entry.id)
               const missing = en && (!en.draft.title || en.draft.type === 'issue' && !en.draft.journalName ||
+                en.draft.type === 'application' && !en.draft.body ||
                 en.draft.type === 'tour' && en.draft.stops.some(p => !p.title || !p.body))
               return <div className={c.item} key={entry.id}>
                 <div className={c.identity}>
                   <span>{kind === 'tour' ? <MapPin size={24}/> : <BookOpen size={24}/>}</span>
                   <div><strong>{entry.draft.title || '标题待补'}</strong>
-                    <small>{describe(entry.draft)} · 版本 {entry.revision}</small></div>
+                    <small>{kind === 'application' && '#'+entry.id+' · '}{entry.linksRestricted ?
+                      '/'+entry.slug+' · 关联受限' : describe(entry.draft)} · 版本 {entry.revision}</small></div>
                 </div>
                 {missing ? <span className={c.warning}><Languages size={15}/>英文待补</span> :
                   <span>{en && library.locales.length > 1 ? '中 / 英' : language(locale)}</span>}
@@ -209,7 +227,8 @@ function Editor(props:Props & {selection:Selection;library:SpecialLibrary;close:
           !isRevision(result.revision) || result.revision !== (entry?.revision ?? 0)+1) {
         if (reply.status >= 400 && reply.status < 500 && ![408,429].includes(reply.status)) hold(undefined)
         report(issuesOf(result)?.map(i => i.message).join(' ') ||
-          (isObject(result) && result.code === 'PATH_TAKEN' ? '该地址或期号已占用，请比对原记录。' : failure(reply)))
+          (isObject(result) && result.code === 'PATH_TAKEN' ? draft.type === 'application'
+            ? '该应用地址已占用，请核对原记录，或换用其他地址。' : '该地址或期号已占用，请比对原记录。' : failure(reply)))
         return
       }
       ack = {page:result.pageIds.page,revision:result.revision}
@@ -228,10 +247,11 @@ function Editor(props:Props & {selection:Selection;library:SpecialLibrary;close:
       return
     }
     done(fresh.body,(action === 'withdraw' ? '已撤回公开页' : action === 'restore' ? '已恢复至草稿' : '已保存草稿')+
-      ' · '+current.draft.title+' · 版本 '+current.revision)
+      ' · '+current.draft.title+(draft.type === 'application' ? ' · #'+current.id+' · /'+current.slug : '')+' · 版本 '+current.revision)
   }
   return <Dialog title={specialLabels[draft.type]+' · '+language(locale)} close={cancel} busy={busy} size="wide">
     <form className={s.stack} onSubmit={e => {e.preventDefault();if (editable && !locked) void submit('save')}}>
+      {entry?.linksRestricted && <Notice tone="warning">您无权查看全部关联产品，已保留原选择。请由具备相应产品权限的人员维护。</Notice>}
       <SpecialFields {...props} draft={draft} locale={locale} revision={entry?.revision ?? 0}
         disabled={!editable || locked} change={change}/>
       {message && <Notice tone="warning">{message}</Notice>}
@@ -261,8 +281,10 @@ function Editor(props:Props & {selection:Selection;library:SpecialLibrary;close:
       </div>
     </form>
     {decision && <Dialog title={decision === 'withdraw' ? '撤回公开页' : '恢复为草稿'} close={() => decide(undefined)}>
-      <p>{entry?.draft.title} · /{entry?.slug}</p>
-      <p>{decision === 'withdraw' ? '撤回该页所有语言的公开版本，独立原件和往期报道保持原状态。' :
+      <p>{entry?.draft.title}{draft.type === 'application' && ' · #'+entry?.id} · /{entry?.slug}</p>
+      <p>{decision === 'withdraw' ? draft.type === 'application'
+        ? '撤回本应用的所有语言公开版本，产品页将同步移除本应用入口。同名应用和产品保持原状态。'
+        : '撤回该页所有语言的公开版本，独立原件和往期报道保持原状态。' :
         '将所选版本的专题内容恢复至当前语言草稿。中文稿同时恢复共享字段，不会直接发布。'}</p>
       <div className={s.row}>
         <button type="button" onClick={() => decide(undefined)}>取消</button>

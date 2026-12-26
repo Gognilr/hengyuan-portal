@@ -2,9 +2,11 @@ import { isDeepStrictEqual } from 'node:util'
 import { sql } from '@payloadcms/db-sqlite'
 import { APIError, type CollectionBeforeChangeHook, type PayloadRequest } from 'payload'
 import { database, BuilderStoreError, firstRow, isBuilderTransaction } from '../builder/store'
+import { featureIds } from '../builder/feature-contract'
+import { validApplicationForms } from '../builder/special-contract'
 import { relId } from '../trust/records'
 import { validGradeCode } from './materials/grade-matrix'
-import { validSlug } from './routes'
+import { specialPage, validSlug } from './routes'
 import { issueIdentity } from './journal'
 import { fail } from '../builder/command-utils'
 
@@ -83,6 +85,21 @@ export async function validateIndustryPage(req: PayloadRequest, page:Row, previo
   }
   const present = (v:unknown) => v != null && v !== ''
   const localized = (v:unknown) => v && typeof v === 'object' ? Object.values(v).some(present) : present(v)
+  // Rows predating the selection guide have no new fields. Preserve them
+  // until an explicit P07 edit, without attaching defaults to unrelated pages.
+  if (present(page.applicationForms) || present(page.applicationSource) || localized(page.applicationBody)) {
+    if (specialPage(page) !== 'application' || page.isHome || !await isBuilderTransaction(req)) {
+      bad('选型依据和适用形态只可在本站应用专题中维护。')
+    }
+    const products = page.relatedProducts ?? []
+    if (!featureIds(products) || !validApplicationForms(page.applicationForms ?? [],products)) {
+      bad('请保留有效的应用产品关联和对应的交付形态。')
+    }
+    if (typeof page.applicationSource !== 'string' || !page.applicationSource.trim() ||
+        page.applicationSource.length > 500 || /\p{Cc}/u.test(page.applicationSource) || !localized(page.applicationBody)) {
+      bad('请填写选型依据和应用说明。')
+    }
+  }
   if (!journal && ([page.issueYear,page.issueNumber,page.issueTotal,page.coverMedia,page.coverRevision,
     page.journalKey,page.issueDate].some(present) || [page.journalName,page.issueContents].some(localized) ||
     (Array.isArray(page.archivePostIds) ? page.archivePostIds.length : present(page.archivePostIds)))) {

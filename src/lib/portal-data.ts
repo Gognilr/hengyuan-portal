@@ -345,6 +345,7 @@ export async function getProductBySlug(
   siteId: string | number,
   productSlug: string,
   locale: LocaleCode = 'zh',
+  strictForm = false,
 ) {
   if (!productPath(productSlug)) return null
   const policy = await localizedRead(siteId,locale)
@@ -353,6 +354,7 @@ export async function getProductBySlug(
   const res = await payload.find({
     collection: 'products',
     ...policy,
+    ...(strictForm && {fallbackLocale:false as const}),
     where: {
       and: [
         { site: { equals: siteId } },

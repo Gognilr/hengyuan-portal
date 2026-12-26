@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { ChevronRight, CircleCheck, Crop, Images, PanelsTopLeft, ShieldCheck } from 'lucide-react'
 import type { FootageImageUse } from '../../../lib/builder/footage-contract'
+import type { DeliveryImageUse } from '../../../lib/builder/delivery-contract'
+import { validFormKey } from '../../../lib/trust/document-policy'
 import type { BuilderAccess, Locale, SiteContext } from './contracts'
 import { accessLost, api, isObject, isRevision, numericId, validSegment } from './transport'
 import { Notice } from './ui'
@@ -44,6 +46,7 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
   const [uses, setUses] = useState<Usage[]>()
   const [accounts,setAccounts] = useState<AccountUse[]>([])
   const [footage,setFootage] = useState<FootageImageUse[]>([])
+  const [delivery,setDelivery] = useState<DeliveryImageUse[]>([])
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [picked, setPicked] = useState(-1)
@@ -76,11 +79,20 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
           setFailed(true)
           return
         }
+        const forms = isObject(reply.body) ? reply.body.delivery ?? [] : []
+        if (!Array.isArray(forms) || !forms.every((ref):ref is DeliveryImageUse => isObject(ref) &&
+            isRevision(ref.productId) && typeof ref.productName === 'string' && validFormKey(ref.formKey) &&
+            typeof ref.formName === 'string' && isRevision(ref.revision) &&
+            (ref.stage === 'draft' || ref.stage === 'published'))) {
+          setFailed(true)
+          return
+        }
+        setDelivery(forms)
         setFootage(albums)
         setAccounts(refs)
         setUses(rows)
         setPicked(rows.findIndex(row => row.editable))
-        onCount(id, rows.length + refs.length + albums.length)
+        onCount(id, rows.length + refs.length + albums.length + forms.length)
       } catch {
         if (!controller.signal.aborted) setFailed(true)
       } finally { clearTimeout(timer) }
@@ -91,7 +103,7 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
   const selected = uses?.[picked]
   return <section className={css.uses} aria-label="引用位置">
     <div className={s.split}>
-      <h3>引用位置 {uses && <span className={css.count}>{uses.length + accounts.length + footage.length}</span>}</h3>
+      <h3>引用位置 {uses && <span className={css.count}>{uses.length + accounts.length + footage.length + delivery.length}</span>}</h3>
       <small>仅{site.name} · {locale === 'zh' ? '中文' : '英文'}可见内容</small>
     </div>
     {!failed && accounts.map((ref,index) => <div className={css.usage} key={index}>
@@ -108,10 +120,16 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
         <small>请在“相册与视频”中按位置更换图片。</small>
       </span>
     </div>)}
+    {!failed && delivery.map(ref => <div className={css.usage} key={[ref.productId,ref.formKey,ref.stage].join('/')}>
+      <Images size={16}/><span>交付形态 · {ref.productName} #{ref.productId} · {ref.formName}
+        <small>{ref.formKey} · {ref.stage === 'draft' ? '草稿' : '已发布'} · 图片 v{ref.revision}</small>
+        <small>请在“物质、形态与包装”中按形态更换图片。</small>
+      </span>
+    </div>)}
     {failed ? <Notice tone="warning">引用位置读取失败。
       <button type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>重试</button>
     </Notice> : !uses ? <small role="status">正在读取引用位置…</small> :
-      !uses.length && !accounts.length && !footage.length ? <small>在可见内容中没有找到引用。</small> : uses.map((use, index) => {
+      !uses.length && !accounts.length && !footage.length && !delivery.length ? <small>在可见内容中没有找到引用。</small> : uses.map((use, index) => {
         const selected = index === picked
         const text = <><PanelsTopLeft size={16} />
           <span>{use.title || '页面 #' + use.pageId} · {use.label || use.slot}

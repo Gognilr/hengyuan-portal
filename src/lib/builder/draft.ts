@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { planLayout } from '../design/registry'
 import { resolveDesign } from '../design/resolve'
 import { moduleKeys } from '../site/context'
-import { pageRouteEnabled, readablePageSlug, reservedRoots, validOrdinarySlug, validSlug } from '../site/routes'
+import { pageRouteEnabled, readablePageSlug, reservedRoots, specialPage, validOrdinarySlug, validSlug } from '../site/routes'
 import { assertPagePathAvailable, BuilderStoreError } from './store'
 import { paragraphs } from './compile'
 import { appearanceKeys } from './operation-scope'
@@ -154,6 +154,9 @@ export function pageIssues(page: Obj, site: Obj, locale: Language = 'zh'): Issue
 export async function pageDraft(
   req: PayloadRequest, site: Obj, page: Obj, input: unknown, locale: Language, restore = false, imageBasis?: unknown,
 ) {
+  if (specialPage(page) === 'application') {
+    fail('SCOPE_VIOLATION','/scope','请在「应用与选型指南」中编辑或恢复本应用。')
+  }
   const changes = { ...fields(input, restore ? pageKeys : [...pageKeys,...featureKeys]) }
   const reinserts = new Map<string, unknown>()
   let recovered = new Map<string, Obj>()

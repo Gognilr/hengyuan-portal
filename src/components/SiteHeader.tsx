@@ -24,11 +24,13 @@ interface SiteHeaderProps {
   lang: LocaleCode
   /** Resolved against this product before limiting the query to two codes. */
   selectedGrades?: readonly string[]
+  /** Provided only by the server after resolving a published product form. */
+  selectedForm?: string
   /** 是否覆盖在 100vh 首屏大图上方（默认 true） */
   overlayHero?: boolean
 }
 
-export function SiteHeader({ site, allSites, lang, selectedGrades, overlayHero = true }: SiteHeaderProps) {
+export function SiteHeader({ site, allSites, lang, selectedGrades, selectedForm, overlayHero = true }: SiteHeaderProps) {
   const tokens = getThemeTokens(site.theme)
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -100,6 +102,7 @@ export function SiteHeader({ site, allSites, lang, selectedGrades, overlayHero =
         if (value && value.length <= 128 && !hasAsciiControl(value)) params.append(key,value)
       }
     }
+    if (selectedForm) params.set('form',selectedForm)
     if (targetLang === 'en') {
       params.set('lang', 'en')
     } else {

@@ -2,7 +2,7 @@ import { createLocalReq, type Payload } from 'payload'
 import { sql } from '@payloadcms/db-sqlite'
 import { resolvePublicSite, moduleEnabled } from '../../access/publicSite'
 import { database, firstRow } from '../builder/store'
-import { approvedDocumentFile, currentDocument, documentProjection, targetLabels, validFormKey, validTargets } from './document-policy'
+import { approvedDocumentFile, approvedTargets, currentDocument, documentProjection, validFormKey, validTargets } from './document-policy'
 import { documentProducts, registeredPdf } from './document-read'
 import { originalResponse, unavailable } from './original-response'
 
@@ -43,15 +43,18 @@ export async function downloadDocument(payload:Payload, query:URLSearchParams, k
       (version !== null && version !== row.version)) return unavailable()
   const { applicability } = row
   if (!validTargets(applicability)) return unavailable()
-  const products = applicability.length ? await documentProducts(payload,site.id,locale) : new Map()
-  if (!targetLabels(row.category,applicability,products) || (product !== null &&
-      !applicability.some(t => t.productId === +product && t.formKey === form))) return unavailable()
+  const permitted = async () => {
+    const products = applicability.length ? await documentProducts(payload,site.id,locale) : new Map()
+    const scope = approvedTargets(row.category,applicability,products)
+    return !!scope && (product === null || scope.active.some(t => t.productId === +product && t.formKey === form))
+  }
+  if (!await permitted()) return unavailable()
   const file = await registeredPdf(req,site.id,row.file)
   if (!file || file.digest !== row.fileDigest) return unavailable()
   // Re-read the live gate after file I/O. A slow disk must not extend the grant.
   const current = await resolvePublicSite(payload,{siteSlug,siteId:site.id},'downloads')
   if (!current || (locale === 'en' && !moduleEnabled(current,'bilingual')) ||
-      !currentDocument(row,site.id,locale)) return unavailable()
+      !currentDocument(row,site.id,locale) || applicability.length && !await permitted()) return unavailable()
   const live = await firstRow(db,sql`SELECT d.id FROM documents d JOIN media m ON m.id=d.file_id
     WHERE d.site_id=${site.id} AND d.id=${+key} AND d.revision=${row.revision}
       AND d.publication_state='approved' AND d.withdrawn_at IS NULL AND d.access_mode='download'

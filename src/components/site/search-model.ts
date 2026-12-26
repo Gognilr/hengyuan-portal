@@ -1,4 +1,5 @@
 import { hasAsciiControl } from '../../lib/ascii-controls'
+import { productLinkRoot } from '../../lib/site/product-routes'
 import type { Locale } from '../../lib/design/public-model'
 import { record, words } from '../../lib/design/text'
 import { isPublicPath } from './links'
@@ -32,8 +33,11 @@ export function searchResults(scope: string, lang: Locale, value: unknown): Sear
     if (!title || (type !== 'product' && type !== 'post' && type !== 'page') ||
         counts[type] >= 8 || !isPublicPath(href) || !href.startsWith(base) || seen.has(href)) continue
     const url = new URL(href, 'https://portal.invalid')
-    if (url.hash || (lang === 'en' ? url.searchParams.size !== 1 || url.searchParams.get('lang') !== 'en' :
-      url.searchParams.size !== 0)) continue
+    const form = url.searchParams.get('form')
+    if (url.hash || (type === 'product' && form !== null
+      ? productLinkRoot(href,lang,form) !== '/sites/' + scope
+      : lang === 'en' ? url.searchParams.size !== 1 || url.searchParams.get('lang') !== 'en' :
+        url.searchParams.size !== 0)) continue
     const path = url.pathname.slice(base.length)
     if (type === 'product' ? !/^products\/[^/]+$/.test(path) :
       type === 'post' ? !/^news\/[^/]+$/.test(path) :

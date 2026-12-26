@@ -167,6 +167,9 @@ export function BuilderDashboard(props: DashboardProps) {
         : /成员|单位|业务分工/.test(query.search) ? 'units'
         : /期刊|总号|年度号|期次/.test(query.search) ? 'journal'
         : /基地|导览|点位|文字路线/.test(query.search) ? 'tour'
+        : /供应|供货|可供|生产状态|生产记录/.test(query.search) ? 'supply'
+        : /形态|包装|物质|CAS/i.test(query.search) ? 'delivery'
+        : /应用|选型/.test(query.search) ? 'application'
         : /资料|文件|原件|下载|撤回/.test(query.search) ? 'documents'
         : /资质|荣誉|证书|续证|到期/.test(query.search) ? 'qualifications' : ''
       return actions(site).actions.get(item) ?? actions(site).primary

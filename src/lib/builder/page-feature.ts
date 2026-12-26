@@ -27,14 +27,14 @@ function plainPage(page: Obj) {
 function ordinaryOrFeature(page: Obj) {
   return (page.pageRole === 'standard' || page.pageRole === 'feature') && plainPage(page) &&
     (page.featureKind == null || (page.pageRole === 'feature' && isFeatureKind(page.featureKind) &&
-      page.featureKind !== 'journalIssue'))
+      page.featureKind !== 'journalIssue' && page.featureKind !== 'application'))
 }
 
-// Existing typed business paths keep their route and discriminator. Only
-// their reference lists are shared with the ordinary feature form.
+// Only research still shares reference editing with the ordinary form.
+// P07 owns the complete product list and its form restrictions together.
 function fixedFeature(page: Obj) {
   return page.pageRole === 'feature' && !page.isHome &&
-    (page.featureKind === 'application' || page.featureKind === 'research') &&
+    page.featureKind === 'research' &&
     industryPagePath(page.slug, page)
 }
 
@@ -119,6 +119,9 @@ export async function validateFeature(req: PayloadRequest, site: Obj, page: Obj,
   if (!changed('pageRole') && !changed('featureKind') && !linked.length) return
   if (page.site !== positive(site.id)) fail('NOT_FOUND')
   const next = { ...page, ...changes }
+  if (page.featureKind === 'application' || next.featureKind === 'application') {
+    fail('INVALID_PLAN','/featureKind','请在「应用与选型指南」中管理应用专题和适用产品。')
+  }
   // Preserve the original role-only API for ordinary, unlinked contact pages.
   if (((page.pageRole === 'standard' && next.pageRole === 'contact') ||
       (page.pageRole === 'contact' && next.pageRole === 'standard')) &&

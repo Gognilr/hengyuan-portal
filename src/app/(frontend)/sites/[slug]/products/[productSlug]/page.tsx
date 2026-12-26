@@ -4,6 +4,7 @@ import { IndustryProduct } from '@/components/site/roles'
 import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { OriginalCells } from '@/components/site/Comparison'
 import { industryImage, readIndustryProduct } from '@/lib/site/industry-read'
+import { publicFormNames } from '@/lib/site/applications'
 import { listHref } from '@/lib/site/routes'
 import { productPageParam, productPath } from '@/lib/site/product-routes'
 import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
@@ -35,21 +36,28 @@ import { SiteFooter } from '@/components/SiteFooter'
 
 export const dynamic = 'force-dynamic'
 
+type DetailRequest = {
+  params: Promise<{ slug: string; productSlug: string }>
+  searchParams: Promise<{ lang?:string; category?:string; page?:string; use?:string; app?:string; q?:string
+    grade?:string | string[]; form?:string | string[] }>
+}
+
 export async function generateMetadata({
   params,
   searchParams,
-}: {
-  params: Promise<{ slug: string; productSlug: string }>
-  searchParams: Promise<{ lang?: string; category?:string; page?:string; use?: string; app?:string; q?: string; grade?: string | string[] }>
-}): Promise<Metadata> {
+}: DetailRequest): Promise<Metadata> {
   const { slug, productSlug } = await params
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
   if (!site || !site.enabledModules.products) return { title: '产品详情' }
   const key = productPageParam(productSlug)
-  const product = key && await getProductBySlug(site.id, key, lang)
+  const product = key && await getProductBySlug(site.id, key, lang,sp.form !== undefined)
   if (!product) return { title: site.shortName }
+  if (sp.form !== undefined) {
+    const name = typeof sp.form === 'string' && publicFormNames(product.forms).get(sp.form)
+    return {title:name ? [name,site.shortName].filter(Boolean).join(' | ') : site.shortName,description:null}
+  }
   return {
     title: product.seo?.metaTitle || `${product.name} | ${site.shortName}`,
     description: product.seo?.metaDescription || product.summary || '',
@@ -59,10 +67,7 @@ export async function generateMetadata({
 export default async function ProductDetailPage({
   params,
   searchParams,
-}: {
-  params: Promise<{ slug: string; productSlug: string }>
-  searchParams: Promise<{ lang?: string; category?:string; page?:string; use?: string; app?:string; q?: string; grade?: string | string[] }>
-}) {
+}: DetailRequest) {
   const { slug, productSlug } = await params
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
@@ -72,8 +77,8 @@ export default async function ProductDetailPage({
   if (!site || !site.enabledModules.products || !key) notFound()
 
   const [product, pricesData] = await Promise.all([
-    getProductBySlug(site.id, key, lang),
-    site.enabledModules.prices ? getSitePrices(site.id, lang) : { active: [], archived: [] },
+    getProductBySlug(site.id, key, lang,sp.form !== undefined),
+    site.enabledModules.prices && sp.form === undefined ? getSitePrices(site.id, lang) : { active: [], archived: [] },
   ])
   if (!product) notFound()
 
@@ -83,23 +88,20 @@ export default async function ProductDetailPage({
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
 
-  const imgSrc = site.designVersion === 'v1'
-    ? industryImage(site, product.image) : resolveMediaUrl(product.image, product.imageUrl)
-  const applications: any[] = product.applications || []
-  const highlights: any[] = product.highlights || []
-
   const relatedPrices = pricesData.active.filter((pr) => {
     const pid = typeof pr.product === 'object' && pr.product !== null ? pr.product.id : pr.product
     return String(pid) === String(product.id)
   })
 
   const requested = Array.isArray(sp.grade) ? sp.grade : sp.grade ? [sp.grade] : []
-  const industry = await readIndustryProduct(site,product,lang,requested)
+  const industry = await readIndustryProduct(site,product,lang,requested,sp.form)
   if (!industry) notFound()
   const table = industry.table
   const grades = table.state === 'ready' ? table.columns : []
   const selected = grades.map(g => g.gradeCode)
-  const backHref = listHref(site.slug,'products',lang,{...sp,grade:selected}) + '#product-' + product.id
+  const formKey = industry.product.formKey
+  const backHref = listHref(site.slug,'products',lang,{...sp,grade:selected}) + '#product-' + product.id +
+    (formKey ? '-' + formKey : '')
   // Keep one row order in both templates. The standard historical template
   // retains its per-grade enquiry buttons and the comparison template uses
   // the same server projection, without a second client-side table.
@@ -110,7 +112,24 @@ export default async function ProductDetailPage({
   const details = <IndustrySlot site={site} lang={lang}><IndustryProduct lang={lang} {...industry} separateTable={!!specMatrix.length}
     filters={{q:sp.q,category:sp.category,page:sp.page,use:sp.use,app:sp.app,grade:requested}}/></IndustrySlot>
   const path = '/products/' + product.slug
-  const detail = { id: product.id, revision: product.updatedAt, filters: { ...sp, grade: selected } }
+  const detail = { id: product.id, revision: product.updatedAt, filters: { ...sp, form:formKey, grade: selected } }
+  // Both historical templates contain product-level claims. Keep their TDS,
+  // summary, images, grade tables, packaging and prices on the original URL.
+  if (formKey) {
+    const title = industry.product.title
+    const eyebrow = industry.delivery?.substance?.name || product.name
+    const image = industry.delivery?.image
+    const label = lang === 'en' ? 'Products' : '产品中心'
+    return <PublicModuleFrame site={site} lang={lang} path={path} detail={detail}
+      publicHeading={{title,eyebrow,image,crumbs:[{label,href:backHref}]}}
+      legacyHero={<SubpageHero site={{...site,coverImageUrl:undefined}} lang={lang} title={title}
+        eyebrow={eyebrow} imageUrl={image?.src} breadcrumbs={[{label,href:backHref},{label:title}]} />}>
+      {details}
+      {allowInquiry && <InquirySection site={site} lang={lang}
+        defaultProductInterest={[product.name,title].join(' · ')}
+        sourcePage={'/sites/' + site.slug + productPath(product.slug)} />}
+    </PublicModuleFrame>
+  }
   if (compare) {
     const material = <MaterialWorkbench backHref={backHref} industry={details} controlledGrades={selected} site={{
       id:site.id,slug:site.slug,theme:site.theme,shortName:site.shortName,
@@ -130,6 +149,10 @@ export default async function ProductDetailPage({
     </div>
   }
   const defaultInterest = `${product.name}${grades[0]?.gradeCode ? ` · ${grades[0].gradeCode}` : ''}`
+  const imgSrc = site.designVersion === 'v1'
+    ? industryImage(site, product.image) : resolveMediaUrl(product.image, product.imageUrl)
+  const applications = product.applications || []
+  const highlights = product.highlights || []
 
   // Newly designed sites use text as the fallback; do not leave a framed,
   // empty image slot or introduce artwork that was never approved.
@@ -277,6 +300,10 @@ export default async function ProductDetailPage({
                   </div>
                 )}
 
+                {!specMatrix.length && product.packaging && <div>
+                  <h2 className="text-sm font-semibold">{lang === 'en' ? 'Packaging and handling' : '包装与储运'}</h2>
+                  <p className="whitespace-pre-line">{product.packaging}</p>
+                </div>}
                 {textOnly && dataSheet}
 
                 <div className="flex flex-wrap items-center gap-4 pt-2">

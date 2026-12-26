@@ -70,7 +70,7 @@ export function newsPage<T extends Post>(site: SiteRow, posts: readonly T[], tab
 }
 
 type Filters = { page?: unknown; q?: unknown; category?: unknown; use?: unknown; app?: unknown }
-type Row = Material & { category?: string | number | { slug?: string | null } | null }
+type Row = Material & { category?: string | number | { slug?: string | null } | null; searchTerms?: readonly string[] }
 
 export function productPage<T extends Row>(products: readonly T[], filters: Filters) {
   const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
@@ -84,9 +84,12 @@ export function productPage<T extends Row>(products: readonly T[], filters: Filt
   const keyword = text(filters.q)
   const matches = new Set(materialFilter([...products], use, keyword))
   if (keyword) {
-    const summaryMatches = materialFilter([...products], use, '').filter(row =>
-      row.summary?.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()))
-    for (const row of summaryMatches) matches.add(row)
+    const term = keyword.toLocaleLowerCase()
+    const eligible = new Set(materialFilter([...products], use, ''))
+    for (const row of products) {
+      if (eligible.has(row) && (row.summary?.toLocaleLowerCase().includes(term) ||
+          row.searchTerms?.some(value => value.toLocaleLowerCase().includes(term)))) matches.add(row)
+    }
   }
   return paginate(products.filter(row => {
     const slug = typeof row.category === 'object' ? row.category?.slug : row.category

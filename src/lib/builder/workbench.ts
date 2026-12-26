@@ -193,6 +193,9 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
       libraries && libraries.sharing ? '互链与资料许可 跨站 授权 共享 撤销' : '',
       libraries && libraries.journal ? '期刊 总号 年度号 编辑期次' : '',
       libraries && libraries.tour ? '基地与导览 点位 文字路线' : '',
+      libraries && libraries.delivery ? '物质、形态与包装 CAS 交付形态' : '',
+      libraries && libraries.application ? '应用与选型指南 应用专题' : '',
+      libraries && libraries.supply ? '生产与供应状态 生产记录 供应核实 可供 供货' : '',
       flags?.links ? '友情链接 友链 页脚链接' : '', flags?.accounts ? '官方账号 社交账号 二维码 微信公众号 抖音号 视频号 企业微信' : '']
       .some(text => words(text).normalize('NFKC').toLowerCase().includes(keyword))) return []
     const position = site.designVersion === 'v1' && mark?.position && locales.includes(mark.position.locale)

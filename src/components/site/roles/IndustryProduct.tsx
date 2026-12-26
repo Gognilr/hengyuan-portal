@@ -1,7 +1,8 @@
 import React, { useId } from 'react'
 import type { Locale, PortalComparison } from '../../../lib/design/public-model'
 import { supplyLabel } from '../../../lib/site/applications'
-import { productLinkRoot } from '../../../lib/site/product-routes'
+import { productFormHref, productLinkRoot } from '../../../lib/site/product-routes'
+import { documentLink, fileCategories } from '../../../lib/trust/document-policy'
 import { Comparison } from '../Comparison'
 import { isPublicPath } from '../links'
 import { field } from '../operation-paths'
@@ -132,19 +133,90 @@ function GradeSection({ table, grades, lang, product, filters, separateTable }: 
   </section>
 }
 
-/** Product title, original documents, prices and the existing enquiry path are
- * owned by the caller. No SKU or application is inferred from the site name. */
+function Delivery({ product, delivery, lang, filters }: IndustryProductProps) {
+  if (!delivery) return null
+  const { choices, substance, producedAt, packaging, inquiry } = delivery
+  const en = lang === 'en'
+  const path = product.href.split('?')[0]
+  const query = gradeQuery(lang,filters)
+  const target = path + (query.size ? '?' + query : '')
+  const options = choices.filter(item => item.href === productFormHref(path + (en ? '?lang=en' : ''),item.formKey))
+  if (!product.formKey && !substance && options.length < 2) return null
+  return <section className="hyb-wrap hyr-section hyr-copy">
+    <h2>{en ? 'Substance and form' : '物质与形态'}</h2>
+    {options.length > 1 && <nav className="hyr-route-nav" aria-label={en ? 'Product and delivery forms' : '产品与交付形态'}>
+      {options.map(item => <a key={item.href} href={productFormHref(target,item.formKey)}
+        aria-current={item.formKey === product.formKey ? 'page' : undefined}>
+        {item.title}{item.formKey && options.some(o => o.href !== item.href && o.title === item.title) && ' · ' + item.formKey}
+      </a>)}
+    </nav>}
+    <dl className="hyr-facts">
+      {substance?.name && <div><dt>{en ? 'Substance' : '物质名称'}</dt><dd>{substance.name}</dd></div>}
+      {substance?.cas && <div><dt>{en ? 'CAS No.' : 'CAS 号'}</dt><dd>{substance.cas}</dd></div>}
+      {substance?.formula && <div><dt>{en ? 'Molecular formula' : '分子式'}</dt><dd>{substance.formula}</dd></div>}
+      {product.formKey && <>
+        <div><dt>{en ? 'Delivery form' : '交付形态'}</dt><dd>{product.title}</dd></div>
+        {producedAt && <div><dt>{en ? 'Production' : '生产记录'}</dt>
+          <dd>{en ? 'Produced on ' : '已产出 · '}<time dateTime={producedAt}>{producedAt}</time></dd></div>}
+        <div><dt>{en ? 'Packaging' : '包装'}</dt>
+          <dd className="hyr-point-text">{packaging || (en ? 'Please confirm the packaging.' : '包装方式待核对。')}</dd></div>
+        {inquiry && <div><dt>{en ? 'Before enquiring' : '询价前核对'}</dt><dd className="hyr-point-text">{inquiry}</dd></div>}
+      </>}
+    </dl>
+  </section>
+}
+
+const categories = {tds:'Technical data sheet',msds:'Safety data sheet',batch:'Batch certificate',
+  esg:'Sustainability report',brochure:'Brochure',journal:'Journal',compliance:'Compliance'}
+
+function ProductDocuments({ product, delivery, lang, site }: IndustryProductProps & {site:string}) {
+  const files = delivery?.documents
+  if (!files || (!product.formKey && !files.length)) return null
+  const en = lang === 'en'
+  const scope = {productId:product.id,formKey:product.formKey ?? null}
+  return <section className="hyb-wrap hyr-section hyr-index">
+    <h2>{en ? 'Product documents' : '产品资料'}</h2>
+    {files.length ? <ul className="hyr-lines">
+      {files.map(file => {
+        const href = documentLink(site.slice('/sites/'.length),file.id,file.version,lang,scope)
+        const available = isPublicPath(href) && href === file.href
+        const content = <>
+          <span>{file.title}
+            <span className="hyr-note">
+              {[en ? categories[file.category] : fileCategories[file.category],file.code,file.version,
+                file.language?.toUpperCase()].filter(Boolean).join(' · ')}
+            </span>
+            {file.summary && <span className="hyr-note">{file.summary}</span>}
+          </span>
+          <span className="hyr-row-meta">{available ? (en ? 'Download PDF' : '下载核准 PDF')
+            : (en ? 'Description only' : '仅提供说明')}</span>
+        </>
+        return <li key={file.id}>{available ? <a href={href}>{content}</a> : <div>{content}</div>}</li>
+      })}
+    </ul> : <p>{en ? 'No approved documents are available for this form.' : '该形态暂无核准的公开资料。'}</p>}
+  </section>
+}
+
+/** Legacy originals and prices belong only to the original product route. */
 export function IndustryProduct(props: IndustryProductProps) {
   const { product, lang } = props
   if (!isPublicPath(product.href)) return null
-  const site = productLinkRoot(product.href, lang)
+  const site = productLinkRoot(product.href, lang,product.formKey)
   if (!site) return null
+  const en = lang === 'en'
   return <>
+    <Delivery {...props} />
     <p className="hyb-wrap hyr-availability">
-      <span>{lang === 'en' ? 'Supply status' : '供应状态'}</span>
+      <span>{en ? 'Supply status' : '供应状态'}</span>
       <strong>{supplyLabel(product.supplyState, lang)}</strong>
+      {product.supplyState === 'available' && <span>{en ? 'Confirm quantity, delivery date and price separately.'
+        : '具体数量、交期和价格另行确认。'}</span>}
+      {props.delivery?.producedAt && product.supplyState !== 'available' && <span>
+        {en ? 'The production record does not confirm availability.' : '生产记录不能证明当前可供。'}
+      </span>}
     </p>
     <Relations site={site} applications={product.applications} lang={lang} />
-    <GradeSection {...props} />
+    <ProductDocuments {...props} site={site} />
+    {!product.formKey && <GradeSection {...props} />}
   </>
 }

@@ -1,6 +1,7 @@
 import { encodeRouteSlug, pageRouteEnabled, readableSegment } from '@/lib/site/routes'
 import { productPath } from '@/lib/site/product-routes'
 import { publishedProductOwners } from '@/lib/site/product-read'
+import { searchDeliveries } from '@/lib/site/delivery-read'
 import {moduleEnabled,postEnabled,resolvePublicSite} from '@/access/publicSite'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
@@ -21,9 +22,9 @@ export async function GET(req: Request) {
     const site=await resolvePublicSite(payload,{siteSlug},'search')
     if (!site || (lang === 'en' && !moduleEnabled(site,'bilingual'))) return NextResponse.json({ results: [] })
 
-    const [productsRes, postsRes, pagesRes] = await Promise.all([
+    const [productsRes, postsRes, pagesRes, deliveries] = await Promise.all([
       !moduleEnabled(site,'products') ? {docs:[]} : payload.find({
-        collection: 'products', depth: 0, sort: ['name','id'],
+        collection: 'products', depth: 0, draft:false, sort: ['name','id'],
         select: { slug:true, name:true, seriesCode:true, subtitle:true },
         locale: lang,
         ...(site.designVersion === 'v1' ? {fallbackLocale:false as const} : {}),
@@ -66,15 +67,19 @@ export async function GET(req: Request) {
         overrideAccess: false, context:{publicSiteScope:site.id},
       }),
       payload.find({
-        collection: 'pages', depth: 0, sort: ['title','id'],
-        select: { slug:true,title:true,isHome:true },
+        collection: 'pages', depth: 0, draft:false, sort: ['title','id'],
+        select: { slug:true,title:true,isHome:true,featureKind:true,pageHero:{summary:true} },
         locale: lang,
         ...(site.designVersion === 'v1' ? {fallbackLocale:false as const} : {}),
         where: {
           and: [
             { site: { equals: site.id } },
             { _status: { equals: 'published' } },
-            { title: { contains: q } },
+            { or: [
+              { title: { contains:q } },
+              { and: [{featureKind:{equals:'application'}},
+                {or:[{'pageHero.summary':{contains:q}},{applicationBody:{contains:q}}]}] },
+            ] },
             { slug: { not_equals: 'home' } },
             { or: [{ isHome: { equals: false } }, { isHome: { exists: false } }] },
           ],
@@ -82,19 +87,21 @@ export async function GET(req: Request) {
         limit: 8,
         overrideAccess: false, context:{publicSiteScope:site.id},
       }),
+      searchDeliveries(payload,site,lang,q),
     ])
 
     const root = '/sites/' + encodeURIComponent(siteSlug)
     const langSuffix = lang === 'en' ? '?lang=en' : ''
     const owners = await publishedProductOwners(payload,site.id,lang,productsRes.docs.map(row => row.slug))
-    const results = [
-      ...productsRes.docs.filter(p=>p.name?.trim() && owners.get(p.slug) === p.id).map(p => ({
+    const products = productsRes.docs.filter(p=>p.name?.trim() && owners.get(p.slug) === p.id).map(p => ({
         type: 'product',
         badge: lang === 'en' ? 'Product' : '核心产品',
         title: p.name,
         subtitle: `${p.seriesCode || ''} · ${p.subtitle || ''}`,
         href: root + productPath(p.slug) + langSuffix,
-      })),
+      }))
+    const results = [
+      ...Array.from(new Map([...deliveries,...products].map(row => [row.href,row])).values()).slice(0,8),
       ...postsRes.docs.filter(p=>p.title?.trim() && readableSegment(p.slug) && postEnabled(site,p.category)).map((p: any) => ({
         type: 'post',
         badge:
@@ -119,12 +126,14 @@ export async function GET(req: Request) {
           type: 'page',
           badge: lang === 'en' ? 'Page' : '专题页面',
           title: p.title,
-          subtitle: `${root}/${encodeRouteSlug(p.slug)}`,
+          subtitle: p.featureKind === 'application'
+            ? ['#' + p.id,p.pageHero?.summary].filter(Boolean).join(' · ')
+            : `${root}/${encodeRouteSlug(p.slug)}`,
           href: `${root}/${encodeRouteSlug(p.slug)}${langSuffix}`,
         })),
     ]
 
-    return NextResponse.json({ results })
+    return NextResponse.json({ results },{headers:{'Cache-Control':'private, no-store'}})
   } catch (err) {
     console.error('[API /api/search] Error:', err)
     return NextResponse.json({ results: [] }, { status: 500 })

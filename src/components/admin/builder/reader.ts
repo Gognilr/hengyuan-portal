@@ -55,7 +55,8 @@ function isSite(s: unknown): s is SiteContext {
   return (s.previewLocale === undefined || s.locales.includes(s.previewLocale)) &&
     (s.readLocale === undefined || s.locales.includes(s.readLocale)) && isObject(grants) &&
     [grants.links,grants.accounts,grants.footage,grants.documents,grants.qualifications,
-      grants.profiles,grants.units,grants.sharing,grants.journal,grants.tour]
+      grants.profiles,grants.units,grants.sharing,grants.journal,grants.tour,grants.application,
+      grants.delivery,grants.supply]
       .every(v => v === undefined || typeof v === 'boolean') &&
     (grants.publishIds === undefined || (Array.isArray(grants.publishIds) && grants.publishIds.every(numericId))) &&
     ['edit','preview','configure','singlePage','publish','history','upload','copy','withdraw','first','createPage','restoreAppearance']

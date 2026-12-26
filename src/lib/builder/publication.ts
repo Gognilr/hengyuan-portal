@@ -1,6 +1,7 @@
 import type { PayloadRequest } from 'payload'
 import { encodeRouteSlug, pageRouteEnabled, specialPage, validOrdinarySlug, validSlug } from '../site/routes'
-import { reviewSpecial, specialDifferences } from './special-records'
+import { reviewSpecial, specialDifferences, specialDraft } from './special-records'
+import type { ApplicationDraft } from './special-contract'
 import { resolveDesign } from '../design/resolve'
 import { record as entry } from '../design/text'
 import { appendEvent, assertPagePathAvailable, BuilderStoreError, getRevision } from './store'
@@ -125,6 +126,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
     openingEnglish || independent?.bilingual ? ['zh','en'] : ['zh']
   const photos = new Map<string,ImageReview>()
   const specialReferences:Record<string,number> = {}
+  const applications = new Map<string,Map<Language,ApplicationDraft>>()
   let pageIndex = 0
   for (const target of obj) {
     requireGrant(req, siteId, target.kind, 'publish', target.id)
@@ -199,7 +201,13 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
       const local = [...pageIssues(page, localized,locale).filter(i => !specific.has(i.path) ||
         (i.code !== 'FORMAT' && i.code !== 'MISSING_TRANSLATION')), ...languageIssues]
       try {
-        if (specialPage(page)) await reviewSpecial(req,localized,page,locale,specialReferences)
+        if (specialPage(page)) {
+          const application = await reviewSpecial(req,localized,page,locale,specialReferences)
+          if (application) {
+            if (!applications.has(objectId)) applications.set(objectId,new Map())
+            applications.get(objectId)!.set(locale,application)
+          }
+        }
         local.push(...await checkReferences(req, siteId, page, !first, localized,'publish',locale))
       } catch (e) {
         if (!(e instanceof CommandError) || e.code !== 'INVALID_PLAN') throw e
@@ -237,7 +245,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
   const imageCheck = await bindImageReview(req,site,scope,effective,revisionSet,photos)
   if (pageIds.size) revisionSet['render/' + signature('render',{scope,siteId,effective,revisionSet,
     ...(Object.keys(specialReferences).length && {specialReferences})})] = 1
-  return { scope, site, obj, visitorPath, required:effective, photos, imageCheck, projection:independent?.projection, checked: {
+  return { scope, site, obj, visitorPath, required:effective, photos, applications, imageCheck, projection:independent?.projection, checked: {
     canPublish: !issues.some(i => i.severity === 'error'), issues, revisionSet,
     ...(independent && {affectedLocales:effective,...independent.summary}),
     ...(compare && pageIds.size && {candidates}),
@@ -260,7 +268,7 @@ export async function checkPublication(req: PayloadRequest, siteId: string, body
 
 export async function publish(req: PayloadRequest, siteId: string, body: Obj, requestId: string) {
   fields(body, ['scope','targets','locales','requestId','revisionSet'])
-  const { obj, scope, site, visitorPath, required, checked, photos, imageCheck, projection } = await review(req, siteId, body)
+  const { obj, scope, site, visitorPath, required, checked, photos, applications, imageCheck, projection } = await review(req, siteId, body)
   if (!sameRevisions(checked.revisionSet, body.revisionSet)) fail('STALE', '/revisionSet', '版本已变化，请重新检查')
   if (!checked.canPublish) throw new CommandError('PUBLISH_BLOCKED', checked.issues)
   if (imageCheck) await requireImages(req,siteId,imageCheck)
@@ -285,6 +293,15 @@ export async function publish(req: PayloadRequest, siteId: string, body: Obj, re
     }
     const photo = t.kind === 'page' && photos.get(t.id)
     if (photo) await assertPublishedImages(req,t.id,photo)
+    // Compare the committed relationship, form restrictions and both text
+    // editions to the checked candidate while the write can still roll back.
+    if (t.kind === 'page') for (const [locale,draft] of applications.get(t.id) ?? []) {
+      const live = await documentById(req,'page',t.id,locale,false)
+      if (live.site !== +siteId || live._status !== 'published' || specialPage(live) !== 'application' ||
+          !isDeepStrictEqual(specialDraft(live),draft)) {
+        fail('STALE','/revisionSet','发布后的应用与审核内容不一致，本次发布已取消。')
+      }
+    }
     revisions.set(ref(t), next)
     eventId = await appendEvent(req, { actorId: req.user!.id, siteId, requestId, action: 'publish',
       objectKind: t.kind, objectId: t.id, fromRev: base, toRev: next, outcome: 'success',

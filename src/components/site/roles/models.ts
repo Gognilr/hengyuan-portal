@@ -5,6 +5,7 @@ import type { projectServiceChannels } from '../../../lib/site/service-channels'
 import type { publishedGradeTable } from '../../../lib/site/materials/grade-matrix'
 import type { projectNotice } from '../../../lib/site/materials/procurement-notice'
 import type { projectApplications } from '../../../lib/site/applications'
+import type { readIndustryProduct } from '../../../lib/site/industry-read'
 import type { projectTourStops } from '../../../lib/site/tour-stops'
 
 /** Server-only view inputs. Resolve tenant, language, status, module and current
@@ -35,6 +36,7 @@ export type IndustryPageProps = {
 export type IndustryProductProps = {
   lang: Locale
   product: ProductLinks
+  delivery?: NonNullable<Awaited<ReturnType<typeof readIndustryProduct>>>['delivery']
   table: GradeTable
   /** A standard detail may own the existing matrix with its enquiry buttons. */
   separateTable?: boolean

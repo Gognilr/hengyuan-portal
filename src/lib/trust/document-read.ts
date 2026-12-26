@@ -4,7 +4,7 @@ import { privateMediaDir } from '../../access/mediaStorage'
 import { positiveId } from '../../access/policy'
 import { database, firstRow } from '../builder/store'
 import { addressableProducts } from '../site/product-routes'
-import { approvedDocumentFile, currentDocument, documentProjection, targetLabels, validFormKey, validTargets,
+import { approvedDocumentFile, approvedTargets, currentDocument, documentProjection, validFormKey, validTargets,
   type DocumentLocale, type DocumentProduct } from './document-policy'
 import { readOriginalBytes } from './original-response'
 
@@ -35,15 +35,16 @@ export async function documentProducts(payload:Payload, siteId:number, locale:Do
     if (!row.name?.trim()) continue
     // The form registry is owned by P03. Do not infer a form from a
     // product name, an old URL or another product of the same substance.
-    const source:unknown = 'forms' in row ? row.forms : undefined
+    const source = row.forms
     if (source != null && !Array.isArray(source)) continue
-    const forms:DocumentProduct['forms'] = []
+    const forms:DocumentProduct['forms'] = [], keys = new Set<string>()
     for (const form of source ?? []) {
-      if (!form || !validFormKey(form.key) || forms.some(item => item.key === form.key)) break
-      forms.push({ key:form.key, name:typeof form.name === 'string' && form.name.trim() ? form.name.trim() : form.key })
+      if (!form || !validFormKey(form.key) || keys.has(form.key)) break
+      keys.add(form.key)
+      if (form.name?.trim()) forms.push({key:form.key,name:form.name.trim()})
     }
-    if (Array.isArray(source) && source.length !== forms.length) continue
-    products.set(row.id,{ id:row.id,name:row.name.trim(),forms })
+    if (source && source.length !== keys.size) continue
+    products.set(row.id,{id:row.id,name:row.name.trim(),forms,...(keys.size && !forms.length ? {hasForms:true} : {})})
   }
   return products
 }
@@ -69,15 +70,16 @@ export async function publicDocuments(payload:Payload, siteId:number, locale:Doc
   const result = []
   for (const { row,applicability } of candidates) {
     if (!currentDocument(row,siteId,locale) || (ids && !ids.includes(row.id))) continue
-    const targets = targetLabels(row.category,applicability,products)
-    if (!targets) continue
+    const scope = approvedTargets(row.category,applicability,products)
+    if (!scope) continue
     const ready = approvedDocumentFile(row)
     // Keep an approved description when the separately licensed bytes are
     // absent. Neither the picker nor the journal gets a broken original link.
     const file = ready ? await registeredPdf(req,siteId,row.file) : undefined
     const available = !!file && file.digest === row.fileDigest
     if (currentDocument(row,siteId,locale) && (!journal || available)) result.push({
-      row,targets,available,target:applicability.length === 1 ? applicability[0] : undefined,
+      row:{...row,applicability:scope.active},targets:scope.labels,available,
+      target:scope.active.length === 1 ? scope.active[0] : undefined,
     })
   }
   if (!result.length) return []

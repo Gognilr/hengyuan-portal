@@ -5,8 +5,10 @@ import type { PayloadRequest } from 'payload'
 import { can, scopes } from '../../access/policy'
 import { photoManagement, photoTypes, validPhotoText } from './editorial-image'
 import { builderSessionScope } from './session'
-import { canReadPage } from '../site/context'
+import { canReadPage, libraryPermissions } from '../site/context'
 import { validSlug } from '../site/routes'
+import { validFormKey } from '../trust/document-policy'
+import type { DeliveryImageUse } from './delivery-contract'
 import { canonical, documentById, fail, fields, positive, record, scoped, type Issue, type Language, type Obj } from './command-utils'
 import {
   addresses, addressKey, hasPlacement, placementsOf, resolveImage, slotLabel, slotsOf, validImageBlock, validPlacement,
@@ -304,6 +306,27 @@ export async function prepareImageWrite(req: PayloadRequest, site: Obj, page: Ob
   return changes
 }
 
+async function deliveryImageUsage(req:PayloadRequest,siteId:string,locale:Language,mediaId:number) {
+  const uses:DeliveryImageUse[] = []
+  if (!libraryPermissions(req.user,+siteId).delivery) return uses
+  for (const draft of [true,false]) {
+    const {docs} = await req.payload.find({...scoped(req,locale),collection:'products',draft,
+      where:{site:{equals:+siteId}},sort:'id',pagination:false,limit:0,
+      select:{site:true,name:true,_status:true,forms:{key:true,name:true,image:true,imageRevision:true}}})
+    for (const product of docs) {
+      if (product.site !== +siteId || product._status !== (draft ? 'draft' : 'published') ||
+          !can(req.user,'read',siteId,'products',product.id,locale) ||
+          !can(req.user,'read',siteId,'delivery',product.id)) continue
+      for (const row of product.forms ?? []) {
+        if (row.image !== mediaId || !row.imageRevision || !validFormKey(row.key)) continue
+        uses.push({productId:product.id,productName:product.name || '',formKey:row.key,formName:row.name || '',
+          revision:row.imageRevision,stage:draft ? 'draft':'published'})
+      }
+    }
+  }
+  return uses
+}
+
 export async function imageUsage(req: PayloadRequest, siteId: string, locale: Language, mediaId: number) {
   const site = await documentById(req,'site',siteId)
   if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('NOT_FOUND')
@@ -316,8 +339,9 @@ export async function imageUsage(req: PayloadRequest, siteId: string, locale: La
   const uses: Obj[] = []
   const accounts = await accountImageUsage(req,siteId,locale,mediaId)
   const footage = await footageImageUsage(req,siteId,locale,mediaId)
+  const delivery = await deliveryImageUsage(req,siteId,locale,mediaId)
   if (!scopes(req.user,'read','pages').some(g => g.site === +siteId && (!g.locale || g.locale === locale))) {
-    return {siteId,locale,mediaId,uses,accounts,footage}
+    return {siteId,locale,mediaId,uses,accounts,footage,delivery}
   }
   const editable = new Set<string>()
   for (const draft of [true,false]) {
@@ -345,5 +369,5 @@ export async function imageUsage(req: PayloadRequest, siteId: string, locale: La
       }
     }
   }
-  return {siteId,locale,mediaId,uses,accounts,footage}
+  return {siteId,locale,mediaId,uses,accounts,footage,delivery}
 }

@@ -28,6 +28,8 @@ import { FootageManagement } from './FootageManagement'
 import { EnterpriseManagement } from './EnterpriseManagement'
 import { SharingManagement } from './SharingManagement'
 import { SpecialManagement } from './SpecialManagement'
+import { DeliveryManagement } from './DeliveryManagement'
+import { SupplyManagement } from './SupplyManagement'
 import { DocumentManagement } from './DocumentManagement'
 import { CertificateManagement } from './CertificateManagement'
 import { validChannelReview } from './channel-view'
@@ -53,10 +55,10 @@ type Route =
   | { kind: 'navigationPreview' }
   | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string }
   | { kind: 'images' }
-  | { kind: 'footage' | 'documents' | 'qualifications' | 'profiles' | 'units' | 'sharing' }
-  | { kind: 'journal' | 'tour'; focusId?:string }
+  | { kind: 'footage' | 'documents' | 'qualifications' | 'profiles' | 'units' | 'sharing' | 'delivery' | 'supply' }
+  | { kind: 'journal' | 'tour' | 'application'; focusId?:string }
   | { kind: 'links' | 'accounts'; fromBrand?: boolean }
-  | { kind: 'publish'; scope: PublishScope; candidateId?:string; fromLibrary?:'journal'|'tour' }
+  | { kind: 'publish'; scope: PublishScope; candidateId?:string; fromLibrary?:'journal'|'tour'|'application' }
   | { kind: 'history'; filter?: HistoryTarget }
 type Location = { siteId: string; pageId?: string; locale: Locale; route: Route }
 function canPreviewNavigation({site,pages,navigation}: SiteBook) {
@@ -257,12 +259,16 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           (route.kind === 'images' && !grant.edit && !grant.upload) ||
           ((route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications' ||
             route.kind === 'profiles' || route.kind === 'units' || route.kind === 'sharing' ||
-            route.kind === 'journal' || route.kind === 'tour') && !grant[route.kind]) ||
+            route.kind === 'journal' || route.kind === 'tour' || route.kind === 'application' ||
+            route.kind === 'delivery' || route.kind === 'supply') && !grant[route.kind]) ||
           ((route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'settings' || route.kind === 'translation') && !grant.configure) ||
           (route.kind === 'navigationPreview' && !canPreviewNavigation(book)) ||
           (route.kind === 'publish' && !canPublish(site, route.scope, current?.id))) return deny()
       const scene: Scene = { kind: 'site', access, location, current, book }
-      if (route.kind === 'edit' || route.kind === 'assist') {
+      if (route.kind === 'edit' && current?.role === 'feature' && current.slug.startsWith('applications/')) {
+        if (!grant.application) return deny()
+        scene.location = { ...location, route:{kind:'application',focusId:current.id} }
+      } else if (route.kind === 'edit' || route.kind === 'assist') {
         if (!current || (route.kind === 'assist' && !current.permissions?.edit)) return deny()
         const snapshot = await readSnapshot(access.request)({ siteId, pageId: current.id, locale }, signal)
         if (signal.aborted) return
@@ -403,14 +409,16 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     if (route.kind === 'profiles' || route.kind === 'units') {
       return <EnterpriseManagement {...access} site={site} kind={route.kind} onBack={dashboard} backLabel="多站中心" />
     }
-    if (route.kind === 'journal' || route.kind === 'tour') {
+    if (route.kind === 'journal' || route.kind === 'tour' || route.kind === 'application') {
       return <SpecialManagement {...access} site={site} kind={route.kind} onBack={dashboard}
         focusId={route.focusId} initialLocale={locale}
         publish={(id,lang,first) => enter({kind:'publish',scope:first ? 'first' : 'page',fromLibrary:route.kind},id,lang)} />
     }
-    if (route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications' || route.kind === 'sharing') {
+    if (route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications' ||
+        route.kind === 'sharing' || route.kind === 'delivery' || route.kind === 'supply') {
       const Library = { footage:FootageManagement, documents:DocumentManagement,
-        qualifications:CertificateManagement, sharing:SharingManagement }[route.kind]
+        qualifications:CertificateManagement, sharing:SharingManagement,
+        delivery:DeliveryManagement, supply:SupplyManagement }[route.kind]
       return <Library {...access} site={site} onBack={dashboard} backLabel="多站中心" />
     }
     if ((route.kind === 'links' || route.kind === 'accounts') && screen.channels) {
@@ -470,9 +478,10 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       const {fromLibrary} = route
       const revise = (id = current?.id, lang = locale, field?:string) => {
         const page = selected.find(row => row.id === id)
-        const kind = page?.slug === 'tour' ? 'tour' : page?.slug === 'journal' || page?.slug.startsWith('journal/') ? 'journal' : undefined
+        const kind = page?.slug === 'tour' ? 'tour' : page?.slug === 'journal' || page?.slug.startsWith('journal/') ? 'journal'
+          : page?.slug.startsWith('applications/') ? 'application' : undefined
         if (kind && page?.role === 'feature' && site.permissions[kind] &&
-            (!field || /^\/(title|tourStops|issue|journal|archivePostIds|relatedDocuments|image)/.test(field))) {
+            (!field || /^\/(title|tourStops|issue|journal|archivePostIds|relatedDocuments|image|application|relatedProducts|slug|pageHero)/.test(field))) {
           return enter({kind,focusId:id},id,lang)
         }
         return edit(id,lang,field)

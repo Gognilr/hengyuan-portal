@@ -15,6 +15,7 @@ import * as channels from './20261226_150500_qy14_site_channels';
 import * as navigation from './20261226_155600_qy16_navigation';
 import * as originals from './20261226_164000_qy18_originals';
 import * as enterprise from './20261226_171000_qy19_enterprise';
+import * as delivery from './20261226_174000_qy20_delivery';
 
 export const migrations = [
   {
@@ -52,4 +53,5 @@ export const migrations = [
   { up: navigation.up, down: navigation.down, name: '20261226_155600_qy16_navigation' },
   { up: originals.up, down: originals.down, name: '20261226_164000_qy18_originals' },
   { up: enterprise.up, down: enterprise.down, name: '20261226_171000_qy19_enterprise' },
+  { up: delivery.up, down: delivery.down, name: '20261226_174000_qy20_delivery' },
 ];

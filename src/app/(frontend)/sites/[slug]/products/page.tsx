@@ -9,6 +9,7 @@ import type { SiteRequest } from '@/components/site/operation-paths'
 import { QuoteLedger } from '@/components/site/QuoteLedger'
 import { isLegacySite, usesComparison } from '@/lib/builder/legacy'
 import { getSitePrices, getSiteProducts, parseLocale } from '@/lib/portal-data'
+import { readIndustryCatalogue } from '@/lib/site/industry-read'
 import { getThemeTokens } from '@/lib/themes'
 import '@/components/site/portal.css'
 
@@ -46,7 +47,8 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
     hasProducts ? getSiteProducts(site.id, lang) : null,
     moduleEnabled(site, 'prices') ? getSitePrices(site.id, lang) : null,
   ])
-  const data = inventory && catalogue(site.id, inventory.categories, inventory.products, path, sp)
+  const targets = inventory && await readIndustryCatalogue(site,lang,inventory.products)
+  const data = inventory && catalogue(site.id, inventory.categories, inventory.products, path, sp,targets ?? [])
 
   return <OperationFrame site={site} lang={lang} route="/products" title={heading(site, en)}
     filters={data?.filters ?? {}} page={data?.result.page ?? 1} finder={compare}

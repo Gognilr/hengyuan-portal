@@ -1,10 +1,14 @@
-import { getPayload, type Where } from 'payload'
+import { getPayload, type Payload, type Where } from 'payload'
 import config from '@payload-config'
 import type { Page, Product, Site, Post, Media } from '../../payload-types'
 import { moduleEnabled } from '../../access/publicSite'
 import { getAllSites, getSitePage, type LocaleCode } from '../portal-data'
 import { relId } from '../trust/records'
-import { projectApplications } from './applications'
+import { projectApplications, publicFormNames } from './applications'
+import { deliveryDetails, substanceIndex } from './delivery-read'
+import { deliveryProjection } from './delivery-projection'
+import { publicSupply } from '../builder/supply-public'
+import { validFormKey } from '../trust/document-policy'
 import { projectTourStops } from './tour-stops'
 import { projectJournal } from './journal'
 import { publicDocuments } from '../trust/document-read'
@@ -81,22 +85,46 @@ async function issues(site: Site, locale: LocaleCode, year: unknown, path: strin
     ? issue.total : undefined},issue} as const : null
 }
 
-async function applications(site: Site, locale: LocaleCode, page?: Page, product?: Pick<Product,'id'|'site'|'slug'|'name'|'updatedAt'|'_status'|'supplyState'>) {
+type Snapshot = Pick<Product,'id'|'site'|'slug'|'name'|'updatedAt'|'_status'|'substanceId'|'forms'>
+const productFields = {site:true,_status:true,slug:true,name:true,updatedAt:true,substanceId:true,forms:true} as const
+
+function productScope(site:Site,locale:LocaleCode) {
+  return {...scope(site,locale),context:{publicSiteScope:site.id,...deliveryProjection}}
+}
+
+async function applicationTargets(payload:Payload,site:Site,locale:LocaleCode,page:Page) {
+  const selected = ids(page.relatedProducts ?? [])
+  if (!moduleEnabled(site,'products') || !selected.length) return []
+  const {docs} = await payload.find({...productScope(site,locale),collection:'products',limit:0,pagination:false,
+    where:{and:[published(site),{id:{in:selected}}]},select:productFields})
+  const owners = await publishedProductOwners(payload,site.id,locale,docs.map(row => row.slug))
+  return docs.filter(row => owners.get(row.slug) === row.id)
+}
+
+async function applications(payload:Payload,site:Site,locale:LocaleCode,products:readonly Snapshot[],page?:Page) {
+  const pages = page ? [page] : (await payload.find({...scope(site,locale),collection:'pages',
+    limit:0,pagination:false,sort:'id',
+    where:{and:[published(site),{featureKind:{equals:'application'}}]},
+    select:{site:true,_status:true,featureKind:true,relatedProducts:true,slug:true,title:true,
+      applicationForms:true,isHome:true,pageHero:{summary:true}}})).docs
+  const supply = await publicSupply(payload,site.id,products)
+  return projectApplications({site,locale,pages,products,supply})
+}
+
+/** Match the listing's actual versions. The legacy display read can contain
+ * fallback content and populated relations, neither can authorize a form. */
+export async function readIndustryCatalogue(site:Site,locale:LocaleCode,inventory:readonly Product[]) {
+  if (!visible(site,locale) || !moduleEnabled(site,'products') || !inventory.length) return []
   const payload = await getPayload({config})
-  const base = scope(site,locale)
-  const pages = page ? [page] : (await payload.find({...base,collection:'pages',limit:0,pagination:false,sort:'id',
-    where:{and:[published(site),{featureKind:{equals:'application'}},{relatedProducts:{in:[product!.id]}}]},
-    select:{site:true,_status:true,featureKind:true,relatedProducts:true,slug:true,title:true}})).docs
-  const selected = ids(page?.relatedProducts ?? [])
-  const products = product ? [product] : !moduleEnabled(site,'products') || !selected.length ? [] :
-    (await payload.find({...base,collection:'products',limit:0,pagination:false,
-      where:{and:[published(site),{id:{in:selected}}]},
-      select:{site:true,_status:true,slug:true,name:true,updatedAt:true,supplyState:true}})).docs
-  const owners = page && await publishedProductOwners(payload,site.id,locale,products.map(row => row.slug))
-  // There is no approved supply register in this schema. No approval map can
-  // be obtained from the product or the incoming browser request.
-  return projectApplications({site,locale,pages,
-    products:owners ? products.filter(row => owners.get(row.slug) === row.id) : products})
+  const revisions = new Map(inventory.map(p => [p.id,p.updatedAt]))
+  const {docs} = await payload.find({...productScope(site,locale),collection:'products',limit:0,pagination:false,
+    where:published(site),select:productFields})
+  const products = addressableProducts(docs,site.id).filter(p => p.name?.trim() && revisions.get(p.id) === p.updatedAt)
+  const [graph,substances] = await Promise.all([
+    applications(payload,site,locale,products),substanceIndex(payload,site.id,locale,products),
+  ])
+  const identities = new Map(products.map(p => [p.id,substances.get(p.substanceId ?? 0)]))
+  return graph.products.map(target => ({...target,substance:identities.get(target.id)}))
 }
 
 export async function readIndustryPage(site:Site, path:string, locale:LocaleCode, year?: unknown,total?:unknown) {
@@ -142,35 +170,46 @@ export async function readIndustryPage(site:Site, path:string, locale:LocaleCode
     })}} as const
   }
   if (page.featureKind!=='application') return null
-  const graph = await applications(site,locale,page)
+  const payload = await getPayload({config})
+  const products = await applicationTargets(payload,site,locale,page)
+  const graph = await applications(payload,site,locale,products,page)
   const data=graph.applications.find(row=>row.id===page.id)
   return data ? {kind:'application',data} as const : null
 }
 
-export async function readIndustryProduct(site: Site, current: Product, locale: LocaleCode, selection: string[]) {
+export async function readIndustryProduct(site: Site, current: Product, locale: LocaleCode, selection: string[], requestedForm?: unknown) {
   const path = productPath(current.slug)
+  const formKey = validFormKey(requestedForm) ? requestedForm : undefined
   if (!visible(site,locale) || !moduleEnabled(site,'products') || current._status!=='published' ||
-      !path || Number(relId(current.site))!==site.id) return null
+      !path || Number(relId(current.site))!==site.id || (requestedForm !== undefined && !formKey)) return null
   // Re-read a depth-zero snapshot so no populated relationship or content in
   // the wrong language can be mistaken for a current approval.
   const payload=await getPayload({config})
-  const {docs}=await payload.find({...scope(site,locale),collection:'products',limit:0,pagination:false,
+  const {docs}=await payload.find({...productScope(site,locale),collection:'products',limit:0,pagination:false,
     where:{and:[published(site),{slug:{equals:current.slug}}]},
-    select:{site:true,name:true,slug:true,_status:true,updatedAt:true,supplyState:true,grades:true,specMatrix:true}})
+    select:{...productFields,grades:true,specMatrix:true}})
   const doc=addressableProducts(docs,site.id).find(row => row.slug===current.slug)
   if (!doc || doc.id!==current.id || doc.updatedAt!==current.updatedAt ||
-      (site.designVersion==='v1' && !doc.name?.trim())) return null
+      (site.designVersion==='v1' && !doc.name?.trim()) ||
+      (formKey !== undefined && !publicFormNames(doc.forms).has(formKey))) return null
   // Use the authorized localized snapshot for display (including the legacy
   // locale policy). Only the depth-zero graph may contribute relationships.
   const source=site.designVersion==='v1' ? doc : current
-  const table=publishedGradeTable({productId:doc.id,revision:doc.updatedAt,grades:source.grades,
-    specMatrix:source.specMatrix},selection)
-  const graph=await applications(site,locale,undefined,doc)
-  const product=graph.products.find(row=>row.id===doc.id) ?? {
-    id:doc.id,title:current.name,href:'/sites/'+site.slug+path+(locale==='en'?'?lang=en':''),
-    supplyState:'unverified' as const,applications:[],
+  const table=publishedGradeTable({productId:doc.id,revision:doc.updatedAt,
+    grades:formKey ? [] : source.grades,specMatrix:formKey ? [] : source.specMatrix},selection)
+  // A slow PDF read cannot extend a supply decision or an application link.
+  const facts=await deliveryDetails(payload,site,locale,doc,formKey)
+  const graph=await applications(payload,site,locale,[doc])
+  const product=graph.products.find(row=>row.id===doc.id && row.formKey === formKey)
+  if (!product) {
+    if (formKey !== undefined) return null
+    return {product:{id:doc.id,title:current.name,href:'/sites/'+site.slug+path+(locale==='en'?'?lang=en':''),
+      supplyState:'unverified' as const,applications:[],formKey:undefined},table,
+      grades:gradeOptions(source.grades),delivery:undefined}
   }
-  return {product,table,grades:gradeOptions(source.grades)}
+  const choices=graph.products.map(({title,href,formKey}) => ({title,href,formKey}))
+  const delivery={...facts,choices}
+  return {product,table,grades:formKey ? [] : gradeOptions(source.grades),delivery}
 }
 
 export async function readIndustryNotice(site:Site, post:Post, locale:LocaleCode) {

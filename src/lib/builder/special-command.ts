@@ -36,6 +36,7 @@ export async function readSpecial(req:PayloadRequest,siteId:string,kind:SpecialK
     const result = await req.payload.find({...scoped(req,locale),collection:'pages',draft:true,limit:0,
       pagination:false,sort:'-id',where:{site:{equals:+siteId},pageRole:{equals:'feature'},
         ...(kind === 'tour' ? {slug:{equals:'tour'}} :
+          kind === 'application' ? {featureKind:{equals:'application'}} :
           {or:[{slug:{equals:'journal'}},{featureKind:{equals:'journalIssue'}}]})}})
     for (const page of result.docs) {
       const pageId = String(page.id)
@@ -43,16 +44,23 @@ export async function readSpecial(req:PayloadRequest,siteId:string,kind:SpecialK
       if (!allowed('read') || page.site !== +siteId || specialPage(page) !== kind) continue
       const live = await documentById(req,'page',pageId,locale,false)
       const published = live._status === 'published' && live.site === +siteId && live.slug === page.slug
+      const draft = specialDraft({...page})
+      const restricted = draft.type === 'application' &&
+        draft.products.some(product => !can(req.user,'read',siteId,'products',product,locale))
       entries.push({id:pageId,revision:await getRevision(req,'page',pageId),locale,
-        draft:specialDraft({...page}),slug:page.slug,published,pending:page._status === 'draft',
-        edit:allowed('edit'),publish:allowed('publish'),withdraw:allowed('withdraw') && published && page._status === 'published',
-        versions:await versionsFor(req,siteId,pageId,kind,locale)})
+        draft:restricted ? {...draft,products:[],forms:[]} : draft,...(restricted && {linksRestricted:true}),
+        slug:page.slug,published,pending:page._status === 'draft',
+        edit:!restricted && allowed('edit'),publish:!restricted && allowed('publish'),
+        withdraw:allowed('withdraw') && published && page._status === 'published',
+        versions:restricted ? [] : await versionsFor(req,siteId,pageId,kind,locale)})
     }
   }
   const canCreate = can(req.user,'edit',siteId,'pages')
-  const options = canCreate || entries.some(e => e.edit || e.versions.length || e.publish)
-    ? await specialOptions(req,site,kind,locales) : {documents:[],reports:[],pages:[]}
+  const options = canCreate || entries.some(e => e.edit || e.versions.length || e.publish) ||
+    kind === 'application' && entries.length
+    ? await specialOptions(req,site,kind,locales) : {documents:[],reports:[],pages:[],products:[]}
   return {siteId,siteRevision:await getRevision(req,'site',siteId),kind,locales,entries,canCreate,
+    ...(kind === 'application' && {products:options.products}),
     documents:options.documents,reports:options.reports,pages:options.pages}
 }
 
@@ -76,7 +84,10 @@ async function change(req:PayloadRequest,siteId:string,kind:SpecialKind,body:Obj
     const historical = row?.version
     if (!row || !historical || String(row.parent) !== pageId || String(historical.site) !== siteId ||
         specialPage(historical) !== kind || historical.slug !== before.slug || row.latest) fail('NOT_FOUND')
-    input = specialDraft({...historical})
+    const version = specialDraft({...historical})
+    // Restoring a translation cannot restore an older shared decision.
+    input = version.type === 'application' && locale === 'en'
+      ? {...specialDraft(before),title:version.title,summary:version.summary,body:version.body} : version
   }
   const {slug,changes,draft} = await specialChanges(req,site,kind,locale,input,before,restore)
   let target:string, revision:number
@@ -95,7 +106,8 @@ async function change(req:PayloadRequest,siteId:string,kind:SpecialKind,body:Obj
     }
     const created = await req.payload.create({...scoped(req),locale:'zh',collection:'pages',draft:true,
       data:{...changes,title:draft.title,slug,site:+siteId,isHome:false,pageRole:'feature',leadMode:'none',
-        intakePlacement:'none',featureKind:draft.type === 'issue' ? 'journalIssue' : null,_status:'draft'}})
+        intakePlacement:'none',featureKind:draft.type === 'issue' ? 'journalIssue' :
+          draft.type === 'application' ? 'application' : null,_status:'draft'}})
     target = String(positive(created.id))
     revision = await getRevision(req,'page',target)
     if (revision !== 1 || (await documentById(req,'page',target,'zh',false))._status === 'published') fail('RETRY_LATER')

@@ -7,6 +7,9 @@ import type { Locale, PortalImage, PortalLink } from '@/lib/design/public-model'
 import { words } from '@/lib/design/text'
 import { getAllSites, getPostBySlug, getProductBySlug, getSiteBySlug, siteSwitches } from '@/lib/portal-data'
 import { publicModuleDetailHref, publicModulePath } from '@/lib/site/module-path'
+import { publicFormNames } from '@/lib/site/applications'
+import { productFormHref } from '@/lib/site/product-routes'
+import { validFormKey } from '@/lib/trust/document-policy'
 import { getPublicSiteShell } from '@/lib/site/queries'
 import { getThemeTokens } from '@/lib/themes'
 import { PortalFrame } from './PortalPage'
@@ -28,12 +31,22 @@ export async function PublicModuleFrame({ site, lang, path, publicHeading, legac
   // content policy. An English link must not be inferred from a matching slug.
   detail?: { id: number; revision: string; filters?: Record<string, unknown> }
 }) {
+  const selection = detail?.filters?.form
+  const form = path.startsWith('/products/') && validFormKey(selection) ? selection : undefined
   if (isLegacySite(site)) {
     const allSites = siteSwitches(site, await getAllSites(lang))
     const tokens = getThemeTokens(site.theme)
     const grades = path.startsWith('/products/') && detail?.filters?.grade
+    let headerSite = site
+    if (form && detail && site.enabledModules?.bilingual) {
+      const translated = await getProductBySlug(site.id,path.slice('/products/'.length),lang === 'zh' ? 'en' : 'zh',true)
+      if (!translated || translated.id !== detail.id || translated.updatedAt !== detail.revision ||
+          !publicFormNames(translated.forms).has(form)) {
+        headerSite = {...site,enabledModules:{...site.enabledModules,bilingual:false}}
+      }
+    }
     return <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>
-      <SiteHeader site={site} allSites={allSites} lang={lang} overlayHero={Boolean(legacyHero)}
+      <SiteHeader site={headerSite} allSites={allSites} lang={lang} overlayHero={Boolean(legacyHero)} selectedForm={form}
         selectedGrades={Array.isArray(grades) ? grades.filter((code): code is string => typeof code === 'string') : undefined} />
       <main>{legacyHero}{children}</main>
       <SiteFooter site={site} allSites={allSites} lang={lang} />
@@ -54,9 +67,10 @@ export async function PublicModuleFrame({ site, lang, path, publicHeading, legac
       const row = await read(site.id, route.slug, otherLanguage)
       if (row?.id === detail.id && row.slug === route.slug && row._status === 'published' &&
           detail.revision && row.updatedAt === detail.revision &&
-          words(route.module === 'products' ? row.name : row.title)) {
+          words(route.module === 'products' ? row.name : row.title) &&
+          (!form || publicFormNames(row.forms).has(form))) {
         alternate = { label: shell.alternate.label,
-          href: publicModuleDetailHref(site.slug, route, otherLanguage, detail.filters) }
+          href: productFormHref(publicModuleDetailHref(site.slug, route, otherLanguage, detail.filters),form) }
       } else {
         missingTranslation = true
       }

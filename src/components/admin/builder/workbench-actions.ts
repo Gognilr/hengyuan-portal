@@ -6,7 +6,7 @@ import type { SiteAction, WorkbenchSite } from './workbench-view'
 
 export type WorkAction = 'edit' | 'preview' | 'history' | 'appearance' | 'navigation' | 'settings' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
-  'profiles' | 'units' | 'sharing' | 'journal' | 'tour'
+  'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'supply'
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
 
@@ -48,6 +48,9 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
   if (studio && p.units) add('units','成员与业务单位',() => open(id,'units'))
   if (studio && p.journal) add('journal','期刊',() => open(id,'journal'))
   if (studio && p.tour) add('tour','基地与导览',() => open(id,'tour'))
+  if (studio && p.delivery) add('delivery','物质、形态与包装',() => open(id,'delivery'))
+  if (studio && p.application) add('application','应用与选型指南',() => open(id,'application'))
+  if (studio && p.supply) add('supply','生产与供应状态',() => open(id,'supply'))
   if (studio && p.sharing) add('sharing','互链与资料许可',() => open(id,'sharing'))
   if (studio && p.history) add('history', '查看版本', () => open(id, 'history', site.readLocale))
   if (studio && state === 'staging' && !published && canPublish(site, 'first') && site.pageCount) {
@@ -73,7 +76,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
   }
   const first = (...keys: string[]) => keys.map(key => actions.get(key)).find(Boolean)
   const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'images', 'footage', 'documents', 'qualifications',
-    'profiles','units','sharing','journal','tour',
+    'profiles','units','sharing','journal','tour','delivery','application','supply',
     'pages', 'site', 'inbox', 'suppliers', 'forms',
     'anonymous', 'posts', 'products', 'history', 'publishAppearance', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback

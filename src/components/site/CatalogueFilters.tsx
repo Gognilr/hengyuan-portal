@@ -9,8 +9,9 @@ type Options = { value: string; label: string }[]
 type Selection = { category: string; q: string; use: string; app?: string; grade?: readonly string[] }
 
 /** Only facet labels/keys reach this island. The results, total and every page remain server-owned. */
-export function CatalogueFilters({ lang, path, compare, categories, applications, initial }: {
+export function CatalogueFilters({ lang, path, compare, categories, applications, initial, hasSubstances }: {
   lang: Locale; path: string; compare: boolean; categories: Options; applications: Options; initial: Selection
+  hasSubstances?: boolean
 }) {
   const en = lang === 'en'
   const router = useRouter()
@@ -23,7 +24,8 @@ export function CatalogueFilters({ lang, path, compare, categories, applications
   const latest = useRef('')
   const initiallyFiltered = useRef(Boolean(initial.q || initial.use || initial.category))
   const clear = listingHref(path, lang)
-  const search = compare ? (en ? 'Material or grade code' : '材料名称或牌号') : (en ? 'Product or grade code' : '产品名称或牌号')
+  const search = hasSubstances ? (en ? 'Product name or CAS number' : '产品名称或 CAS 号')
+    : compare ? (en ? 'Material or grade code' : '材料名称或牌号') : (en ? 'Product or grade code' : '产品名称或牌号')
   const filterLabel = compare ? (en ? 'Filter materials' : '筛选材料') : (en ? 'Filter products' : '筛选产品')
 
   function cancel() {

@@ -84,6 +84,7 @@ export function industryPagePath(value: unknown, page: { featureKind?: unknown; 
 export function specialPage(page: { slug?:unknown;pageRole?:unknown;featureKind?:unknown;tourStops?:unknown }) {
   if (page.pageRole !== 'feature' || !industryPagePath(page.slug,page)) return null
   if (page.slug === 'tour' && page.featureKind == null) return 'tour'
+  if (page.featureKind === 'application' && typeof page.slug === 'string' && page.slug.startsWith('applications/')) return 'application'
   if (page.slug === 'journal' || page.featureKind === 'journalIssue') return 'journal'
   return null
 }

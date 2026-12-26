@@ -41,7 +41,7 @@ export function validTargets(value:unknown): value is Applicability[] {
   return true
 }
 
-export type DocumentProduct = { id:number; name:string; forms:{ key:string; name:string }[] }
+export type DocumentProduct = { id:number; name:string; forms:{ key:string; name:string }[]; hasForms?:boolean }
 // P03 owns the set of forms. A product-level grant never implicitly covers
 // a form, including a new form introduced after this file was approved.
 export function targetLabels(category:Document['category'], targets:unknown, products:Map<number,DocumentProduct>) {
@@ -51,7 +51,7 @@ export function targetLabels(category:Document['category'], targets:unknown, pro
     const product = products.get(productId)
     if (!product) return null
     if (formKey === null) {
-      if (product.forms.length) return null
+      if (product.hasForms || product.forms.length) return null
       labels.push(product.name)
     } else {
       const forms = product.forms.filter(form => form.key === formKey)
@@ -60,6 +60,23 @@ export function targetLabels(category:Document['category'], targets:unknown, pro
     }
   }
   return labels
+}
+
+// Read each original grant independently. A product-level approval issued
+// before the first form stays product-only. Removing one expressly approved
+// form cannot grant access to its siblings or revoke a separate live target.
+export function approvedTargets(category:Document['category'],targets:unknown,products:Map<number,DocumentProduct>) {
+  if (!validTargets(targets)) return null
+  const labels:string[] = []
+  const active:Applicability[] = []
+  for (const target of targets) {
+    const product = products.get(target.productId)
+    if (!product) continue
+    const title = target.formKey === null ? product.name : targetLabels(category,[target],products)?.[0]
+    if (title) { labels.push(title); active.push(target) }
+  }
+  if (!active.length && (targets.length || ['tds','msds','batch'].includes(category))) return null
+  return {labels,active}
 }
 
 export function currentDocument(row:Document, siteId:number, locale:DocumentLocale, now = Date.now()) {

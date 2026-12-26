@@ -30,7 +30,7 @@ export function targetNames(value:DocumentDraft,library:DocumentLibrary) {
     const form = product?.forms.find(row => row.key === formKey)
     const name = product?.name || '产品 #' + productId
     if (formKey !== null) return name + ' · ' + (form?.name ?? formKey + '（形态待核对）')
-    return product && !product.forms.length ? name : name + '（适用范围待核对）'
+    return product ? product.forms.length || product.hasForms ? name + '（仅原产品）' : name : name + '（适用范围待核对）'
   })
 }
 
@@ -38,8 +38,9 @@ function Targets({ value,library,change }: {
   value:DocumentDraft; library:DocumentLibrary; change:(targets:Applicability[]) => void
 }) {
   const targets = library.products.flatMap<Applicability & { label:string }>(product => product.forms.length ?
-    product.forms.map(form => ({ productId:product.id,formKey:form.key,label:product.name + ' · ' + form.name })) :
-    [{ productId:product.id,formKey:null,label:product.name }])
+    product.forms.map(form => ({ productId:product.id,formKey:form.key,label:product.name + ' · ' + form.name +
+      ' · #' + product.id + '/' + form.key })) : product.hasForms ? [] :
+    [{ productId:product.id,formKey:null,label:product.name + ' · #' + product.id }])
   const selected = new Set(value.applicability.map(targetKey))
   const labels = targetNames(value,library)
   // A removed product or form remains explicit until the editor removes it.

@@ -52,8 +52,9 @@ export function validFeatureProjection(fields: Record<string, unknown>, choices:
       Object.keys(options).some(key => !['mode', 'products', 'documents'].includes(key)) ||
       (featureKind !== null && !isFeatureKind(featureKind)) ||
       (options.mode !== 'edit' && options.mode !== 'links' && options.mode !== 'translation' && options.mode !== 'managed') ||
-      (options.mode === 'links' && (pageRole !== 'feature' || (featureKind !== 'application' && featureKind !== 'research'))) ||
+      (options.mode === 'links' && (pageRole !== 'feature' || featureKind !== 'research')) ||
       (options.mode === 'managed' && (options.products !== null || options.documents !== null)) ||
-      (options.mode !== 'managed' && (featureKind === 'journalIssue' || (pageRole === 'standard' && featureKind !== null)))) return false
+      (options.mode !== 'managed' && (featureKind === 'journalIssue' || featureKind === 'application' ||
+        (pageRole === 'standard' && featureKind !== null)))) return false
   return validSelection(relatedProducts, options.products) && validSelection(relatedDocuments, options.documents)
 }

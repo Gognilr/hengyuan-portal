@@ -1,8 +1,13 @@
 import type { Field } from 'payload'
+import { isBuilderTransaction } from '../lib/builder/store'
 
 // No defaults that would reinterpret legacy rows. The feature discriminator
 // belongs to the existing page record and to the same Payload version.
 export const industryPageFields: Field[] = [
+  { name:'applicationBody', type:'textarea', localized:true, label:'应用与选型说明', maxLength:6000 },
+  { name:'applicationForms', type:'json', label:'适用交付形态' },
+  { name:'applicationSource', type:'text', label:'选型依据（仅工作室）', maxLength:500,
+    admin:{hidden:true}, access:{read:({req}) => !!req.user && isBuilderTransaction(req)} },
   { name:'journalKey', type:'text', label:'刊物标识', maxLength:48 },
   { name:'journalName', type:'text', localized:true, label:'刊物名称', maxLength:100 },
   { name:'issueTotal', type:'number', min:1, label:'总期号' },

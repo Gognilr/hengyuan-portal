@@ -1,4 +1,5 @@
 import { decodeRoutePath, readableSegment, validSlug } from './routes'
+import { validFormKey } from '../trust/document-policy'
 
 /** Stored product identifiers are single, original segments. Only new writes
  * use validSlug. A collision key must never become a lookup key. */
@@ -15,14 +16,22 @@ export function productPageParam(value: unknown): string | undefined {
   return decodeRoutePath('/' + value)?.slice(1)
 }
 
+/** Add only a published form key to a generated product URL. A missing
+ * key addresses the original product, never the first form in its array. */
+export function productFormHref(href: string, formKey?: string) {
+  if (formKey === undefined) return href
+  if (!validFormKey(formKey)) return ''
+  return href + (href.includes('?') ? '&' : '?') + 'form=' + formKey
+}
+
 /** Check a generated relationship link, including its language and exact
  * route shape, without extending the rules for ordinary or application pages. */
-export function productLinkRoot(href: string, locale: 'zh' | 'en') {
+export function productLinkRoot(href: string, locale: 'zh' | 'en', formKey?: string) {
   const [blank, sites, site, products, segment, ...rest] = href.split('?')[0].split('/')
   if (blank !== '' || sites !== 'sites' || !validSlug(site) || products !== 'products' || rest.length) return
   const path = productPath(productPageParam(segment))
   const root = '/sites/' + site
-  if (path && href === root + path + (locale === 'en' ? '?lang=en' : '')) return root
+  if (path && href === productFormHref(root + path + (locale === 'en' ? '?lang=en' : ''),formKey)) return root
 }
 
 type ProductIdentity = { id: number | string; site?: unknown; slug?: unknown; _status?: unknown }

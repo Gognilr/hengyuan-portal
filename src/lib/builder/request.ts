@@ -4,6 +4,8 @@ import { beginRequest, completeRequest } from './store'
 import { replayImage } from './image-command'
 import { replayFootage } from './footage-command'
 import { replayEnterprise } from './enterprise-command'
+import { replayDelivery } from './delivery-command'
+import { replaySupply } from './supply-command'
 import { replaySharing } from './sharing-command'
 import { replayDocument } from './document-command'
 import { replayDocumentUpload } from './document-upload'
@@ -60,6 +62,8 @@ export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   if (stored.kind === 'footage') return replayFootage(req, siteId, stored)
   if (stored.kind === 'profiles' || stored.kind === 'units') return replayEnterprise(req, siteId, stored)
   if (stored.kind === 'sharing') return replaySharing(req, siteId, stored)
+  if (stored.kind === 'delivery') return replayDelivery(req, siteId, stored)
+  if (stored.kind === 'supply') return replaySupply(req, siteId, stored)
   if (stored.kind === 'document') return replayDocument(req, siteId, stored)
   if (stored.kind === 'document-upload') return replayDocumentUpload(req, siteId, stored)
   if (stored.kind === 'certificate') return replayCertificate(req, siteId, stored)

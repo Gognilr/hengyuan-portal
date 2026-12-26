@@ -75,6 +75,9 @@ export type SiteRow = {
     sharing?: boolean
     journal?: boolean
     tour?: boolean
+    application?: boolean
+    delivery?: boolean
+    supply?: boolean
     edit: boolean
     createPage?: boolean
     withdraw?: boolean

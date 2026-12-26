@@ -9,6 +9,7 @@ export const actionLabels = {
 }
 export type Action = keyof typeof actionLabels
 export const resourceLabels = {
+  delivery: '物质、形态与包装', supply: '生产与供应状态',
   profiles: '企业资料与文化', units: '成员与业务单位', sharing: '互链与资料许可',
   links: '友情链接', accounts: '官方账号与二维码',
   sites: '站点', pages: '页面', posts: '新闻与公告', products: '产品', 'product-categories': '产品分类',
@@ -22,6 +23,10 @@ const content: Resource[] = ['pages', 'posts', 'products', 'product-categories',
 const template = (actions: Action[], resources: Resource[] = []) => ({ actions, resources, platform: !resources.length })
 const queue = (resource: Resource) => template(['receive', 'process', 'claim', 'attachment'], [resource])
 export const grantTemplates = {
+  delivery_editor: template(['read', 'edit', 'restore'], ['delivery']),
+  delivery_publisher: template(['read', 'publish', 'withdraw'], ['delivery']),
+  supply_editor: template(['read', 'edit'], ['supply']),
+  supply_reviewer: template(['read', 'publish', 'withdraw'], ['supply']),
   sharing_manager: template(['read', 'edit', 'publish', 'withdraw'], ['sharing']),
   link_editor: template(['edit'], ['links']), channel_editor: template(['edit'], ['accounts']),
   designer: template(['arrange'], ['pages']),
@@ -37,6 +42,8 @@ export const grantTemplates = {
 }
 export type Duty = keyof typeof grantTemplates
 export const dutyLabels: Record<Duty, string> = {
+  delivery_editor: '形态维护人', delivery_publisher: '形态发布人',
+  supply_editor: '供应依据登记人', supply_reviewer: '供应核实人',
   sharing_manager: '资源负责人',
   link_editor: '链接编辑', channel_editor: '渠道编辑',
   designer: '页面设计（需同时有页面编辑权）',

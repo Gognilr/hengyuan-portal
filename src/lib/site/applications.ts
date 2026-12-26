@@ -1,5 +1,7 @@
 import { hasAsciiControl } from '../ascii-controls'
-import { productPath } from './product-routes'
+import { formLimit } from '../builder/delivery-contract'
+import { validFormKey } from '../trust/document-policy'
+import { productFormHref, productPath } from './product-routes'
 
 /** E9 read-side contracts. Server callers supply freshly read, anonymous,
  * access-filtered snapshots in the requested locale (no fallback), never
@@ -17,6 +19,10 @@ export type E9Site = Readonly<{
 type PublishedInput = Readonly<{ id: unknown; site: unknown; slug: unknown; _status?: unknown }>
 export type PublishedApplicationInput = PublishedInput & Readonly<{
   title?: unknown
+  pageHero?: { summary?: unknown } | null
+  applicationBody?: unknown
+  applicationForms?: unknown
+  isHome?: unknown
   featureKind?: unknown
   relatedProducts?: unknown
 }>
@@ -25,12 +31,12 @@ export type PublishedProductInput = PublishedInput & Readonly<{
   name?: unknown
   updatedAt?: unknown
   supplyState?: unknown
+  forms?: unknown
 }>
 
 export type SupplyState = 'available' | 'research' | 'illustrative' | 'unverified'
 
-/** Optional read model from a future approved source, not a new table or grant.
- * The consumer must resolve and validate the live approval before passing it in. */
+/** Historical approval input. It can only describe the original product. */
 export type VerifiedSupplyInput = Readonly<{
   status: 'approved'
   siteId: number
@@ -40,8 +46,8 @@ export type VerifiedSupplyInput = Readonly<{
   evidenceId: string
 }>
 
-type Link = Readonly<{ id: number; title: string; href: string }>
-type ProductLink = Link & Readonly<{ supplyState: SupplyState }>
+type Link = Readonly<{ id: number; title: string; href: string; summary?: string }>
+type ProductLink = Link & Readonly<{ supplyState: SupplyState; formKey?: string; productName?: string }>
 
 export function e9Id(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return value
@@ -67,6 +73,38 @@ export function e9Text(value: unknown, max: number): string | undefined {
   if (typeof value !== 'string' || value.length > max * 2 || hasAsciiControl(value, 'TAB+LF')) return
   const text = value.trim()
   if (text && Array.from(text).length <= max) return text
+}
+
+// Count keys before checking translations. A translation on just one of two
+// conflicting rows must not make that form addressable.
+export function publicFormNames(forms: unknown) {
+  const result = new Map<string,string>()
+  if (!Array.isArray(forms) || forms.length > formLimit) return result
+  const seen = new Set<string>()
+  for (const form of forms) {
+    if (!validFormKey(form?.key)) continue
+    const name = e9Text(form.name,120)
+    if (seen.has(form.key)) result.delete(form.key)
+    else if (name) result.set(form.key,name)
+    seen.add(form.key)
+  }
+  return result
+}
+
+// An invalid selector must never widen the link to a product. Keep the
+// requested keys even when their targets have disappeared from the index.
+function formRestrictions(raw: unknown) {
+  const byProduct = new Map<number,Set<string>>()
+  if (raw == null) return byProduct
+  if (!Array.isArray(raw)) return
+  for (const row of raw) {
+    if (!row || typeof row !== 'object' || Array.isArray(row) || Object.keys(row).length !== 2 ||
+        !Number.isSafeInteger(row.productId) || row.productId < 1 || !validFormKey(row.formKey)) return
+    const keys = byProduct.get(row.productId) ?? new Set<string>()
+    keys.add(row.formKey)
+    byProduct.set(row.productId,keys)
+  }
+  return byProduct
 }
 
 export function e9Scope(site: E9Site, locale: E9Locale) {
@@ -137,39 +175,56 @@ export function projectApplications(input: {
   pages: readonly PublishedApplicationInput[]
   products: readonly PublishedProductInput[]
   verifiedSupply?: ReadonlyMap<number, VerifiedSupplyInput>
+  /** Fresh, server-only result of publicSupply for these exact product versions. */
+  supply?: ReadonlyMap<string, SupplyState>
 }) {
-  const applications: (Link & Readonly<{ products: readonly ProductLink[] }>)[] = []
+  const applications: (Link & Readonly<{ products: readonly ProductLink[]; body?: string }>)[] = []
   const products: (ProductLink & Readonly<{ applications: readonly Link[] }>)[] = []
   const scope = e9Scope(input.site, input.locale)
   if (!scope) return { applications, products }
 
-  const productIndex = new Map<number, ProductLink>()
+  const productIndex = new Map<string, ProductLink>()
   if (scope.productsEnabled) for (const { id, row, path } of unique(input.products, scope.siteId, productPath)) {
     const title = e9Text(row.name, 256)
     if (!title) continue
-    productIndex.set(id, { id, title, href: scope.href(path),
-      supplyState: reviewedSupply(row, scope.siteId, id, input.verifiedSupply?.get(id)) })
+    const href = scope.href(path)
+    const key = id + '/'
+    productIndex.set(key, { id, title, href,
+      supplyState: input.supply ? input.supply.get(key) ?? 'unverified'
+        : reviewedSupply(row, scope.siteId, id, input.verifiedSupply?.get(id)) })
+    for (const [formKey,name] of publicFormNames(row.forms)) {
+      productIndex.set(key + formKey, {id,formKey,title:name,productName:title,href:productFormHref(href,formKey),
+        supplyState:input.supply?.get(key + formKey) ?? 'unverified'})
+    }
   }
 
-  const backLinks = new Map<number, Link[]>()
+  const backLinks = new Map<string, Link[]>()
   for (const { id, row, path } of unique(input.pages, scope.siteId, applicationPath)) {
-    if (row.featureKind !== 'application') continue
+    if (row.featureKind !== 'application' || row.isHome) continue
     const title = e9Text(row.title, 256)
     if (!title) continue
-    const entry: Link = { id, title, href: scope.href(path) }
+    const summary = e9Text(row.pageHero?.summary,2000)
+    const body = e9Text(row.applicationBody,6000)
+    const entry: Link = { id, title, href: scope.href(path), ...(summary && {summary}) }
     const links: ProductLink[] = []
     const seen = new Set<number>()
-    if (scope.productsEnabled && Array.isArray(row.relatedProducts)) for (const ref of row.relatedProducts) {
-      const product = productIndex.get(relatedId(ref) ?? 0)
-      if (!product || seen.has(product.id)) continue
-      seen.add(product.id)
-      links.push(product)
-      const related = backLinks.get(product.id) ?? []
-      related.push(entry)
-      backLinks.set(product.id, related)
+    const forms = formRestrictions(row.applicationForms)
+    if (scope.productsEnabled && forms && Array.isArray(row.relatedProducts)) for (const ref of row.relatedProducts) {
+      const productId = relatedId(ref)
+      if (!productId || seen.has(productId)) continue
+      seen.add(productId)
+      for (const formKey of forms.get(productId) ?? ['']) {
+        const key = productId + '/' + formKey
+        const product = productIndex.get(key)
+        if (!product) continue
+        links.push(product)
+        const related = backLinks.get(key) ?? []
+        related.push(entry)
+        backLinks.set(key, related)
+      }
     }
-    applications.push({ ...entry, products: links })
+    applications.push({ ...entry, products: links, ...(body && {body}) })
   }
-  for (const row of productIndex.values()) products.push({ ...row, applications: backLinks.get(row.id) ?? [] })
+  for (const [key,row] of productIndex) products.push({ ...row, applications: backLinks.get(key) ?? [] })
   return { applications, products }
 }

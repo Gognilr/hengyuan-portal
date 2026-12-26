@@ -47,6 +47,7 @@ export function PageFeatureFields({ fields, choices, disabled, onChange }: {
   const { pageRole, featureKind, relatedProducts, relatedDocuments } = fields
   if (!choices || (pageRole !== 'standard' && pageRole !== 'feature')) return null
   if (choices.mode === 'managed') {
+    if (featureKind === 'application') return <small>请在「应用与选型指南」维护应用专题、选型说明和适用产品。</small>
     return <small>{featureKind ? featureKinds[featureKind] + '专题' : '原页面'}的类型和关联已保留，此处只编辑页面内容。</small>
   }
   const locked = disabled || choices.mode === 'translation'
@@ -68,12 +69,12 @@ export function PageFeatureFields({ fields, choices, disabled, onChange }: {
         <select data-field="featureKind" value={featureKind ?? ''} disabled={fixed} onChange={event => {
           const value = event.target.value
           if (!value) onChange({ featureKind: null })
-          else if (isFeatureKind(value) && value !== 'journalIssue') onChange({ featureKind: value })
+          else if (isFeatureKind(value) && value !== 'journalIssue' && value !== 'application') onChange({ featureKind: value })
         }}>
           <option value="">未分类</option>
           {Object.entries(featureKinds).map(([key, label]) =>
-            <option key={key} value={key} disabled={key === 'journalIssue'}>
-              {key === 'journalIssue' ? '期刊（需填写年份和期号）' : label}
+            <option key={key} value={key} disabled={key === 'journalIssue' || key === 'application'}>
+              {key === 'journalIssue' ? '期刊（需填写年份和期号）' : key === 'application' ? '应用（在应用与选型指南中创建）' : label}
             </option>)}
         </select>
       </label>}

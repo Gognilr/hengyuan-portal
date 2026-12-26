@@ -71,6 +71,10 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
       can(req.user,'edit',siteId,'profiles') && '企业资料维护',
       can(req.user,'edit',siteId,'units') && '单位维护',
       can(req.user,'read',siteId,'sharing') && '资源负责人',
+      hasAction(req.user,'edit',siteId,'delivery') && '形态维护',
+      hasAction(req.user,'publish',siteId,'delivery') && '形态发布',
+      hasAction(req.user,'edit',siteId,'supply') && '供应登记',
+      hasAction(req.user,'publish',siteId,'supply') && '供应核实',
       withdraw && '下架', history && '恢复'].filter(Boolean).join(' · ') || (previewLocale ? '预览' : '只读'),
     permissions: {
       ...libraryPermissions(req.user,+siteId),

@@ -75,7 +75,7 @@ export async function planPageWrite(req: PayloadRequest, pageId: string, locale:
     else if (prior[name] != null) target[name] = pair
   }
   if ('title' in patch) translate(patch,before,'title')
-  for (const k of ['journalName','issueContents']) if (k in patch) translate(patch,before,k)
+  for (const k of ['journalName','issueContents','applicationBody']) if (k in patch) translate(patch,before,k)
   // A translated stop follows its stable record through moves and insertions.
   // A new or reinstated row cannot inherit a neighbour's translation by index.
   if ('tourStops' in patch) {
@@ -155,7 +155,7 @@ function content(page: Obj, normalizeLayout: boolean) {
   rest.seo = localized(group(page.seo),['metaTitle','metaDescription','metaKeywords'])
   if (Array.isArray(page.tourStops)) rest.tourStops = rows(page.tourStops).map(row =>
     localized(nullable(row,['image','imageRevision','readingPageId']),['title','body']))
-  return localized(rest,['title','journalName','issueContents'])
+  return localized(rest,['title','journalName','issueContents','applicationBody'])
 }
 
 export async function confirmPageWrite(req: PayloadRequest, pageId: string, plan: Awaited<ReturnType<typeof planPageWrite>>,

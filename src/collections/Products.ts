@@ -1,6 +1,7 @@
 import { validateProductFacts } from '../lib/site/industry-guards'
 import { guardProductAddress, indexProductAddress, releaseProductAddress } from '../lib/site/product-claims'
 import { gradeFields, supplyField } from '../fields/industry'
+import { deliveryFields, guardDelivery } from '../lib/builder/delivery-guard'
 import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
 import {
@@ -38,7 +39,7 @@ export const Products: CollectionConfig = {
   },
   hooks: {
     beforeOperation: [tenantOperation],
-    beforeChange: [validateProductFacts, guardProductAddress],
+    beforeChange: [validateProductFacts, guardDelivery, guardProductAddress],
     afterChange: [indexProductAddress],
     afterDelete: [releaseProductAddress],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
@@ -46,6 +47,7 @@ export const Products: CollectionConfig = {
   fields: [
     originalApproval('products'),
     supplyField,
+    ...deliveryFields,
     {
       type: 'tabs',
       tabs: [

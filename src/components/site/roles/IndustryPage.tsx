@@ -19,20 +19,27 @@ export function Relations({ lang, products, applications, site }: {
   const en = lang === 'en'
   const heading = products ? (en ? 'Related materials' : '相关材料') : (en ? 'Applications' : '应用专题')
   const prefix = site + (products ? '/products/' : '/applications/')
-  const rows: readonly { id: number; title: string; href: string; supplyState?: SupplyState }[] = products ?? applications ?? []
+  const rows: readonly { id:number; title:string; href:string; supplyState?:SupplyState
+    formKey?:string; productName?:string; summary?:string }[] = products ?? applications ?? []
   const links = rows.filter(item =>
     isPublicPath(item.href) && item.href.startsWith(prefix) &&
-    (products ? productLinkRoot(item.href, lang) === site :
-      /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.href.slice(prefix.length).split('?')[0])) &&
-    item.href === item.href.split('?')[0] + langPart(lang))
+    (products ? productLinkRoot(item.href, lang,item.formKey) === site :
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.href.slice(prefix.length).split('?')[0]) &&
+      item.href === item.href.split('?')[0] + langPart(lang)))
   if (!links.length) return null
   return <section aria-label={heading} className="hyb-wrap hyr-section hyr-index">
     <h2>{heading}</h2>
     <ol className="hyr-lines">{links.map((item, index) =>
-      <li key={item.id}>
+      <li key={item.href}>
         <a href={item.href}>
           <span aria-hidden="true" className="hyr-number">{ordinal(index)}</span>
           <span>{item.title}
+            {!products && <span className="hyr-note">
+              #{item.id}{item.summary && ' · ' + item.summary}
+            </span>}
+            {products && item.formKey && <span className="hyr-note">{item.productName} · {item.formKey}</span>}
+            {products && links.some(other => other.title === item.title && other.id !== item.id) &&
+              <span className="hyr-note">#{item.id}</span>}
             {item.supplyState && <span className="hyr-note">{supplyLabel(item.supplyState, lang)}</span>}
           </span>
           <span aria-hidden="true">→</span>
@@ -139,8 +146,14 @@ export function IndustryPage({ lang, siteSlug, path, entry, year }: IndustryPage
     case 'journal':
       return <Journal siteSlug={siteSlug} path={path} lang={lang} data={entry.data} issue={entry.issue} year={year} />
     case 'application':
-      return entry.data.href === site + '/' + path + langPart(lang)
-        ? <Relations lang={lang} site={site} products={entry.data.products} /> : null
+      if (entry.data.href !== site + '/' + path + langPart(lang)) return null
+      return <>
+        {entry.data.body && <section className="hyb-wrap hyr-section hyr-copy">
+          <h2>{lang === 'en' ? 'Selection guide' : '选型说明'}</h2>
+          <p className="hyr-point-text">{entry.data.body}</p>
+        </section>}
+        <Relations lang={lang} site={site} products={entry.data.products} />
+      </>
     case 'tour':
       return path === 'tour' && entry.data.href === site + '/tour' + langPart(lang)
         ? <TourGuide data={entry.data} lang={lang} /> : null

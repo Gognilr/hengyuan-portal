@@ -99,6 +99,8 @@ export interface Config {
     'site-footage': SiteFootage;
     'site-enterprise-records': SiteEnterpriseRecord;
     'site-sharing': SiteSharing;
+    substances: Substance;
+    'site-supply-evidence': SiteSupplyEvidence;
     'certificate-drafts': CertificateDraft;
     'builder-events': BuilderEvent;
     'payload-kv': PayloadKv;
@@ -140,6 +142,8 @@ export interface Config {
     'site-footage': SiteFootageSelect<false> | SiteFootageSelect<true>;
     'site-enterprise-records': SiteEnterpriseRecordsSelect<false> | SiteEnterpriseRecordsSelect<true>;
     'site-sharing': SiteSharingSelect<false> | SiteSharingSelect<true>;
+    substances: SubstancesSelect<false> | SubstancesSelect<true>;
+    'site-supply-evidence': SiteSupplyEvidenceSelect<false> | SiteSupplyEvidenceSelect<true>;
     'certificate-drafts': CertificateDraftsSelect<false> | CertificateDraftsSelect<true>;
     'builder-events': BuilderEventsSelect<false> | BuilderEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -376,6 +380,17 @@ export interface Page {
   featureKind?: ('case' | 'research' | 'application' | 'journalIssue') | null;
   relatedProducts?: (number | Product)[] | null;
   relatedDocuments?: (number | Document)[] | null;
+  applicationBody?: string | null;
+  applicationForms?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  applicationSource?: string | null;
   journalKey?: string | null;
   journalName?: string | null;
   issueTotal?: number | null;
@@ -863,6 +878,20 @@ export interface Product {
     sha256?: string | null;
   };
   supplyState?: ('available' | 'research' | 'illustrative' | 'unverified') | null;
+  substanceId?: number | null;
+  forms?:
+    | {
+        key: string;
+        name: string;
+        packaging?: string | null;
+        inquiry?: string | null;
+        image?: number | null;
+        imageRevision?: number | null;
+        producedAt?: string | null;
+        productionRef?: string | null;
+        id?: string | null;
+      }[]
+    | null;
   site: number | Site;
   category?: (number | null) | ProductCategory;
   seriesCode: string;
@@ -1534,6 +1563,29 @@ export interface SiteSharing {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "substances".
+ */
+export interface Substance {
+  id: number;
+  siteId: string;
+  ownerKey: string;
+  content: string;
+  version: number;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-supply-evidence".
+ */
+export interface SiteSupplyEvidence {
+  id: number;
+  siteId: string;
+  productId: string;
+  formKey: string;
+  content: string;
+  version: number;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "certificate-drafts".
  */
 export interface CertificateDraft {
@@ -1825,6 +1877,9 @@ export interface PagesSelect<T extends boolean = true> {
   featureKind?: T;
   relatedProducts?: T;
   relatedDocuments?: T;
+  applicationBody?: T;
+  applicationForms?: T;
+  applicationSource?: T;
   journalKey?: T;
   journalName?: T;
   issueTotal?: T;
@@ -2299,6 +2354,20 @@ export interface ProductsSelect<T extends boolean = true> {
         sha256?: T;
       };
   supplyState?: T;
+  substanceId?: T;
+  forms?:
+    | T
+    | {
+        key?: T;
+        name?: T;
+        packaging?: T;
+        inquiry?: T;
+        image?: T;
+        imageRevision?: T;
+        producedAt?: T;
+        productionRef?: T;
+        id?: T;
+      };
   site?: T;
   category?: T;
   seriesCode?: T;
@@ -2864,6 +2933,27 @@ export interface SiteSharingSelect<T extends boolean = true> {
   siteId?: T;
   targetId?: T;
   kind?: T;
+  content?: T;
+  version?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "substances_select".
+ */
+export interface SubstancesSelect<T extends boolean = true> {
+  siteId?: T;
+  ownerKey?: T;
+  content?: T;
+  version?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-supply-evidence_select".
+ */
+export interface SiteSupplyEvidenceSelect<T extends boolean = true> {
+  siteId?: T;
+  productId?: T;
+  formKey?: T;
   content?: T;
   version?: T;
 }

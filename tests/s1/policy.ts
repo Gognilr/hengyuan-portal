@@ -5,11 +5,15 @@ import path from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { Actor } from '../../src/access/current'
 import type { AccountCommand, GrantInput } from '../../src/access/account-contract'
+import type { IntakeKind, IntakeRoute, IntakeSettings } from '../../src/lib/intake/contract'
+import type { DeskDetail, DeskPage, DeskQueue } from '../../src/lib/intake/desk-contract'
 const temp = mkdtempSync(path.join(os.tmpdir(), 'hy-s1-'))
-process.env.NEXT_PUBLIC_APP_URL = 'https://s1.example.invalid'
+const origin = 'https://s1.example.invalid'
+process.env.NEXT_PUBLIC_APP_URL = origin
 process.env.DATABASE_URI = 'file:' + path.join(temp, 'fixture.db')
 process.env.PAYLOAD_SECRET = randomBytes(32).toString('hex')
 process.env.PORTAL_MEDIA_DIR = path.join(temp, 'uploads')
+process.env.PORTAL_BUILDER_V1 = '1'
 const [
   { getPayload, createLocalReq },
   { default: config },
@@ -64,7 +68,7 @@ try {
     })
   const a = await site('fixture-a'),
     b = await site('fixture-b')
-  const read = async <T extends 'inquiries' | 'suppliers' | 'pages' | 'media'>(collection: T, user?: Actor) => {
+  const read = async <T extends 'inquiries' | 'suppliers' | 'form-submissions' | 'pages' | 'media'>(collection: T, user?: Actor) => {
     try {
       const result = await p.find({ collection, overrideAccess: false, user, depth: 0, limit: 100 })
       assert.equal(result.totalDocs, result.docs.length, 'scoped count for ' + collection)
@@ -131,12 +135,14 @@ try {
   const converted = await change(manager, adminId, { action: 'convert' })
   assert.deepEqual(converted.grants, initial.grants)
   assert.equal(await currentAccount(await local(founder.user)), null)
-  const members = new Map<Role, Awaited<ReturnType<typeof login>>>()
-  const actor = (role: Role) => {
+  type Member = Awaited<ReturnType<typeof login>>
+  const members = new Map<Role, Member>()
+  const session = (role: Role) => {
     const member = members.get(role)
     assert.ok(member)
-    return member.user
+    return member
   }
+  const actor = (role: Role) => session(role).user
   async function bind(target: number, grant: GrantInput) {
     const row = await change(manager, target, { action: 'bind', grant })
     const { id, ...saved } = row.grants[row.grants.length - 1]
@@ -230,7 +236,8 @@ try {
   for (const s of [a, b])
     pages.push(await p.create({
       collection: 'pages',
-      data: { site: s.id, title: s.slug, slug: 'fixture', _status: 'published' },
+      data: { site: s.id, title: s.slug, slug: 'fixture', _status: 'published',
+        pageRole: 'contact', intakePlacement: 'contact' },
     }))
   await p.create({
     collection: 'pages',
@@ -284,12 +291,172 @@ try {
   const track = (await import('../../src/app/(frontend)/api/receipt-status/route')).POST
   const search = (await import('../../src/app/(frontend)/api/search/route')).GET
   const submitSupplier = (await import('../../src/app/(frontend)/api/suppliers/route')).POST
-  function req(data: unknown) {
-    return new Request('https://fixture.invalid/', {
+  const { runBuilderCommand } = await import('../../src/lib/builder/commands')
+  const { publicIntake } = await import('../../src/lib/intake/public')
+  const desk = await import('../../src/app/(frontend)/api/builder/v1/sites/[siteId]/intake-desk/[queue]/[target]/route')
+  function req(data: unknown, key?: string) {
+    return new Request(origin + '/', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(key && { 'Idempotency-Key': key }) },
       body: JSON.stringify(data),
     })
+  }
+  const newKey = () => new Date().toISOString().slice(0, 10).replaceAll('-', '') + '-' + randomUUID()
+  const submit = (data: unknown, key = newKey()) => req(data, key)
+  async function accepted(response: Response, prefix: string, status = 201): Promise<string> {
+    assert.equal(response.status, status)
+    const result = await response.json()
+    assert.equal(result.ok, true)
+    assert.equal(result.query, true)
+    assert.equal(result.notification, 'sent')
+    const number = verifyReceipt(p.secret, a.id, result.receiptNo)
+    assert.ok(number && number.startsWith(prefix + '-'))
+    assert.equal(result.receiptNo, publicReceipt(p.secret, a.id, number))
+    assert.equal(verifyReceipt(p.secret, b.id, result.receiptNo), null)
+    return result.receiptNo
+  }
+
+  const publisher = { user: actor('site_admin'), overrideAccess: false }
+  const doc = await p.create({
+    ...publisher, collection: 'custom-forms',
+    data: {
+      site: a.id, title: 'Synthetic', slug: 'fixture-form', active: true,
+      fields: [{ name: 'sample', label: 'Sample', fieldType: 'text', required: true }],
+    },
+  })
+  const product = await p.create({
+    ...publisher, collection: 'products',
+    data: {
+      name: 'Synthetic Material', slug: 'fixture-material', seriesCode: 'FM', summary: 'Test',
+      grades: [{ gradeCode: 'G2' }, { gradeCode: 'G1' }],
+      applications: [{ label: 'Synthetic Application' }],
+      site: a.id, _status: 'published',
+    },
+  })
+  // A historical procurement role lacks claim. Give the new channel its own
+  // operator and restrict the form operator to this particular definition.
+  const buyer = await invite(manager, 'supplier-handler', 'site_editor', [])
+  await bind(buyer.id, { site: a.id, duty: 'procurement', actions: ['receive', 'claim', 'process'] })
+  const clerk = await invite(manager, 'form-handler', 'site_editor', [])
+  await bind(clerk.id, { site: a.id, duty: 'forms', resource: 'form', objectId: doc.id,
+    actions: ['receive', 'claim', 'process'] })
+  async function workbench(member: Member) {
+    const result = await runBuilderCommand(await local(member.user), 'GET', ['workbench'], null, null)
+    assert.equal(result.status, 200)
+    assert.equal(result.body.actorId, String(member.user.id))
+    assert.ok(result.body.sessionScope)
+    return { user: member.user, token: member.token, scope: result.body.sessionScope }
+  }
+  const admin = await workbench(session('site_admin'))
+  const business = await workbench(session('business'))
+  const procurement = await workbench(await login(buyer))
+  const registrar = await workbench(await login(clerk))
+  const settingsPath = ['sites', String(a.id), 'intake-settings']
+  async function settings() {
+    const response = await runBuilderCommand(await local(admin.user), 'GET', settingsPath, null, admin.scope)
+    assert.equal(response.status, 200)
+    const view = response.body as IntakeSettings & typeof response.body
+    assert.equal(view.siteId, String(a.id))
+    assert.ok(view.configure && view.selfService)
+    return view
+  }
+  const initialRules = await settings()
+  assert.deepEqual(initialRules.routes, [])
+  const pageSlot = 'page:' + pages[0].id, productSlot = 'product:' + product.id, formSlot = 'support:' + doc.id
+  function route(placement: string, kind: IntakeKind, recipientId: number, purpose: string): IntakeRoute {
+    const position = initialRules.positions.find(row => row.locale === 'zh' && row.placement === placement)
+    assert.ok(position && !position.stale && position.kind === kind)
+    assert.ok(position.recipients.some(row => row.id === recipientId))
+    if (kind === 'supplier') assert.ok(!position.recipients.some(row => row.id === actor('procurement').id))
+    if (kind === 'form') assert.equal(position.formId, doc.id)
+    return {
+      placement, locale: 'zh', mode: 'open', recipientId, approved: true, query: true,
+      purpose, reason: '用于核对提交内容并办理本次申请。', notice: '所填资料仅供本站授权经办人处理本次申请。',
+      noticeVersion: 'S1-' + placement, retentionDays: 7, paused: '', alternative: '',
+      optional: placement === productSlot ? ['productInterest'] : [],
+    }
+  }
+  const items = [
+    route(pageSlot, 'inquiry', business.user.id, '答复业务咨询'),
+    route(productSlot, 'inquiry', business.user.id, '答复选材咨询'),
+    route('supplier', 'supplier', buyer.id, '办理供方准入申请'),
+    route(formSlot, 'form', clerk.id, '受理专项登记'),
+  ]
+  const saved = await runBuilderCommand(await local(admin.user), 'POST', settingsPath, {
+    action: 'routes', requestId: randomUUID(), baseRevision: initialRules.revision, basis: initialRules.basis, items,
+  }, admin.scope)
+  assert.equal(saved.status, 200)
+  const configured = await settings()
+  assert.equal(configured.revision, initialRules.revision + 1)
+  assert.deepEqual(configured.routes, items)
+  async function consent(placement: string, kind: IntakeKind) {
+    const view = await publicIntake(a.id, 'zh', placement)
+    assert.ok(view?.open && view.query && view.kind === kind && view.placement === placement)
+    assert.equal(view.noticeVersion, 'S1-' + placement)
+    assert.match(view.version, /^[a-f0-9]{64}$/)
+    return { placement, locale: view.locale, version: view.version, consent: true }
+  }
+  type Operator = Awaited<ReturnType<typeof workbench>>
+  function deskRequest(operator: Operator, queue: DeskQueue, target: string,
+    data?: object, site = a.id, query = '') {
+    const siteId = String(site)
+    const url = origin + '/api/builder/v1/sites/' + siteId + '/intake-desk/' + queue + '/' + target + query
+    const headers = new Headers({
+      authorization: 'JWT ' + operator.token, 'x-builder-session': operator.scope,
+      origin, 'x-portal-action': 'builder', 'content-type': 'application/json',
+    })
+    const context = { params: Promise.resolve({ siteId, queue, target }) }
+    return data === undefined ? desk.GET(new Request(url, { headers }), context)
+      : desk.POST(new Request(url, { method: 'POST', headers, body: JSON.stringify(data) }), context)
+  }
+  const listInput = (receipt = '') => ({ filter: 'all', page: 1, receipt })
+  async function list(operator: Operator, queue: DeskQueue, receipt = '') {
+    const res = await deskRequest(operator, queue, 'list', listInput(receipt))
+    assert.equal(res.status, 200)
+    const page: DeskPage & { actorId: string } = await res.json()
+    assert.equal(page.kind, 'intake-list')
+    assert.equal(page.actorId, String(operator.user.id))
+    assert.equal(page.siteId, String(a.id))
+    assert.equal(page.queue, queue)
+    assert.equal(page.more, false)
+    return page.rows
+  }
+  async function detail(operator: Operator, queue: DeskQueue, target: number, action?: object) {
+    const res = await deskRequest(operator, queue, String(target), action)
+    assert.equal(res.status, 200)
+    const row: DeskDetail & { actorId: string } = await res.json()
+    assert.equal(row.kind, 'intake-detail')
+    assert.equal(row.actorId, String(operator.user.id))
+    assert.equal(row.siteId, String(a.id))
+    assert.equal(row.queue, queue)
+    assert.equal(row.id, target)
+    return row
+  }
+  async function submittedCase(operator: Operator, queue: DeskQueue, receipt: string, placement: string) {
+    const matching = await list(operator, queue, receipt)
+    assert.equal(matching.length, 1)
+    assert.equal(matching[0].state, 'new')
+    assert.ok(matching[0].reminder)
+    const row = await detail(operator, queue, matching[0].id)
+    assert.equal(row.receipt, receipt)
+    assert.ok(row.claim && row.query && row.reminder)
+    assert.equal(row.notification, 'sent')
+    assert.equal(row.attempts, 1)
+    assert.ok(row.notifiedAt)
+    assert.deepEqual(row.attemptsLog, [{ attempt: 1, outcome: 'sent', at: row.notifiedAt }])
+    assert.equal(field(row, '提交位置'), placement)
+    assert.equal(field(row, '告知版次'), 'S1-' + placement)
+    return row
+  }
+  function field(row: DeskDetail, label: string) {
+    const fields = row.fields.filter(item => item.label === label)
+    assert.equal(fields.length, 1, label)
+    return fields[0].value
+  }
+  async function deniedQueue(operator: Operator, queue: DeskQueue, site = a.id) {
+    const res = await deskRequest(operator, queue, 'list', listInput(), site)
+    assert.equal(res.status, 403)
+    assert.deepEqual(await res.json(), { code: 'DENIED' })
   }
   const contact = {
     siteSlug: a.slug,
@@ -299,29 +466,45 @@ try {
     phone: '10000001234',
     message: 'Synthetic',
   }
-  const attempt = () => {
-    const r = req(contact)
-    r.headers.set('Idempotency-Key', '20260101-11111111-1111-4111-9111-111111111111')
-    return r
-  }
-  const ok = await intake(attempt()),
-    ticket = await ok.json()
-  const again = await intake(attempt())
+  const request = { ...contact, intake: await consent(pageSlot, 'inquiry') }
+  const nativeBefore = await read('inquiries', business.user)
+  const existing = await list(business, 'inquiry')
+  assert.equal(nativeBefore.length, 1)
+  assert.deepEqual(existing.map(item => item.id), [nativeBefore[0].id])
+  const key = newKey()
+  const ticket = await accepted(await intake(submit(request, key)), 'XJ')
+  yes(verifyReceipt(p.secret, a.id, ticket) === ticket.split('.')[0], 'public intake issues signed receipt')
+  const afterFirst = await list(business, 'inquiry')
+  const replay = await accepted(await intake(submit(request, key)), 'XJ', 200)
+  const afterRetry = await list(business, 'inquiry')
+  const inquiry = await submittedCase(business, 'inquiry', ticket, pageSlot)
+  assert.notEqual(inquiry.id, nativeBefore[0].id)
+  assert.deepEqual(afterFirst.map(item => item.id).sort(), [nativeBefore[0].id, inquiry.id].sort())
+  yes(replay === ticket && afterRetry.length === existing.length + 1,
+    'retry delivers same receipt and exactly one new row')
+  assert.deepEqual(afterRetry, afterFirst)
+  assert.equal(field(inquiry, '联系人'), contact.contactName)
+  assert.equal(field(inquiry, '电话'), contact.phone)
+  assert.equal(field(inquiry, '需求说明'), contact.message)
+  assert.equal(field(inquiry, '渠道版本'), request.intake.version)
+  assert.deepEqual(await read('inquiries', business.user), nativeBefore)
+  await deniedQueue(business, 'inquiry', b.id)
+  await deniedQueue(procurement, 'inquiry')
+  assert.equal((await intake(submit({ ...request, message: 'Changed' }, key))).status, 409)
+  assert.equal((await intake(submit(contact))).status, 400)
+  assert.equal((await intake(submit({ ...request, intake: { ...request.intake, consent: false } }))).status, 400)
+  const version = request.intake.version
+  const stale = { ...request.intake, version: (version[0] === '0' ? '1' : '0') + version.slice(1) }
+  assert.equal((await intake(submit({ ...request, intake: stale }))).status, 409)
+  yes((await intake(submit({ ...request, siteId: b.id }))).status === 404, 'authoritative tenant')
   yes(
-    (await again.json()).receiptNo === ticket.receiptNo &&
-      (await read('inquiries', actor('business'))).length === 2,
-    'retry delivers same receipt and exactly one new row',
-  )
-  yes(ok.status === 201 && Boolean(ticket.receiptNo), 'public intake issues signed receipt')
-  yes((await intake(req({ ...contact, siteId: b.id }))).status === 404, 'authoritative tenant')
-  yes(
-    (await track(req({ siteSlug: a.slug, receiptNo: ticket.receiptNo, phoneLast4: '1234' }))).status ===
+    (await track(req({ siteSlug: a.slug, receiptNo: ticket, phoneLast4: '1234' }))).status ===
       200,
     'business receipt',
   )
-  for (const num of ['', '4', '01234'])
+  for (const num of ['', '4', '01234', '9999'])
     yes(
-      (await track(req({ siteSlug: a.slug, receiptNo: ticket.receiptNo, phoneLast4: num }))).status ===
+      (await track(req({ siteSlug: a.slug, receiptNo: ticket, phoneLast4: num }))).status ===
         404,
       'uniform proof miss',
     )
@@ -329,17 +512,71 @@ try {
     req({ siteSlug: a.slug, category: 'complaint', isAnonymous: true, message: 'Synthetic' }),
   )
   const anonCode = (await anon.json()).receiptNo
+  assert.equal(anon.status, 201)
+  assert.ok(verifyReceipt(p.secret, a.id, anonCode)?.startsWith('TS-'))
   yes(
     (await track(req({ siteSlug: a.slug, receiptNo: anonCode }))).status === 200,
     'anonymous receipt bearer',
   )
   assert.deepEqual((await read('inquiries', actor('compliance'))).map(row => row.category), ['complaint'])
-  const supplier = await submitSupplier(
-    req({ ...contact, companyName: 'Fixture', creditCode: 'TEST-001', qualifications: 'Synthetic' }),
-  )
-  const supplierTicket = (await supplier.json()).receiptNo
+  const supplierFields = {
+    contactName: contact.contactName, phone: contact.phone, companyName: 'Fixture', creditCode: 'TEST-001',
+    supplyCategory: 'equipment', qualifications: 'Synthetic supplier qualifications',
+  } as const
+  const supplier = await submitSupplier(submit({
+    siteSlug: a.slug, siteId: a.id, ...supplierFields, intake: await consent('supplier', 'supplier'),
+  }))
+  const supplierTicket = await accepted(supplier, 'SRM')
   yes(supplier.status === 201, 'supplier intake')
-  const record = (await read('suppliers', actor('procurement')))[0]
+  const application = await submittedCase(procurement, 'supplier', supplierTicket, 'supplier')
+  assert.deepEqual((await list(procurement, 'supplier')).map(row => row.id), [application.id])
+  assert.equal(field(application, '供应商企业全称'), supplierFields.companyName)
+  assert.equal(field(application, '统一社会信用代码'), supplierFields.creditCode)
+  assert.equal(field(application, '核心资质、体系证号及代表业绩'), supplierFields.qualifications)
+  assert.equal(field(application, '联系电话'), supplierFields.phone)
+  assert.deepEqual(await read('suppliers', procurement.user), [])
+  assert.deepEqual(await read('suppliers', actor('procurement')), [])
+  const hrDesk = await workbench(session('hr'))
+  await deniedQueue(hrDesk, 'supplier')
+  await deniedQueue(business, 'supplier')
+  const oldBuyer = await workbench(session('procurement'))
+  const claimSupplier = { action: 'claim', requestId: randomUUID(), revision: application.revision }
+  assert.equal((await deskRequest(oldBuyer, 'supplier', String(application.id), claimSupplier)).status, 403)
+  const claimed = await detail(procurement, 'supplier', application.id, { ...claimSupplier, requestId: randomUUID() })
+  assert.ok(claimed.process && claimed.mine && claimed.first === buyer.id)
+  const privateNote = 'Synthetic private procurement event'
+  const action = { action: 'working', requestId: randomUUID(), revision: claimed.revision, note: privateNote }
+  assert.equal((await deskRequest(procurement, 'supplier', String(application.id),
+    { ...action, requestId: randomUUID(), reply: privateNote })).status, 403)
+  await detail(procurement, 'supplier', application.id, action)
+  const working = await detail(procurement, 'supplier', application.id)
+  assert.equal(working.state, 'working')
+  assert.equal(working.history.at(-1)?.note, privateNote)
+  assert.equal(working.reply, null)
+  async function fixedProgress(receiptNo: string, step: number) {
+    const r = await track(req({ siteSlug: a.slug, receiptNo, phoneLast4: '1234' }))
+    assert.equal(r.status, 200)
+    const body = await r.json()
+    assert.equal(body.ok, true)
+    assert.equal(body.record.moduleType, 'supplier')
+    assert.equal(body.record.step, step)
+    assert.equal(body.record.reply, '招采中心正在按标准流程审核您的准入资料。')
+    for (const text of [privateNote, 'Synthetic internal review only', supplierFields.qualifications,
+      'reviewNote', 'internalNotes', 'history'])
+      assert.ok(!JSON.stringify(body).includes(text))
+    return body.record.reply
+  }
+  const progress = await fixedProgress(supplierTicket, 2)
+
+  // A pre-channel submission retains its native review note. Check that field
+  // independently of the private handling history of a newly routed case.
+  const legacy = await p.create({
+    collection: 'suppliers',
+    data: { ...supplierFields, site: a.id, receiptNo: '', status: 'pending', creditCode: 'TEST-OLD' },
+  })
+  const historical = await read('suppliers', actor('procurement'))
+  assert.deepEqual(historical.map(row => row.id), [legacy.id])
+  const record = historical[0]
   const reviewed = await p.update({
     collection: 'suppliers',
     user: actor('procurement'),
@@ -348,11 +585,10 @@ try {
     data: { reviewNote: 'Synthetic internal review only' },
   })
   assert.equal(reviewed.reviewNote, 'Synthetic internal review only')
-  const r = await track(req({ siteSlug: a.slug, receiptNo: supplierTicket, phoneLast4: '1234' }))
-  yes(
-    r.ok && !(await r.text()).includes('Synthetic internal review only'),
-    'only customer-facing progress',
-  )
+  const legacyDetail = await detail(oldBuyer, 'supplier', legacy.id)
+  assert.ok(legacyDetail.internal?.includes('Synthetic internal review only'))
+  assert.equal(legacyDetail.receipt, publicReceipt(p.secret, a.id, legacy.receiptNo))
+  yes(await fixedProgress(legacyDetail.receipt, 1) === progress, 'only customer-facing progress')
   yes((await read('suppliers', actor('hr'))).length === 0, 'supplier duty partition')
   const activeSearch = await search(
     new Request('https://fixture.invalid/api/search?site=fixture-a&q=fixture'),
@@ -374,7 +610,22 @@ try {
   const hr = members.get('hr')
   assert.ok(hr && media.filename)
   const owned = await read('inquiries', hr.user)
+  assert.equal(owned.length, 1)
+  assert.equal(owned[0].category, 'career')
   assert.equal(owned[0].attachment, media.id)
+  const careerId = owned[0].id
+  const original = await detail(hrDesk, 'career', careerId)
+  assert.equal(original.notification, 'legacy')
+  assert.equal(original.receipt, publicReceipt(p.secret, a.id, owned[0].receiptNo))
+  assert.ok(original.attachment)
+  const fileRequest = (operator: Operator, ticket: NonNullable<DeskDetail['attachment']>) =>
+    deskRequest(operator, 'career', 'file-' + careerId, undefined, a.id,
+      '?' + new URLSearchParams({ expires: String(ticket.expires), token: ticket.token }))
+  const originalFile = await fileRequest(hrDesk, original.attachment)
+  assert.equal(originalFile.status, 200)
+  assert.equal((await detail(admin, 'career', careerId)).attachment, undefined)
+  assert.equal((await fileRequest(admin, original.attachment)).status, 404)
+  await deniedQueue(business, 'career')
   const privateFile = async (user: Actor) => {
     const result = await p.find({
       collection: 'media', where: { id: { equals: media.id } }, user, depth: 0, overrideAccess: false,
@@ -397,11 +648,11 @@ try {
   const anonFile = await getBytes(media.filename)
   yes(!anonFile.ok, 'private file is not served anonymously')
   const hrFile = await getBytes(media.filename, hr.token)
-  yes(hrFile.ok && (await hrFile.arrayBuffer()).byteLength > 10, 'authorized file bytes')
+  const bytes = await hrFile.arrayBuffer()
+  yes(hrFile.ok && bytes.byteLength > 10, 'authorized file bytes')
+  assert.deepEqual(new Uint8Array(await originalFile.arrayBuffer()), new Uint8Array(bytes))
   const { POST: claim } = await import('../../src/app/(frontend)/api/inquiries/[id]/claim/route')
   const id = String(owned[0].id)
-  const origin = process.env.NEXT_PUBLIC_APP_URL
-  assert.ok(origin)
   const firstClaim = await claim(new Request(origin + '/api/inquiries/' + id + '/claim', {
     method: 'POST', headers: { origin, 'X-Portal-Action': 'claim', authorization: 'JWT ' + hr.token },
   }), { params: Promise.resolve({ id }) })
@@ -438,11 +689,24 @@ try {
   assert.equal(inherited.attachment, media.id)
   yes(!(await getBytes(media.filename, hr.token)).ok, 'membership revoked on existing session')
   assert.equal(await currentAccount(await local(hr.user)), null)
+  assert.equal((await fileRequest(hrDesk, original.attachment)).status, 401)
+  const nextDesk = await workbench(successor)
+  const inheritedCase = await detail(nextDesk, 'career', careerId)
+  assert.equal(inheritedCase.first, hr.user.id)
+  assert.equal(inheritedCase.firstAt, receipt.claimedAt)
+  assert.equal(inheritedCase.owner, successor.user.id)
+  assert.equal(inheritedCase.receipt, original.receipt)
+  assert.ok(inheritedCase.attachment)
+  assert.equal((await fileRequest(nextDesk, original.attachment)).status, 404)
+  const freshFile = await fileRequest(nextDesk, inheritedCase.attachment)
+  assert.equal(freshFile.status, 200)
+  assert.deepEqual(new Uint8Array(await freshFile.arrayBuffer()), new Uint8Array(bytes))
   const received = await getBytes(media.filename, successor.token)
   yes(received.ok && (await received.arrayBuffer()).byteLength > 10, 'authorized successor file bytes')
   await bind(hr.user.id, { site: b.id, duty: 'hr', actions: grant.actions })
   const moved = await login(hr.credentials)
   assert.deepEqual((await read('inquiries', moved.user)).map(row => row.site), [b.id])
+  await deniedQueue(await workbench(moved), 'career')
   yes(!(await getBytes(media.filename, moved.token)).ok, 'no other-site file after login')
   // A raw photo has no licence. A legacy site's published brand image can be
   // maintained through native media access by its explicitly scoped uploader.
@@ -483,59 +747,57 @@ try {
     urls.some((x) => x.includes(a.slug)) && !urls.some((x) => x.includes(b.slug)),
     'published sitemap',
   )
-  const doc = await p.create({
-    collection: 'custom-forms',
-    data: {
-      site: a.id,
-      title: 'Synthetic',
-      slug: 'fixture-form',
-      active: true,
-      fields: [{ name: 'sample', label: 'Sample', fieldType: 'text', required: true }],
-    } as any,
-  })
-  const body = { siteSlug: a.slug, values: { sample: 'example' } }
+  const body = { siteSlug: a.slug, values: { sample: 'example' }, intake: await consent(formSlot, 'form') }
   const formPOST = (await import('../../src/app/(frontend)/api/custom-forms/[slug]/submit/route')).POST
-  const formRoute = (x: any) => formPOST(req(x), { params: Promise.resolve({ slug: 'fixture-form' }) })
+  const formRoute = (x: unknown) => formPOST(submit(x), { params: Promise.resolve({ slug: doc.slug }) })
   const formRes = await formRoute(body)
   yes(formRes.status === 201, 'active form in-site')
-  const formCred = (await formRes.json()).receiptNo
+  const formCred = await accepted(formRes, 'FM')
+  const registration = await submittedCase(registrar, 'form', formCred, formSlot)
+  assert.equal(field(registration, 'Sample'), body.values.sample)
+  assert.equal(field(registration, '表单版本'), doc.updatedAt)
+  assert.deepEqual(await read('form-submissions', registrar.user), [])
+  await deniedQueue(business, 'form')
+  const formProgress = await track(req({ siteSlug: a.slug, receiptNo: formCred }))
+  assert.equal(formProgress.status, 200)
+  const formRecord = (await formProgress.json()).record
+  assert.equal(formRecord.moduleType, 'form')
+  assert.equal(formRecord.subject, doc.title)
+  assert.ok(!JSON.stringify(formRecord).includes(body.values.sample))
   yes(
-    (await track(req({ siteSlug: a.slug, receiptNo: formCred }))).ok,
+    (await track(req({ siteSlug: a.slug, receiptNo: formCred.split('.')[0] }))).status === 404,
     'no-phone form still requires complete ticket',
   )
   yes(
-    (await formRoute({ siteSlug: a.slug, values: { sample: 'example', unexpected: 'example' } }))
+    (await formRoute({ ...body, values: { ...body.values, unexpected: 'example' } }))
       .status === 400,
     'form declared fields',
   )
-  await p.update({ collection: 'custom-forms', id: doc.id, data: { active: false } })
+  await p.update({ ...publisher, collection: 'custom-forms', id: doc.id, data: { active: false } })
+  assert.equal(await publicIntake(a.id, 'zh', formSlot), null)
   yes((await formRoute(body)).status === 404, 'withdrawn form unavailable')
-  const product = await p.create({
-    collection: 'products',
-    data: {
-      name: 'Synthetic Material',
-      slug: 'fixture-material',
-      seriesCode: 'FM',
-      summary: 'Test',
-      grades: [{ gradeCode: 'G2' }, { gradeCode: 'G1' }],
-      applications: [{ label: 'Synthetic Application' }],
-      site: a.id,
-      _status: 'published',
-    } as any,
-  })
+  assert.deepEqual((await list(registrar, 'form')).map(row => row.id), [registration.id])
+  const productContact = { ...contact, intake: await consent(productSlot, 'inquiry') }
+  const applicationId = product.applications?.[0].id
+  assert.ok(applicationId)
   const selection = {
     productId: String(product.id),
     gradeCodes: ['G1', 'G2'],
     locale: 'zh',
-    applicationId: product.applications![0].id,
+    applicationId,
   }
-  const selected = await intake(req({ ...contact, selection, productInterest: 'not canonical' }))
+  // The product route allows free text only when there is no selection.
+  assert.equal((await intake(submit({ ...productContact, selection, productInterest: 'not canonical' }))).status, 400)
+  const selected = await intake(submit({ ...productContact, selection }))
   yes(selected.status === 201, 'selected published grades accepted')
-  const submitted = (await read('inquiries', actor('business'))).find(row => row.selection)
+  const selectedTicket = await accepted(selected, 'XJ')
+  const submitted = await submittedCase(business, 'inquiry', selectedTicket, productSlot)
+  assert.notEqual(submitted.id, inquiry.id)
   yes(
-    submitted?.productInterest === 'Synthetic Material · G1 / G2' &&
-      submitted.selection && typeof submitted.selection === 'object' && !Array.isArray(submitted.selection) &&
-      submitted.selection.applicationLabel === 'Synthetic Application',
+    field(submitted, '意向产品') === 'Synthetic Material · G1 · G2' &&
+      field(submitted, '选材快照') === product.name && field(submitted, '所选牌号') === 'G1 / G2' &&
+      field(submitted, '应用') === 'Synthetic Application' && field(submitted, '提交语言') === selection.locale &&
+      field(submitted, '产品版本') === product.updatedAt,
     'validated order and application snapshot',
   )
   for (const wrong of [
@@ -544,19 +806,25 @@ try {
     { ...selection, applicationId: 'unknown' },
   ])
     yes(
-      (await intake(req({ ...contact, selection: wrong }))).status === 400,
+      (await intake(submit({ ...productContact, selection: wrong }))).status === 400,
       'invalid selected grades or use',
     )
   yes(
-    (await intake(req({ ...contact, category: 'complaint', selection }))).status === 400,
+    (await intake(submit({ ...contact, category: 'complaint', selection }))).status === 400,
     'non-business intake has no selection',
   )
   await p.update({
-    collection: 'sites',
+    ...publisher, collection: 'sites',
     id: a.id,
     data: { enabledModules: { inquiries: false }, _status: 'published' },
   })
-  yes((await intake(req(contact))).status === 404, 'closed module intake')
+  assert.equal(await publicIntake(a.id, 'zh', pageSlot), null)
+  assert.equal(await publicIntake(a.id, 'zh', productSlot), null)
+  yes((await intake(submit(request))).status === 404, 'closed module intake')
+  assert.equal((await intake(submit({ ...productContact, selection }))).status, 404)
+  assert.deepEqual((await list(business, 'inquiry')).map(row => row.id).sort(),
+    [nativeBefore[0].id, inquiry.id, submitted.id].sort())
+  assert.deepEqual(await read('inquiries', business.user), nativeBefore)
   console.log('S1 policy assertions:', count, 'OK')
 } finally {
   await p.destroy()

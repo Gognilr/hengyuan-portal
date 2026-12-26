@@ -1,5 +1,7 @@
 import type { PayloadRequest } from 'payload'
 import { hasPlatform } from '../../access/policy'
+import { releasePermissions, requireRelease } from './publication-access'
+import type { ReleaseScope } from './publication-contract'
 import { beginRequest, completeRequest } from './store'
 import { replayImage } from './image-command'
 import { replayFootage } from './footage-command'
@@ -16,12 +18,18 @@ import type { ChannelKind } from './channels-contract'
 import { fail, id, key, record, requireGrant, signature, type Kind, type Language, type Obj, type Reply, type StudioAction } from './command-utils'
 
 export type LockScope = {
+  submitRelease?: ReleaseScope; releaseRule?:true
   channel?: { kind: ChannelKind; action: ChannelAction }
   siteId: string; kind: Kind; directory?: true; lifecycle?: true; settings?: true; action?: StudioAction
   objectId?: string; locale?: Language; first?: boolean
 }
 export type Mutation = { siteId: string; result: Obj }
 export function permission(req: PayloadRequest, scope: LockScope | null) {
+  if (scope?.submitRelease) {
+    requireRelease(req.user,scope.siteId,scope.submitRelease,scope.objectId)
+    return
+  }
+  if (scope?.releaseRule && !releasePermissions(req.user,scope.siteId).releaseRules) fail('DENIED')
   if (scope?.channel) {
     if (scope.kind !== 'site' || (scope.channel.kind !== 'links' && scope.channel.kind !== 'accounts') ||
         !['edit','configure','publish','restore'].includes(scope.channel.action)) fail('DENIED')
@@ -38,6 +46,7 @@ export function permission(req: PayloadRequest, scope: LockScope | null) {
     return
   }
   requireGrant(req, scope.siteId, scope.kind, scope.action, scope.objectId, scope.locale)
+  if (scope.kind === 'page' && scope.action === 'restore') requireGrant(req,scope.siteId,'page','restore')
   if (scope.settings) requireGrant(req, scope.siteId, 'site', 'configure')
   if (scope.first) requireGrant(req, scope.siteId, 'page', 'publish')
 }
@@ -46,7 +55,8 @@ function safeReceipt(scope: LockScope | null, result: Obj, body: Obj) {
   // No draft content, translated strings, tokens, client input or historical values in BuilderRequests.
   const { diff, issues } = result
   const base = Object.fromEntries(Object.entries(result).filter(([k]) =>
-    ['siteId','enterpriseId','state','revision','pageIds','editPath','eventId','visitorPath','objects','imageBasis'].includes(k)))
+    ['siteId','enterpriseId','state','revision','pageIds','editPath','eventId','visitorPath','objects','imageBasis',
+      'version','changeId'].includes(k)))
   const rows = scope?.kind === 'page' && Array.isArray(result.layoutRows) && Array.isArray(result.removedRows)
     ? { layoutRows: result.layoutRows.map(({blockKey,id,items}) => ({blockKey,id,items})),
         removedRows: result.removedRows.map(({id,ref}) => ({id,ref})) } : {}

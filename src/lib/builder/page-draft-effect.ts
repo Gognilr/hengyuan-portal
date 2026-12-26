@@ -158,6 +158,10 @@ function content(page: Obj, normalizeLayout: boolean) {
   return localized(rest,['title','journalName','issueContents','applicationBody'])
 }
 
+export function matchesPagePublication(expected:Obj,actual:Obj) {
+  return actual._status === 'published' && isDeepStrictEqual(content(expected,true),content(actual,true))
+}
+
 export async function confirmPageWrite(req: PayloadRequest, pageId: string, plan: Awaited<ReturnType<typeof planPageWrite>>,
   layoutChanged: boolean) {
   const saved = await documentById(req,'page',pageId,'all')

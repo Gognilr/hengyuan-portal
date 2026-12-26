@@ -52,16 +52,43 @@ export function appearanceConflict(draft: Snapshot, published: Snapshot): boolea
 // unrelated fields explicitly and keep their originals for the next draft.
 // Never replay identity, lifecycle or an unrecognised future field this way.
 const reversible = new Set([...appearanceKeys, 'navigation', 'name', 'shortName', 'industrySector',
-  'tagline', 'overview', 'catalogMode', 'enabledModules', 'contact', 'footer', 'seo', 'filing',
+  'tagline', 'overview', 'catalogMode', 'enabledModules', 'contact', 'seo', 'filing',
   'listed', 'directoryGroup'])
 
+// Never replay the legacy registration fields or a future footer member. A
+// missing locale is not evidence that its previously recorded value was erased.
+function copyrightPatch(from: unknown, to: unknown) {
+  const source = from ?? {}
+  if (!group(source) || !group(to)) return
+  const { copyright: previous, ...oldFields } = source
+  const { copyright, ...newFields } = to
+  if (!isDeepStrictEqual(oldFields,newFields) || !group(copyright)) return
+  const valid = (pair: Snapshot) => Object.entries(pair).every(([lang,value]) =>
+    (lang === 'zh' || lang === 'en') && (value === null || typeof value === 'string'))
+  if (!valid(copyright) || (previous != null && (!group(previous) || !valid(previous) ||
+      Object.keys(previous).some(lang => !Object.hasOwn(copyright,lang))))) return
+  return { copyright }
+}
+
 export function siteReleaseProjection(live: Snapshot, latest: Snapshot,
-  release: { scope:'navigation'; navigation:Snapshot[] } | { scope:'appearance' }) {
+  release: { scope:'navigation'; navigation:Snapshot[] } | { scope:'appearance' | 'footer' }) {
   const published = { ...live }
   const retained = { ...latest }
   const conflicts = new Set<string>()
+  const changes: Record<string,unknown> = {}
   if (release.scope === 'navigation') {
+    // Re-apply even unchanged URLs in every language, carrying the row IDs.
     published.navigation = retained.navigation = release.navigation
+    changes.navigation = release.navigation
+  } else if (release.scope === 'footer') {
+    if (!isDeepStrictEqual(live.footer,latest.footer)) {
+      const patch = copyrightPatch(live.footer,latest.footer)
+      if (!patch) conflicts.add('footer')
+      else {
+        published.footer = latest.footer
+        changes.footer = patch
+      }
+    }
   } else {
     for (const key of appearanceKeys) {
       if (!Object.hasOwn(latest,key) && !Object.hasOwn(live,key)) continue
@@ -70,12 +97,12 @@ export function siteReleaseProjection(live: Snapshot, latest: Snapshot,
       } else published[key] = latest[key]
     }
   }
-  const changes: Record<string,unknown> = {}
-  // Even when re-resolution left every URL unchanged, publish the reviewed
-  // rows in all locales. A default-locale-only update can lose moved labels.
-  if (release.scope === 'navigation') changes.navigation = release.navigation
   for (const key of changedSiteFields(latest,published)) {
-    if (!reversible.has(key) || !Object.hasOwn(latest,key) || published[key] === undefined ||
+    if (key === 'footer') {
+      const patch = copyrightPatch(latest.footer,published.footer)
+      if (!patch) conflicts.add(key)
+      else changes.footer = patch
+    } else if (!reversible.has(key) || !Object.hasOwn(latest,key) || published[key] === undefined ||
         (appearanceKeys.includes(key) && (!visualField(key,latest[key]) || !visualField(key,published[key])))) {
       conflicts.add(key)
     } else changes[key] = published[key]

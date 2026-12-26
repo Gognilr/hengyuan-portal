@@ -183,6 +183,9 @@ async function review(req: PayloadRequest, siteId: string) {
   const draft = projection(latest)
   const locales: Language[] = draft.modules.bilingual || current?.modules.bilingual ? ['zh','en'] : ['zh']
   const blockers = current ? releaseBlockers(live,latest) : []
+  if (current && !isDeepStrictEqual(child(live,'footer').copyright,child(latest,'footer').copyright)) {
+    blockers.push('页脚版权有独立草稿，请先在发布中心核对并发布页脚版权，或撤回版权改动。')
+  }
   const filing = await filingReview(req,live,latest)
   if (current) blockers.push(...filing.blockers)
   const usage = await dependencies(req,siteId,!!current && !current.modules.bilingual && draft.modules.bilingual,live.navigation)

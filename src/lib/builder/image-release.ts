@@ -41,9 +41,9 @@ export type ImageImpact = ImageAddress & {
 }
 
 export async function reviewImages(req: PayloadRequest, siteId: string, pageId: string, required: Language[],
-  revisions: Record<string,number>, first: boolean) {
-  const draft = await documentById(req,'page',pageId,'all')
-  const published = await documentById(req,'page',pageId,'all',false)
+  revisions: Record<string,number>, first: boolean, pair?:{draft:Obj;published:Obj}) {
+  const draft = pair?.draft ?? await documentById(req,'page',pageId,'all')
+  const published = pair?.published ?? await documentById(req,'page',pageId,'all',false)
   if (String(draft.site) !== siteId || String(published.site) !== siteId) fail('NOT_FOUND')
   const live = published._status === 'published' ? published : undefined
   const previous = layout(live)
@@ -177,8 +177,8 @@ export async function requireImages(req: PayloadRequest,siteId: string,digest: s
   if (!confirmed) fail('STALE','/revisionSet','请重新检查本次图片和取景范围。')
 }
 
-export async function assertPublishedImages(req:PayloadRequest,pageId:string,check:ImageReview) {
-  const actual = await documentById(req,'page',pageId,'all',false)
+export async function assertPublishedImages(req:PayloadRequest,pageId:string,check:ImageReview,readback?:Obj) {
+  const actual = readback ?? await documentById(req,'page',pageId,'all',false)
   if (actual._status !== 'published' || !isDeepStrictEqual(layout(actual),layout(check.draft)) ||
       check.expiry != null && check.expiry <= Date.now()) fail('STALE','/layout','图位回读不一致或图片已失效，未发布。')
 }

@@ -179,7 +179,7 @@ export function applyPreviewAlt(page: Document) {
   }
 }
 
-export function readPreviewDocument(frame: HTMLIFrameElement, preview: PreviewGrant) {
+export function readPreviewDocument(frame: HTMLIFrameElement, preview: Pick<PreviewGrant,'path'|'candidateId'|'expiresAt'>) {
   if (Date.now() >= preview.expiresAt) return null
   const doc = frameDocument(frame, preview.path)
   if (!doc || doc.querySelector('[data-preview-candidate]')?.getAttribute('data-preview-candidate') !== preview.candidateId) return null

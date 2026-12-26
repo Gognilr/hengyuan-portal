@@ -8,7 +8,7 @@ import { api, isObject, publicationReceipt, targetKey } from './transport'
 import { Dialog, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
 import s from './studio.module.css'
 
-const names = { first: '首次发布', page: '单页发布', appearance: '仅发布外观', navigation: '仅发布导航' }
+const names = { first: '首次发布', page: '单页发布', appearance: '仅发布外观', navigation: '仅发布导航', footer:'仅发布页脚版权' }
 type Row = BuilderAccess & {
   site: SiteContext
   entry: PublicationAttempt
@@ -50,7 +50,8 @@ export function PublicationRecovery(props: Row) {
         if (body.state === 'failed' && body.retryable === true) return setPhase('failed')
         if (body.state === 'ready') {
           const versions = Object.fromEntries(entry.objects.map(t => [targetKey(t), t.revision]))
-          const result = publicationReceipt(reply, site.slug, entry.objects, versions)
+          if (entry.confirmation) versions[entry.confirmation] = 1
+          const result = publicationReceipt(reply, site.slug, entry.objects, versions,undefined,entry.changeId)
           if (result) {
             journal?.forget(entry)
             setReceipt(result)
@@ -64,7 +65,7 @@ export function PublicationRecovery(props: Row) {
 
   if (denied) return <NoAccess />
   if (receipt) return <div className={s.panel}>
-    <Notice tone="success">{site.name} · 已确认发布，事件 {receipt.eventId}</Notice>
+    <Notice tone="success">{site.name} · 已确认发布{receipt.changeId && ' · 变更单 ' + receipt.changeId} · 事件 {receipt.eventId}</Notice>
     <p>{receipt.objects.map(t => (t.kind === 'page' ? '页面 ' : '站点 ') + t.id + ' · v' + t.revision).join('、')}</p>
     <div className={s.row}>
       <a href={receipt.visitorPath} target="_blank" rel="noreferrer">打开访客页面</a>
@@ -74,10 +75,10 @@ export function PublicationRecovery(props: Row) {
   if (expired) return <Notice tone="warning">本地跟踪时限已到，不代表发布失败。请先核对最新版本。
     <button type="button" onClick={refresh}>刷新工作台</button>
   </Notice>
-  const resumable = phase === 'missing' || phase === 'failed'
+  const resumable = phase === 'failed'
   return <section className={s.panel} aria-label={site.name + '待核对发布'}>
     <h3>{site.name} · {names[entry.scope]}结果待核对</h3>
-    <small>{entry.locales.map(language).join('、')} · {entry.objects.length} 个目标 · 请求编号 <code>{entry.requestId}</code></small>
+    <small>{(entry.affected ?? entry.locales).map(language).join('、')} · {entry.objects.length} 个目标 · 请求编号 <code>{entry.requestId}</code></small>
     <small>本地跟踪至 {new Date(entry.expires).toLocaleTimeString('zh-CN', { hour12: false })}。查询不会重新发布。</small>
     {volatile && <Notice tone="warning">浏览器暂时不能保存编号。请先记下编号，刷新或关闭此页可能丢失跟踪。</Notice>}
     {phase === 'pending' && <Notice>服务器仍在处理。请稍后查询，不要重新提交。</Notice>}
@@ -91,7 +92,7 @@ export function PublicationRecovery(props: Row) {
         {busy ? '正在查询…' : '查询原请求'}</button>
       {open && phase !== 'pending' && <button type="button" onClick={open} disabled={busy}>打开原发布范围</button>}
       {retry && resumable && <button type="button" onClick={retry} disabled={busy}>重新核对并续办</button>}
-      {(resumable || phase === 'unavailable') && <button type="button" onClick={() => setConfirm(true)}
+      {(resumable || phase === 'missing' || phase === 'unavailable') && <button type="button" onClick={() => setConfirm(true)}
         disabled={busy}>已另行核对，结束跟踪</button>}
     </div>
     {confirm && <Dialog title="结束本地跟踪？" close={() => setConfirm(false)}>

@@ -93,7 +93,7 @@ export function NavigationComparison({ site, checked, revisions, confirmed, conf
     </div>
     {revisions && <details className={n.versions}>
       <summary>查看本次检查的版本</summary>
-      {Object.entries(revisions).map(([key,revision]) => {
+      {Object.entries(revisions).filter(([key]) => !key.startsWith('confirmation/')).map(([key,revision]) => {
         const [kind,id] = key.split('/')
         return <div key={key}>{kind === 'navigation' ? '导航候选 ' + id :
           dependencyNames[kind] + ' ' + id + ' · v' + revision}</div>

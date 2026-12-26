@@ -83,6 +83,10 @@ export type SiteRow = {
     withdraw?: boolean
     first?: boolean
     restoreAppearance?: boolean
+    historyAppearance?: boolean
+    historyNavigation?: boolean
+    releaseRules?: boolean
+    releaseAudit?: boolean
     publishIds?: string[]
     preview: boolean
     configure: boolean
@@ -118,7 +122,7 @@ export type PageSummary = {
   references?: string[]
   inNavigation: boolean
   permissions?: {
-    readable: boolean; edit: boolean; publish: boolean; withdraw: boolean; restore: boolean
+    readable: boolean; edit: boolean; publish: boolean; withdraw: boolean; restore: boolean; history?: boolean
     previewLocales: Locale[]; readLocales: Locale[]
   }
 }
@@ -199,7 +203,7 @@ export type BlockRenderer = (input: {
 }) => ReactNode
 export type CreationReceipt = { siteId: string; enterpriseId?: string; eventId?: string; revision: number; pageIds: Record<string, string> }
 export type PageTarget = { kind: 'page' | 'site'; id: string }
-export type PublishScope = 'first' | 'page' | 'appearance' | 'navigation'
+export type PublishScope = import('../../../lib/builder/publication-contract').ReleaseScope
 export type SelectedTarget = PageTarget & {
   name: string
   slug?: string
@@ -210,20 +214,22 @@ export type SelectedTarget = PageTarget & {
 export type PublicationReceipt = {
   visitorPath: string
   eventId: string
+  changeId?: string
   objects: (PageTarget & { state: 'published'; revision: number })[]
 }
 export type HistoryVersion = {
   versionId: string
+  readOnly?: boolean
   restoreLocale?: 'zh'
   restoreImages?: boolean
   siteId: string
-  scope: 'page' | 'appearance' | 'navigation'
+  scope: Exclude<PublishScope, 'first'>
   objectId: string
   title: string
   createdAt: string
   author: string
   baseRevision: number
-  fields: { label: string; current: string; historical: string }[]
+  fields: { label: string; current: string; historical: string; group?: string; blocked?: string }[]
   unavailable: string[]
 }
 
@@ -231,11 +237,34 @@ export function canPublish(site: SiteRow, scope: PublishScope, pageId?: string) 
   const grant = site.permissions
   if (scope === 'first') return grant.first === true
   if (scope === 'appearance') return grant.publish
-  if (scope === 'navigation') return grant.configure && grant.publish
+  if (scope === 'navigation' || scope === 'footer') return grant.configure && grant.publish
   return grant.singlePage && !!pageId && (!grant.publishIds || grant.publishIds.includes(pageId))
+}
+export function canCheckRelease(site: SiteRow, scope: PublishScope, pages: PageSummary[] = [], pageId?: string) {
+  if (scope === 'first' ? site.state !== 'staging' || site.published : site.state !== 'active' || !site.published) return false
+  if (canPublish(site,scope,pageId)) return true
+  if (scope === 'page') return pages.some(p => p.id === pageId && p.siteId === site.id && p.permissions?.edit === true)
+  return site.permissions.configure && (scope !== 'first' ||
+    pages.length > 0 && pages.every(p => p.siteId === site.id && p.permissions?.edit === true))
+}
+export function canOpenReleases(site: SiteRow) {
+  const p = site.permissions
+  return !!(p.publish || p.singlePage || p.first || p.configure || p.edit)
 }
 export const canRestoreNavigation = (site: SiteRow) =>
   site.permissions.configure && site.permissions.history && site.permissions.restoreAppearance === true
+export function canReadHistory(site: SiteRow, scope: HistoryVersion['scope'], page?: PageSummary) {
+  const grant = site.permissions
+  if (!grant.history) return false
+  if (scope === 'page') return page?.siteId === site.id && (page.permissions?.history ?? page.permissions?.restore) === true
+  if (scope === 'appearance') return (grant.historyAppearance ?? grant.restoreAppearance) === true
+  return grant.historyNavigation ?? canRestoreNavigation(site)
+}
+export function canRestoreHistory(site: SiteRow, version: HistoryVersion, page?: PageSummary) {
+  if (version.readOnly || version.siteId !== site.id || !canReadHistory(site,version.scope,page)) return false
+  if (version.scope === 'page') return page?.id === version.objectId && page.permissions?.restore === true
+  return version.objectId === site.id && (version.scope === 'appearance' ? site.permissions.restoreAppearance === true : canRestoreNavigation(site))
+}
 export const language = (locale: Locale) => locale === 'zh' ? '中文' : '英文'
 export { themeNames }
 export const starterNames: Record<Starter, string> = {

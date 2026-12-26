@@ -56,7 +56,7 @@ function isSite(s: unknown): s is SiteContext {
     (s.readLocale === undefined || s.locales.includes(s.readLocale)) && isObject(grants) &&
     [grants.links,grants.accounts,grants.footage,grants.documents,grants.qualifications,
       grants.profiles,grants.units,grants.sharing,grants.journal,grants.tour,grants.application,
-      grants.delivery,grants.supply]
+      grants.delivery,grants.supply,grants.releaseRules,grants.releaseAudit,grants.historyAppearance,grants.historyNavigation]
       .every(v => v === undefined || typeof v === 'boolean') &&
     (grants.publishIds === undefined || (Array.isArray(grants.publishIds) && grants.publishIds.every(numericId))) &&
     ['edit','preview','configure','singlePage','publish','history','upload','copy','withdraw','first','createPage','restoreAppearance']
@@ -138,6 +138,7 @@ function isPage(p: unknown): p is PageSummary {
   if (!isObject(p) || !isObject(p.permissions)) return false
   const g = p.permissions
   if (![g.readable,g.edit,g.publish,g.withdraw,g.restore].every(v => typeof v === 'boolean') ||
+      (g.history !== undefined && typeof g.history !== 'boolean') ||
       ![g.previewLocales,g.readLocales].every(list => Array.isArray(list) && list.every(v => oneOf(v,'zh','en')))) return false
   return isObject(p) && numericId(p.id) && numericId(p.siteId) && text(p.slug) && text(p.title) &&
     [p.titleZh,p.titleEn,p.publishedSlug].every(v => v === undefined || text(v)) &&
@@ -294,8 +295,11 @@ export async function readHistory(request: BuilderTransport, siteId: string, tar
   const { versions } = await get(request, '/sites/' + siteId + '/history/' + scope + '/' + objectId, signal)
   if (!Array.isArray(versions) || !versions.every((v): v is HistoryVersion =>
     isObject(v) && v.siteId === siteId && v.scope === scope && v.objectId === objectId && numericId(v.versionId) &&
+    (v.readOnly === undefined || typeof v.readOnly === 'boolean') &&
     text(v.title) && text(v.createdAt) && text(v.author) && isRevision(v.baseRevision) &&
     Array.isArray(v.unavailable) && v.unavailable.every(text) && Array.isArray(v.fields) &&
-    v.fields.every(f => isObject(f) && text(f.label) && text(f.current) && text(f.historical)))) return malformed()
+    v.fields.every(f => isObject(f) && text(f.label) && text(f.current) && text(f.historical) &&
+      (f.group === undefined || text(f.group) && !!f.group.trim()) &&
+      (f.blocked === undefined || text(f.blocked) && !!f.blocked.trim()))))) return malformed()
   return versions
 }

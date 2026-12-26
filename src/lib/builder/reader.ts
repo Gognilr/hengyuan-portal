@@ -1,7 +1,8 @@
 import { projectFeature } from './page-feature'
 import type { PayloadRequest } from 'payload'
 import { canReadPage, canWriteSite, libraryPermissions, moduleKeys, studioPlatform, studioSites } from '../site/context'
-import { can, hasAction, hasPlatform, scopes } from '../../access/policy'
+import { can, hasAction, hasPlatform, pageHistoryAccess, scopes, siteHistoryAccess } from '../../access/policy'
+import { withHistoryRead } from '../../access/tenantAccess'
 import { encodeRouteSlug, readablePageSlug, validSlug } from '../site/routes'
 import { resolveDesign } from '../design/resolve'
 import { canArrange, editableLayout } from './editable-layout'
@@ -9,6 +10,8 @@ import { getRevision } from './store'
 import { documentById, fail, id, language, record, scoped, type Obj } from './command-utils'
 import { needsTranslationReview } from './offline/assist-command'
 import { history } from './history'
+import { footerHistory } from './footer-release'
+import { releasePermissions } from './publication-access'
 import { checkReferences } from './draft'
 import { mediaPickerPage, readSiteImages } from './media-picker'
 import { imageUsage, projectPageImages } from './page-images'
@@ -52,8 +55,9 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
   const previewLocale = locales.find(locale => previewScopes.some(s => !s.locale || s.locale === locale))
   const pagePublish = scopes(req.user, 'publish', 'pages').filter(s => s.site === +siteId)
   const publish = can(req.user, 'publish', siteId, 'sites', siteId)
-  const restoreAppearance = can(req.user, 'restore', siteId, 'sites', siteId)
-  const history = restoreAppearance || hasAction(req.user, 'restore', siteId, 'pages')
+  const versions = siteHistoryAccess(req.user,siteId)
+  const releases = releasePermissions(req.user,siteId)
+  const restore = versions.restoreAppearance || can(req.user,'restore',siteId,'pages')
   const withdraw = manager && hasAction(req.user, 'withdraw', siteId, 'pages')
   return {
     id: siteId, name: site.name, slug: site.slug,
@@ -75,13 +79,15 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
       hasAction(req.user,'publish',siteId,'delivery') && '形态发布',
       hasAction(req.user,'edit',siteId,'supply') && '供应登记',
       hasAction(req.user,'publish',siteId,'supply') && '供应核实',
-      withdraw && '下架', history && '恢复'].filter(Boolean).join(' · ') || (previewLocale ? '预览' : '只读'),
+      withdraw && '下架', versions.history && (restore ? '恢复' : '查看版本'),
+      releases.releaseAudit && '发布记录'].filter(Boolean).join(' · ') || (previewLocale ? '预览' : '只读'),
     permissions: {
+      ...releases,
       ...libraryPermissions(req.user,+siteId),
       links:!!channels?.links, accounts:!!channels?.accounts,
       edit, createPage: canWriteSite(req.user, siteId, 'page'), preview: !!previewLocale,
       configure: manager, publish, singlePage: pagePublish.length > 0, withdraw,
-      first: publish && can(req.user, 'publish', siteId, 'pages'), history, restoreAppearance,
+      first: publish && can(req.user, 'publish', siteId, 'pages'), ...versions,
       ...(pagePublish.some(grant => !grant.objectId) ? {} : { publishIds: pagePublish.map(grant => String(grant.objectId)) }),
       upload: can(req.user, 'upload', siteId, 'media'), copy: false,
     },
@@ -130,6 +136,7 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
     return imageUsage(req,id(parts[1]),language(parts[3]),Number(id(parts[5])))
   }
   if (parts[0] === 'sites' && parts[2] === 'history' && parts.length === 5) {
+    if (parts[3] === 'footer') return footerHistory(req,id(parts[1]),id(parts[4]))
     return history(req, id(parts[1]), parts[3], id(parts[4]))
   }
   if (parts[0] !== 'sites' || parts[2] !== 'pages' || ![4,5].includes(parts.length)) fail('NOT_FOUND')
@@ -174,17 +181,18 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
     }
   }
   const configure = canWriteSite(req.user,siteId,'site')
-  const canList = configure || scopes(req.user, 'read', 'pages')
+  const canList = configure || hasAction(req.user,'history',siteId,'pages') || scopes(req.user, 'read', 'pages')
     .some(scope => scope.site === +siteId && (!scope.locale || scope.locale === locale))
-  const result = canList ? await req.payload.find({ ...scoped(req, locale), collection: 'pages', draft: true,
+  const result = canList ? await withHistoryRead(req,siteId,'pages',() => req.payload.find({ ...scoped(req, locale), collection: 'pages', draft: true,
     select: { site: true, slug: true, title: true, pageRole: true, _status: true },
-    where: { site: { equals: +siteId } }, pagination: false, limit: 0, sort: 'id' }) : { docs: [] }
+    where: { site: { equals: +siteId } }, pagination: false, limit: 0, sort: 'id' })) : { docs: [] }
   const pages = []
   for (const page of result.docs) {
     if (String(page.site) !== siteId) fail('NOT_FOUND')
     const pageId = String(page.id)
     const readable = canReadPage(req.user, siteId, pageId, locale)
-    if (!readable && !configure) continue
+    const versions = pageHistoryAccess(req.user,siteId,pageId)
+    if (!readable && !configure && !versions.history) continue
     const locales = record(site.enabledModules).bilingual === true ? ['zh','en'] : ['zh']
     const previewLocales = locales.filter(lang => can(req.user, 'preview', siteId, 'pages', pageId, lang))
     pages.push({ id: pageId, siteId, slug: page.slug, title: page.title ?? '', role: page.pageRole,
@@ -193,10 +201,10 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
         readLocales: locales.filter(lang => canReadPage(req.user, siteId, pageId, lang)),
         publish: can(req.user, 'publish', siteId, 'pages', pageId),
         withdraw: configure && can(req.user, 'withdraw', siteId, 'pages', pageId),
-        restore: can(req.user, 'restore', siteId, 'pages', pageId),
+        ...versions,
       },
       revision: await getRevision(req, 'page', pageId), draft: page._status === 'draft',
-      untranslated: !page.title, inNavigation: navIds.has(pageId) })
+      untranslated: !page.title, inNavigation: (readable || configure) && navIds.has(pageId) })
   }
   const summary = await studioContext(req, site)
   const paths = new Map<number,string>()
@@ -208,7 +216,7 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
   const all = configure ? await documentById(req,'site',siteId,'all') : undefined
   const editor = all ? await navigationEditor(req,all,await documentById(req,'site',siteId,'all',false)) : undefined
   const titles = new Map(editor?.navigationChoices.filter(row => row.pageId).map(row => [row.pageId,row]))
-  const routes = await pageRouteSummaries(req,siteId,pages.map(page => page.id))
+  const routes = await pageRouteSummaries(req,siteId,pages.filter(page => configure || page.permissions.readable).map(page => page.id))
   const summaries = pages.map(page => {
     const choice = titles.get(+page.id)
     const publicLocales = editor ? [

@@ -1,4 +1,4 @@
-import { can, hasPlatform, scopes, siteIds } from '../../access/policy'
+import { can, hasPlatform, scopes, siteHistoryAccess, siteIds } from '../../access/policy'
 import { moduleEnabled, type Module } from '../../access/publicSite'
 import { moduleKeys } from './module-catalog'
 export { moduleKeys } from './module-catalog'
@@ -25,7 +25,7 @@ export function studioSites(user: unknown) {
     pages.has(siteId) || can(user, 'upload', siteId, 'media') || Object.values(libraryPermissions(user,siteId)).some(Boolean) ||
     can(user, 'edit', siteId, 'links') || can(user, 'edit', siteId, 'accounts') ||
     canWriteSite(user, siteId, 'site') || can(user, 'publish', siteId, 'sites', siteId) ||
-    can(user, 'restore', siteId, 'sites', siteId))
+    siteHistoryAccess(user,siteId).history || can(user,'releaseAudit',siteId,'sites'))
 }
 
 export function studioPlatform(user: unknown) {

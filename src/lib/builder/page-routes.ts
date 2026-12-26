@@ -23,8 +23,8 @@ function canMove(req:PayloadRequest, siteId:string) {
 /** No route is written at check time. The address pair and all inbound rules
  * participate in the same confirmation as the single page and its locales. */
 export async function reviewPageRoute(req:PayloadRequest,siteId:string,pageId:string,
-  revisionSet:Record<string,number>):Promise<Issue[]> {
-  requireGrant(req,siteId,'page','publish',pageId)
+  revisionSet:Record<string,number>,action:'edit'|'publish'='publish',contentStamps?:string[]):Promise<Issue[]> {
+  requireGrant(req,siteId,'page',action,pageId)
   const before = await documentById(req,'page',pageId,'zh',false)
   const draft = await documentById(req,'page',pageId)
   if (String(before.site) !== siteId || String(draft.site) !== siteId) fail('NOT_FOUND')
@@ -34,7 +34,7 @@ export async function reviewPageRoute(req:PayloadRequest,siteId:string,pageId:st
   if (before.isHome || draft.isHome || !readableAliasSlug(before.slug) || !validOrdinarySlug(draft.slug)) {
     return blocked('原入口或新路径不能用作普通页面跳转，请核对原地址。')
   }
-  if (!canMove(req,siteId)) return blocked('改址会同时建立旧址跳转，请由具备本站跳转管理和发布权限的人员发布。')
+  if (action === 'publish' && !canMove(req,siteId)) return blocked('改址会同时建立旧址跳转，请由具备本站跳转管理和发布权限的人员发布。')
   const from = '/' + before.slug
   const to = '/' + draft.slug
   const routes = await siteRoutes(await database(req),siteId)
@@ -49,8 +49,11 @@ export async function reviewPageRoute(req:PayloadRequest,siteId:string,pageId:st
   const impact = (await routeImpacts(req,siteId,[pageId],routes)).get(pageId)
   if (!impact) fail('NOT_FOUND')
   const references = impact.summary.references.slice().sort()
-  const stamp = signature('page-route',{siteId,pageId,from,to,
-    references,incoming:incoming.map(r => [r.id,r.path,r.target,r.statusCode,r.updatedAt])})
+  const route = {siteId,pageId,from,to,incoming:incoming.map(r => [r.id,r.path,r.target,r.statusCode,r.updatedAt])}
+  // Visible labels depend on page rights. Compare the actual source set across
+  // reviewers without returning hidden page identities to the submitting user.
+  contentStamps?.push(signature('release-route',{...route,sources:[...impact.sources].sort()}))
+  const stamp = signature('page-route',{...route,references})
   revisionSet['route/' + stamp] = 1
   await expectPageMove(req,siteId,pageId,from,to)
   return [{ path, code:'PAGE_REDIRECT', severity:'warning',
@@ -165,6 +168,7 @@ export function hasPageReference(value:unknown, pageId:string, slug:string, site
 
 type Impact = {
   summary:PageRouteSummary
+  sources:Set<string>
   blockers:Map<string,Issue>
   automatic:number[]
 }
@@ -190,7 +194,7 @@ async function routeImpacts(req:PayloadRequest,siteId:string,pageIds:readonly st
   for (const pageId of pageIds) {
     if (!manager && !canReadPage(req.user,siteId,pageId,'zh') &&
         !canReadPage(req.user,siteId,pageId,'en')) fail('NOT_FOUND')
-    result.set(id(pageId),{ summary:{ references:[],oldPaths:[] },blockers:new Map(),automatic:[] })
+    result.set(id(pageId),{ summary:{ references:[],oldPaths:[] },blockers:new Map(),automatic:[],sources:new Set() })
     index('page/' + pageId,pageId)
   }
   if (!result.size) return result
@@ -234,6 +238,7 @@ async function routeImpacts(req:PayloadRequest,siteId:string,pageIds:readonly st
       function add(target:string,unknown=false) {
         if (target === skip) return
         const item = result.get(target)!
+        item.sources.add(mode+path+(unknown ? '?' : ''))
         if (hidden) {
           block(item,'/references','其他本站引用','请联系站点管理员核对本站引用。')
           return

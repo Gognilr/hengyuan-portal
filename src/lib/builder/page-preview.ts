@@ -26,7 +26,7 @@ const order = ([a]: [number,unknown], [b]: [number,unknown]) => a - b
  * English edition still being prepared have no such shell. Never preview an
  * unrelated pending navigation release as if it accompanied a page edit. */
 export async function pageCandidate(req: PayloadRequest, siteId: string, pageId: string, locale: Language,
-  action: 'preview' | 'publish' = 'preview') {
+  action: 'preview' | 'publish' | 'edit' = 'preview', recovery?:{site:Obj;page:Obj}) {
   requireGrant(req,siteId,'page',action,pageId,locale)
   if (!can(req.user,'read',siteId,'pages',pageId,locale)) fail('DENIED')
   const base = scoped(req,locale)
@@ -37,12 +37,18 @@ export async function pageCandidate(req: PayloadRequest, siteId: string, pageId:
   if (!draft || !live || draft.id !== +siteId || live.id !== draft.id ||
       draft.designVersion !== 'v1' || live.designVersion !== 'v1') fail('NOT_FOUND')
   if (locale === 'en' && !moduleEnabled(draft,'bilingual') &&
-      (action !== 'publish' || !moduleEnabled(live,'bilingual'))) fail('DENIED')
+      (action === 'preview' || !moduleEnabled(live,'bilingual'))) fail('DENIED')
   const opening = live._status !== 'published' || locale === 'en' && !moduleEnabled(live,'bilingual')
-  const site = opening ? draft : live
-  const page = await req.payload.findByID({ ...base, collection:'pages', id:+pageId,
+  const persisted = await req.payload.findByID({ ...base, collection:'pages', id:+pageId,
     draft:true, disableErrors:true })
-  if (!page || page.id !== +pageId || page.site !== site.id) fail('NOT_FOUND')
+  if (!persisted || persisted.id !== +pageId || persisted.site !== live.id) fail('NOT_FOUND')
+  if (recovery && (action !== 'preview' || opening || recovery.site.id !== live.id ||
+      recovery.site.designVersion !== 'v1' || recovery.site.slug !== live.slug ||
+      recovery.page.id !== persisted.id || recovery.page.site !== live.id)) fail('DENIED')
+  // A site comparison uses a complete published homepage. Merging in the
+  // current draft would leak fields that are absent from that public version.
+  const site = recovery ? recovery.site as unknown as typeof live : opening ? draft : live
+  const page = recovery ? recovery.page as unknown as typeof persisted : persisted
   if (!validSlug(site.slug) || !pageRouteEnabled(site,page.slug,!!page.isHome) ||
       (page.slug === 'home') !== !!page.isHome || (page.pageRole === 'home') !== !!page.isHome) fail('INVALID_PLAN')
   const siteRevision = positive(await getRevision(req,'site',siteId))
@@ -104,12 +110,16 @@ export async function pageCandidate(req: PayloadRequest, siteId: string, pageId:
     published:comparable ? published : null, clocks:[...clocks].sort(order), media:[...media].sort(order) }))
   const candidateId = createHmac('sha256',req.payload.secret).update('qy/page-candidate/v1\0')
     .update(builderSessionScope(req.payload.secret,actor,actor._sid)).update('\0').update(canonical(input)).digest('hex')
-  return { candidateId, revisionSet, props, media, issues, path,
+  // Only the server compares this projection across a submitter and a reviewer.
+  // All preview tickets and client comparisons still use the session-bound ID.
+  const contentStamp = createHmac('sha256',req.payload.secret).update('qy/release-page/v1\0')
+    .update(canonical(input)).digest('hex')
+  return { candidateId, contentStamp, revisionSet, props, media, issues, path,
     publicVersion:comparable && published ? publicPageStamp(live,published,locale) : undefined,
     target:{site:site.slug,page:page.slug,lang:locale}, publicPath:comparable ? path + '?lang=' + locale : undefined }
 }
 
-export type PageCandidate = Awaited<ReturnType<typeof pageCandidate>>
+export type PageCandidate = Omit<Awaited<ReturnType<typeof pageCandidate>>,'contentStamp'>
 
 function sign(req:PayloadRequest, candidate:PageCandidate, siteId:string, pageId:string,
   view:'studio'|'native'|'thumbnail') {

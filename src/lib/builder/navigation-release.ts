@@ -6,6 +6,7 @@ import {
   CommandError, documentById, fail, fields, id, key, positive, record, requireGrant, save, scoped,
   type Issue, type Language, type Obj,
 } from './command-utils'
+import { compareFooter, footerIssues } from './footer-release'
 import { destinationKeys } from './navigation-contract'
 import { assertNavigationWrite, navigationContent, reviewNavigation } from './navigation-tree'
 import { changedSiteFields, siteFieldPath, siteReleaseProjection } from './operation-scope'
@@ -43,7 +44,10 @@ export function compareNavigation(current: unknown, draft: unknown) {
   const navigationChanges: Change[] = []
   for (const rowId of new Set([...to.keys(),...from.keys()])) {
     const a = from.get(rowId), b = to.get(rowId)
-    const { view, path } = b ?? a!
+    const { view, path:positionPath } = b ?? a!
+    // A removed item and its replacement may occupy the same position.
+    // Preserve both in the field map and on a return-to-field request.
+    const path = b ? positionPath : positionPath.replace('/navigation/','/navigation/removed/')
     const heading = '菜单 ' + view.position + ' · '
     function change(field:string, label:string, before?:string, after?:string) {
       if (before !== after) navigationChanges.push({ path:path + field, label:heading + label,
@@ -92,14 +96,14 @@ export async function navigationCandidate(req: PayloadRequest, live: Obj, latest
   return result
 }
 
-export async function planSiteRelease(req: PayloadRequest, siteId:string, scope:'appearance'|'navigation',
+export async function planSiteRelease(req: PayloadRequest, siteId:string, scope:'appearance'|'navigation'|'footer',
   revisionSet: Record<string,number>, issues:Issue[], compare:boolean) {
-  if (scope === 'navigation') requireGrant(req,siteId,'site','configure')
+  if (scope === 'navigation' || scope === 'footer') requireGrant(req,siteId,'site','configure')
   const live = await documentById(req,'site',siteId,'all',false)
   const latest = await documentById(req,'site',siteId,'all')
   const bilingual = record(live.enabledModules).bilingual === true || record(latest.enabledModules).bilingual === true
   let projection: Projection
-  let summary: ReturnType<typeof compareNavigation> | undefined
+  let summary: (Partial<ReturnType<typeof compareNavigation>> & { footerChanges?:Change[] }) | undefined
   if (scope === 'navigation') {
     const candidate = await navigationCandidate(req,live,latest,latest.navigation,revisionSet)
     projection = siteReleaseProjection(live,latest,{ scope,navigation:candidate.navigation })
@@ -109,6 +113,17 @@ export async function planSiteRelease(req: PayloadRequest, siteId:string, scope:
       issues.push({path:'/navigation',code:'NO_CHANGE',severity:'error',message:'当前没有待生效的菜单改动。'})
     }
     if (compare) summary = compareNavigation(candidate.current,candidate.navigation)
+  } else if (scope === 'footer') {
+    projection = siteReleaseProjection(live,latest,{scope})
+    const footerChanges = compareFooter(live,projection.published)
+    issues.push(...footerIssues(projection.published))
+    if (latest._status !== 'draft' || !footerChanges.length) {
+      issues.push({path:'/footer/copyright',code:'NO_CHANGE',severity:'error',message:'当前没有待生效的页脚版权改动。'})
+    }
+    if (!bilingual && footerChanges.some(change => change.path.endsWith('/en'))) {
+      issues.push({path:'/locales',code:'LOCALE_SCOPE',severity:'error',message:'本站尚未启用英文，无法发布英文版权声明。'})
+    }
+    if (compare) summary = { footerChanges }
   } else projection = siteReleaseProjection(live,latest,{scope})
   const { conflicts,pending } = projection
   for (const name of pending) {
@@ -118,10 +133,10 @@ export async function planSiteRelease(req: PayloadRequest, siteId:string, scope:
           !can(req.user,'read',siteId,'pages'))) conflicts.push(name)
   }
   if (conflicts.length) conflict([...new Set(conflicts)])
-  if (scope === 'appearance' && pending.length && !changedSiteFields(live,projection.published).length) {
+  if (scope === 'appearance' && !changedSiteFields(live,projection.published).length) {
     issues.push({path:'/theme',code:'NO_CHANGE',severity:'error',message:'当前没有待生效的外观改动，其他草稿不会随外观发布。'})
   }
-  return { projection,summary,bilingual }
+  return { projection,summary,bilingual,live }
 }
 
 function assertReadback(expected:Obj, actual:Obj, status:'published'|'draft') {
@@ -185,9 +200,11 @@ export async function restoreNavigation(req:PayloadRequest, siteId:string, body:
   const versionId = id(body.versionId)
   const source = await req.payload.findVersionByID({ ...scoped(req,'all'),collection:'sites',
     id:versionId,disableErrors:true })
-  if (!source || String(source.parent) !== siteId || !source.version) fail('NOT_FOUND')
+  if (!source || String(source.id) !== versionId || String(source.parent) !== siteId || !source.version) fail('NOT_FOUND')
   const historical = record(source.version)
-  if (historical.designVersion !== 'v1') fail('INVALID_PLAN','/versionId','此版本无法安全恢复。')
+  if (historical.designVersion !== 'v1' || (historical._status !== 'draft' && historical._status !== 'published')) {
+    fail('INVALID_PLAN','/versionId','此版本无法安全恢复。')
+  }
   const live = await documentById(req,'site',siteId,'all',false)
   if (live.siteStatus !== 'active' || live._status !== 'published') fail('STALE','/scope','站点当前未开放。')
   const { navigation,issues } = await navigationCandidate(req,live,current,historical.navigation,{})
@@ -202,6 +219,6 @@ export async function restoreNavigation(req:PayloadRequest, siteId:string, body:
     ? ['zh','en'] : ['zh']
   const eventId = await appendEvent(req,{ actorId:req.user!.id,siteId,requestId,action:'restore',
     objectKind:'site',objectId:siteId,fromRev:base,toRev:revision,outcome:'success',
-    details:JSON.stringify({ scope:'navigation',versionId,locales }) })
+    details:JSON.stringify({ scope:'navigation',versionId,locales,paths:diff.map(row => row.path) }) })
   return { siteId,result:{ revision,eventId,diff,issues } }
 }

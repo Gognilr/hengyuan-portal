@@ -84,10 +84,12 @@ export function creationReceipt(reply: BuilderReply, keys?: string[]): CreationR
 }
 export const targetKey = (target: PageTarget) => target.kind + '/' + target.id
 export function publicationReceipt(
-  reply: BuilderReply, slug: string, expected: PageTarget[], checked: Record<string, number>, pageSlug?: string,
+  reply: BuilderReply, slug: string, expected: PageTarget[], checked: Record<string, number>, pageSlug?: string, changeId?:string,
 ): PublicationReceipt | undefined {
   const { body } = reply
   if (reply.status !== 200 || !isObject(body) || typeof body.eventId !== 'string' ||
+    (body.changeId !== undefined && !numericId(body.changeId)) || (changeId !== undefined && body.changeId !== changeId) ||
+    (Object.keys(checked).some(key => key.startsWith('confirmation/')) && !numericId(body.changeId)) ||
     !/^[a-zA-Z0-9_-]{1,128}$/.test(body.eventId) || typeof body.visitorPath !== 'string' ||
     !readableSegment(slug) || !Array.isArray(body.objects)) return
   const root = '/sites/' + encodeURIComponent(slug)
@@ -103,9 +105,9 @@ export function publicationReceipt(
     if (!isObject(row) || (row.kind !== 'site' && row.kind !== 'page') || !numericId(row.id) ||
       row.state !== 'published' || !isRevision(row.revision)) return
     const key = row.kind + '/' + row.id
-    if (!wanted.delete(key) || !isRevision(checked[key]) || row.revision <= checked[key]) return
+    if (!wanted.delete(key) || !isRevision(checked[key]) || row.revision !== checked[key] + 1) return
     objects.push({ kind: row.kind, id: row.id, state: row.state, revision: row.revision })
   }
   if (wanted.size || !objects.length) return
-  return { visitorPath: body.visitorPath, eventId: body.eventId, objects }
+  return { visitorPath: body.visitorPath, eventId: body.eventId, objects, ...(numericId(body.changeId) && {changeId:body.changeId}) }
 }

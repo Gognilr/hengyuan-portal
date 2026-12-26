@@ -1,12 +1,13 @@
 import { readableSegment } from '../../../lib/site/routes'
 import { channelTitles } from '../../../lib/builder/channels-contract'
 import { deskQueues, deskTitles, type IntakeView, type WorkPosition } from '../../../lib/builder/workbench-contract'
-import { canPublish, type Locale } from './contracts'
+import { canOpenReleases, canPublish, type Locale } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
 
 export type WorkAction = 'edit' | 'preview' | 'history' | 'appearance' | 'navigation' | 'settings' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
-  'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'supply'
+  'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'supply' |
+  'releases' | 'releaseRules' | 'releaseAudit'
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
 
@@ -63,6 +64,9 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
     }
   }
   if (studio && p.sharing) add('sharing','互链与资料许可',() => open(id,'sharing'))
+  if (studio && canOpenReleases(site)) add('releases','送审与待核',() => open(id,'releases',site.readLocale))
+  if (studio && p.releaseRules) add('releaseRules','审核和发布规则',() => open(id,'releaseRules',site.readLocale))
+  if (studio && p.releaseAudit) add('releaseAudit','本站操作记录',() => open(id,'releaseAudit',site.readLocale))
   if (studio && p.history) add('history', '查看版本', () => open(id, 'history', site.readLocale))
   if (studio && state === 'staging' && !published && canPublish(site, 'first') && site.pageCount) {
     add('first', '核对首次发布', () => open(id, 'first',undefined,undefined,site.thumbnail))
@@ -90,7 +94,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'images', 'footage', 'documents', 'qualifications',
     'profiles','units','sharing','journal','tour','delivery','application','supply',
     'contacts', 'routes', 'definitions', 'pages', 'site', 'jobs', ...deskQueues, 'inbox', 'forms',
-    'anonymous', 'posts', 'products', 'history', 'publishAppearance', 'visit')
+    'anonymous', 'posts', 'products', 'history', 'publishAppearance', 'releases', 'releaseAudit', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
-  return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page') }
+  return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page', 'releases') }
 }

@@ -39,6 +39,17 @@ export const BuilderRecords = [
   record('image-checks', [
     key('digest'), text('actorId'), text('siteId'), { name:'checkedAt', type:'number', required:true, min:1 },
   ]),
+  record('release-rules', [key('scopeKey'), text('content'), revision('version')]),
+  {
+    ...record('release-changes', [
+      text('siteId'), text('basis'), text('state'), text('snapshot'), revision('version'), text('changedAt'),
+    ]),
+    indexes:[{fields:['siteId','basis']},{fields:['siteId','state']}],
+  },
+  record('release-checks', [
+    key('digest'), text('binding'), text('siteId'), text('actorId'), revision('expiresAt'),
+  ]),
+  record('release-authors', [key('versionKey'), text('siteId'), text('objectId'), text('actorId'), text('stamp')]),
   record('workbench-marks', [
     key('markKey'), { name: 'actorId', type: 'text', required: true, index: true }, text('siteId'), text('value'),
     text('changedAt'), text('requestId'), { name: 'version', type: 'number', required: true, min: 1 },

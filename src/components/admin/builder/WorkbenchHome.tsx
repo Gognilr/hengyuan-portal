@@ -271,6 +271,7 @@ function RecentWork({ view }: { view: WorkbenchView }) {
 
 function Release({ site, action, view }: { site: WorkbenchSite; action: SiteAction; view: WorkbenchView }) {
   const page = action.key === 'page' ? site.position : undefined
+  const queue = action.key === 'releases'
   const name = site.shortName || site.name
   return <section className={s.release}>
     <div className={s.title}>
@@ -282,7 +283,7 @@ function Release({ site, action, view }: { site: WorkbenchSite; action: SiteActi
       <SiteCover key={site.id + ':' + site.cover} site={site} compact />
       <div>
         <h3>{page?.title ?? site.name}</h3>
-        <span>{page ? language(page.locale) + ' · 上次编辑 v' + page.revision : '首次发布'}</span>
+        <span>{page ? language(page.locale) + ' · 上次编辑 v' + page.revision : queue ? '本站变更单' : '首次发布'}</span>
       </div>
     </div>
     <div className={s.verify}>
@@ -290,7 +291,7 @@ function Release({ site, action, view }: { site: WorkbenchSite; action: SiteActi
       {page && <time dateTime={page.time}>上次编辑 {stamp(page.time)}</time>}
     </div>
     <div className={s.releaseEnd}>
-      <span><ShieldCheck size={16} />{page ? '仅当前页面' : '首次发布'}</span>
+      <span><ShieldCheck size={16} />{page ? '仅当前页面' : queue ? '仅当前网站' : '首次发布'}</span>
       <button type="button" className={s.primary} onClick={action.run}>{action.label}<ArrowRight size={17} /></button>
     </div>
   </section>

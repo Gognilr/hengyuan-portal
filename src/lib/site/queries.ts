@@ -93,7 +93,7 @@ type Projection = {
 /** Called only with the authorized saved page and strict-language site. The
  * caller binds and rechecks the candidate before issuing any resource URL. */
 export async function projectPreview(req:PayloadRequest, site:ProjectedSite, page:Page, lang:Locale,
-  action:'preview'|'publish' = 'preview'):
+  action:'preview'|'publish'|'edit' = 'preview'):
   Promise<Projection | null> {
   if (!positiveId(site.id) || !positiveId(page.id) || num(page.site) !== site.id ||
       !can(req.user,action,site.id,'pages',page.id,lang) || !canReadPage(req.user,site.id,page.id,lang) ||

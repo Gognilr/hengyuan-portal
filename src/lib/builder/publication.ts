@@ -1,12 +1,19 @@
 import type { PayloadRequest } from 'payload'
 import { encodeRouteSlug, pageRouteEnabled, specialPage, validOrdinarySlug, validSlug } from '../site/routes'
-import { reviewSpecial, specialDifferences, specialDraft } from './special-records'
+import { reviewSpecial, specialDraft } from './special-records'
 import type { ApplicationDraft } from './special-contract'
 import { resolveDesign } from '../design/resolve'
 import { record as entry } from '../design/text'
 import { appendEvent, assertPagePathAvailable, BuilderStoreError, getRevision } from './store'
 import { needsTranslationReview } from './offline/assist-command'
 import { planSiteRelease, publishSiteProjection } from './navigation-release'
+import { footerIssues } from './footer-release'
+import { releaseScope, requireRelease } from './publication-access'
+import { actOnChange, beginPublication, decisionFor } from './publication-changes'
+import type { ReleaseField } from './publication-contract'
+import { releaseSnapshot, specialFields, type PublicationPair } from './publication-snapshot'
+import { verifyWriteSet } from './release-candidate'
+import { matchesPagePublication } from './page-draft-effect'
 import { reviewNavigation } from './navigation-tree'
 import { publishPageRoute, reviewPageRoute } from './page-routes'
 import { brandIssues } from './brand-identity'
@@ -23,7 +30,6 @@ import {
 } from './command-utils'
 
 type ObjectRef = { kind: Kind; id: string }
-type Scope = 'first' | 'appearance' | 'navigation' | 'page'
 const ref = (o: ObjectRef) => o.kind + '/' + o.id
 
 export function sameRevisions(expected: Record<string, number>, supplied: unknown) {
@@ -44,8 +50,7 @@ function parseTargets(input: unknown) {
 }
 
 export function publicationScope(body: Obj, siteId: string) {
-  const { scope } = body
-  if (scope !== 'first' && scope !== 'appearance' && scope !== 'navigation' && scope !== 'page') fail('FORMAT')
+  const scope = releaseScope(body.scope)
   if (!Array.isArray(body.locales) || !body.locales.length || body.locales.length > 2) fail('FORMAT')
   const locales = body.locales.map(language)
   if (new Set(locales).size !== locales.length) fail('FORMAT')
@@ -53,7 +58,7 @@ export function publicationScope(body: Obj, siteId: string) {
   if (targets.some(t => t.kind === 'site' && t.id !== siteId)) fail('NOT_FOUND')
   if (scope !== 'first' && (targets.length !== 1 ||
       targets[0].kind !== (scope === 'page' ? 'page' : 'site'))) fail('FORMAT')
-  return { scope: scope as Scope, targets, locales }
+  return { scope, targets, locales }
 }
 
 function siteProblems(site: Obj, first: boolean): Issue[] {
@@ -76,24 +81,30 @@ function siteProblems(site: Obj, first: boolean): Issue[] {
 
 /** Re-read the exact objects in the same transaction as publication. Never use the
  * caller's revisionSet to choose the write set, or a draft site to validate a live page. */
-async function review(req: PayloadRequest, siteId: string, body: Obj, compare = false) {
+async function review(req: PayloadRequest, siteId: string, body: Obj, compare = false, submit = false) {
   const { scope, targets, locales } = publicationScope(body, siteId)
-  requireGrant(req, siteId, scope === 'page' ? 'page' : 'site', 'publish', targets[0].id)
+  const right = requireRelease(req.user,siteId,scope,scope === 'page' ? targets[0].id : undefined)
+  if (!right.publisher && !submit) fail('DENIED')
+  const pageAction = right.publisher ? 'publish' : 'edit'
   const first = scope === 'first'
-  if (first) requireGrant(req, siteId, 'page', 'publish')
-  if (scope === 'navigation') requireGrant(req,siteId,'site','configure')
   const live = await documentById(req, 'site', siteId, 'zh', false)
   const issues: Issue[] = []
   const revisionSet: Record<string,number> = {}
+  const pairs = new Map<string,PublicationPair>()
+  const contentStamps:string[] = []
+  const clocks:Record<string,number> = {}
+  const extra:ReleaseField[] = []
   if (live.siteStatus === 'paused') fail('PUBLISH_BLOCKED','/site/siteStatus','站点已暂停，请恢复访问后再发布')
   const source = first ? await documentById(req,'site',siteId) : live
   if (first ? source.siteStatus !== 'staging' || live._status === 'published' :
       live.siteStatus !== 'active' || live._status !== 'published') {
     fail('STALE', '/scope', '站点状态变化，请重新核对发布范围')
   }
-  const independent = scope === 'appearance' || scope === 'navigation'
-    ? await planSiteRelease(req,siteId,scope,revisionSet,issues,compare) : undefined
+  const independent = scope === 'appearance' || scope === 'navigation' || scope === 'footer'
+    ? await planSiteRelease(req,siteId,scope,revisionSet,issues,true) : undefined
   const site = independent?.projection.published ?? source
+  let projection = independent?.projection
+  if (independent) pairs.set('site/'+siteId,{draft:site,published:independent.live})
   const obj: ObjectRef[] = []
   if (scope === 'appearance' || first) {
     issues.push(...await brandIssues(req,site))
@@ -116,7 +127,11 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
     if (obj.length !== targets.length) fail('STALE', '/targets', '页面范围发生变化，请重新检查')
     const draft = await documentById(req,'site',siteId,'all')
     const menu = await reviewNavigation(req,draft,draft.navigation ?? [],'first',revisionSet)
-    issues.push(...menu.issues)
+    issues.push(...menu.issues,...footerIssues(draft))
+    const changes = {siteStatus:'active',navigation:menu.navigation}
+    const published = {...draft,...changes}
+    projection = {published,retained:published,changes,pending:[],conflicts:[]}
+    pairs.set('site/'+siteId,{draft:published,published:{}})
   } else obj.push(...targets)
 
   // During a language transition the live and pending languages both count.
@@ -129,12 +144,19 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
   const applications = new Map<string,Map<Language,ApplicationDraft>>()
   let pageIndex = 0
   for (const target of obj) {
-    requireGrant(req, siteId, target.kind, 'publish', target.id)
+    requireGrant(req,siteId,target.kind,target.kind === 'page' ? pageAction : right.publisher ? 'publish':'configure',target.id)
     if (target.kind === 'page') {
       const page = await documentById(req, 'page', target.id)
       if (String(page.site) !== siteId) fail('NOT_FOUND')
-      if (scope === 'page') issues.push(...await reviewPageRoute(req,siteId,target.id,revisionSet))
-      const review = await reviewImages(req,siteId,target.id,required,revisionSet,first)
+      const pair = {draft:await documentById(req,'page',target.id,'all'),
+        published:await documentById(req,'page',target.id,'all',false)}
+      pairs.set(ref(target),pair)
+      if (scope === 'page' && pair.published._status === 'published' &&
+          (pair.draft._status !== 'draft' || matchesPagePublication(pair.draft,pair.published))) {
+        issues.push({path:'/pages/0',code:'NO_CHANGE',severity:'error',message:'当前没有需要发布的页面改动。'})
+      }
+      if (scope === 'page') issues.push(...await reviewPageRoute(req,siteId,target.id,revisionSet,pageAction,contentStamps))
+      const review = await reviewImages(req,siteId,target.id,required,revisionSet,first,pair)
       if (review) photos.set(target.id,review)
       const path = '/pages/' + pageIndex++ + '/slug'
       // Check shared addresses once per object, not once per language. The
@@ -217,8 +239,13 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
       // versions as A08/A15. A dependency never becomes a publication target.
       if (!local.some(i => i.severity === 'error')) {
         try {
-          const snapshot = await pageCandidate(req,siteId,objectId,locale,'publish')
+          const snapshot = await pageCandidate(req,siteId,objectId,locale,pageAction)
           const {candidateId} = snapshot
+          contentStamps.push(snapshot.contentStamp)
+          Object.assign(clocks,snapshot.revisionSet)
+          const previous = specialPage(page) && !first ? await documentById(req,'page',objectId,locale,false) : undefined
+          const specialty = specialFields(objectId,locale,previous?._status === 'published' ? previous : undefined,page)
+          extra.push(...specialty)
           revisionSet['candidate/' + objectId + ':' + locale + ':' + candidateId] = 1
           if (compare) {
             const { getPublicSitePage } = await import('../site/queries')
@@ -228,10 +255,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
               fail('STALE','/revisionSet','公开版本已变化，请重新检查')
             }
             const changes = previewDifferences(prior,snapshot.props)
-            if (specialPage(page)) {
-              const live = prior ? await documentById(req,'page',objectId,locale,false) : undefined
-              changes.push(...specialDifferences(live,page))
-            }
+            changes.push(...specialty.map(({label,before,after}) => ({label,before,after})))
             candidates.push({pageId:objectId,locale,candidateId,revisionSet:snapshot.revisionSet,changes})
           }
         } catch (e) {
@@ -245,54 +269,80 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
   const imageCheck = await bindImageReview(req,site,scope,effective,revisionSet,photos)
   if (pageIds.size) revisionSet['render/' + signature('render',{scope,siteId,effective,revisionSet,
     ...(Object.keys(specialReferences).length && {specialReferences})})] = 1
-  return { scope, site, obj, visitorPath, required:effective, photos, applications, imageCheck, projection:independent?.projection, checked: {
+  const candidate = releaseSnapshot(req,{siteId,scope,targets:obj,locales:effective,visitorPath,
+    revisionSet,clocks,contentStamps,pairs,summary:independent?.summary,special:specialReferences,extra})
+  return { scope, site, obj, visitorPath, required:effective, photos, applications, imageCheck, projection, pairs, candidate, checked: {
     canPublish: !issues.some(i => i.severity === 'error'), issues, revisionSet,
-    ...(independent && {affectedLocales:effective,...independent.summary}),
+    affectedLocales:effective,...independent?.summary,
     ...(compare && pageIds.size && {candidates}),
-    ...(photos.size && {imageImpacts:[...photos.values()].flatMap(item => item.impacts),affectedLocales:effective}),
+    ...(photos.size && {imageImpacts:[...photos.values()].flatMap(item => item.impacts)}),
   } }
 }
 
-export async function checkPublication(req: PayloadRequest, siteId: string, body: Obj) {
-  fields(body, ['scope','targets','locales','candidateId'])
-  const {checked,imageCheck,scope} = await review(req, siteId, body, true)
+export async function checkPublication(req: PayloadRequest, siteId: string, body: Obj, submit = false) {
+  fields(body, ['scope','targets','locales','candidateId','changeId'])
+  const {checked,imageCheck,scope,candidate} = await review(req, siteId, body, true, submit)
   if (body.candidateId !== undefined && checked.canPublish &&
       !(scope === 'navigation'
         ? typeof body.candidateId === 'string' && checked.revisionSet['navigation/' + body.candidateId] === 1
         : checked.candidates?.some(row => row.candidateId === body.candidateId))) {
     fail('STALE','/revisionSet','本次发布与刚才查看的版本不一致，请回到原页面重新核对。')
   }
-  if (imageCheck && checked.canPublish) await rememberImages(req,siteId,imageCheck)
-  return checked
+  if (!checked.canPublish) return checked
+  if (imageCheck) await rememberImages(req,siteId,imageCheck)
+  const {release,confirmation} = await decisionFor(req,candidate,checked.revisionSet,body.changeId)
+  return {...checked,release,revisionSet:{...checked.revisionSet,[confirmation.key]:1}}
+}
+
+async function confirmed(req:PayloadRequest,siteId:string,body:Obj,submit=false) {
+  const input = record(body.revisionSet)
+  const result = await review(req,siteId,body,false,submit)
+  const {checked,imageCheck,candidate} = result
+  if (Object.entries(candidate.revisions).some(([key,revision]) => input[key] !== revision)) {
+    fail('STALE','/revisionSet','基础版本已变化，请重新检查本次范围。')
+  }
+  if (!checked.canPublish) throw new CommandError('PUBLISH_BLOCKED',checked.issues)
+  if (!isDeepStrictEqual(body.locales,candidate.locales)) fail('STALE','/locales','请重新确认实际受影响的语言。')
+  if (imageCheck) await requireImages(req,siteId,imageCheck)
+  const decision = await decisionFor(req,candidate,checked.revisionSet,body.changeId,input)
+  return {...result,decision}
+}
+
+export async function reviewChange(req:PayloadRequest,siteId:string,body:Obj,requestId:string) {
+  fields(body,['action','requestId','scope','targets','locales','revisionSet','changeId','version','path'])
+  if (body.action !== 'submit' && body.action !== 'approve' && body.action !== 'return') fail('FORMAT')
+  const {decision} = await confirmed(req,siteId,body,body.action === 'submit')
+  return actOnChange(req,decision,body,requestId)
 }
 
 export async function publish(req: PayloadRequest, siteId: string, body: Obj, requestId: string) {
   fields(body, ['scope','targets','locales','requestId','revisionSet'])
-  const { obj, scope, site, visitorPath, required, checked, photos, applications, imageCheck, projection } = await review(req, siteId, body)
-  if (!sameRevisions(checked.revisionSet, body.revisionSet)) fail('STALE', '/revisionSet', '版本已变化，请重新检查')
-  if (!checked.canPublish) throw new CommandError('PUBLISH_BLOCKED', checked.issues)
-  if (imageCheck) await requireImages(req,siteId,imageCheck)
+  const { obj, scope, visitorPath, required, checked, photos, applications, imageCheck, projection,
+    pairs,candidate,decision } = await confirmed(req,siteId,body)
+  const publication = await beginPublication(req,decision)
   const revisions = new Map<string, number>()
   let eventId = ''
   // A failure at any point (including event insertion) aborts the outer transaction.
   // First publication must never activate the site until every selected page has been written.
   for (const t of [...obj.filter(o => o.kind === 'page'), ...obj.filter(o => o.kind === 'site')]) {
     const base = checked.revisionSet[ref(t)]
-    const changes = t.kind === 'site' && scope === 'first' ? { siteStatus: 'active' } : {}
-    const before = scope === 'page' ? await documentById(req,'page',t.id,'zh',false) : undefined
+    const pair = pairs.get(ref(t))
+    if (!pair) fail('RETRY_LATER')
+    const before = scope === 'page' ? pair.published : undefined
     if (before && String(before.site) !== siteId) fail('NOT_FOUND')
     const oldSlug = before?._status === 'published' && typeof before.slug === 'string' ? before.slug : ''
-    const next = projection ? await publishSiteProjection(req,siteId,base,projection)
-      : await save(req, t.kind, t.id, base, changes, 'zh', true)
+    const next = t.kind === 'site' ? (projection ? await publishSiteProjection(req,siteId,base,projection) : fail('RETRY_LATER'))
+      : await save(req,t.kind,t.id,base,{},'zh',true)
     if (next !== base + 1) fail('RETRY_LATER')
     const route = scope === 'page' ? await publishPageRoute(req,siteId,t.id,oldSlug) : undefined
-    if (t.kind === 'site' && !projection) {
-      const actual = await documentById(req,'site',siteId,'zh',false)
-      if (!isDeepStrictEqual(actual.brandIdentity ?? null,site.brandIdentity ?? null) ||
-          !isDeepStrictEqual(actual.filing ?? null,site.filing ?? null)) fail('RETRY_LATER')
-    }
     const photo = t.kind === 'page' && photos.get(t.id)
-    if (photo) await assertPublishedImages(req,t.id,photo)
+    if (t.kind === 'page') {
+      const actual = await documentById(req,'page',t.id,'all',false)
+      if (String(actual.site) !== siteId || !matchesPagePublication(pair.draft,actual)) {
+        fail('STALE','/revisionSet','发布内容与已核对的中英文或共享字段不同，操作已取消。')
+      }
+      if (photo) await assertPublishedImages(req,t.id,photo,actual)
+    }
     // Compare the committed relationship, form restrictions and both text
     // editions to the checked candidate while the write can still roll back.
     if (t.kind === 'page') for (const [locale,draft] of applications.get(t.id) ?? []) {
@@ -305,12 +355,16 @@ export async function publish(req: PayloadRequest, siteId: string, body: Obj, re
     revisions.set(ref(t), next)
     eventId = await appendEvent(req, { actorId: req.user!.id, siteId, requestId, action: 'publish',
       objectKind: t.kind, objectId: t.id, fromRev: base, toRev: next, outcome: 'success',
-      details: JSON.stringify({ scope, locales: required, ...(route && {route}), ...(photo && {imageCheck,
+      details: JSON.stringify({ scope, locales: required,changeId:publication.changeId,
+        paths:candidate.fields.filter(row => ref(row) === ref(t)).map(row => row.path),
+        ...(route && {route}), ...(photo && {imageCheck,
         positions:photo.impacts.map(({blockKey,slot,scope,device,revision}) => ({blockKey,slot,scope,device,revision}))}) }) })
   }
   const objects = obj.map(target => ({ ...target, state: 'published', revision: revisions.get(ref(target))! }))
   if ([...photos.values()].some(photo => photo.expiry != null && photo.expiry <= Date.now())) {
     fail('STALE','/revisionSet','素材授权已到期，请重新检查。')
   }
-  return { siteId, result: { eventId, objects, visitorPath } }
+  verifyWriteSet(candidate,objects)
+  await publication.finish(eventId)
+  return { siteId, result: { eventId, objects, visitorPath,changeId:publication.changeId } }
 }

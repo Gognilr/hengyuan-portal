@@ -1,7 +1,7 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest, Where } from 'payload'
 import { dutyLabels } from '../../access/account-contract'
-import { accountPolicy, active, can, hasAction, intakeRights, scopes, siteIds } from '../../access/policy'
+import { accountPolicy, active, can, hasAction, intakeRights, scopes, siteHistoryAccess, siteIds } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import { resolveDesign } from '../design/resolve'
 import { words } from '../design/text'
@@ -261,7 +261,8 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
     const studio = resolveDesign(site).kind === 'v1' && validSlug(site.slug) &&
       (channels.get(id)?.links || channels.get(id)?.accounts || Object.values(libraryPermissions(req.user,id)).some(Boolean) ||
         pageCount !== undefined || can(req.user, 'upload', id, 'media') || can(req.user, 'configure', id, 'sites') ||
-        can(req.user, 'publish', id, 'sites') || can(req.user, 'restore', id, 'sites'))
+        can(req.user, 'publish', id, 'sites') || siteHistoryAccess(req.user,id).history ||
+        can(req.user,'releaseAudit',id,'sites'))
     const context = studio ? await studioContext(req, { ...site }, { ...live }, channels.get(id)) : undefined
     const published = destinations.has(id)
     const preferred = query.locale || position?.locale

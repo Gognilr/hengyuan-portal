@@ -13,6 +13,9 @@ export type PublicationAttempt = {
   renderCheck?: string
   navigationCheck?: string
   routeCheck?: string
+  confirmation?: string
+  changeId?: string
+  affected?: Locale[]
   objects: Revision[]
   expires: number
 }
@@ -30,11 +33,12 @@ export type PublicationJournal = {
 
 export function pendingRelease(
   site: SiteContext, scope: PublishScope, targets: Revision[], requestId: string, imageCheck?: string, renderCheck?:string,
-  navigationCheck?:string, routeCheck?:string,
+  navigationCheck?:string, routeCheck?:string, confirmation?:string, changeId?:string, affected?:Locale[],
 ): PublicationAttempt {
   return {
     siteId: site.id, requestId, scope, locales: [...site.locales], ...(imageCheck && {imageCheck}), ...(renderCheck && {renderCheck}),
     ...(navigationCheck && {navigationCheck}), ...(routeCheck && {routeCheck}),
+    ...(confirmation && {confirmation}), ...(changeId && {changeId}), ...(affected && {affected}),
     objects: targets.map(({ kind, id, revision }) => ({ kind, id, revision })),
     expires: Date.now() + lifetime,
   }
@@ -57,7 +61,13 @@ function permitted(value: unknown, site: SiteContext, now: number): value is Pub
       !(value.locales.length === 1 || value.locales.length === 2 && value.locales[1] === 'en') ||
       !Array.isArray(value.objects) || !value.objects.length || value.objects.length > 25) return false
   const { scope, objects } = value
-  if (scope !== 'first' && scope !== 'page' && scope !== 'appearance' && scope !== 'navigation') return false
+  if (scope !== 'first' && scope !== 'page' && scope !== 'appearance' && scope !== 'navigation' && scope !== 'footer') return false
+  if (value.confirmation !== undefined && (typeof value.confirmation !== 'string' ||
+      !/^confirmation\/[a-f0-9]{64}$/.test(value.confirmation))) return false
+  if (value.changeId !== undefined && (typeof value.changeId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(value.changeId))) return false
+  const locales = value.locales
+  if (value.affected !== undefined && (!Array.isArray(value.affected) || !value.affected.length ||
+      value.affected.length !== new Set(value.affected).size || !value.affected.every(lang => locales.includes(lang)))) return false
   if (scope === 'navigation' ? typeof value.navigationCheck !== 'string' ||
       !/^navigation\/[a-f0-9]{64}$/.test(value.navigationCheck) || value.imageCheck || value.renderCheck :
       value.navigationCheck !== undefined) return false

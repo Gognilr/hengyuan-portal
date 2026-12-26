@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, History } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { MotionStage } from '../../blocks/motion/MotionStage'
 import { BlockPreview, SitePlanPreview } from '../../site/preview'
 import '../../site/portal.css'
@@ -23,6 +23,9 @@ import { clearDraftRedo } from './draft-redo'
 import { clearPublicationJournal, type PublicationJournal } from './publication-journal'
 import { PublicationInbox } from './PublicationRecovery'
 import { PublishPanel, RestorePanel } from './PublishPanel'
+import { ReleaseDeskPanel, type ReleaseSection } from './ReleaseDesk'
+import { scopeLabels, validReleaseDesk } from './release-view'
+import type { ReleaseDesk, ReleaseField } from '../../../lib/builder/publication-contract'
 import { SiteSettings } from './SiteSettings'
 import { SiteManagement } from './SiteManagement'
 import { ChannelManagement } from './ChannelManagement'
@@ -38,7 +41,7 @@ import { validChannelReview } from './channel-view'
 import type { ChannelReview } from '../../../lib/builder/channels-contract'
 import type { SiteReview } from '../../../lib/builder/settings-contract'
 import {
-  canPublish, canRestoreNavigation, type BuilderAccess, type CreationReceipt, type HistoryVersion, type Issue, type Locale, type PageSnapshot,
+  canCheckRelease, canOpenReleases, canReadHistory, canRestoreHistory, type BuilderAccess, type CreationReceipt, type HistoryVersion, type Issue, type Locale, type PageSnapshot,
   type PageSummary, type PublishScope, type SelectedTarget, type SiteContext,
 } from './contracts'
 import type { SiteLanguages } from './site-translation'
@@ -60,7 +63,8 @@ type Route =
   | { kind: 'footage' | 'documents' | 'qualifications' | 'profiles' | 'units' | 'sharing' | 'delivery' | 'supply' }
   | { kind: 'journal' | 'tour' | 'application'; focusId?:string }
   | { kind: 'links' | 'accounts'; fromBrand?: boolean }
-  | { kind: 'publish'; scope: PublishScope; candidateId?:string; fromLibrary?:'journal'|'tour'|'application' }
+  | { kind: 'publish'; scope: PublishScope; candidateId?:string; fromLibrary?:'journal'|'tour'|'application'; changeId?:string; fromDesk?:boolean }
+  | { kind: ReleaseSection }
   | { kind: 'history'; filter?: HistoryTarget }
 type Location = { siteId: string; pageId?: string; locale: Locale; route: Route }
 function canPreviewNavigation({site,pages,navigation}: SiteBook) {
@@ -81,7 +85,7 @@ type Scene =
   | { kind: 'generate'; access: BuilderAccess; mode: Purpose }
   | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
       snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview
-      channels?: ChannelReview; resumeNotice?: string; writer?: ReturnType<typeof workPosition> }
+      channels?: ChannelReview; desk?: ReleaseDesk; resumeNotice?: string; writer?: ReturnType<typeof workPosition> }
 
 /** Only the server-projected identity is passed through the RSC boundary. The
  * transport is built here, and the session binding never goes into a URL,
@@ -254,7 +258,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       const { site, pages } = book
       const grant = site.permissions
       const candidates = pages.filter(p => route.kind === 'preview' ? p.permissions?.previewLocales.includes(locale) :
-        route.kind === 'history' ? p.permissions?.restore : p.permissions?.readable)
+        route.kind === 'history' ? canReadHistory(site,'page',p) : p.permissions?.readable)
       const first = (list: PageSummary[]) => list.find(p => p.role === 'home' && p.slug === 'home') ?? list[0]
       const current = pageId ? candidates.find(p => p.id === pageId) :
         (route.kind === 'edit' && first(candidates.filter(p => p.permissions?.edit))) || first(candidates)
@@ -266,7 +270,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
             route.kind === 'delivery' || route.kind === 'supply') && !grant[route.kind]) ||
           ((route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'settings' || route.kind === 'translation') && !grant.configure) ||
           (route.kind === 'navigationPreview' && !canPreviewNavigation(book)) ||
-          (route.kind === 'publish' && !canPublish(site, route.scope, current?.id))) return deny()
+          (route.kind === 'publish' && !canCheckRelease(site,route.scope,pages,current?.id))) return deny()
       const scene: Scene = { kind: 'site', access, location, current, book }
       if (route.kind === 'edit' && current?.role === 'feature' && current.slug.startsWith('applications/')) {
         if (!grant.application) return deny()
@@ -308,6 +312,13 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         if (accessLost(reply.status)) return deny()
         if (reply.status !== 200 || !validChannelReview(reply.body,siteId,route.kind)) throw new Error('Invalid channel review')
         scene.channels = reply.body
+      } else if (route.kind === 'releases' || route.kind === 'releaseRules' || route.kind === 'releaseAudit') {
+        if (route.kind === 'releases' ? !canOpenReleases(site) : !grant[route.kind]) return deny()
+        const reply = await access.request({method:'GET',path:api + '/sites/' + siteId + '/changes'},signal)
+        if (signal.aborted) return
+        if (accessLost(reply.status)) return deny()
+        if (reply.status !== 200 || !validReleaseDesk(reply.body,site)) throw new Error('Invalid release desk')
+        scene.desk = reply.body
       } else if (route.kind === 'settings') {
         scene.settings = await readSettings(access.request, site, signal)
       } else if (route.kind === 'translation' && site.locales.includes('en')) {
@@ -315,9 +326,10 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       } else if (route.kind === 'history') {
         if (!grant.history) return deny()
         const target: HistoryTarget = route.filter ?? (current
-          ? { scope: 'page', objectId: current.id } : { scope: 'appearance', objectId: siteId })
+          ? { scope: 'page', objectId: current.id }
+          : { scope: canReadHistory(site,'appearance') ? 'appearance' : 'navigation', objectId: siteId })
         if (target.scope === 'page' ? !candidates.some(p => p.id === target.objectId) :
-            target.objectId !== siteId || (target.scope === 'navigation' ? !canRestoreNavigation(site) : !grant.restoreAppearance)) return deny()
+            target.objectId !== siteId || !canReadHistory(site,target.scope)) return deny()
         scene.location = { ...location, route: { kind: 'history', filter: target } }
         scene.versions = await readHistory(access.request, siteId, target, signal)
       }
@@ -382,7 +394,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       onManage={access.session.platform?.lifecycle ? add => void home(add ? 'enterprise' : 'lifecycle') : undefined}
       tools={access.session.platform?.assistant && <AssistantPolicy enabled={assistEnabled} />}
       receipts={!!access.session.publications?.list().length && <PublicationInbox {...access} sites={screen.sites} refresh={dashboard}
-        open={entry => launch(entry.siteId, { kind: 'publish', scope: entry.scope },
+        open={entry => launch(entry.siteId, { kind: 'publish', scope: entry.scope, changeId:entry.changeId },
           entry.scope === 'page' ? entry.objects[0].id : undefined)} />}
       onCreate={create ? () => void home('wizard') : undefined}
       onExample={create ? () => setScreen({ kind: 'example', access }) : undefined}
@@ -397,7 +409,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         },thumbnail.pageId,thumbnail.locale)
         if (action === 'page' || action === 'first' || action === 'publishAppearance') {
           return launch(siteId, { kind: 'publish', scope: action === 'publishAppearance' ? 'appearance' : action,
-            candidateId:thumbnail?.candidateId }, position?.pageId)
+            candidateId:thumbnail?.candidateId }, position?.pageId, locale)
         }
         launch(siteId, { kind: action }, undefined, locale)
       }} />
@@ -450,13 +462,45 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       locate={(id,lang,key,slot) => edit(id,lang,'/blocks/' + key + '/' + slot)} />
     const history = (filter: HistoryTarget) => enter({ kind: 'history', filter })
     const navigation = (id = current?.id) => enter({ kind: 'navigation', focusPath: '/site/navigation' }, id)
-    const publishNavigation = site.state === 'active' && site.published && canPublish(site, 'navigation') && book.navigation
+    const publishNavigation = canCheckRelease(site,'navigation') && book.navigation
       ? (candidateId?: string) => enter({ kind: 'publish', scope: 'navigation', candidateId }) : undefined
+    const releases = (kind:ReleaseSection = 'releases') => launch(site.id,{kind},undefined,site.readLocale)
+    const copyright = (lang:Locale = 'zh') => enter({kind:'settings',focusPath:'/site/footer/copyright'},current?.id,lang)
+    const locate = (field:ReleaseField) => {
+      const lang = field.locale === 'en' ? 'en' : 'zh'
+      if (!site.locales.includes(lang)) return
+      const prefix = '/' + field.kind + '/' + field.id + '/' + field.locale
+      const path = field.path.slice(prefix.length)
+      if (!field.path.startsWith(prefix + '/')) return
+      if (field.kind === 'page') {
+        const page = pages.find(p => p.id === field.id)
+        if (page?.permissions?.edit && page.permissions.readLocales.includes(lang)) {
+          if (path.startsWith('/special/')) {
+            const kind = page.slug === 'tour' ? 'tour' : page.slug === 'journal' || page.slug.startsWith('journal/') ? 'journal' :
+              page.slug.startsWith('applications/') ? 'application' : undefined
+            if (kind && site.permissions[kind]) return enter({kind,focusId:page.id},page.id,lang)
+          }
+          edit(page.id,lang,path.replace(/^\/layout\//,'/blocks/'))
+        }
+      } else if (site.permissions.configure && field.id === site.id) {
+        if (path.startsWith('/footer/copyright')) return copyright(lang)
+        if (path.startsWith('/navigation')) return enter({kind:'navigation',focusPath:path.replace(/\/(zh|en)$/,'')},current?.id,lang)
+        if (path.startsWith('/filing')) return enter({kind:'settings',focusPath:'/site/filing'})
+        if (lang === 'en' && siteField('/site' + path)) return enter({kind:'translation',focusPath:'/site' + path},current?.id,lang)
+        if (/^\/(theme|shell|brand|colorMode)/.test(path)) return enter({kind:'appearance',focusPath:'/site' + path})
+        enter({kind:'settings',focusPath:'/site' + path},current?.id,lang)
+      }
+    }
+    if (screen.desk && (route.kind === 'releases' || route.kind === 'releaseRules' || route.kind === 'releaseAudit')) {
+      return <ReleaseDeskPanel {...access} site={site} pages={pages} section={route.kind} desk={screen.desk} back={dashboard}
+        open={(scope,pageId,changeId) => launch(site.id,{kind:'publish',scope,changeId,fromDesk:true},pageId,locale)}
+        reload={releases} locate={locate} />
+    }
     function navigate(to: Destination) {
       if (to.kind === 'dashboard') dashboard()
       else if (to.kind === 'page') edit(to.id, to.locale, to.focusPath)
       else if (to.kind === 'assist' && assistEnabled) enter({ kind: 'assist', blockKey: to.blockKey }, to.id, to.locale)
-      else if (to.kind === 'publish') enter({ kind: 'publish', scope: to.scope,candidateId:to.candidateId }, to.id)
+      else if (to.kind === 'publish') enter({ kind: 'publish', scope: to.scope,candidateId:to.candidateId }, to.id, locale)
       else if (to.kind === 'navigation') enter({ kind: siteField(to.focusPath) ? 'translation' : 'navigation',
         focusPath:to.focusPath }, current?.id, to.locale ?? locale)
       else if (to.kind === 'appearance') enter({ kind: 'appearance' })
@@ -488,8 +532,10 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     </div>
     if (route.kind === 'history' && versions && route.filter) return <HistoryList {...access} book={book}
       versions={versions} filter={route.filter} change={history}
-      done={filter => filter.scope === 'page' ? edit(filter.objectId, 'zh') :
+      done={filter => filter.scope === 'page' ? pages.find(p => p.id === filter.objectId)?.permissions?.readLocales.includes('zh')
+        ? edit(filter.objectId,'zh') : dashboard() : filter.scope === 'footer' ? copyright() :
         filter.scope === 'navigation' ? navigation() : site.permissions.configure ? enter({ kind: 'appearance' }) : dashboard()}
+      onReleases={canOpenReleases(site) ? () => releases() : undefined}
       back={dashboard} />
     if (route.kind === 'publish') {
       const selected = route.scope === 'first' ? pages : route.scope === 'page' && current ? [current] : []
@@ -508,6 +554,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       if (route.scope !== 'page') targets.push({
         kind: 'site', id: site.id, siteId: site.id, revision: site.revision, name: site.name,
         changes: route.scope === 'appearance' ? ['仅外观，其他字段有冲突时阻断'] :
+          route.scope === 'footer' ? ['仅页脚版权声明，保留备案、联系方式及外观'] :
           route.scope === 'navigation' ? ['仅导航结构、去向和各语言文字'] : ['站点资料', '导航', '从筹备转为正常访问'],
       })
       for (const page of selected) targets.push({
@@ -561,6 +608,11 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           }
           return { hint: lang + ' · ' + field + (manager ? ' · 工作室暂不支持修改此项' : ' · 请联系站点管理员') }
         }
+        if (/^\/(?:site\/)?footer\/copyright\b/.test(path)) {
+          return manager && (!english || site.locales.includes('en')) ?
+            {hint:lang + ' · 页脚版权',action:'核对版权',open:() => copyright(english ? 'en' : 'zh')} :
+            {hint:'请联系站点管理员核对页脚版权和启用语言'}
+        }
         if (path === '/site/filing') {
           return manager ? { hint: '备案与版权', action: '核对备案', open: () => enter({ kind: 'settings', focusPath: path }) } :
             { hint: '备案与版权 · 请联系站点管理员核对' }
@@ -573,14 +625,23 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       }
       const affected: SiteContext = route.scope !== 'first' && site.liveEnglish && !site.locales.includes('en')
         ? { ...site, locales: ['zh','en'] } : site
+      const filter:HistoryTarget|undefined = route.scope === 'first' || !canReadHistory(site,route.scope,current)
+        ? undefined : {scope:route.scope,objectId:route.scope === 'page' ? current!.id : site.id}
       return <PublishPanel {...access} scope={route.scope} targets={targets} dirty={false} site={affected} describeIssue={describeIssue} onRefresh={dashboard}
+        changeId={route.changeId} onReleases={() => releases()} onHistory={filter ? () => history(filter) : undefined}
+        onField={locate}
         pages={selected} candidateId={route.candidateId} onEdit={(pageId,lang) => revise(pageId,lang)}
-        onClose={fromLibrary ? () => enter({kind:fromLibrary,focusId:current?.id},current?.id,locale) :
+        onClose={route.fromDesk ? () => releases() : fromLibrary ? () => enter({kind:fromLibrary,focusId:current?.id},current?.id,locale) :
+          route.scope === 'footer' ? () => copyright() :
           route.scope === 'navigation' ? () => navigation() :
           route.scope === 'appearance' && site.permissions.configure ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />
     }
     if (route.kind === 'settings' && screen.settings) return <SiteManagement {...access} site={site} initial={screen.settings}
       startContact={route.focusPath === '/site/contact'}
+      focusPath={route.focusPath} initialLocale={locale}
+      startCopyright={route.focusPath === '/site/footer/copyright' ? locale : undefined}
+      onReleaseFooter={canCheckRelease(site,'footer') ? () => enter({kind:'publish',scope:'footer'}) : undefined}
+      onRestoreFooter={canReadHistory(site,'footer') ? () => history({scope:'footer',objectId:site.id}) : undefined}
       startFiling={route.focusPath === '/site/filing'} onBack={dashboard} onReload={() => enter(route)}
       onTranslate={() => enter({ kind: 'translation' }, current?.id, 'en')} />
     if (route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'translation') return <SiteSettings {...access} {...book} mode={route.kind} focusPath={route.focusPath}
@@ -590,14 +651,14 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       onTranslate={site.locales.includes('en') ? () => enter({ kind:'translation' }, current?.id, 'en') : undefined}
       onPublishNavigation={publishNavigation ? () => publishNavigation() : undefined}
       onPreviewNavigation={canPreviewNavigation(book) ? () => enter({ kind:'navigationPreview' }, current?.id, locale) : undefined}
-      onRestoreNavigation={canRestoreNavigation(site) ? () => history({ scope:'navigation', objectId:site.id }) : undefined}
+      onRestoreNavigation={canReadHistory(site,'navigation') ? () => history({ scope:'navigation', objectId:site.id }) : undefined}
       onFiling={() => enter({ kind: 'settings', focusPath: '/site/filing' })}
       onChannels={kind => enter({ kind,fromBrand:true })}
       onProfile={() => enter({ kind: 'settings' })}
       onImages={site.permissions.upload || site.permissions.edit ? () => enter({ kind: 'images' }) : undefined}
-      onBack={back} onPublishAppearance={site.state === 'active' && site.published && site.permissions.publish
+      onBack={back} onPublishAppearance={canCheckRelease(site,'appearance')
         ? () => enter({ kind: 'publish', scope: 'appearance' }) : undefined}
-      onRestoreAppearance={site.permissions.restoreAppearance ? () => history({ scope: 'appearance', objectId: site.id }) : undefined} />
+      onRestoreAppearance={canReadHistory(site,'appearance') ? () => history({ scope: 'appearance', objectId: site.id }) : undefined} />
     if (route.kind === 'edit' && snapshot) return <PageStudio {...access} page={snapshot} site={site} pages={pages}
       rememberPosition={screen.writer?.remember} resumeNotice={screen.resumeNotice} expected={route.expected}
       readLatest={readSnapshot(access.request)} onNavigate={navigate} focusPath={route.focusPath} imagePickerEnabled
@@ -610,71 +671,55 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
 }
 
 function HistoryList(props: BuilderAccess & {
-  book: SiteBook; versions: HistoryVersion[]; filter: HistoryTarget
+  book: SiteBook; versions: HistoryVersion[]; filter: HistoryTarget; onReleases?: () => void
   change: (value: HistoryTarget) => void; back: () => void; done: (value: HistoryTarget) => void
 }) {
-  const [selected, setSelected] = useState<HistoryVersion>()
+  const [selected,setSelected] = useState<string>()
   const [expanded,setExpanded] = useState(false)
+  const [locked,setLocked] = useState(false)
   const { book: { site, pages }, versions, filter, back, change, done } = props
-  if (filter.scope === 'navigation') {
-    const version = selected ?? versions[0]
-    const affected:SiteContext = site.liveEnglish && !site.locales.includes('en') ? { ...site,locales:['zh','en'] } : site
-    return <section className={s.studio} aria-label="历史与恢复">
-      <div className={s.topbar}>
-        <button type="button" onClick={() => done(filter)}><ArrowLeft size={16} />页面与导航</button>
-        <strong className={s.grow}>{site.name} · 历史与恢复</strong>
-        <span>仅导航 · {props.session.account}</span>
-      </div>
-      <div className={n.history}>
-        <section className={n.timeline}>
-          <header><h2>导航版本</h2><small>最近更新</small></header>
-          <div className={n.trail} data-expanded={expanded}>
-            {versions.map(item => <button type="button" key={item.versionId}
-              aria-current={item.versionId === version?.versionId ? 'true' : undefined}
-              onClick={() => setSelected(item)}>
-              <b>版本 {item.versionId}</b><span>{item.title}</span><small>{item.author}　{item.createdAt}</small>
-            </button>)}
-          </div>
-          {versions.length > 2 && <button type="button" className={n.more} data-count={versions.length > 4 ? 'many' : 'few'}
-            aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '收起版本' : '更多版本'}</button>}
-        </section>
-        {version ? <RestorePanel session={props.session} request={props.request} site={affected} dirty={false}
-          version={version} onClose={() => done(filter)} onRestored={() => done(filter)} /> :
-          <div className={s.panel}>暂无可对比的导航版本。</div>}
-      </div>
-    </section>
-  }
-  if (selected) return <RestorePanel session={props.session} request={props.request} site={site} dirty={false}
-    version={selected} onClose={() => setSelected(undefined)} onRestored={() => done(filter)} />
+  const version = versions.find(item => item.versionId === selected) ?? versions[0]
+  const page = filter.scope === 'page' ? pages.find(item => item.id === filter.objectId) :
+    pages.find(item => item.role === 'home' && item.slug === 'home')
+  const writable = !!version && canRestoreHistory(site,version,page)
+  const affected:SiteContext = site.liveEnglish && !site.locales.includes('en') ? { ...site,locales:['zh','en'] } : site
+  const menu = writable && filter.scope === 'navigation'
   return <section className={s.studio} aria-label="历史与恢复">
     <div className={s.topbar}>
-      <button type="button" onClick={back}><ArrowLeft size={16} />工作台</button>
+      <button type="button" disabled={locked} onClick={menu ? () => done(filter) : back}>
+        <ArrowLeft size={16} />{menu ? '页面与导航' : '工作台'}</button>
       <strong className={s.grow}>{site.name} · 历史与恢复</strong>
-      <span>与当前草稿比较 · {props.session.account}</span>
+      <label className={s.row}>比较对象
+        <select disabled={locked} value={filter.scope === 'page' ? filter.objectId : filter.scope}
+          onChange={e => change(e.target.value === 'appearance' || e.target.value === 'navigation' || e.target.value === 'footer'
+            ? {scope:e.target.value,objectId:site.id} : {scope:'page',objectId:e.target.value})}>
+          {canReadHistory(site,'appearance') && <option value="appearance">站点外观</option>}
+          {canReadHistory(site,'navigation') && <><option value="navigation">站点导航</option><option value="footer">页脚版权</option></>}
+          {pages.filter(item => canReadHistory(site,'page',item)).map(page =>
+            <option key={page.id} value={page.id}>{page.title || '/' + page.slug} · 页面</option>)}
+        </select>
+      </label>
+      {writable && props.onReleases && <button type="button" disabled={locked} onClick={props.onReleases}>发布中心</button>}
+      <span>{props.session.account}</span>
     </div>
-    <div className={s.content}>
-      <div className={s.split}>
-        <h1>最近版本</h1>
-        <label className={s.row}>比较对象
-          <select value={filter.scope === 'page' ? filter.objectId : filter.scope}
-            onChange={e => change(e.target.value === 'appearance' || e.target.value === 'navigation'
-              ? { scope: e.target.value, objectId: site.id } : { scope: 'page', objectId: e.target.value })}>
-            {site.permissions.restoreAppearance && <option value="appearance">站点外观</option>}
-            {canRestoreNavigation(site) && <option value="navigation">站点导航</option>}
-            {pages.filter(page => page.permissions?.restore).map(page => <option key={page.id} value={page.id}>{page.title || '/' + page.slug} · 页面</option>)}
-          </select>
-        </label>
-      </div>
-      <div className={s.panel}>
-        {!versions.length ? <p>暂无可对比的版本。</p> : <ul className={s.summaryRows}>
-          {versions.map(v => <li key={v.versionId}>
-            <div><strong>{v.title} · 版本 {v.versionId}</strong>
-              <small>{v.createdAt} · {v.author}</small></div>
-            <span>{v.unavailable.length ? '仅可查看' : v.fields.length ? v.fields.length + ' 项差异' : '无可恢复项'}</span>
-            <button type="button" onClick={() => setSelected(v)}><History size={16} />比较差异</button>
-          </li>)}
-        </ul>}
-      </div>
+    <div className={n.history}>
+      <section className={n.timeline}>
+        <header><h2>{scopeLabels[filter.scope]}版本</h2><small>最近更新</small></header>
+        <div className={n.trail} data-expanded={expanded}>
+          {versions.map(item => <button type="button" key={item.versionId} disabled={locked}
+            aria-current={item.versionId === version?.versionId ? 'true' : undefined}
+            onClick={() => setSelected(item.versionId)}>
+            <b>版本 {item.versionId}</b><span>{item.title}</span><small>{item.author}　{item.createdAt}</small>
+            <small>{item.unavailable.length || !canRestoreHistory(site,item,page) ? '仅可查看' : item.fields.length + ' 项差异'}</small>
+          </button>)}
+        </div>
+        {versions.length > 2 && <button type="button" className={n.more} data-count={versions.length > 4 ? 'many' : 'few'}
+          aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '收起版本' : '更多版本'}</button>}
+      </section>
+      {version ? <RestorePanel session={props.session} request={props.request} site={affected} dirty={false}
+        page={page} version={version} onLocked={setLocked} onClose={writable ? () => done(filter) : back}
+        onRestored={() => done(filter)} /> :
+        <div className={s.panel}>暂无可对比的{scopeLabels[filter.scope]}版本。</div>}
     </div>
   </section>
 }

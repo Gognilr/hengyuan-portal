@@ -102,13 +102,22 @@ export async function save(
   locale: Language | 'all' = 'zh', publish = false,
 ) {
   const collection = kind === 'site' ? 'sites' : 'pages'
+  if (locale === 'all') {
+    if (publish) fail('FORMAT')
+    if (kind === 'site') {
+      if (Object.keys(changes).length !== 1) fail('FORMAT')
+      if (!Array.isArray(changes.navigation)) {
+        const footer = fields(changes.footer,['copyright'])
+        const pair = fields(footer.copyright,['zh','en'])
+        if (!Object.keys(pair).length || Object.values(pair).some(v => v !== null && typeof v !== 'string')) fail('FORMAT')
+      }
+    }
+  }
   await expectRevision(req, kind, objectId, base)
   const previous = req.locale
-  if (locale === 'all' && (publish || kind === 'site' &&
-      (Object.keys(changes).length !== 1 || !Array.isArray(changes.navigation)))) fail('FORMAT')
   try {
     // The local API inherits the request locale when its single-language
-    // option is omitted. Only server-assembled row trees can supply locale maps.
+    // option is omitted. Only server-assembled drafts can supply locale maps.
     const { locale: _default, ...options } = scoped(req)
     if (locale === 'all') req.locale = locale
     const updated = await req.payload.update({

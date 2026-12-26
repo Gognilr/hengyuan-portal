@@ -10,6 +10,7 @@ import { previewBinding, previewCookie, readPreviewGrant, type PreviewTarget } f
 import { scoped } from '../builder/command-utils'
 import { navigationPreviewCandidate } from '../builder/navigation-preview'
 import { pageCandidate, type PageCandidate } from '../builder/page-preview'
+import { recoveryPreviewCandidate } from '../builder/recovery-preview'
 import { siteImageCandidate, siteImageSelect } from '../builder/media-picker'
 import { withPreviewRead } from '../builder/store'
 import type { PortalPageProps } from '../design/public-model'
@@ -31,6 +32,7 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
     if (!grant || (target && (grant.site !== target.site || grant.page !== target.page || grant.lang !== target.lang))) return null
     if (!grant.candidateId) return target ? { legacy:true } as const : null
     if ((grant.view === 'studio' || grant.view === 'navigation') && (await cookies()).get(previewCookie)?.value !== previewBinding(token)) return null
+    if (grant.view === 'recovery' && (!grant.renderId || (await cookies()).get(previewCookie)?.value !== previewBinding(grant.renderId))) return null
     if (grant.lang !== 'zh' && grant.lang !== 'en') return null
     const locale = grant.lang
     const result = await withPreviewRead(req,async tx => {
@@ -39,7 +41,9 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
       tx.user = current
       const candidate = grant.view === 'navigation'
         ? await navigationPreviewCandidate(tx,String(grant.s),String(grant.p),locale)
-        : await pageCandidate(tx,String(grant.s),String(grant.p),locale)
+        : grant.view === 'recovery'
+          ? await recoveryPreviewCandidate(tx,String(grant.s),String(grant.p),locale,grant.recovery,grant.side)
+          : await pageCandidate(tx,String(grant.s),String(grant.p),locale)
       if (grant.view === 'navigation' && (!target || !grant.renderId ||
           !('renderId' in candidate) || grant.renderId !== candidate.renderId)) return null
       if (candidate.candidateId !== grant.candidateId || candidate.target.site !== grant.site ||

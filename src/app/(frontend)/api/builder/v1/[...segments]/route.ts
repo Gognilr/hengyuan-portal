@@ -1,10 +1,10 @@
 import { createLocalReq, getPayload } from 'payload'
 import config from '@payload-config'
 import { privateHeaders } from '@/access/receipt'
-import { previewBinding, previewCookie, previewLifetime } from '@/access/preview'
+import { previewBinding, previewCookie, previewLifetime, readPreviewGrant } from '@/access/preview'
 import { portalPublicOrigin } from '@/lib/server/publicOrigin'
 import { runBuilderCommand } from '@/lib/builder/commands'
-import { CommandError, fail, failStatus, type Failure, type Issue } from '@/lib/builder/command-utils'
+import { CommandError, fail, failStatus, record, type Failure, type Issue } from '@/lib/builder/command-utils'
 import { PlanFormatError, readBuilderEnvelope, SITE_PLAN_MAX_BYTES } from '@/lib/builder/site-plan-input'
 import { BuilderStoreError } from '@/lib/builder/store'
 
@@ -60,13 +60,23 @@ async function handle(req: Request, { params }: { params: Promise<{ segments: st
     const response = Response.json(result.body, { status: result.status, headers: privateHeaders })
     // Rotating the active studio preview also invalidates a copied old URL
     // in the same browser. Each thumbnail is independent of this selection.
-    if (((segments[0] === 'pages' && segments[2] === 'preview') ||
-        (segments[0] === 'sites' && segments[2] === 'navigation-preview')) && 'previewPath' in result.body &&
-        typeof result.body.previewPath === 'string') {
-      const token = new URL(result.body.previewPath,req.url).searchParams.get('preview')
+    const recovery = segments[0] === 'sites' && segments[2] === 'restore-preview'
+    if (recovery || (segments[0] === 'pages' && segments[2] === 'preview') ||
+        (segments[0] === 'sites' && segments[2] === 'navigation-preview')) {
+      const path = recovery ? record(record(result.body).current).previewPath : record(result.body).previewPath
+      if (typeof path !== 'string') fail('DENIED')
+      const token = new URL(path,req.url).searchParams.get('preview')
       if (!token) fail('DENIED')
+      // The two independently signed frames share one rotation. Neither
+      // frame can displace its peer or revive the previous comparison.
+      let binding = token
+      if (recovery) {
+        const grant = readPreviewGrant(payload.secret,tx.user,token)
+        if (grant?.view !== 'recovery' || grant.side !== 'current' || !grant.renderId) fail('DENIED')
+        binding = grant.renderId
+      }
       const secure = portalPublicOrigin().startsWith('https:') ? '; Secure' : ''
-      response.headers.append('Set-Cookie', previewCookie + '=' + previewBinding(token) +
+      response.headers.append('Set-Cookie', previewCookie + '=' + previewBinding(binding) +
         '; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + previewLifetime / 1000 + secure)
     }
     return response

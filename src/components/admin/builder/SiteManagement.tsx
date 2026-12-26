@@ -18,6 +18,11 @@ type Props = BuilderAccess & {
   site: SiteContext
   initial: SiteReview
   startFiling?: boolean
+  focusPath?: string
+  initialLocale?: Locale
+  startCopyright?: Locale
+  onReleaseFooter?: () => void
+  onRestoreFooter?: () => void
   startContact?: boolean
   onBack: () => void
   onReload: () => void
@@ -44,8 +49,9 @@ export function SiteManagement(props: Props) {
   const [draft,setDraft] = useState(initial.draft)
   const [terms,setTerms] = useState(initial.preferences.terms)
   const [domain,setDomain] = useState(initial.preferences.requestedDomain ?? '')
-  const [panel,setPanel] = useState<Panel>(props.startFiling ? 'filing' : 'profile')
-  const [locale,setLocale] = useState<Locale>('zh')
+  const [panel,setPanel] = useState<Panel>(props.startCopyright ? 'copyright' : props.startFiling ? 'filing' :
+    props.focusPath?.startsWith('/site/enabledModules/') || props.focusPath === '/site/catalogMode' ? 'modules' : 'profile')
+  const [locale,setLocale] = useState<Locale>(props.startCopyright ?? props.initialLocale ?? 'zh')
   const [selected,setSelected] = useState<keyof Settings['modules']>('products')
   const [confirm,setConfirm] = useState<Confirm>()
   const [attempt,setAttempt] = useState<Attempt>()
@@ -62,11 +68,12 @@ export function SiteManagement(props: Props) {
   const locked = busy || waiting || !!attempt || stale
   const invalid = panel === 'modules' && !draft.modules.products && draft.catalogMode === 'compare'
   const disabled = locked || dirty
-  const canRelease = !!base.current && base.state === 'active' && site.permissions.publish &&
+  const hasCopyright = pending.some(item => item.path.endsWith('footer.copyright'))
+  const canRelease = !hasCopyright && !!base.current && base.state === 'active' && site.permissions.publish &&
     !!pending.length && !base.blockers.length
   const impacts = moduleImpacts(base.draft.modules,draft.modules)
   const savedImpacts = base.current ? moduleImpacts(base.current.modules,base.draft.modules) : []
-  const filingChange = pending.some(item => item.path.startsWith('filing.') || item.path.endsWith('footer.copyright'))
+  const filingChange = pending.some(item => item.path.startsWith('filing.'))
   const title = panel === 'terms' ? '保存术语' : panel === 'domain' ?
     (domain.trim() ? '记录域名申请' : '撤销域名申请') :
     panel === 'filing' && dirty && draft.filing.state === 'reviewed' ? '复核并保存草稿' :
@@ -210,9 +217,11 @@ export function SiteManagement(props: Props) {
                   <label>{name}{localized ? ' · ' + language(locale) : ' · 共用'}
                     {hint && <small>中文原文　{hint}</small>}
                     {key === 'overview' ? <textarea rows={4} readOnly={stale} maxLength={limit} value={value}
+                      autoFocus={props.focusPath === '/site/overview'}
                       onChange={e => setField(key,e.target.value)} /> :
                       <input type={key === 'contact.email' ? 'email' : 'text'} value={value} maxLength={limit}
-                        autoFocus={props.startContact && key === 'contact.phone' && locale === 'zh'}
+                        autoFocus={props.focusPath === '/site/' + key.replaceAll('.','/') ||
+                          props.startContact && key === 'contact.phone' && locale === 'zh'}
                         readOnly={stale} onChange={e => setField(key,e.target.value)} />}
                   </label>
                   {suggestion && suggestion !== value && suggestion.length <= limit && <button type="button" disabled={locked}
@@ -232,7 +241,8 @@ export function SiteManagement(props: Props) {
             {panel === 'modules' && <>
               <div className={a.labels}><span>模块</span><span>启用前核对</span><span>草稿状态</span></div>
               {moduleKeys.map(key => <div key={key} className={a.module} data-selected={selected === key}>
-                <button type="button" aria-pressed={selected === key} onClick={() => setSelected(key)}>{moduleCatalog[key][0]}</button>
+                <button type="button" aria-pressed={selected === key} autoFocus={props.focusPath === '/site/enabledModules/' + key}
+                  onClick={() => setSelected(key)}>{moduleCatalog[key][0]}</button>
                 <span>{moduleCatalog[key][1]}</span>
                 {key === 'bilingual' ? <button type="button" disabled={disabled} onClick={() => choose('language')}>
                   {draft.modules.bilingual ? '中英文' : '中文'}</button> :
@@ -273,6 +283,7 @@ export function SiteManagement(props: Props) {
             {primaryPanel === 'filing' && <>
               <h3>全站页脚</h3>
               <p>覆盖首页、列表、详情和共用页脚的错误页。中英文保留备案号原文，版权按语言填写。</p>
+              {props.onRestoreFooter && <button type="button" disabled={disabled} onClick={props.onRestoreFooter}>页脚版权历史</button>}
               {base.current && <small>公开版　{base.filingContext.publicReasons.length ?
                 base.filingContext.publicReasons.join(' ') : '已按主办者与域名复核'}</small>}
               {base.current && base.state === 'active' && <div className={s.row}>
@@ -290,6 +301,11 @@ export function SiteManagement(props: Props) {
               pending.length ? <Differences rows={pending} /> : <small>与公开版一致</small>}
             {base.state === 'paused' && <Notice tone="warning">网站已暂停，恢复访问后才能发布。</Notice>}
             {pending.length > 0 && base.blockers.map(reason => <Notice key={reason} tone="warning">{reason}</Notice>)}
+            {hasCopyright && base.state === 'active' && <>
+              <small>请先单独核对页脚版权。备案、联系方式和其他站点设置保留在草稿中。</small>
+              {props.onReleaseFooter && <button type="button" disabled={disabled} className={s.primary}
+                onClick={props.onReleaseFooter}>核对页脚版权</button>}
+            </>}
             {canRelease && <button type="button" disabled={disabled} className={s.primary} onClick={() => setConfirm('publish')}>
               核对并发布设置</button>}
             {!site.permissions.publish && !!pending.length && <small>请交由有本站发布权限的管理员处理。</small>}

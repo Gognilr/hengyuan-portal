@@ -2,7 +2,7 @@ import { APIError, type Access, type AccessResult, type CollectionBeforeOperatio
 import { isBuilderTransaction } from '../lib/builder/store'
 import { liveSite, moduleEnabled, type Module } from './publicSite'
 import { currentAccount } from './current'
-import { accountPolicy, active, can, hasPlatform, scopes, type Action } from './policy'
+import { accountPolicy, active, can, hasAction, hasPlatform, scopes, type Action } from './policy'
 
 export type { TenantUser } from './policy'
 export { siteIds as getUserSiteIds } from './policy'
@@ -20,6 +20,16 @@ export async function withStudioAction<T>(req: PayloadRequest, action: StudioAct
   if (action === 'directory' && !hasPlatform(await currentAccount(req), 'directory')) return forbidden()
   commands.set(req, action)
   try { return await fn() } finally { commands.delete(req) }
+}
+
+// Only the builder's target picker and version comparator may read a current
+// row through a history grant. It is not a general page or native CMS grant.
+const historyReads = new WeakMap<PayloadRequest,{site:number; collection:'sites'|'pages'}>()
+export async function withHistoryRead<T>(req:PayloadRequest,siteId:string,collection:'sites'|'pages',read:()=>Promise<T>) {
+  if (!hasAction(req.user,'history',siteId,collection)) return read()
+  if (historyReads.has(req) || !await isBuilderTransaction(req)) return forbidden()
+  historyReads.set(req,{site:+siteId,collection})
+  try { return await read() } finally { historyReads.delete(req) }
 }
 
 function forbidden(): never {
@@ -76,6 +86,10 @@ export function tenantScopedRead(options?: {
         // these duties. No native site, version or page grant follows.
         if (await isBuilderTransaction(req)) {
           for (const grant of scopes(user, 'upload', 'media')) if (!grant.objectId) all.add(grant.site)
+          for (const grant of scopes(user,'releaseAudit','sites')) all.add(grant.site)
+          for (const collection of ['pages','sites']) {
+            for (const grant of scopes(user,'history',collection)) all.add(grant.site)
+          }
           for (const kind of ['links','accounts']) {
             for (const grant of scopes(user,'edit',kind)) if (!grant.objectId) all.add(grant.site)
           }
@@ -109,6 +123,11 @@ export function tenantScopedRead(options?: {
       if (slug === 'pages' && await isBuilderTransaction(req)) {
         const ids = scopes(user, 'configure', 'sites').map(g => g.site)
         if (ids.length) where.push({ site: { in: ids } })
+        const bound = historyReads.get(req)
+        if (bound?.collection === 'pages') {
+          const grants = filter(user,'history',slug,req)
+          if (grants.length) where.push({ and:[{site:{equals:bound.site}},{or:grants}] })
+        }
       }
       return anyOf(where)
     }
@@ -179,7 +198,14 @@ export function tenantVersionRead(slug: string): Access {
     // Historical versions contain every locale. Require an unrestricted
     // language grant and never grant site history through queue membership.
     const actions: Action[] = slug === 'sites' ? ['configure', 'restore', 'publish'] : ['edit', 'restore', 'publish']
-    return anyOf(actions.flatMap(a => filter(user, a, slug, req, true)))
+    const allowed = actions.flatMap(a => filter(user, a, slug, req, true))
+    const bound = historyReads.get(req)
+    if (bound?.collection === slug) {
+      const grants = filter(user,'history',slug,req,true)
+      const owner = slug === 'sites' ? 'parent' : 'version.site'
+      if (grants.length) allowed.push({ and:[{[owner]:{equals:bound.site}},{or:grants}] })
+    }
+    return anyOf(allowed)
   }
 }
 

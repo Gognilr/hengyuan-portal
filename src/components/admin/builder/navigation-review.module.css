@@ -4,6 +4,8 @@
   background:linear-gradient(158deg,#eaf5f1,#f5f8f8 39%,#f2f6f7 80%);
 }
 .release { grid-template-columns:minmax(0,2.18fr) minmax(336px,1fr); }
+.release .field { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) minmax(0,1.25fr); column-gap:16px; }
+.field b { font-weight:525; }
 .release .scope,.timeline,.history .restore>div {
   border-radius:14px; border:1px solid #dfe7e6; background:white;
   box-shadow:0 2px 3px #1b334004,0 5px 15px #15312905;
@@ -40,12 +42,32 @@
 .history .timeline .more { display:none; border:none; width:100%; color:#08765d; font-size:13px; }
 .history .restore { border:none; background:none; }
 .history .restore>div { padding:22px; margin:0; }
+.compareOptions { margin:15px 0; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+.restore .compareOptions label { display:flex; align-items:center; gap:13px; white-space:nowrap; }
+.restore .compareOptions label select { inline-size:210px; }
+.compareOptions small { display:flex; align-items:center; gap:6px; margin-left:auto; color:#5d7076; }
+.compare { height:clamp(226px,20vw,314px); position:relative; overflow:hidden; background:#283c53; border-radius:10px; }
+.compare:focus-within { outline:3px solid #08765d; outline-offset:3px; }
+.compare iframe,.restore .compare input[type="range"] { position:absolute; inset:0; width:100%; height:100%; border:0; }
+.compare iframe { pointer-events:none; }
+.compare>span { position:absolute; inset:0; display:grid; place-items:center; color:white; }
+.restore .compare input[type="range"] { z-index:3; cursor:ew-resize; opacity:0; padding:0; margin:0; touch-action:pan-y; }
+.divider { position:absolute; inset-block:0; width:2px; transform:translateX(-50%); background:white;
+  box-shadow:0 0 4px #0b262f4d; z-index:2; pointer-events:none; }
+.divider>span { background:white; color:#26403e; display:flex; align-items:center; justify-content:center; position:absolute;
+  top:53%; left:1px; transform:translate(-50%,-50%); border-radius:50%; height:35px; width:35px; box-shadow:0 3px 12px #0d323461; }
+.badges { position:absolute; inset:15px 15px auto; z-index:2; display:flex; align-items:center; justify-content:space-between;
+  gap:6px; color:white; pointer-events:none; }
+.badges b { font-size:12px; border-radius:6px; padding:5px 10px; background:#0c202ca3; font-weight:500; backdrop-filter:blur(7px); }
+.restore .restoreButtons { justify-content:flex-end; margin-top:18px; gap:12px; }
 .restore .diff { list-style:none; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px 0; }
 .restore .diff li { display:grid; align-content:start; padding:0 16px; margin:0; gap:6px; border-left:1px solid #e6edec; }
 .diff li:nth-child(3n+1) { padding-left:0; border-left:none; }
 .diff li span { color:#5d7076; font-size:14px; }
 .diff li span:last-child { color:#076c55; }
 @container workspace (max-width:1100px) {
+  .compare { height:244px; }
+  .compareOptions { margin:12px 0; }
   .release,.history { grid-template-columns:minmax(0,1fr); padding:16px; gap:16px; }
   .timeline header { min-height:51px; padding-inline:18px; }
   .trail { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; padding:0 18px 12px; }
@@ -54,6 +76,17 @@
   .history .timeline .more[data-count="many"] { display:flex; }
 }
 @container workspace (max-width:680px) {
+  .restore .compareOptions label { width:100%; justify-content:space-between; }
+  .restore .compareOptions label select { inline-size:min(198px,65%); }
+  .compareOptions small { display:none; }
+  .compare { height:208px; }
+  .badges { inset:10px 10px auto; }
+  .badges b { font-size:11px; padding:3px 7px; }
+  .divider>span { width:26px; height:26px; top:81%; }
+  .divider>span svg { width:11px; }
+  .restore .restoreButtons { gap:7px; }
+  .restore .restoreButtons button { padding-inline:9px; }
+  .release .field { grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr)); column-gap:9px; }
   .release,.history { padding:12px; gap:14px; }
   .release .scope,.history .restore>div { padding:16px; }
   .menu { padding:6px; }

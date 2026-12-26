@@ -36,7 +36,8 @@ export function validGrant(value: unknown): value is GrantInput {
   if (g.locale !== undefined && (!['zh', 'en'].includes(g.locale) ||
       !['pages', 'posts', 'products'].includes(g.resource ?? '') ||
       g.actions.some(action => action !== 'read' && action !== 'preview'))) return false
-  if (g.resource === 'redirects' && (g.actions.includes('people') || g.actions.includes('handover'))) return false
+  if (g.resource === 'redirects' && g.actions.some(a =>
+    a === 'people' || a === 'handover' || a === 'releaseRules' || a === 'releaseAudit')) return false
   return true
 }
 
@@ -148,6 +149,21 @@ export function can(user: unknown, action: Action, site?: Id, resource?: string,
     !g.resource && !g.objectId && !g.locale)
   return scopes(user, action, resource).some(s => s.site === id &&
     (!s.objectId || s.objectId === idOf(objectId)) && (!s.locale || s.locale === locale))
+}
+// A version contains every locale. Neither an ordinary read nor a language-
+// limited preview implies access to it. A page restore also needs the whole
+// site's page restore scope, even if a person can read a single old version.
+export function pageHistoryAccess(user: unknown, site: Id, page: Id) {
+  const target = can(user,'restore',site,'pages',page)
+  return { history:target || can(user,'history',site,'pages',page),restore:target && can(user,'restore',site,'pages') }
+}
+export function siteHistoryAccess(user: unknown, site: Id) {
+  const granted = can(user,'history',site,'sites',site)
+  const restoreAppearance = can(user,'restore',site,'sites',site)
+  const historyAppearance = granted || restoreAppearance
+  const historyNavigation = granted || restoreAppearance && can(user,'configure',site,'sites',site)
+  const history = historyAppearance || hasAction(user,'history',site,'pages') || hasAction(user,'restore',site,'pages')
+  return {history,historyAppearance,historyNavigation,restoreAppearance}
 }
 export function intakeRights(user: unknown, site: Id) {
   const routes = can(user,'configure',site,'sites',site) || can(user,'configure',site,'intake')

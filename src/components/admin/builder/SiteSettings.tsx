@@ -143,18 +143,19 @@ function Settings(props: SiteSettingsProps) {
         {style && <>
           <BrandPanel style={style} design={lookup.kind === 'v1' ? lookup : undefined}
             name={site.name} title={pages.find(p => p.role === 'home')?.title}
-            focusMark={props.focusPath === '/site/brandIdentity'}
+            focusMark={!!props.focusPath?.startsWith('/site/brandIdentity')}
             select={brandIdentity => setStyle({ ...style, brandIdentity })}
             reset={() => { setStyle(props.appearance); setTheme(site.theme) }}
             dirty={dirty} onProfile={props.onProfile} onFiling={props.onFiling} onImages={props.onImages} onChannels={props.onChannels}>
-          <details className={s.panel}>
+          <details className={s.panel} open={props.focusPath?.startsWith('/site/theme') || undefined}>
             <summary>比较外观 · {themeNames[theme]}</summary>
             <p>下方为同一内容的无图排版示意。选择仅试用，保存外观草稿后可在页面预览中查看实际效果。</p>
             <div className={s.two}>
               {[site.theme, ...themeKeys.filter(key => key !== site.theme)].map(key => <div key={key} className={s.theme} data-theme={key}>
                 <div className={s.sample}><small>{site.name}</small><strong>{pages.find(p => p.role === 'home')?.title}</strong>
                   <span>{pages.slice(0, 5).map(p => p.title).join(' · ')}</span></div>
-                <button type="button" aria-pressed={key === theme} onClick={() => setTheme(key)}>
+                <button type="button" aria-pressed={key === theme} autoFocus={props.focusPath?.startsWith('/site/theme') && key === theme}
+                  onClick={() => setTheme(key)}>
                   {themeNames[key]}{key === site.theme ? ' · 原主题' : key === theme ? ' · 试用中' : ''}
                 </button>
               </div>)}
@@ -163,21 +164,26 @@ function Settings(props: SiteSettingsProps) {
           <section className={s.stack}>
             <h3>网站配色</h3>
             <div className={s.two}>
-              <Choice<Appearance['colorMode']> title="颜色策略" options={{ inherit: '跟随主题', custom: '自定义' }} value={style.colorMode}
+              <Choice<Appearance['colorMode']> title="颜色策略" focus={props.focusPath === '/site/colorMode'}
+                options={{ inherit: '跟随主题', custom: '自定义' }} value={style.colorMode}
                 change={colorMode => setStyle({ ...style, colorMode })} />
               {style.colorMode === 'custom' && (['brandPrimary', 'brandAccent'] as const).map(field =>
                 <label key={field}>{fieldNames[field]}
-                  <input value={style[field] ?? ''} maxLength={7} placeholder="#123456"
+                  <input value={style[field] ?? ''} autoFocus={props.focusPath === '/site/' + field} maxLength={7} placeholder="#123456"
                     onChange={e => setStyle({ ...style, [field]: e.target.value })} />
                 </label>)}
-              <Choice<Appearance['shell']['header']> title="页头导航" options={headers} value={style.shell.header} change={header => setStyle({ ...style, shell: { ...style.shell, header } })} />
-              <Choice<Appearance['shell']['footer']> title="页脚" options={footers} value={style.shell.footer} change={footer => setStyle({ ...style, shell: { ...style.shell, footer } })} />
-              <Choice<Appearance['shell']['density']> title="密度" options={density} value={style.shell.density} change={value => setStyle({ ...style, shell: { ...style.shell, density: value } })} />
+              <Choice<Appearance['shell']['header']> title="页头导航" focus={props.focusPath === '/site/shell/header'}
+                options={headers} value={style.shell.header} change={header => setStyle({ ...style, shell: { ...style.shell, header } })} />
+              <Choice<Appearance['shell']['footer']> title="页脚" focus={props.focusPath === '/site/shell/footer'}
+                options={footers} value={style.shell.footer} change={footer => setStyle({ ...style, shell: { ...style.shell, footer } })} />
+              <Choice<Appearance['shell']['density']> title="密度" focus={props.focusPath === '/site/shell/density'}
+                options={density} value={style.shell.density} change={value => setStyle({ ...style, shell: { ...style.shell, density: value } })} />
             </div>
             <fieldset><legend>标题字体</legend>
               <div className={b.fonts}>
                 {(Object.keys(fonts) as (keyof typeof fonts)[]).map(fontPreset =>
                   <button type="button" key={fontPreset} aria-pressed={style.shell.fontPreset === fontPreset}
+                    autoFocus={props.focusPath === '/site/shell/fontPreset' && style.shell.fontPreset === fontPreset}
                     data-font={fontPreset === 'inherit' ? theme === 'editorial-gallery' ? 'editorial' : 'sans' : fontPreset}
                     onClick={() => setStyle({ ...style, shell: { ...style.shell, fontPreset } })}>
                     <strong aria-hidden="true">{Array.from(style.brandReview?.shortName || site.name).slice(0,2).join('')}</strong>
@@ -223,10 +229,10 @@ function Settings(props: SiteSettingsProps) {
   </section>
 }
 
-function Choice<T extends string>({ title, options, value, change }: {
-  title: string; options: Record<T, string>; value: T; change: (key: T) => void
+function Choice<T extends string>({ title, options, value, change, focus }: {
+  title: string; options: Record<T, string>; value: T; change: (key: T) => void; focus?:boolean
 }) {
-  return <label>{title}<select value={value} onChange={e => change(e.target.value as T)}>
+  return <label>{title}<select value={value} autoFocus={focus} onChange={e => change(e.target.value as T)}>
     {(Object.keys(options) as T[]).map(key => <option key={key} value={key}>{options[key]}</option>)}
   </select></label>
 }

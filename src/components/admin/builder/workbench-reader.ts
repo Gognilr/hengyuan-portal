@@ -48,7 +48,7 @@ function site(item: unknown): item is WorkbenchSite {
   return ['edit', 'preview', 'configure', 'singlePage', 'publish', 'history', 'upload', 'copy']
     .every(key => typeof p[key] === 'boolean') &&
     [p.links,p.accounts,p.footage,p.documents,p.qualifications,p.profiles,p.units,p.sharing,p.journal,p.tour,
-      p.application,p.delivery,p.supply]
+      p.application,p.delivery,p.supply,p.releaseRules,p.releaseAudit,p.historyAppearance,p.historyNavigation]
       .every(v => v === undefined || typeof v === 'boolean') &&
     (p.publishIds === undefined || Array.isArray(p.publishIds) && p.publishIds.every(numericId)) &&
     (item.readLocale === undefined || item.locales.includes(item.readLocale)) &&

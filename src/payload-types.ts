@@ -94,6 +94,10 @@ export interface Config {
     'site-preferences': SitePreference;
     'site-intents': SiteIntent;
     'image-checks': ImageCheck;
+    'release-rules': ReleaseRule;
+    'release-changes': ReleaseChange;
+    'release-checks': ReleaseCheck;
+    'release-authors': ReleaseAuthor;
     'workbench-marks': WorkbenchMark;
     'site-channels': SiteChannel;
     'site-footage': SiteFootage;
@@ -141,6 +145,10 @@ export interface Config {
     'site-preferences': SitePreferencesSelect<false> | SitePreferencesSelect<true>;
     'site-intents': SiteIntentsSelect<false> | SiteIntentsSelect<true>;
     'image-checks': ImageChecksSelect<false> | ImageChecksSelect<true>;
+    'release-rules': ReleaseRulesSelect<false> | ReleaseRulesSelect<true>;
+    'release-changes': ReleaseChangesSelect<false> | ReleaseChangesSelect<true>;
+    'release-checks': ReleaseChecksSelect<false> | ReleaseChecksSelect<true>;
+    'release-authors': ReleaseAuthorsSelect<false> | ReleaseAuthorsSelect<true>;
     'workbench-marks': WorkbenchMarksSelect<false> | WorkbenchMarksSelect<true>;
     'site-channels': SiteChannelsSelect<false> | SiteChannelsSelect<true>;
     'site-footage': SiteFootageSelect<false> | SiteFootageSelect<true>;
@@ -1508,6 +1516,53 @@ export interface ImageCheck {
   actorId: string;
   siteId: string;
   checkedAt: number;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "release-rules".
+ */
+export interface ReleaseRule {
+  id: number;
+  scopeKey: string;
+  content: string;
+  version?: number | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "release-changes".
+ */
+export interface ReleaseChange {
+  id: number;
+  siteId: string;
+  basis: string;
+  state: string;
+  snapshot: string;
+  version?: number | null;
+  changedAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "release-checks".
+ */
+export interface ReleaseCheck {
+  id: number;
+  digest: string;
+  binding: string;
+  siteId: string;
+  actorId: string;
+  expiresAt?: number | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "release-authors".
+ */
+export interface ReleaseAuthor {
+  id: number;
+  versionKey: string;
+  siteId: string;
+  objectId: string;
+  actorId: string;
+  stamp: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -2949,6 +3004,49 @@ export interface ImageChecksSelect<T extends boolean = true> {
   actorId?: T;
   siteId?: T;
   checkedAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "release-rules_select".
+ */
+export interface ReleaseRulesSelect<T extends boolean = true> {
+  scopeKey?: T;
+  content?: T;
+  version?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "release-changes_select".
+ */
+export interface ReleaseChangesSelect<T extends boolean = true> {
+  siteId?: T;
+  basis?: T;
+  state?: T;
+  snapshot?: T;
+  version?: T;
+  changedAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "release-checks_select".
+ */
+export interface ReleaseChecksSelect<T extends boolean = true> {
+  digest?: T;
+  binding?: T;
+  siteId?: T;
+  actorId?: T;
+  expiresAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "release-authors_select".
+ */
+export interface ReleaseAuthorsSelect<T extends boolean = true> {
+  versionKey?: T;
+  siteId?: T;
+  objectId?: T;
+  actorId?: T;
+  stamp?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

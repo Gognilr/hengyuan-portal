@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, Eye, GripVertical, PanelLeft, Plus, Redo2, Save, SlidersHorizontal, Undo2 } from 'lucide-react'
-import { language, type BlockRenderer, type BuilderAccess, type EditableBlock, type MediaChoice,
+import { canCheckRelease, language, type BlockRenderer, type BuilderAccess, type EditableBlock, type MediaChoice,
   type Locale, type PageFields, type PageSnapshot, type PageSummary, type ReadPage,
   type SiteContext } from './contracts'
 import { BlockInspector, BlockPicker, blockName, blockTitle, cloneBlock, supported } from './BlockInspector'
@@ -64,6 +64,24 @@ function issueField(block: EditableBlock, field: string) {
   if (!location) return target
   const index = block.locations?.findIndex(item => item.key === location[1])
   return index != null && index >= 0 ? 'locations/' + index + '/title' : target
+}
+
+// Change records address the block and its rows by stable keys. Never treat a
+// numeric key as an array position after the editor has reordered the draft.
+function returnedField(block:EditableBlock,field:string) {
+  const item = /^items\/([^/]+)\/(label|pageId)$/.exec(field)
+  if (item) {
+    const index = block.items?.findIndex(row => row.id === item[1])
+    return index != null && index >= 0 ? 'items/' + index + '/' + item[2] : 'source'
+  }
+  const location = /^locations\/(left|right)\/(title|targetPageId)$/.exec(field)
+  if (location) {
+    const index = block.locations?.findIndex(row => row.key === location[1])
+    return index != null && index >= 0 ? 'locations/' + index + '/' + location[2] : 'title'
+  }
+  if (field.startsWith('motion/')) return 'motion'
+  const image = /^imageSlots\/([^/]+)\//.exec(field)
+  return image ? image[1].replaceAll(':','/') : field
 }
 
 export function PageStudio(props: StudioProps) {
@@ -173,7 +191,7 @@ function Editor(props: StudioProps) {
   }, [])
   useLayoutEffect(() => {
     if (!focus) return
-    const image = /^(?:media|locations\.(?:left|right)\.media)\/(?:zh|en)\/(?:common|desk|tablet|phone)$/.test(focus)
+    const image = /^(?:media|locations\.(?:left|right)\.media)\/(?:zh|en|shared)\/(?:common|desk|tablet|phone)$/.test(focus)
     function focusField() {
       const controls = Array.from(properties.current?.querySelectorAll<HTMLElement>('[data-field]') ?? [])
       const destination = controls.find(node => node.dataset.field === focus) ??
@@ -216,7 +234,8 @@ function Editor(props: StudioProps) {
       Array.from(nodes ?? []).find(node => node.dataset.blockKey === block.blockKey)
         ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
-    const field = block && part?.[1] === 'layout' && part[3] ? issueField(block, part[3]) : part?.[3]
+    const field = block && part?.[3] ? part[1] === 'layout' ? issueField(block,part[3]) :
+      returnedField(block,part[3]) : part?.[3]
     if (block && field) setImageFocus({blockKey:block.blockKey,
       field:field === 'alt' && block.blockType === 'mediaFigure' ? 'media' : field})
     if (root.current && root.current.clientWidth <= 1100) setDrawer('properties')
@@ -389,6 +408,7 @@ function Editor(props: StudioProps) {
   if (phase === 'denied' || grant === 'denied' || (preview && !canPreview)) return <NoAccess />
   const canPublish = site.state === 'staging' ? site.permissions.first :
     site.state === 'active' && details.permissions?.publish
+  const releaseScope = site.state === 'staging' ? 'first' : 'page'
   function openOrdinary(mode:OrdinaryAction) {
     if (phase !== 'clean' || page.locale !== 'zh') return
     setDrawer(undefined)
@@ -572,8 +592,8 @@ function Editor(props: StudioProps) {
       </button>
       {canPreview && <button type="button" onClick={() => void openPreview()} disabled={(editable && locked) || phase === 'saving' || stale}>
         <Eye size={16} />预览</button>}
-      {canPublish && <button type="button" className={s.primary} disabled={stale || editable && locked}
-        onClick={() => navigate({ kind: 'publish', id: page.id, scope: site.state === 'staging' ? 'first' : 'page' })}>发布检查</button>}
+      {canCheckRelease(site,releaseScope,props.pages,page.id) && <button type="button" className={s.primary} disabled={stale || editable && locked}
+        onClick={() => navigate({ kind: 'publish', id: page.id, scope: releaseScope })}>{canPublish ? '发布检查' : '提交核对'}</button>}
     </header>
     <div className={s.statusArea} aria-live="polite">
       <span className={s.sr}>{announce}</span>

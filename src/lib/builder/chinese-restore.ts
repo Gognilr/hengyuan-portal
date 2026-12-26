@@ -80,7 +80,14 @@ export function imageRestore(current: Obj, historical: Obj, localized: Obj) {
   for (const [i,block] of layout.entries()) {
     if (!slotsOf(block).length) continue
     const from = record(current.layout[i]), to = record(historical.layout[i])
-    if (from.blockKey !== block.blockKey || from.id !== block.id || !validImageBlock(from) || !validImageBlock(to)) return
+    if (from.blockKey !== block.blockKey || from.id !== block.id || from.blockType !== block.blockType ||
+        !validImageBlock(from) || !validImageBlock(to)) return
+    if (block.blockType === 'mediaFigure') {
+      for (const alt of [from.alt,to.alt]) {
+        if (alt != null && (!group(alt) || alt.zh != null && typeof alt.zh !== 'string')) return
+      }
+      if ((group(from.alt) ? from.alt.zh ?? null : null) !== (block.alt ?? null)) return
+    }
     const values = (b: Obj) => new Map(placementsOf(b).filter(hasPlacement).map(row => {
       return [addressKey(row),omitFields(row,'revision')] as const
     }))

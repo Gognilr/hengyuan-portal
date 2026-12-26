@@ -1,10 +1,12 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import type { PayloadRequest } from 'payload'
+import type { RecoverySelection } from '../lib/builder/recovery-overlay'
 import { currentAccount } from './current'
 import { can, policyVersion } from './policy'
 
 export type PreviewTarget = { site: string; page: string; lang: string }
-type Candidate = { candidateId:string; view:'studio'|'thumbnail'|'native'|'navigation'; renderId?:string }
+type Candidate = { candidateId:string; view:'studio'|'thumbnail'|'native'|'navigation'|'recovery'
+  renderId?:string; recovery?:RecoverySelection; side?:'current'|'restored' }
 type Grant = PreviewTarget & Partial<Candidate> & { s: number; p: number; expires: number }
 export const previewLifetime = 300_000
 export const previewCookie = 'qy-page-preview'

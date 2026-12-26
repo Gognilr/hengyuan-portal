@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
 import { privateMediaDir } from '../../access/mediaStorage'
+import { hasAsciiControl } from '../ascii-controls'
 import { fail, key, language } from './command-utils'
 import { isoExpiry, validPhotoText } from './editorial-image'
 import { footageLimits, type FootageAsset, type FootageKind, type FootageRights } from './footage-contract'
@@ -58,7 +59,7 @@ function webvtt(data:Buffer) {
   let text:string
   try { text = new TextDecoder('utf-8',{fatal:true}).decode(data).replace(/\r\n?/g,'\n') }
   catch { invalid() }
-  if (/[\x00-\x08\x0b-\x1f\x7f]/.test(text)) invalid()
+  if (hasAsciiControl(text,'TAB+LF')) invalid()
   const [header,...cues] = text.trimEnd().split(/\n{2,}/)
   if (!/^WEBVTT(?:[ \t][^\n]*)?$/.test(header) || header.includes('-->')) invalid()
   let found = false

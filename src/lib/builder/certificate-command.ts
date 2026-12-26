@@ -4,6 +4,7 @@ import type { PayloadRequest } from 'payload'
 import { can, scopes } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import type { Certificate } from '../../payload-types'
+import { hasAsciiControl } from '../ascii-controls'
 import { calendarDay, certificateCategories, certificateDay, certificateTerm } from '../trust/certificate'
 import { completeCertificateCopy, type CertificateContent, type CertificateCopy, type CertificateEntry,
   type CertificateList, type CertificateState } from './certificate-contract'
@@ -22,7 +23,8 @@ function requireAccess(req:PayloadRequest, siteId:string, action:Action, target?
 
 function text(value:unknown, limit:number, multiline = false) {
   if (typeof value !== 'string' || value.length > limit ||
-      /[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(value) ||
+      hasAsciiControl(value,'TAB+LF') || value.includes('\t') ||
+      /[\u202a-\u202e\u2066-\u2069]/u.test(value) ||
       (!multiline && value.includes('\n'))) return invalid('请核对输入长度与不可见字符。')
   if (/-----BEGIN [^-]*(?:KEY|CERTIFICATE)|\b(?:SSL|TLS|HTTPS)\b|网站安全证书|域名证书/iu.test(value)) {
     return invalid('这里只维护企业资质、专利和荣誉，请勿填写网站安全证书或密钥。')

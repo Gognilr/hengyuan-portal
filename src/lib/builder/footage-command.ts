@@ -1,5 +1,6 @@
 import type { PayloadRequest } from 'payload'
 import { can, scopes, siteIds } from '../../access/policy'
+import { hasAsciiControl } from '../ascii-controls'
 import type { ChannelOwner } from './channel-access'
 import { documentById, fail, fields, id, key, language, positive, record, signature,
   type Language, type Obj, type Reply } from './command-utils'
@@ -95,7 +96,9 @@ function draftFields(value:unknown):FootageDraft {
   const d = fields(value,['title','pageId','photos','coverId','posterId','videoId','captionsId','transcript'])
   if (!validPhotoText(d.title,footageLimits.title) || !hasVisiblePublicationText(d.title) ||
       !Array.isArray(d.photos) || d.photos.length > footageLimits.photos || typeof d.transcript !== 'string' ||
-      d.transcript.length > footageLimits.transcript || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069\uD800-\uDFFF]/u.test(d.transcript)) fail('FORMAT')
+      d.transcript.length > footageLimits.transcript ||
+      hasAsciiControl(d.transcript.replace(/\r/g,'\n'),'TAB+LF') ||
+      /[\u202a-\u202e\u2066-\u2069\uD800-\uDFFF]/u.test(d.transcript)) fail('FORMAT')
   const photos = d.photos.map(p => {
     const { mediaId,caption } = fields(p,['mediaId','caption'])
     if (caption !== '' && !validPhotoText(caption,footageLimits.caption)) fail('FORMAT')

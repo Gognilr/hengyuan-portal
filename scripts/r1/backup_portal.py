@@ -184,12 +184,28 @@ def backup(args):
     roots=dict(zip(ROOTS,(priv,pub)))
     layout=source_layout(roots)
     def source_state():
-        # SHM lock bookkeeping is not data and can change on read. WAL contains committed pages.
-        wal=Path(str(db)+'-wal')
-        return sig(inspect_file(db)),sig(inspect_file(wal)) if wal.exists() else None
+        # The WAL contains committed pages. SHM is a rebuildable lock/index file.
+        state={'':sig(inspect_file(db))}
+        for suffix in ('-wal','-journal'):
+            side=Path(str(db)+suffix)
+            if side.exists(): state[suffix]=sig(inspect_file(side))
+        return state
     state=source_state()
     with staged(to) as tmp:
-        dbinfo=snapshot(db,tmp/'portal.sqlite')
+        if '-wal' in state:
+            # Even a read-only SQLite connection can touch the source WAL.
+            # Let SQLite reconstruct its index and read committed frames only
+            # on a private copy. Keep the original identity and time checks.
+            with tempfile.TemporaryDirectory(dir=tmp) as scratch:
+                copy=Path(scratch)/'source.sqlite'
+                for suffix,expected in state.items():
+                    source=Path(str(db)+suffix)
+                    require(sig(inspect_file(source))==expected,'source changed before copy')
+                    transfer(source,Path(str(copy)+suffix))
+                require(source_state()==state,'source changed during backup; stop all writers')
+                dbinfo=snapshot(copy,tmp/'portal.sqlite')
+        else:
+            dbinfo=snapshot(db,tmp/'portal.sqlite')
         require(dbinfo['bytes']+sum(n[2] if n else 0 for n in layout.values())<=MAX_TOTAL,'aggregate size limit')
         records=media_copy(roots,layout,tmp)
         require(source_layout(roots)==layout and source_state()==state,'source changed during backup; stop all writers')

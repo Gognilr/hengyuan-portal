@@ -79,16 +79,58 @@ test('E4 site English allows a name-only or partial labels draft without clearin
     label:{zh:'示例',en:'Sample'}}]}]},labels.expected))
 })
 
-test('E4 site English rejects reordered, missing or forged IDs as well as shared/marketing edits', () => {
+test('E4 site English binds badges and descriptions to their own levels and rejects shared edits or forged structure', () => {
   const canonical = [{id:'home-1',children:[]},{id:'work-2',children:[{id:'child-1'}]}]
+  const editChild = (fields: Record<string,unknown>) => ({
+    navigation:[canonical[0],{...canonical[1],children:[{id:'child-1',...fields}]}],
+  })
+  const original = structuredClone(all)
+  const originalEn = structuredClone(en)
+  const badge = planSiteEnglishChange(all,en,{
+    navigation:[{...canonical[0],badge:'New campaign'},canonical[1]],
+  })
+  assert.deepEqual(badge.changes,{navigation:[{...en.navigation[0],badge:'New campaign'},en.navigation[1]]})
+  assert.ok(matchesSiteEnglishDraft({...all,navigation:[{...home,badge:{en:'New campaign'}},work]},badge.expected,all))
+
+  const note = planSiteEnglishChange(all,en,editChild({description:'Override'}))
+  assert.deepEqual(note.changes,{navigation:[en.navigation[0],{...en.navigation[1],
+    children:[{...en.navigation[1].children[0],description:'Override'}]}]})
+  const translatedChild = {...child,description:{zh:'说明',en:'Override'}}
+  const translatedWork = {...work,children:[translatedChild]}
+  const saved = {...all,updatedAt:'later',navigation:[home,translatedWork]}
+  assert.ok(matchesSiteEnglishDraft(saved,note.expected,all))
+  assert.equal(matchesSiteEnglishDraft(all,note.expected,all),false)
+  for (const changed of [
+    {...translatedWork,badge:{zh:'试行',en:'Other'}},
+    {...translatedWork,children:[{...translatedChild,description:{zh:'改动中文',en:'Override'}}]},
+    {...translatedWork,children:[{...translatedChild,id:'other-child'}]},
+    {...translatedWork,children:[{...translatedChild,pageId:41}]},
+  ]) assert.equal(matchesSiteEnglishDraft({...saved,navigation:[home,changed]},note.expected,all),false)
+
+  const revised = planSiteEnglishChange(all,en,{navigation:[canonical[0],{...canonical[1],badge:'Released'}]})
+  assert.deepEqual(revised.changes,{navigation:[en.navigation[0],{...en.navigation[1],badge:'Released'}]})
+  const withBadge = {...work,badge:{zh:'试行',en:'Released'}}
+  assert.ok(matchesSiteEnglishDraft({...all,navigation:[home,withBadge]},revised.expected,all))
+  assert.equal(matchesSiteEnglishDraft({...all,navigation:[home,{...withBadge,badge:{zh:'替换',en:'Released'}}]},
+    revised.expected,all),false)
+  assert.deepEqual(all,original)
+  assert.deepEqual(en,originalEn)
+
   for (const invalid of [
     {slug:'replacement'}, {name:{zh:'替换'}},{name:'\u200B'},{name:''},{name:'a\u202Eevil'},{shortName:'x'.repeat(33)},
     {navigation:[...canonical].reverse()},{navigation:[canonical[0]]},
     {navigation:[{...canonical[0],pageId:8},canonical[1]]},
     {navigation:[{...canonical[0],href:'/hidden'},canonical[1]]},
-    {navigation:[{...canonical[0],badge:'New campaign'},canonical[1]]},
+    {navigation:[{...canonical[0],description:'Override'},canonical[1]]},
+    {navigation:[{...canonical[0],badge:{zh:'替换',en:'New campaign'}},canonical[1]]},
+    {navigation:[{...canonical[0],badge:'x'.repeat(25)},canonical[1]]},
+    {navigation:[{...canonical[0],hidden:true,badge:'New campaign'},canonical[1]]},
     {navigation:[canonical[0],{...canonical[1],children:[{id:'forged',label:'Fake'}]}]},
-    {navigation:[canonical[0],{...canonical[1],children:[{id:'child-1',description:'Override'}]}]},
+    editChild({badge:'New campaign'}),
+    editChild({description:{zh:'替换',en:'Override'}}),
+    editChild({description:'x'.repeat(241)}),
+    editChild({description:'Override',pageId:41}),
+    editChild({description:'Override',id:'forged'}),
     {name:null}, {navigation:canonical},
   ]) assert.throws(()=>planSiteEnglishChange(all,en,invalid),CommandError)
 })

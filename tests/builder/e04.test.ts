@@ -10,6 +10,7 @@ import { canWriteSite } from '../../src/lib/site/context'
 import { editableLayout, editableText } from '../../src/lib/builder/reader'
 import { chineseRestore, matchesChineseRestore } from '../../src/lib/builder/chinese-restore'
 import { editorialImage } from '../../src/lib/builder/editorial-image'
+import { siteImageCandidate } from '../../src/lib/builder/media-picker'
 import { builderSessionScope, sessionMatches } from '../../src/lib/builder/session'
 import { sameRevisions, publicationScope } from '../../src/lib/builder/publication'
 
@@ -40,7 +41,17 @@ test('E4: the existing SitePlan compiles to a non-public native graph using reso
     assert.equal(doc.site, 8)
     assert.equal(doc.isHome, page.role === 'home')
     assert.equal(doc._status, 'draft')
-    assert.ok(editableLayout(compileLayout(page, ids, new Map())))
+    // Payload assigns row identities to both blocks and manual entries on save.
+    const compiled = compileLayout(page, ids, new Map())
+    const saved = compiled.map(block => {
+      const id = page.key + '-' + block.blockKey
+      if ('items' in block && block.items) {
+        return { ...block, id, items: block.items.map((item, i) => ({ ...item, id: id + '-item-' + i })) }
+      }
+      return { ...block, id }
+    })
+    assert.ok(editableLayout(saved))
+    if (compiled.length) assert.equal(editableLayout(compiled), undefined)
   }
 })
 
@@ -94,12 +105,16 @@ test('E4: a partial or stale vector never matches; extra publish targets are not
 
 test('E4: signed preview ties actor, site, path, locale, expiry and live membership', () => {
   const target = { site: 'sample', page: 'work', lang: 'zh' }
-  const actor = { id: 7, role: 'site_editor', sites: [8] }
-  const token = issuePreview('fixture-only', actor, target, 1000)
-  const allowed = (u = actor, t = target, now = 1001) => permitsPreview('fixture-only', u, token, t, 8, now)
+  const actor = { id: 7, role: 'site_editor', sites: [8], _sid: 'fixture-session' }
+  const token = issuePreview('fixture-only', actor, target, 1000, 8, 42)
+  assert.ok(token)
+  const allowed = (u = actor, t = target, now = 1001) => permitsPreview('fixture-only', u, token, t, 8, now, 42)
   assert.equal(allowed(), true)
   assert.equal(allowed({ ...actor, id: 8 }), false)
+  assert.equal(allowed({ ...actor, _sid: 'other-session' }), false)
   assert.equal(allowed({ ...actor, sites: [] }), false)
+  assert.equal(permitsPreview('fixture-only', actor, token, target, 9, 1001, 42), false)
+  assert.equal(permitsPreview('fixture-only', actor, token, target, 8, 1001, 43), false)
   for (const patch of [{ site: 'other' },{ page:'home' },{ lang:'en' }]) {
     assert.equal(allowed(actor, { ...target, ...patch }), false)
   }
@@ -121,13 +136,39 @@ test('E4: a stale editor cannot adopt a second same-site login, old grants or a 
 })
 
 test('E4: editorial references cannot use attachments, foreign assets or unknown ownership', () => {
-  const photo = { site: 6, visibility: 'public', purpose: 'editorial', category: 'photo', mimeType: 'image/jpeg' }
+  const photo = {
+    site: 6, visibility: 'public', purpose: 'editorial', category: 'photo', mimeType: 'image/jpeg',
+    source: '虚构站点样图', license: '虚构站点编辑授权', authorized: true, revision: 1,
+    expiresAt: null, fileDigest: 'a'.repeat(64),
+  }
   assert.ok(editorialImage(photo, '6'))
-  assert.ok(editorialImage({ ...photo, site: null, category: 'brand' }))
   assert.equal(editorialImage(photo), false)
   for (const diff of [{ site: 7 }, { site: undefined }, { visibility: 'private' }, { category: 'tds' },
-    { category: 'notice' }, { purpose: 'career' }, { mimeType: 'application/pdf' }, { category: undefined }]) {
+    { category: 'notice' }, { purpose: 'career' }, { mimeType: 'application/pdf' }, { category: undefined },
+    { site: null }, { category: 'brand' }, { source: '' }, { license: '' }, { authorized: false },
+    { revision: 0 }, { fileDigest: undefined }, { expiresAt: '2000-01-01T00:00:00.000Z' }]) {
     assert.equal(editorialImage({ ...photo, ...diff }, '6'), false)
+  }
+  const background = {
+    ...photo, id: 62, filename: 'fixture-background.jpg', filesize: 1024, alt: '示例厂区背景',
+    source: '示例站点 6 自摄厂区照片', license: '限站点 6 编辑配图及品牌浅色背景使用', brandBackground: 'light',
+  }
+  assert.ok(editorialImage(background, '6'))
+  const choice = siteImageCandidate(background, '6', 'zh')?.choice
+  assert.ok(choice)
+  assert.deepEqual(choice.owner, { kind: 'site', siteId: '6' })
+  assert.equal(choice.usage, 'editorial')
+  assert.equal(choice.brandBackground, 'light')
+  assert.equal(choice.source, background.source)
+  assert.equal(choice.license, background.license)
+
+  const logo = { ...background, category: 'brand', license: '仅限品牌标志使用' }
+  const globalLogo = { ...logo, site: null }
+  assert.equal(editorialImage(globalLogo), false)
+  for (const denied of [globalLogo, logo, { ...logo, site: 7 }, { ...background, site: 7 },
+    { ...background, authorized: false }, { ...background, license: '' }]) {
+    assert.equal(editorialImage(denied, '6'), false)
+    assert.equal(siteImageCandidate(denied, '6', 'zh'), undefined)
   }
 })
 

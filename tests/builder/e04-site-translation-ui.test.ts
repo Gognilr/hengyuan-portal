@@ -10,12 +10,16 @@ const site: SiteContext = {
   id: '7', name: '示例单位', slug: 'fixture', locales: ['zh', 'en'], state: 'staging',
   published: false, listed: false, hasDrafts: true, permissionLabel: '站点管理', updatedAt: '2026-01-01',
   permissions: { edit: true, preview: true, configure: true, singlePage: true, publish: true, history: true,
-    upload: false, copy: false },
+    createPage: true, withdraw: true, first: true, restoreAppearance: true, upload: false, copy: false },
   revision: 4, theme: 'enterprise-navy', modules: [],
 }
-const pages: PageSummary[] = ['home', 'team'].map((slug, i) => ({
+const pages = ['home', 'team'].map((slug, i): PageSummary => ({
   slug, id: String(i + 1), siteId: site.id, title: slug, role: i ? 'standard' : 'home',
   revision: 2, draft: true, inNavigation: true,
+  permissions: {
+    readable: true, edit: true, publish: true, withdraw: true, restore: true,
+    previewLocales: ['zh', 'en'], readLocales: ['zh', 'en'],
+  },
 }))
 const source = {
   locale: 'zh', revision: 4, name: site.name, shortName: '示例',
@@ -70,7 +74,11 @@ test('A07/A09 multilingual loading rejects mismatched revisions and lost grants 
     const request: BuilderTransport = async ({ method, path }) => {
       assert.equal(method, 'GET')
       const isEnglish = path.endsWith('/en')
-      return { status: 200, body: { site: isEnglish ? english : site, pages, siteTranslation: isEnglish ? target : source } }
+      const current = isEnglish ? english : site
+      const projection = isEnglish ? { ...target, revision: current.revision } : source
+      return { status: 200, body: {
+        site: current, pages, ...(current.permissions.configure && { siteTranslation: projection }),
+      } }
     }
     return readSiteLanguages(request, site.id, new AbortController().signal)
   }

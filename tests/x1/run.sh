@@ -9,7 +9,7 @@ chmod 700 "$work"
 port=$(node -e "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
 origin="http://127.0.0.1:$port"
 export CIRCLE_NODE_TOTAL="${CIRCLE_NODE_TOTAL:-2}"
-export PORTAL_PROFILE=demo NODE_ENV=development DATABASE_URI="file:$work/hengyuan-demo.sqlite" PORTAL_DEMO_DIR="$work" PORTAL_MEDIA_DIR="$work/media"
+export PORTAL_PROFILE=demo PORTAL_BUILDER_V1=1 NODE_ENV=development DATABASE_URI="file:$work/hengyuan-demo.sqlite" PORTAL_DEMO_DIR="$work" PORTAL_MEDIA_DIR="$work/media"
 export PAYLOAD_SECRET="$(node -e "console.log(require('node:crypto').randomBytes(40).toString('hex'))")" NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_APP_URL="$origin"
 # Only a fresh dedicated artifact output may persist. Never copy test DB, cookie, password or receipt secret.
 output="${X1_ARTIFACTS:-$work/evidence}"; mkdir -m 700 "$output"

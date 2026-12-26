@@ -1,6 +1,7 @@
 /** Creates a brand-new loopback demo DB. Never accepts an existing DB or production profile. */
 import assert from 'node:assert/strict'
 import type { GrantInput } from '../../src/access/account-contract'
+import type { IntakeRoute, IntakeSettings } from '../../src/lib/intake/contract'
 import type { Product } from '../../src/payload-types'
 import {existsSync,readFileSync,writeFileSync,realpathSync} from 'node:fs'
 import {basename,dirname,join} from 'node:path'
@@ -46,6 +47,7 @@ try {
    const saved=(await accountView(await local())).accounts.find(account=>account.id===invited.id)
    assert.ok(saved)
    assert.deepEqual(saved.grants.map(({duty,site,actions})=>({duty,site,actions})),grants)
+   return invited.id
  }
  // This is a legacy compatibility fixture. Platform creation only saves a draft.
  const site=await db.create({collection:'sites',...platform,draft:true,data:{
@@ -71,11 +73,12 @@ try {
  await db.update({collection:'pages',id:landscape.id,...opts,locale:'en',data:{title:'Pilot home',_status:'published',layout:landscape.layout!.map(block=>({
   ...block,heading:'Old homepage inquiry promotion',primaryLabel:'Old request a quote',secondaryLabel:'Original product directory',
  }))}})
- const contact=await db.create({collection:'pages',...opts,locale:'zh',data:{site:site.id,slug:'contact',title:'联系我们（合成）',_status:'published'}})
+ const contact=await db.create({collection:'pages',...opts,locale:'zh',data:{site:site.id,slug:'contact',pageRole:'contact',intakePlacement:'contact',title:'联系我们（合成）',_status:'published'}})
  await db.update({collection:'pages',id:contact.id,...opts,locale:'en',data:{title:'Contact (synthetic)',_status:'published'}})
  const desk:GrantInput={duty:'business',site:site.id,actions:['receive','claim','process']}
- await invite('desk-x1@example.invalid','试点商务经办',[desk])
- await invite('peer-x1@example.invalid','第二位试点经办',[desk])
+ const deskId=await invite('desk-x1@example.invalid','试点商务经办',[desk])
+ const peerId=await invite('peer-x1@example.invalid','第二位试点经办',[desk])
+ assert.notEqual(deskId,peerId)
  execFileSync('python',['tests/t1/make-pdf.py',dir])
  const media=await db.create({collection:'media',...opts,filePath:join(dir,'source.pdf'),data:{site:site.id,alt:'合成核准资料',purpose:'editorial',visibility:'private'} as any})
  const hash=createHash('sha256').update(readFileSync(join(dir,'source.pdf'))).digest('hex')
@@ -105,8 +108,68 @@ try {
     // Only labels are localized. Retain the saved row IDs and both sets of values.
     applications:product.applications!.map(a=>({...a,label:i?'Energy storage':'Graphite electrodes'})),specMatrix:product.specMatrix!.map((r,k)=>({...r,indicator:indicators[k]}))}})
  }
- for(let i=0;i<51;i++)await db.create({collection:'inquiries',data:{site:site.id,category:'inquiry',status:i===0?'new':'resolved',receiptNo:randomBytes(20).toString('hex'),
-   contactName:i===0?'最早一张待办':'已办结合成记录',phone:'00000000000',message:'Synthetic UI queue record'}})
- writeFileSync(join(dir,'session.json'),JSON.stringify({password,siteId:site.id,hash}),{mode:0o600})
+ const products=await db.find({collection:'products',locale:'en',fallbackLocale:false,draft:false,
+   context:{publicSiteScope:site.id},overrideAccess:false,depth:0,
+   where:{and:[{site:{equals:site.id}},{slug:{equals:'pilot-coke'}},{_status:{equals:'published'}}]}})
+ assert.equal(products.totalDocs,1)
+ const coke=products.docs[0]
+ const uses=coke.applications?.filter(a=>a.label==='Graphite electrodes') ?? []
+ assert.equal(uses.length,1)
+ const applicationId=uses[0].id
+ assert.ok(applicationId)
+
+ // Configure only the published contact and selected material through the site's S05 command.
+ const {runBuilderCommand}=await import('../../src/lib/builder/commands')
+ const editorReq=()=>createLocalReq({user:opts.user,fallbackLocale:false},db)
+ const session=await runBuilderCommand(await editorReq(),'GET',['workbench'],null,null)
+ assert.equal(session.status,200)
+ assert.equal(session.body.actorId,String(opts.user.id))
+ const path=['sites',String(site.id),'intake-settings']
+ async function settings(){
+   const result=await runBuilderCommand(await editorReq(),'GET',path,null,session.body.sessionScope)
+   assert.equal(result.status,200)
+   const view=result.body as IntakeSettings & typeof result.body
+   assert.equal(view.siteId,String(site.id))
+   assert.ok(view.configure && view.bilingual && view.selfService)
+   return view
+ }
+ const current=await settings()
+ assert.deepEqual(current.routes,[])
+ const items:IntakeRoute[]=[]
+ for(const locale of ['zh','en'] as const){
+   const en=locale==='en'
+   for(const placement of ['page:'+contact.id,'product:'+coke.id]){
+     const target=current.positions.find(p=>p.locale===locale && p.placement===placement)
+     assert.ok(target && !target.stale && target.kind==='inquiry')
+     assert.ok([deskId,peerId].every(id=>target.recipients.some(user=>user.id===id)))
+     items.push({locale,placement,mode:'open',recipientId:deskId,approved:true,
+       purpose:en?'Respond to synthetic material inquiries':'答复合成材料咨询',
+       reason:en?'Identify the caller, return the call and understand the request.':'用于确认联系人、电话回复和了解需求。',
+       notice:en?'Only the authorized pilot desk may use these details to reply.':'仅限试点授权经办人使用所填信息答复咨询。',
+       noticeVersion:'X1-'+locale+'-'+placement.split(':')[0],retentionDays:7,
+       query:true,paused:'',alternative:'',optional:[]})
+   }
+ }
+ const saved=await runBuilderCommand(await editorReq(),'POST',path,{
+   action:'routes',requestId:randomUUID(),baseRevision:current.revision,basis:current.basis,items,
+ },session.body.sessionScope)
+ assert.equal(saved.status,200)
+ const configured=await settings()
+ assert.equal(configured.revision,current.revision+1)
+ assert.deepEqual(configured.routes,items)
+
+ // Existing unassigned work stays in the native inbox. New visitor submissions use the channel above.
+ let oldestId:number|undefined
+ for(let i=0;i<51;i++){
+   const entry=await db.create({collection:'inquiries',data:{site:site.id,category:'inquiry',status:i===0?'new':'resolved',receiptNo:randomBytes(20).toString('hex'),
+     contactName:i===0?'最早一张待办':'已办结合成记录',phone:'00000000000',message:'Synthetic UI queue record'}})
+   if(i===0)oldestId=entry.id
+ }
+ assert.ok(oldestId)
+ const count=await db.count({collection:'inquiries',user:await signIn('desk-x1@example.invalid'),
+   overrideAccess:false,where:{and:[{site:{equals:site.id}},{category:{equals:'inquiry'}}]}})
+ assert.equal(count.totalDocs,51)
+ writeFileSync(join(dir,'session.json'),JSON.stringify({password,siteId:site.id,hash,deskId,peerId,oldestId,
+   productId:String(coke.id),productUpdatedAt:coke.updatedAt,applicationId}),{mode:0o600})
  console.log('X1_SYNTHETIC_FIXTURE_READY')
 } finally {await db.destroy()}

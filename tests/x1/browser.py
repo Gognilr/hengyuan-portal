@@ -2,7 +2,8 @@
 Records synthetic screenshots only on request; never logs or displays the receipt credential.
 Prereqs: Playwright Python, Chromium (X1_CHROMIUM optional), running Next with tests/x1/fixture.ts.
 """
-import os,sys,json,hashlib,re
+import os,sys,json,hashlib,re,sqlite3,tempfile,uuid
+from contextlib import closing
 from pathlib import Path
 from urllib.parse import parse_qs,urlsplit
 from playwright.sync_api import sync_playwright,expect
@@ -20,6 +21,89 @@ def snap(p,name,mask=None):
  if os.getenv('X1_SCREENSHOTS')=='1': p.screenshot(path=str(out/(name+'.png')),full_page=True,animations='disabled',mask=mask or [],timeout=40000)
 def no_wide(p):
  assert p.evaluate('document.documentElement.scrollWidth <= innerWidth+1'),p.evaluate("""() => ({width:innerWidth,scroll:document.documentElement.scrollWidth,elements:[...document.body.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&!e.closest('nextjs-portal')).slice(0,16).map(e=>[e.tagName,e.className?.baseVal||String(e.className).slice(0,52),Math.round(e.getBoundingClientRect().right)])})""")
+def inquiry(p,lang,kind):
+ en=lang=='en'
+ expect(p.locator('#inquiry')).to_have_count(1)
+ form=p.locator('#inquiry form');expect(form).to_have_count(1)
+ expect(form.get_by_role('textbox')).to_have_count(3)
+ expect(form.get_by_text('Only the authorized pilot desk may use these details to reply.' if en else '仅限试点授权经办人使用所填信息答复咨询。',exact=True)).to_be_visible()
+ expect(form.get_by_text('Retention period · 7 days' if en else '保留期限 · 7 天',exact=True)).to_be_visible()
+ label=('I have read and agree to this notice' if en else '我已阅读并同意以上告知')+f'（X1-{lang}-{kind}）'
+ consent=form.get_by_role('checkbox',name=label,exact=True)
+ expect(consent).not_to_be_checked();assert consent.evaluate('el=>el.required')
+ submit=form.get_by_role('button',name='Submit and get receipt' if en else '提交并获取回执编号',exact=True)
+ expect(submit).to_be_disabled()
+ return form,consent,submit
+
+def stored_selection(rid,receipt):
+ # The desk projects labels, not raw application IDs. Compare only this authorized
+ # synthetic case's stored selection, without exposing it via the native inbox.
+ root=fixture.resolve(strict=True)
+ db=root/'hengyuan-demo.sqlite'
+ if (os.environ.get('PORTAL_PROFILE')!='demo' or root.parent!=Path(tempfile.gettempdir()).resolve()
+     or root.name!=fixture.name or root!=Path(os.environ['PORTAL_DEMO_DIR']).resolve(strict=True)
+     or db.resolve(strict=True)!=db or db.stat().st_nlink!=1
+     or os.environ['DATABASE_URI']!='file:'+str(db)):
+  raise RuntimeError('Expected the private X1 demo database')
+ with closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as conn:
+  rows=conn.execute("""SELECT i.selection FROM inquiries i JOIN intake_cases c
+   ON c.site_id=i.site_id AND c.kind='inquiry' AND c.record_id=i.id
+   WHERE i.site_id=? AND i.id=? AND i.category='inquiry' AND i.receipt_no=?
+   AND c.recipient_id=? AND c.cleared_at IS NULL AND julianday(c.expires_at)>julianday('now')""",
+   (secret['siteId'],rid,receipt.split('.')[0],secret['deskId'])).fetchall()
+ assert len(rows)==1
+ return json.loads(rows[0][0])
+
+def verify_selection(browser,visitor,receipt,sel,use,meta):
+ back=browser.new_context()
+ desk=boot(back)
+ assert back.request.post(base+'/api/users/login',data={'email':'desk-x1@example.invalid','password':secret['password']},timeout=180000).ok
+ me=back.request.get(base+'/api/users/me');assert me.ok and me.json()['user']['id']==secret['deskId']
+ site=str(secret['siteId'])
+ path=base+'/api/builder/v1/sites/'+site+'/intake-desk/inquiry/'
+ assert desk.goto(base+'/admin',wait_until='networkidle').status==200
+ queue=desk.get_by_role('region',name='商务咨询',exact=True)
+ search=queue.get_by_role('searchbox',name='按完整回执编号查询',exact=True)
+ expect(search).to_be_visible()
+ search.focus();desk.keyboard.insert_text(receipt)
+ with desk.expect_response(lambda r:r.url==path+'list' and r.request.method=='POST' and r.request.post_data_json['receipt']==receipt) as lookup:
+  queue.get_by_role('button',name='查回执',exact=True).click()
+ assert lookup.value.status==200
+ listing=lookup.value.json()
+ assert listing['kind']=='intake-list' and listing['siteId']==site and listing['queue']=='inquiry'
+ assert listing['actorId']==str(secret['deskId']) and len(listing['rows'])==1 and not listing['more']
+ row=listing['rows'][0];rid=row['id']
+ assert type(rid) is int and rid>0 and row['state']=='new'
+ assert row['notification']=='sent' and row['reminder'] is True
+ raw=receipt.split('.')[0]
+ assert row['receipt']==raw[:11]+'…'+raw[-6:] and 'Fixture contact' not in json.dumps(row)
+ expect(queue.get_by_text('Fixture contact',exact=True)).to_have_count(0)
+ button=queue.get_by_role('button',name='查看详情',exact=True);expect(button).to_have_count(1)
+ url=path+str(rid)
+ assert visitor.request.get(url).status==401
+ assert back.request.get(url).status==403  # Missing the workbench session binding.
+ assert back.request.get(base+'/api/inquiries/'+str(rid)+'?depth=0').status in (403,404)
+ with desk.expect_response(lambda r:r.url==url and r.request.method=='GET') as opened:
+  button.click()
+ rec=opened.value;assert rec.ok,(rec.status,'authorized detail unavailable')
+ detail=rec.json()
+ assert detail['kind']=='intake-detail' and detail['siteId']==site and detail['queue']=='inquiry'
+ assert detail['actorId']==listing['actorId'] and detail['id']==rid and detail['receipt']==receipt
+ assert detail['query'] is True and detail['claim'] is True
+ fields={f['label']:f['value'] for f in detail['fields']}
+ assert len(fields)==len(detail['fields'])
+ assert fields=={'联系人':'Fixture contact','电话':'00000000000','需求说明':'Synthetic verification only',
+   '提交位置':meta['placement'],'渠道版本':meta['version'],'告知版次':'X1-en-product','提交用途':'Respond to synthetic material inquiries',
+   '意向产品':'Needle coke (fixture) · C-A · C-C','选材快照':'Needle coke (fixture)','所选牌号':'C-A / C-C',
+   '应用':use,'产品版本':secret['productUpdatedAt'],'提交语言':'en'}
+ dialog=desk.get_by_role('dialog',name='来件详情')
+ expect(dialog.get_by_text('Fixture contact',exact=True)).to_be_visible()
+ expect(dialog.get_by_text('C-A / C-C',exact=True)).to_be_visible()
+ saved=stored_selection(rid,receipt)
+ assert str(saved['productId'])==sel['productId'] and saved['gradeCodes']==sel['gradeCodes'] and saved['applicationId']==sel['applicationId'] and saved['applicationLabel']==use and saved['locale']=='en'
+ assert saved['productName']==fields['选材快照'] and saved['productUpdatedAt']==fields['产品版本']
+ assert back.request.get(base+'/api/users/me').ok;back.close();record('authorized business desk received exact canonical product, grade order and application')
+
 def expect_grades(section,en,other_code,other_value):
  table=section.locator('table[data-comparison="2"]')
  expect(table).to_be_visible()
@@ -87,7 +171,7 @@ with sync_playwright() as pw:
   expect(contact).to_have_attribute('href','/sites/hytcl/contact'+q)
   if zoom==100:
    contact.click();expect(p.get_by_role('heading',level=1)).to_have_text('Contact (synthetic)' if en else '联系我们（合成）')
-   expect(p.locator('#inquiry form')).to_have_count(1)
+   inquiry(p,lang,'page')
    p.goto(base+'/sites/hytcl'+q+'#inquiry',wait_until='domcontentloaded')
    expect(contact).to_be_visible()
   record(f'{lang}/{width}/{zoom}: homepage contact replaces promotion; primary product and legacy contact remain')
@@ -114,24 +198,52 @@ with sync_playwright() as pw:
   expect_grades(section,en,'C-C','≤ 8')
   td=p.get_by_role('link',name=re.compile('Download original PDF|下载核准 PDF 原件'))
   expect(td).to_contain_text('SYN-R1');blob=ctx.request.get(base+td.get_attribute('href'));assert blob.ok and hashlib.sha256(blob.body()).hexdigest()==secret['hash']
-  expect(p.get_by_label('Product & Grade of Interest' if en else '意向产品与牌号')).to_have_value(re.compile('C-A.*C-C'));no_wide(p);snap(p,f'{lang}-{width}-{zoom}-detail')
+  form,consent,submit=inquiry(p,lang,'product')
+  expect(p.get_by_role('link',name='Enquire about this selection' if en else '带当前选择询价',exact=True)).to_have_attribute('href','#inquiry')
+  expect(form.get_by_text('Current selection · Needle coke (fixture) · C-A · C-C' if en else '当前选材 · 针状焦（合成） · C-A · C-C',exact=True)).to_be_visible()
+  expect(form.locator('#hy-intake-productInterest')).to_have_count(0)
+  no_wide(p);snap(p,f'{lang}-{width}-{zoom}-detail')
   if en and width==1440:
-   form=p.locator('#inquiry form');form.get_by_role('button',name=re.compile('Submit')).click();assert form.locator(':invalid').count()>0
-   p.get_by_label('Full Name *').fill('Fixture contact');p.get_by_label(re.compile('Phone')).fill('00000000000');p.get_by_label('Technical Requirements / Inquiry Details *').fill('Synthetic verification only')
-   with p.expect_response(lambda r:r.url.endswith('/api/inquiries') and r.request.method=='POST') as tx: form.get_by_role('button',name=re.compile('Submit')).click()
-   assert tx.value.ok,(tx.value.status,tx.value.url)
-   sel=tx.value.request.post_data_json['selection'];assert sel['gradeCodes']==['C-A','C-C'] and sel['applicationId'] and sel['locale']=='en'
+   endpoint=base+'/api/inquiries'
+   posts=[]
+   p.on('request',lambda r:posts.append(r) if r.url==endpoint and r.method=='POST' else None)
+   consent.focus();p.keyboard.press('Space');expect(consent).to_be_checked();expect(submit).to_be_enabled()
+   invalid=form.locator('input:invalid, textarea:invalid')
+   submit.click();assert invalid.count()==3
+   consent.focus();p.keyboard.press('Space');expect(consent).not_to_be_checked()
+   for label,value in [('Contact name *','Fixture contact'),('Phone / mobile *','00000000000'),('Technical requirements or inquiry details *','Synthetic verification only')]:
+    field=form.get_by_label(label,exact=True)
+    assert field.evaluate('el=>el.required && el.validity.valueMissing')
+    field.fill(value)
+   expect(submit).to_be_disabled();assert invalid.count()==1 and not posts
+   consent.focus();p.keyboard.press('Space');expect(consent).to_be_checked();expect(submit).to_be_enabled()
+   assert invalid.count()==0
+   with p.expect_response(lambda r:r.url==endpoint and r.request.method=='POST') as tx: submit.click()
+   assert tx.value.ok and tx.value.status==201 and len(posts)==1,(tx.value.status,tx.value.url)
+   posted=tx.value.request.post_data_json
+   assert posted['siteSlug']=='hytcl' and str(posted['siteId'])==str(secret['siteId']) and posted['category']=='inquiry'
+   assert posted['sourcePage']=='/sites/hytcl/products/pilot-coke' and 'productInterest' not in posted
+   sel=posted['selection'];assert sel['gradeCodes']==['C-A','C-C'] and sel['applicationId'] and sel['locale']=='en'
+   assert sel['productId']==secret['productId'] and sel['applicationId']==selected_use==secret['applicationId']
+   meta=posted['intake']
+   assert meta['placement']=='product:'+sel['productId'] and meta['locale']=='en' and meta['consent'] is True
+   assert re.fullmatch('[0-9a-f]{64}',meta['version'])
+   result=tx.value.json()
+   assert result['ok'] is True and result['category']=='inquiry' and result['query'] is True and result['notification']=='sent'
+   receipt=result['receiptNo'];assert re.fullmatch(r'XJ-\d{8}-[A-F0-9]{32}\.[A-F0-9]{32}',receipt)
+   status=p.locator('#inquiry [role=status]');expect(status).to_be_visible()
+   expect(status.get_by_role('heading',name='Submission received',exact=True)).to_be_visible()
+   assert status.locator('.font-mono').inner_text()==receipt
+   expect(status.get_by_role('link',name='Check progress')).to_have_attribute('href','/sites/hytcl/support?lang=en#track')
+   snap(p,'receipt-redacted',[p.locator('#inquiry .font-mono')])
+   # A fresh valid request key isolates server-side rejection of missing consent from replay checks.
+   key=tx.value.request.headers['idempotency-key']
+   denied=ctx.request.post(endpoint,data={**posted,'intake':{**meta,'consent':False}},
+     headers={'Idempotency-Key':key[:9]+str(uuid.uuid4())})
+   assert denied.status==400 and denied.json()=={'error':'请核对本次填写的内容与告知。'}
+   record('required fields and consent enforced; one real visitor submission returned a trackable receipt')
    if os.getenv('X1_VERIFY_SELECTION')=='1':
-    back=b.new_context();back.route('**/*',lambda r:r.continue_() if r.request.url.startswith((base+'/','data:','blob:')) else r.abort());assert back.request.post(base+'/api/users/login',data={'email':'desk-x1@example.invalid','password':secret['password']},timeout=180000).ok
-    # The path /api/inquiries is deliberately POST-only for public intake, not an admin list API.
-    # Follow the authorized work queue to a specific record rather than querying that path as a list.
-    desk=back.new_page();desk.goto(base+'/admin',wait_until='networkidle',timeout=180000)
-    row=desk.locator('.hy-table tbody tr').filter(has_text='Fixture contact');expect(row).to_have_count(1)
-    authorized_detail=row.locator('a').first.get_attribute('href');rid=authorized_detail.split('/')[-1];assert rid.isdigit()
-    rec=back.request.get(base+'/api/inquiries/'+rid+'?depth=0');assert rec.ok,(rec.status,'authorized detail unavailable')
-    saved=rec.json()['selection'];assert str(saved['productId'])==sel['productId'] and saved['gradeCodes']==sel['gradeCodes'] and saved['applicationId']==sel['applicationId'] and saved['applicationLabel']==use and saved['locale']=='en'
-    assert back.request.get(base+'/api/users/me').ok;back.close();record('authorized business desk received exact canonical product, grade order and application')
-   expect(p.locator('#inquiry [role=status]')).to_be_visible(); snap(p,'receipt-redacted',[p.locator('#inquiry .font-mono')])
+    verify_selection(b,ctx,receipt,sel,use,meta)
   p.get_by_role('link',name=re.compile('Back to filtered materials|返回当前选材结果')).click()
   expect(p.get_by_label('Application' if en else '应用用途',exact=True)).to_have_value(selected_use);expect(kw).to_have_value('C-B')
   p.goto(base+'/sites/hytcl/products/pilot-graphite'+q,wait_until='domcontentloaded')

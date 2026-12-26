@@ -50,7 +50,7 @@ test('G09: archive is year-scoped, readable without art; gaps are not invented i
 
 test('G09: original links are localized and revocable; return points at the same issue and year', () => {
   const original = {
-    id: 30, site: 5, title: 'Source PDF', category: 'journal', languageTag: 'en', file: 41,
+    id: 30, site: 5, title: 'Source PDF', category: 'journal', languageTag: 'en', file: 41, version: 'test',
     originalApproval: { mediaId: 41, revision: 'test', sha256: '1'.repeat(64), issuedAt: '2000-01-01T00:00:00Z' },
   }
   function detail(approved: boolean, path = first.slug, year = '2026') {
@@ -60,9 +60,15 @@ test('G09: original links are localized and revocable; return points at the same
     return render(<IndustryPage lang="en" siteSlug={site.slug} path={path} year={year}
       entry={{ kind: 'journal', data, issue: data.entries[0] }} />)
   }
-  assert.match(detail(true), /href="\/api\/documents\/30\/download\?site=example"/)
-  assert.match(detail(true), /href="\/sites\/example\/journal\?lang=en&amp;year=2026#issue-2026-1"/)
-  assert.doesNotMatch(detail(true), /Wrong language|sha256|mediaId|<h1|Synthetic abstract/)
+  const approved = detail(true)
+  assert.match(approved, /href="\/api\/documents\/30\/download\?site=example&amp;version=test&amp;lang=en".*Source PDF/)
+  assert.match(approved, /href="\/sites\/example\/journal\?lang=en&amp;year=2026#issue-first"/)
+  // The fragment identifies the stable issue slug, even when annual numbering is filled in later.
+  const directory = render(<IndustryPage lang="en" siteSlug={site.slug} path="journal"
+    entry={{ kind: 'journal', data: projectJournal(archive, 'en', { pages: editions, year: '2026' }) }} />)
+  assert.equal(directory.match(/id="issue-first"/g)?.length, 1)
+  assert.match(directory, /id="issue-first"[^>]*><a href="\/sites\/example\/journal\/first\?lang=en&amp;year=2026"/)
+  assert.doesNotMatch(approved, /Wrong language|sha256|mediaId|<h1|Synthetic abstract/)
   assert.doesNotMatch(detail(false), /download|Source PDF/)
   assert.match(detail(false), /No approved file/)
   assert.doesNotMatch(detail(false, first.slug, '2025'), /year=2025/)
@@ -71,14 +77,27 @@ test('G09: original links are localized and revocable; return points at the same
 
 test('G06: neutral directory names, explicit destination languages, no speculative relationship', () => {
   const same = { ...site, id: 6, name: 'Site B', slug: 'other', enabledModules: { bilingual: false } }
-  const data = memberTargets(site, [
+  // A shared V1 directory is not a link grant, even for a listed peer.
+  const ungranted = memberTargets(site, [
     site, same, { ...same, id: 7, slug: 'out-of-group', directoryGroup: 'private' },
     { ...same, id: 8, slug: 'not-listed', listed: false },
   ], 'en')
+  assert.deepEqual(ungranted, [])
+  assert.equal(render(<IndustryPage lang="en" siteSlug={site.slug} path="members"
+    entry={{ kind: 'members', data: ungranted }} />), '')
+
+  // Only the existing ungrouped legacy switcher can project links from sites alone.
+  const source = { ...site, designVersion: 'legacy', directoryGroup: null }
+  const peer = { ...same, designVersion: 'legacy', directoryGroup: null }
+  const data = memberTargets(source, [
+    source, peer, { ...peer, id: 7, slug: 'out-of-group', directoryGroup: 'private' },
+    { ...peer, id: 8, slug: 'not-listed', listed: false }, { ...same, id: 9, slug: 'v1-peer', directoryGroup: null },
+  ], 'en')
+  assert.deepEqual(data.map(row => [row.id, row.href]), [[6, '/sites/other']])
   const html = render(<IndustryPage lang="en" siteSlug={site.slug} path="members" entry={{ kind: 'members', data }} />)
   assert.match(html, /Related websites/)
   assert.match(html, /href="\/sites\/other".*Site B.*中文/)
-  assert.doesNotMatch(html, /out-of-group|not-listed|lang=en|Subsidiary/)
+  assert.doesNotMatch(html, /out-of-group|not-listed|v1-peer|lang=en|Subsidiary/)
   assert.equal(render(<IndustryPage lang="en" siteSlug={site.slug} path="members"
     entry={{ kind: 'members', data: memberTargets(site, [], 'en') }} />), '')
 })

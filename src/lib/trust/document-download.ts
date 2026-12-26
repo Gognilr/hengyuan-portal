@@ -2,7 +2,7 @@ import { createLocalReq, type Payload } from 'payload'
 import { sql } from '@payloadcms/db-sqlite'
 import { resolvePublicSite, moduleEnabled } from '../../access/publicSite'
 import { database, firstRow } from '../builder/store'
-import { approvedDocumentFile, currentDocument, documentProjection, targetLabels, validFormKey } from './document-policy'
+import { approvedDocumentFile, currentDocument, documentProjection, targetLabels, validFormKey, validTargets } from './document-policy'
 import { documentProducts, registeredPdf } from './document-read'
 import { originalResponse, unavailable } from './original-response'
 
@@ -41,9 +41,11 @@ export async function downloadDocument(payload:Payload, query:URLSearchParams, k
   if (!row) return gone()
   if (row.id !== +key || !currentDocument(row,site.id,locale) || !approvedDocumentFile(row) ||
       (version !== null && version !== row.version)) return unavailable()
-  const products = row.applicability?.length ? await documentProducts(payload,site.id,locale) : new Map()
-  if (!targetLabels(row.category,row.applicability,products) || (product !== null &&
-      !row.applicability?.some(t => t.productId === +product && t.formKey === form))) return unavailable()
+  const { applicability } = row
+  if (!validTargets(applicability)) return unavailable()
+  const products = applicability.length ? await documentProducts(payload,site.id,locale) : new Map()
+  if (!targetLabels(row.category,applicability,products) || (product !== null &&
+      !applicability.some(t => t.productId === +product && t.formKey === form))) return unavailable()
   const file = await registeredPdf(req,site.id,row.file)
   if (!file || file.digest !== row.fileDigest) return unavailable()
   // Re-read the live gate after file I/O. A slow disk must not extend the grant.

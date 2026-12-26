@@ -194,8 +194,24 @@ export interface Site {
   primaryLocale?: 'zh' | null;
   listed?: boolean | null;
   directoryGroup?: string | null;
-  brandIdentity?: unknown;
-  filing?: unknown;
+  brandIdentity?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  filing?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   shell?: {
     header?: ('top' | 'overlay' | 'masthead' | 'rail') | null;
     footer?: ('simple' | 'directory') | null;
@@ -329,7 +345,7 @@ export interface Media {
   revision?: number | null;
   fileDigest?: string | null;
   brandBackground?: ('light' | 'dark') | null;
-  category?: ('photo' | 'tds' | 'notice' | 'brand' | 'document') | null;
+  category?: ('photo' | 'tds' | 'document' | 'notice' | 'brand') | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -631,14 +647,30 @@ export interface Page {
             hidden?: boolean | null;
             title: string;
             body?: string | null;
+            imageSlots?:
+              | {
+                  [k: string]: unknown;
+                }
+              | unknown[]
+              | string
+              | number
+              | boolean
+              | null;
             media?: (number | null) | Media;
             mobileMedia?: (number | null) | Media;
-            imageSlots?: { [k: string]: unknown } | unknown[] | string | number | boolean | null;
-            locations?: { [k: string]: unknown } | unknown[] | string | number | boolean | null;
             focalX?: number | null;
             focalY?: number | null;
             mobileFocalX?: number | null;
             mobileFocalY?: number | null;
+            locations?:
+              | {
+                  [k: string]: unknown;
+                }
+              | unknown[]
+              | string
+              | number
+              | boolean
+              | null;
             targetPageId?: (number | null) | Page;
             tone?: ('inherit' | 'light' | 'dark') | null;
             density?: ('inherit' | 'airy' | 'normal' | 'compact') | null;
@@ -692,9 +724,17 @@ export interface Page {
             version: number;
             variant?: ('wide' | 'portrait') | null;
             hidden?: boolean | null;
+            imageSlots?:
+              | {
+                  [k: string]: unknown;
+                }
+              | unknown[]
+              | string
+              | number
+              | boolean
+              | null;
             media?: (number | null) | Media;
             mobileMedia?: (number | null) | Media;
-            imageSlots?: { [k: string]: unknown } | unknown[] | string | number | boolean | null;
             focalX?: number | null;
             focalY?: number | null;
             mobileFocalX?: number | null;
@@ -806,6 +846,9 @@ export interface Product {
   category?: (number | null) | ProductCategory;
   seriesCode: string;
   name: string;
+  /**
+   * 新标识限 1 至 48 位小写字母、数字和单个连接短横线。已有地址请保留原文。
+   */
   slug: string;
   featured?: boolean | null;
   subtitle?: string | null;
@@ -905,24 +948,13 @@ export interface ProductCategory {
   createdAt: string;
 }
 /**
- * 统一托管各公司 TDS 技术数据手册、MSDS 安全说明书、ESG 可持续发展报告、企业画册与合规制度文件。
+ * 在千屿工作室的“资料与文件版本”登记、核准或撤回。已发布版次的原件与适用对象不能覆盖。
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "documents".
  */
 export interface Document {
   id: number;
-  publicationState?: 'pending' | 'approved' | 'withdrawn' | null;
-  accessMode?: 'internal' | 'description' | 'download' | null;
-  revision?: number | null;
-  previousId?: number | null;
-  sourceRef?: string | null;
-  license?: string | null;
-  issuedAt?: string | null;
-  expiresAt?: string | null;
-  withdrawnAt?: string | null;
-  fileDigest?: string | null;
-  applicability?: { productId: number; formKey: string | null }[] | null;
   /**
    * 核准结果由工作室按本版原件登记。请在“资料与文件版本”核对适用对象或撤回此版。
    */
@@ -932,8 +964,27 @@ export interface Document {
     mediaId?: number | null;
     sha256?: string | null;
   };
+  publicationState?: ('pending' | 'approved' | 'withdrawn') | null;
+  accessMode?: ('internal' | 'description' | 'download') | null;
+  revision?: number | null;
+  previousId?: number | null;
+  sourceRef?: string | null;
+  license?: string | null;
+  issuedAt?: string | null;
+  expiresAt?: string | null;
+  withdrawnAt?: string | null;
+  fileDigest?: string | null;
+  applicability?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   site: number | Site;
-  category: 'tds' | 'msds' | 'esg' | 'brochure' | 'journal' | 'compliance' | 'batch';
+  category: 'tds' | 'msds' | 'batch' | 'esg' | 'brochure' | 'journal' | 'compliance';
   docCode: string;
   version?: string | null;
   title: string;
@@ -1129,18 +1180,18 @@ export interface Inquiry {
   createdAt: string;
 }
 /**
- * 集中管理 ISO/IATF/CNAS 体系认证、危化生产许可、发明专利与 500 强荣誉；支持证书编号检索与有效期到期自动预警/隐藏。
+ * 在千屿工作室的“资质与荣誉”维护企业证照、专利和历史荣誉。网站安全证书由运维管理。
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "certificates".
  */
 export interface Certificate {
   id: number;
-  holder?: string | null;
-  publicationState?: 'pending' | 'approved' | 'withdrawn' | null;
   site: number | Site;
   category: 'system' | 'license' | 'patent' | 'honor';
   certCode: string;
+  publicationState?: ('pending' | 'approved' | 'withdrawn') | null;
+  holder?: string | null;
   title: string;
   issuer: string;
   issuedAt?: string | null;
@@ -1261,7 +1312,7 @@ export interface Redirect {
   createdAt: string;
 }
 /**
- * 管理平台超级管理员与各子公司运营人员，支持按公司站点隔离可见范围与维护权限。
+ * 新建账号默认没有站点权限。请在工作台的“账号与授权”中绑定职责、办理交接或撤销权限。
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users".
@@ -1274,7 +1325,6 @@ export interface User {
    * 原站点关系仅用于尚未转换的账号。
    */
   sites?: (number | Site)[] | null;
-  accessPolicy?: unknown;
   department?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -1336,6 +1386,116 @@ export interface BuilderRevision {
   objectId: string;
   revision: number;
   stamp: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "account-policies".
+ */
+export interface AccountPolicy {
+  id: number;
+  userKey: string;
+  policy: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-enterprises".
+ */
+export interface SiteEnterprise {
+  id: number;
+  name: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-ownerships".
+ */
+export interface SiteOwnership {
+  id: number;
+  siteKey: string;
+  enterpriseKey?: string | null;
+  resumeState?: string | null;
+  brandPack?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-preferences".
+ */
+export interface SitePreference {
+  id: number;
+  siteKey: string;
+  terms: string;
+  requestedDomain?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-intents".
+ */
+export interface SiteIntent {
+  id: number;
+  actorRequest: string;
+  grantsHash: string;
+  inputHash: string;
+  expiresAt: string;
+  proposal: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "image-checks".
+ */
+export interface ImageCheck {
+  id: number;
+  digest: string;
+  actorId: string;
+  siteId: string;
+  checkedAt: number;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "workbench-marks".
+ */
+export interface WorkbenchMark {
+  id: number;
+  markKey: string;
+  actorId: string;
+  siteId: string;
+  value: string;
+  changedAt: string;
+  requestId: string;
+  version: number;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-channels".
+ */
+export interface SiteChannel {
+  id: number;
+  channelKey: string;
+  siteId: string;
+  kind: string;
+  ownerKey: string;
+  content: string;
+  version: number;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-footage".
+ */
+export interface SiteFootage {
+  id: number;
+  footageKey: string;
+  siteId: string;
+  locale: string;
+  content: string;
+  version: number;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "certificate-drafts".
+ */
+export interface CertificateDraft {
+  id: number;
+  siteId: number;
+  certificateId: number;
+  content: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1912,14 +2072,14 @@ export interface PagesSelect<T extends boolean = true> {
               hidden?: T;
               title?: T;
               body?: T;
+              imageSlots?: T;
               media?: T;
               mobileMedia?: T;
-              imageSlots?: T;
-              locations?: T;
               focalX?: T;
               focalY?: T;
               mobileFocalX?: T;
               mobileFocalY?: T;
+              locations?: T;
               targetPageId?: T;
               tone?: T;
               density?: T;
@@ -1965,9 +2125,9 @@ export interface PagesSelect<T extends boolean = true> {
               version?: T;
               variant?: T;
               hidden?: T;
+              imageSlots?: T;
               media?: T;
               mobileMedia?: T;
-              imageSlots?: T;
               focalX?: T;
               focalY?: T;
               mobileFocalX?: T;
@@ -2282,6 +2442,14 @@ export interface InquiriesSelect<T extends boolean = true> {
  * via the `definition` "documents_select".
  */
 export interface DocumentsSelect<T extends boolean = true> {
+  originalApproval?:
+    | T
+    | {
+        revision?: T;
+        issuedAt?: T;
+        mediaId?: T;
+        sha256?: T;
+      };
   publicationState?: T;
   accessMode?: T;
   revision?: T;
@@ -2293,14 +2461,6 @@ export interface DocumentsSelect<T extends boolean = true> {
   withdrawnAt?: T;
   fileDigest?: T;
   applicability?: T;
-  originalApproval?:
-    | T
-    | {
-        revision?: T;
-        issuedAt?: T;
-        mediaId?: T;
-        sha256?: T;
-      };
   site?: T;
   category?: T;
   docCode?: T;
@@ -2320,11 +2480,11 @@ export interface DocumentsSelect<T extends boolean = true> {
  * via the `definition` "certificates_select".
  */
 export interface CertificatesSelect<T extends boolean = true> {
-  holder?: T;
-  publicationState?: T;
   site?: T;
   category?: T;
   certCode?: T;
+  publicationState?: T;
+  holder?: T;
   title?: T;
   issuer?: T;
   issuedAt?: T;
@@ -2483,7 +2643,6 @@ export interface UsersSelect<T extends boolean = true> {
   displayName?: T;
   role?: T;
   sites?: T;
-  accessPolicy?: T;
   department?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2540,6 +2699,106 @@ export interface BuilderRevisionsSelect<T extends boolean = true> {
   objectId?: T;
   revision?: T;
   stamp?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "account-policies_select".
+ */
+export interface AccountPoliciesSelect<T extends boolean = true> {
+  userKey?: T;
+  policy?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-enterprises_select".
+ */
+export interface SiteEnterprisesSelect<T extends boolean = true> {
+  name?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-ownerships_select".
+ */
+export interface SiteOwnershipsSelect<T extends boolean = true> {
+  siteKey?: T;
+  enterpriseKey?: T;
+  resumeState?: T;
+  brandPack?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-preferences_select".
+ */
+export interface SitePreferencesSelect<T extends boolean = true> {
+  siteKey?: T;
+  terms?: T;
+  requestedDomain?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-intents_select".
+ */
+export interface SiteIntentsSelect<T extends boolean = true> {
+  actorRequest?: T;
+  grantsHash?: T;
+  inputHash?: T;
+  expiresAt?: T;
+  proposal?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "image-checks_select".
+ */
+export interface ImageChecksSelect<T extends boolean = true> {
+  digest?: T;
+  actorId?: T;
+  siteId?: T;
+  checkedAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "workbench-marks_select".
+ */
+export interface WorkbenchMarksSelect<T extends boolean = true> {
+  markKey?: T;
+  actorId?: T;
+  siteId?: T;
+  value?: T;
+  changedAt?: T;
+  requestId?: T;
+  version?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-channels_select".
+ */
+export interface SiteChannelsSelect<T extends boolean = true> {
+  channelKey?: T;
+  siteId?: T;
+  kind?: T;
+  ownerKey?: T;
+  content?: T;
+  version?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-footage_select".
+ */
+export interface SiteFootageSelect<T extends boolean = true> {
+  footageKey?: T;
+  siteId?: T;
+  locale?: T;
+  content?: T;
+  version?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "certificate-drafts_select".
+ */
+export interface CertificateDraftsSelect<T extends boolean = true> {
+  siteId?: T;
+  certificateId?: T;
+  content?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -2619,117 +2878,4 @@ export interface Auth {
 
 declare module 'payload' {
   export interface GeneratedTypes extends Config {}
-}
-export interface AccountPolicy {
-  id: number;
-  userKey: string;
-  policy: string;
-}
-export interface AccountPoliciesSelect<T extends boolean = true> {
-  userKey?: T;
-  policy?: T;
-}
-export interface SiteEnterprise {
-  id: number;
-  name: string;
-}
-export interface SiteEnterprisesSelect<T extends boolean = true> {
-  name?: T;
-}
-export interface SiteOwnership {
-  id: number;
-  siteKey: string;
-  enterpriseKey?: string | null;
-  resumeState?: string | null;
-  brandPack?: string | null;
-}
-export interface SiteOwnershipsSelect<T extends boolean = true> {
-  siteKey?: T;
-  enterpriseKey?: T;
-  resumeState?: T;
-  brandPack?: T;
-}
-export interface SitePreference {
-  id: number;
-  siteKey: string;
-  terms: string;
-  requestedDomain?: string | null;
-}
-export interface SitePreferencesSelect<T extends boolean = true> {
-  siteKey?: T;
-  terms?: T;
-  requestedDomain?: T;
-}
-export interface SiteIntent {
-  id: number;
-  actorRequest: string;
-  grantsHash: string;
-  inputHash: string;
-  expiresAt: string;
-  proposal: string;
-}
-export interface SiteIntentsSelect<T extends boolean = true> {
-  actorRequest?: T;
-  grantsHash?: T;
-  inputHash?: T;
-  expiresAt?: T;
-  proposal?: T;
-}
-export interface ImageCheck {
-  id: number;
-  digest: string;
-  actorId: string;
-  siteId: string;
-  checkedAt: number;
-}
-export interface ImageChecksSelect<T extends boolean = true> {
-  digest?: T;
-  actorId?: T;
-  siteId?: T;
-  checkedAt?: T;
-}
-export interface SiteChannel {
-  id: number;
-  channelKey: string;
-  siteId: string;
-  kind: string;
-  ownerKey: string;
-  content: string;
-  version: number;
-}
-export interface SiteFootage {
-  id: number;
-  footageKey: string;
-  siteId: string;
-  locale: string;
-  content: string;
-  version: number;
-}
-export type SiteFootageSelect<T extends boolean = true> = {
-  [K in Exclude<keyof SiteFootage, 'id'>]?: T;
-};
-export interface CertificateDraft {
-  id: number;
-  siteId: number;
-  certificateId: number;
-  content: string;
-}
-export type CertificateDraftsSelect<T extends boolean = true> = {
-  [K in Exclude<keyof CertificateDraft, 'id'>]?: T;
-};
-export type SiteChannelsSelect<T extends boolean = true> = {
-  [K in Exclude<keyof SiteChannel, 'id'>]?: T;
-};
-export interface WorkbenchMark {
-  id: number;
-  markKey: string;
-  actorId: string;
-  siteId: string;
-  value: string;
-  changedAt: string;
-  requestId: string;
-  version: number;
-}
-export type WorkbenchMarksSelect<T extends boolean = true> = {
-  [K in Exclude<keyof WorkbenchMark, 'id'>]?: T;
 }

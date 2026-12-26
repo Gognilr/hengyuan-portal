@@ -478,10 +478,10 @@ export async function getSiteDocuments(siteId: string | number, locale: LocaleCo
   if (!policy) return []
   const payload = await getPayload({ config })
   const docs = await publicDocuments(payload,Number(siteId),locale)
-  return docs.filter(({row}) => completeModuleLocale('documents',row)).map(({ row,targets,available }) => ({
+  return docs.filter(({row}) => completeModuleLocale('documents',row)).map(({ row,targets,available,target }) => ({
     id:row.id,title:row.title,summary:row.summary,category:row.category,docCode:row.docCode,languageTag:row.languageTag,
     version:row.version,publishedAt:row.publishedAt,issuedAt:row.issuedAt,expiresAt:row.expiresAt,targets,available,
-    target:row.applicability?.length === 1 ? row.applicability[0] : undefined,
+    target,
   }))
 }
 

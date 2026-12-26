@@ -4,7 +4,7 @@ import { privateMediaDir } from '../../access/mediaStorage'
 import { positiveId } from '../../access/policy'
 import { database, firstRow } from '../builder/store'
 import { addressableProducts } from '../site/product-routes'
-import { approvedDocumentFile, currentDocument, documentProjection, targetLabels, validFormKey,
+import { approvedDocumentFile, currentDocument, documentProjection, targetLabels, validFormKey, validTargets,
   type DocumentLocale, type DocumentProduct } from './document-policy'
 import { readOriginalBytes } from './original-response'
 
@@ -59,19 +59,26 @@ export async function publicDocuments(payload:Payload, siteId:number, locale:Doc
     draft:false, overrideAccess:false, context:{ publicSiteScope:siteId,...documentProjection },
     pagination:false, limit:0, sort:'-publishedAt', where:{ site:{ equals:siteId },
       ...(ids && { id:{ in:ids } }), ...(journal && { category:{ equals:'journal' } }) } })
-  const products = docs.some(row => row.applicability?.length)
+  // Only an explicit empty array can describe an unscoped document.
+  const candidates = docs.flatMap(row => {
+    const { applicability } = row
+    return validTargets(applicability) ? [{ row,applicability }] : []
+  })
+  const products = candidates.some(({applicability}) => applicability.length > 0)
     ? await documentProducts(payload,siteId,locale,transactionID) : new Map<number,DocumentProduct>()
   const result = []
-  for (const row of docs) {
+  for (const { row,applicability } of candidates) {
     if (!currentDocument(row,siteId,locale) || (ids && !ids.includes(row.id))) continue
-    const targets = targetLabels(row.category,row.applicability,products)
+    const targets = targetLabels(row.category,applicability,products)
     if (!targets) continue
     const ready = approvedDocumentFile(row)
     // Keep an approved description when the separately licensed bytes are
     // absent. Neither the picker nor the journal gets a broken original link.
     const file = ready ? await registeredPdf(req,siteId,row.file) : undefined
     const available = !!file && file.digest === row.fileDigest
-    if (currentDocument(row,siteId,locale) && (!journal || available)) result.push({ row,targets,available })
+    if (currentDocument(row,siteId,locale) && (!journal || available)) result.push({
+      row,targets,available,target:applicability.length === 1 ? applicability[0] : undefined,
+    })
   }
   if (!result.length) return []
   // A withdrawal or a disabled site can race a long series of file reads.

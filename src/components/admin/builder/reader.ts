@@ -313,6 +313,6 @@ export async function readHistory(request: BuilderTransport, siteId: string, tar
     Array.isArray(v.unavailable) && v.unavailable.every(text) && Array.isArray(v.fields) &&
     v.fields.every(f => isObject(f) && text(f.label) && text(f.current) && text(f.historical) &&
       (f.group === undefined || text(f.group) && !!f.group.trim()) &&
-      (f.blocked === undefined || text(f.blocked) && !!f.blocked.trim()))))) return malformed()
+      (f.blocked === undefined || text(f.blocked) && !!f.blocked.trim())))) return malformed()
   return versions
 }

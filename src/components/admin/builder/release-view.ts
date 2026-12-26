@@ -22,10 +22,14 @@ export function validLocales(input:unknown):input is Locale[] {
     input.length === new Set(input).size
 }
 function validFields(input:unknown,siteId:string,targets?:PageTarget[]):input is ReleaseField[] {
-  return Array.isArray(input) && input.every(f => isObject(f) && text(f.path) && !!f.path && text(f.label) &&
-    text(f.before) && text(f.after) && (f.locale === 'zh' || f.locale === 'en' || f.locale === 'shared') &&
-    object(f,siteId) && f.path.startsWith('/' + targetKey(f) + '/' + f.locale + '/') &&
-    (!targets || targets.some(t => targetKey(t) === targetKey(f))))
+  return Array.isArray(input) && input.every(f => {
+    if (!isObject(f)) return false
+    const {path,locale} = f
+    return text(path) && !!path && text(f.label) &&
+      text(f.before) && text(f.after) && (locale === 'zh' || locale === 'en' || locale === 'shared') &&
+      object(f,siteId) && path.startsWith('/' + targetKey(f) + '/' + locale + '/') &&
+      (!targets || targets.some(t => targetKey(t) === targetKey(f)))
+  })
 }
 function validChange(input:unknown,siteId:string):input is ReleaseChange {
   if (!isObject(input) || !numericId(input.changeId) || !isRevision(input.version) ||

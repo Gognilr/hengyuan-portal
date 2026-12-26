@@ -45,7 +45,7 @@ export function PageThumbnail({site,className}:{site:WorkbenchSite;className?:st
             transform:'scale(' + width / 1440 + ')',transformOrigin:'top left'}}
           onLoad={event => {
             const frame = event.currentTarget
-            const doc = grant ? readPreviewDocument(frame,{ ...grant,expiresAt:Date.parse(grant.expiresAt),issues:[] })
+            const doc = grant ? readPreviewDocument(frame,{ ...grant,expiresAt:Date.parse(grant.expiresAt) })
               : frame.contentDocument?.querySelector('[data-public-page]')?.ownerDocument
             if (doc) doc.documentElement.style.scrollbarWidth = 'none'
             setState(doc ? 'ready' : 'error')

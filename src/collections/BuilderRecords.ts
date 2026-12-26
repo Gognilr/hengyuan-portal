@@ -29,7 +29,8 @@ export const BuilderRecords = [
   // Company names are display values. Membership is neither a directory
   // grouping nor a grant, and stays out of site content versions.
   record('site-enterprises', [text('name')]),
-  record('site-ownerships', [key('siteKey'), text('enterpriseKey', false), text('resumeState', false)]),
+  record('site-ownerships', [key('siteKey'), text('enterpriseKey', false), text('resumeState', false),
+    text('brandPack', false)]),
   // Editorial guidance and unverified domain requests never enter public site versions.
   record('site-preferences', [key('siteKey'), text('terms'), text('requestedDomain', false)]),
   record('site-intents', [

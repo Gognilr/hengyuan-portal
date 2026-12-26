@@ -451,8 +451,12 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           }
           return { hint: lang + ' · ' + field + (manager ? ' · 工作室暂不支持修改此项' : ' · 请联系站点管理员') }
         }
-        if (/^\/(?:site\/)?(?:theme|brandPrimary|brandAccent|colorMode|shell)\b/.test(path)) {
-          return manager && book.appearance ? { hint: '站点外观', action: '核对外观', open: () => enter({ kind: 'appearance' }) } :
+        if (path === '/site/filing') {
+          return manager ? { hint: '备案与版权', action: '核对备案', open: () => enter({ kind: 'settings', focusPath: path }) } :
+            { hint: '备案与版权 · 请联系站点管理员核对' }
+        }
+        if (/^\/(?:site\/)?(?:theme|brandIdentity|brandPrimary|brandAccent|colorMode|shell)\b/.test(path)) {
+          return manager && book.appearance ? { hint: '站点外观', action: '核对外观', open: () => enter({ kind: 'appearance', focusPath: path }) } :
             { hint: '站点外观 · 请联系站点管理员核对' }
         }
         return { hint: path }
@@ -463,10 +467,13 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         onClose={route.scope === 'appearance' && site.permissions.configure ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />
     }
     if (route.kind === 'settings' && screen.settings) return <SiteManagement {...access} site={site} initial={screen.settings}
-      onBack={dashboard} onReload={() => enter({ kind: 'settings' })}
+      startFiling={route.focusPath === '/site/filing'} onBack={dashboard} onReload={() => enter(route)}
       onTranslate={() => enter({ kind: 'navigation' }, current?.id, 'en')} />
     if (route.kind === 'appearance' || route.kind === 'navigation') return <SiteSettings {...access} {...book} mode={route.kind} focusPath={route.focusPath}
       initialLocale={locale} languages={screen.languages}
+      onFiling={() => enter({ kind: 'settings', focusPath: '/site/filing' })}
+      onProfile={() => enter({ kind: 'settings' })}
+      onImages={site.permissions.upload || site.permissions.edit ? () => enter({ kind: 'images' }) : undefined}
       onBack={back} onPublishAppearance={site.state === 'active' && site.published && site.permissions.publish
         ? () => enter({ kind: 'publish', scope: 'appearance' }) : undefined}
       onRestoreAppearance={site.permissions.restoreAppearance ? () => history({ scope: 'appearance', objectId: site.id }) : undefined} />

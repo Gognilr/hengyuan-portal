@@ -16,6 +16,7 @@ import { projectSiteTranslation } from './site-english-draft'
 import { readPreferences } from './site-preferences'
 import { platformSites } from './site-lifecycle'
 import { positionVersion } from './workbench-marks'
+import { brandEditor } from './brand-identity'
 
 export { editableLayout, editableText } from './editable-layout'
 
@@ -208,6 +209,7 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
     ? {
         colorMode: site.colorMode, brandPrimary: site.brandPrimary, brandAccent: site.brandAccent,
         shell: { ...design.shell, fontPreset: shell.fontPreset ?? 'inherit' },
+        ...await brandEditor(req,site),
       } : undefined
   const siteTranslation = canWriteSite(req.user,siteId,'site') && record(site.enabledModules).bilingual === true
     ? { ...projectSiteTranslation(await documentById(req,'site',siteId,'all'),locale,summary.revision,new Set(paths.keys())),

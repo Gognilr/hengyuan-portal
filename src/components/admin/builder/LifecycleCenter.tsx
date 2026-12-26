@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react'
 import { Building2, Plus, Search } from 'lucide-react'
+import { brandAssets } from '../../../lib/design/brand-assets'
+import { brandKeys } from '../../../lib/design/brand-contract'
 import type { BuilderAccess, BuilderRequest, Enterprise, ManagedSite } from './contracts'
 import { enterpriseLabel, validEnterpriseName } from './starter'
 import { api, failure, isObject, isRevision, issuesOf, numericId, requestKey } from './transport'
@@ -15,8 +17,8 @@ type Props = BuilderAccess & {
   onRefresh: () => void
   onCreate?: (enterpriseId?: string) => void
 }
-type Change = { action: 'enterprise' } | { action: 'pause' | 'resume' | 'transfer'; site: ManagedSite }
-const actions = { enterprise: '新增企业', transfer: '转交归属', pause: '暂停访问', resume: '恢复站点' }
+type Change = { action: 'enterprise' } | { action: 'pause' | 'resume' | 'transfer' | 'brand'; site: ManagedSite }
+const actions = { enterprise: '新增企业', transfer: '转交归属', pause: '暂停访问', resume: '恢复站点', brand: '指定品牌原件' }
 const states = { active: '已开放', staging: '筹备中', paused: '已暂停' }
 const pageSize = 12
 
@@ -71,6 +73,9 @@ export function LifecycleCenter(props: Props) {
           <div className={q.state} data-state={site.state}>{states[site.state]}</div>
           <span>v{site.revision}</span>
           <div className={s.row}>
+            {site.brandPack !== undefined && <button type="button" onClick={() => setChange({ action:'brand', site })}>
+              {site.brandPack ? brandAssets[site.brandPack].label + ' · 原件' : actions.brand}
+            </button>}
             <button type="button" disabled={!enterprises.some(row => row.id !== site.enterpriseId)}
               onClick={() => setChange({ action: 'transfer', site })}>转交归属</button>
             <button type="button" onClick={() => setChange({ action: site.state === 'paused' ? 'resume' : 'pause', site })}>
@@ -96,14 +101,15 @@ function ChangeDialog(props: Props & { change: Change; enterprises: Enterprise[]
   const { change, enterprises, close, onRefresh } = props
   const { busy, run, denied } = useOperation(props)
   const [name, setName] = useState('')
-  const [target, setTarget] = useState('')
+  const [target, setTarget] = useState(change.action === 'brand' ? change.site.brandPack ?? '' : '')
   const [problem, setProblem] = useState('')
   const [retry, setRetry] = useState<BuilderRequest>()
   const [refresh, setRefresh] = useState(false)
   const [created, setCreated] = useState('')
   const site = change.action !== 'enterprise' ? change.site : undefined
   const current = enterprises.find(row => row.id === site?.enterpriseId)
-  const allowed = site ? change.action !== 'transfer' || enterprises.some(row => row.id === target && row.id !== site.enterpriseId)
+  const allowed = site ? change.action === 'brand' ? (target || null) !== site.brandPack :
+    change.action !== 'transfer' || enterprises.some(row => row.id === target && row.id !== site.enterpriseId)
     : validEnterpriseName(name)
   const done = retry || refresh || created ? onRefresh : close
   async function confirm() {
@@ -111,6 +117,7 @@ function ChangeDialog(props: Props & { change: Change; enterprises: Enterprise[]
     const command: BuilderRequest = retry ?? (site ? {
       method: 'POST', path: api + '/sites/' + site.id + '/lifecycle',
       body: { requestId: requestKey(), action: change.action, baseRevision: site.revision,
+        ...(change.action === 'brand' ? { brandPack: target || null } : {}),
         ...(change.action === 'transfer' ? { enterpriseId: target } : {}) },
     } : { method: 'POST', path: api + '/enterprises', body: { requestId: requestKey(), name: name.trim() } })
     setProblem('')
@@ -143,7 +150,15 @@ function ChangeDialog(props: Props & { change: Change; enterprises: Enterprise[]
         {site ? <>
           <strong>{site.name} · 站点编号 {site.id} · v{site.revision}</strong>
           <small>{site.slug ? '/sites/' + site.slug : '尚未配置路径'} · {current ? enterpriseLabel(current) : '尚未归属企业'}</small>
-          {change.action === 'transfer' ? <>
+          {change.action === 'brand' ? <>
+            <label>本站可用的品牌原件
+              <select value={target} onChange={e => setTarget(e.target.value)}>
+                <option value="">不使用预置原件</option>
+                {brandKeys.map(key => <option key={key} value={key}>{brandAssets[key].label} · {brandAssets[key].version}</option>)}
+              </select>
+            </label>
+            <Notice>仅指定本站可以选用的母版。撤回或改换后，旧标志立即回落为本站简称。新标志在品牌与页眉页脚中选择并发布。</Notice>
+          </> : change.action === 'transfer' ? <>
             <label>转交给
               <select value={target} onChange={e => setTarget(e.target.value)}>
                 <option value="">选择接收企业</option>
@@ -151,7 +166,7 @@ function ChangeDialog(props: Props & { change: Change; enterprises: Enterprise[]
                   <option key={row.id} value={row.id}>{enterpriseLabel(row)}</option>)}
               </select>
             </label>
-            <Notice>仅更改站点归属，站点编号与路径保留。请按企业编号核对同名企业。</Notice>
+            <Notice>保留站点编号与路径。转交后原标志和备案需重新核对，请按企业编号核对同名企业。</Notice>
           </> : change.action === 'pause' ?
             <Notice tone="warning">暂停后访客无法打开网站。保留原路径、草稿和已发版本。</Notice> :
             <Notice>已发布的网站恢复原已发版本，未首发的网站回到筹备中。草稿不会公开。</Notice>}

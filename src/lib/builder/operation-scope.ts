@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { isBrandIdentity } from '../design/brand-contract'
 
 // Server-only. Both snapshots are trusted Payload reads of the SAME site, depth:0,
 // locale:'all', fallbackLocale:false. This is a scope guard, not access control.
@@ -8,7 +9,7 @@ type Difference = { path: string; before: unknown; after: unknown }
 type Patch = { changes: Record<string, unknown>; diff: Difference[] }
 
 export const appearanceKeys: readonly string[] = Object.freeze([
-  'theme', 'themeVersion', 'colorMode', 'brandPrimary', 'brandAccent', 'shell',
+  'theme', 'themeVersion', 'colorMode', 'brandPrimary', 'brandAccent', 'shell', 'brandIdentity',
 ])
 const metadata = new Set(['createdAt', 'updatedAt', '_status', '_version'])
 const shellKeys = new Set(['header', 'footer', 'density', 'fontPreset'])
@@ -24,6 +25,7 @@ function shellValue(value: unknown) {
 }
 
 function visualField(key: string, value: unknown) {
+  if (key === 'brandIdentity') return value == null || isBrandIdentity(value)
   if (key === 'shell') return shellValue(value)
   if (key === 'themeVersion') return value == null || (Number.isSafeInteger(value) && Number(value) > 0)
   return value == null || typeof value === 'string'

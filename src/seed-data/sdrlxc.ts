@@ -24,8 +24,6 @@ export const sdrlxcSeed = {
       },
       footer: {
         copyright: '© 2026 瑞来新材料（山东）有限公司 版权所有',
-        icp: '鲁ICP备2022036802号-1',
-        policeRecord: '鲁公网安备 37142402000199号',
       },
       navigation: [
         {
@@ -91,8 +89,6 @@ export const sdrlxcSeed = {
       },
       footer: {
         copyright: '© 2026 Ruilai New Materials (Shandong) Co., Ltd. All Rights Reserved.',
-        icp: 'Lu ICP 2022036802-1',
-        policeRecord: 'Public Security Record 37142402000199',
       },
       navigation: [
         {

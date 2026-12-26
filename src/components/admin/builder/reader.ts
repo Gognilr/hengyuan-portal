@@ -5,6 +5,7 @@ import { readablePageSlug, readableSegment } from '../../../lib/site/routes'
 import { openPublicationJournal, publicationSiteIds, type PublicationJournal } from './publication-journal'
 import { taskKeys, type TaskKey } from '../../../lib/builder/workbench-contract'
 import type { Appearance, NavItem } from './SiteSettings'
+import { isBrandIdentity, isBrandKey, isBrandReview } from '../../../lib/design/brand-contract'
 import { pairLanguages, siteTranslation, type SiteLanguages, type SiteTranslation } from './site-translation'
 import { validReview } from '../../../lib/builder/settings-contract'
 import { validFeatureProjection } from '../../../lib/builder/feature-contract'
@@ -83,6 +84,7 @@ export async function readManagement(request: BuilderTransport, signal: AbortSig
   if (!Array.isArray(managedSites) || !managedSites.every((row): row is ManagedSite =>
     isObject(row) && numericId(row.id) && text(row.name) && text(row.slug) &&
     (row.enterpriseId === null || numericId(row.enterpriseId) && ids.has(row.enterpriseId)) &&
+    (row.brandPack == null || isBrandKey(row.brandPack)) &&
     isRevision(row.revision) && oneOf(row.state, 'staging', 'active', 'paused')) || !uniqueIds(managedSites)) return malformed()
   return { enterprises, managedSites }
 }
@@ -138,6 +140,8 @@ function isPage(p: unknown): p is PageSummary {
 
 function isAppearance(a: unknown): a is Appearance {
   return isObject(a) && oneOf(a.colorMode, 'custom', 'inherit') && isObject(a.shell) &&
+    (a.brandIdentity == null || isBrandIdentity(a.brandIdentity)) &&
+    (a.brandReview === undefined || isBrandReview(a.brandReview)) &&
     (a.brandPrimary == null || text(a.brandPrimary)) && (a.brandAccent == null || text(a.brandAccent)) &&
     oneOf(a.shell.header, 'top','overlay','masthead','rail') && oneOf(a.shell.footer, 'simple','directory') &&
     oneOf(a.shell.fontPreset, 'inherit','sans','editorial') && oneOf(a.shell.density, 'normal','airy','compact')

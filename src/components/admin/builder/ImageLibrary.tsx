@@ -47,6 +47,7 @@ function safeSource(src: unknown, type: MediaChoice['mimeType']) {
 
 function hasInfo(value: Record<string, unknown>) {
   return isRevision(value.id) && isRevision(value.revision) && typeof value.label === 'string' && !!value.label.trim() &&
+    (value.brandBackground === undefined || value.brandBackground === 'light' || value.brandBackground === 'dark') &&
     typeof value.alt === 'string' && value.alt.length <= 160 &&
     typeof value.source === 'string' && value.source.length <= 300 &&
     typeof value.license === 'string' && value.license.length <= 300 &&
@@ -80,7 +81,8 @@ export function readImagePage(body: unknown, siteId: string, locale: Locale, exp
         const item = images.find(image => image.id === row.id)
         return !item ? row.status !== 'active' : row.status === 'active' &&
           row.revision === item.revision && row.expiresAt === item.expiresAt && row.label === item.label &&
-          row.alt === item.alt && row.source === item.source && row.license === item.license
+          row.alt === item.alt && row.source === item.source && row.license === item.license &&
+          row.brandBackground === item.brandBackground
       })) return
     return { images, managed, page: expected, nextPage: body.nextPage }
   }

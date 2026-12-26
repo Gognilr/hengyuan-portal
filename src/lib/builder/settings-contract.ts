@@ -1,4 +1,6 @@
 import { completeModules, moduleCatalog, moduleKeys, type Switches } from '../site/module-catalog'
+import { filingKeys, filingLabels, filingValue, validFiling, validFilingContext,
+  type Filing, type FilingContext } from './filing-contract'
 
 export type Term = { zh: string; en: string }
 export type Preferences = { terms: Term[]; requestedDomain: string | null }
@@ -15,14 +17,13 @@ export const profileFields = {
   'contact.address': ['联系地址', 240, true],
   'contact.workHours': ['服务时间', 120, true],
   'footer.copyright': ['版权声明', 240, true],
-  'footer.icp': ['ICP备案号', 80, false],
-  'footer.policeRecord': ['公安网备号', 80, false],
 } as const
 export type ProfileKey = keyof typeof profileFields
 export const profileKeys = Object.keys(profileFields) as ProfileKey[]
 export type Profile = Partial<Record<ProfileKey, string>>
 export type Settings = {
   profile: { zh: Profile; en: Profile }
+  filing: Filing
   modules: Switches
   catalogMode: 'standard' | 'compare'
 }
@@ -32,6 +33,7 @@ export type SiteReview = {
   current: Settings | null
   draft: Settings
   domain: string | null
+  filingContext: FilingContext
   preferences: Preferences
   blockers: string[]
   dependencies: Partial<Record<keyof Switches, number>>
@@ -56,13 +58,17 @@ export function settingDifferences(from: Settings, to: Settings) {
     if (before !== after) rows.push({ path: locale + '.' + key, before, after,
       label: (profileFields[key][2] ? (locale === 'zh' ? '中文' : '英文') : '共用') + ' · ' + profileFields[key][0] })
   }
+  for (const key of filingKeys) {
+    const before = filingValue(from.filing,key), after = filingValue(to.filing,key)
+    if (before !== after) rows.push({ path: 'filing.' + key, label: filingLabels[key], before, after })
+  }
   return rows
 }
 
 const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 const positive = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
 function settings(x: unknown): x is Settings {
-  if (!object(x) || !completeModules(x.modules) || !object(x.profile) ||
+  if (!object(x) || !completeModules(x.modules) || !object(x.profile) || !validFiling(x.filing) ||
       !(x.catalogMode === 'standard' || (x.catalogMode === 'compare' && x.modules.products))) return false
   for (const locale of ['zh','en'] as const) {
     const row = x.profile[locale]
@@ -72,7 +78,7 @@ function settings(x: unknown): x is Settings {
 }
 
 export function validReview(x: unknown, siteId: string): x is SiteReview {
-  if (!object(x) || x.siteId !== siteId || !positive(x.revision) || !settings(x.draft) ||
+  if (!object(x) || x.siteId !== siteId || !positive(x.revision) || !settings(x.draft) || !validFilingContext(x.filingContext) ||
       (x.current !== null && !settings(x.current)) || !object(x.preferences) || !object(x.dependencies)) return false
   const { terms, requestedDomain } = x.preferences
   const bilingual = x.draft.modules.bilingual || !!x.current?.modules.bilingual

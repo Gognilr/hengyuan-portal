@@ -6,7 +6,7 @@
 }
 .hyp-portal .hyr-section + .hyr-section { padding-block-start: 0; }
 .hyp-portal .hyr-copy > * + * { margin-block-start: var(--hyp-rhythm); }
-.hyp-portal .hyr-copy > p { max-inline-size: 40em; }
+.hyp-portal .hyr-copy > p { max-inline-size: var(--hy-reading); line-height: var(--hy-body-leading); }
 .hyp-portal .hyr-number {
   font-family: var(--hyp-mono);
   font-size: 1rem;
@@ -22,7 +22,7 @@
   scroll-margin-block: 7rem 1.5rem;
 }
 .hyp-portal .hyr-section :is(a, button, select, summary):focus-visible {
-  outline: 3px solid var(--hy-ink);
+  outline: 3px solid var(--hy-focus, var(--hy-ink));
   outline-offset: 3px;
 }
 .hyp-portal .hyr-section :is(a, button, summary):active {
@@ -160,8 +160,6 @@
   padding-block: 16px;
 }
 .hyp-portal .hyr-diff p { margin-block: 0 16px; }
-.hyp-portal .hyr-grade-form label { min-inline-size: 0; }
-.hyp-portal .hyr-grade-form select { min-inline-size: 0; max-inline-size: 100%; }
 .hyp-portal .hyr-notice dl {
   margin-block: 24px;
   display: grid;
@@ -172,7 +170,7 @@
 .hyp-portal .hyr-notice dd { margin-block-start: 8px; font-weight: 650; }
 
 /* An editorial route and its index, in natural reading order, not a player. */
-.hyp-portal .hyr-route-index h2 { font: 650 var(--hyp-index)/1.5 var(--hy-heading); }
+.hyp-portal .hyr-route-index h2 { font-size: var(--hy-h2); }
 .hyp-portal .hyr-route-index ol { margin-block-start: 16px; border-block-end: 1px solid var(--hyp-line); }
 .hyp-portal .hyr-route-index a {
   display: flex;

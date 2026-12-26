@@ -17,7 +17,7 @@ import {
   getSiteProducts,
   parseLocale,
 } from '@/lib/portal-data'
-import { getThemeTokens, resolveSiteHref } from '@/lib/themes'
+import { getThemeTokens, heroImage, resolveSiteHref } from '@/lib/themes'
 import { SiteHeader } from '@/components/SiteHeader'
 import { MaterialHome } from '@/components/pilot/MaterialHome'
 import { BlockRenderer } from '@/components/BlockRenderer'
@@ -92,7 +92,9 @@ export default async function SiteHomePage({
   const contactLabel = lang === 'en' ? 'Contact us' : '联系我们'
   const contactHref = contactPage ? '/contact' : '#inquiry'
   const layoutBlocks = homepageContactBlocks(homePage?.layout || [], contactHref, contactLabel)
-  const hasHeroSlider = layoutBlocks.some((b: any) => b.blockType === 'heroSlider')
+  const opening = layoutBlocks[0]
+  const imageLead = opening ? opening.blockType === 'heroSlider' && Array.isArray(opening.slides) && !!heroImage(opening.slides[0]) :
+    !!site.coverImageUrl
 
   return (
     <div
@@ -103,7 +105,7 @@ export default async function SiteHomePage({
       }}
     >
       <LivePreviewListener enabled={Boolean(preview)} />
-      <SiteHeader site={site} allSites={siteSwitches(site, allSites)} lang={lang} overlayHero={usesComparison(site) && mods.products !== false ? false : hasHeroSlider} />
+      <SiteHeader site={site} allSites={siteSwitches(site, allSites)} lang={lang} overlayHero={usesComparison(site) && mods.products !== false ? false : imageLead} />
 
       <main>
         {usesComparison(site) && mods.products !== false ? (
@@ -120,11 +122,11 @@ export default async function SiteHomePage({
           />
         ) : (
           <section className="relative h-[85vh] min-h-[600px] flex items-end bg-[#080D17] text-white">
-            <img
-              src={site.coverImageUrl || '/images/hero-group-hq.jpg'}
-              alt={site.name}
+            {site.coverImageUrl && <img
+              src={site.coverImageUrl}
+              alt=""
               className="absolute inset-0 h-full w-full object-cover"
-            />
+            />}
             <div className="absolute inset-0 bg-gradient-to-r from-[#080D17]/90 via-[#080D17]/65 to-transparent" />
             <div className="relative z-10 mx-auto w-full max-w-[1440px] px-6 pb-20 lg:px-10">
               <div className="text-[12px] font-semibold uppercase tracking-[0.2em] text-slate-300 mb-4">

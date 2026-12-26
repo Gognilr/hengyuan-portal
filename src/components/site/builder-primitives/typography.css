@@ -1,0 +1,62 @@
+/* P05 shared by public frames, legacy pages and the materials workbench.
+   Directory rows use the index scale. A document section always uses H2. */
+:root {
+  --hy-sans: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --hy-heading: var(--hy-sans);
+  --hy-h1: clamp(2.125rem, 9vw, 2.75rem);
+  --hy-h2: clamp(1.625rem, 7vw, 2rem);
+  --hy-index: clamp(1.25rem, 2.2vw, 2rem);
+  --hy-body-size: 1rem;
+  --hy-body-leading: 1.8;
+  --hy-reading: 40em;
+}
+@media (min-width: 768px) {
+  :root {
+    --hy-h1: 3.5rem;
+    --hy-h2: 2.25rem;
+  }
+}
+@media (min-width: 1200px) {
+  :root {
+    --hy-h1: clamp(4rem, 5vw, 5.5rem);
+    --hy-h2: clamp(2.25rem, 3vw, 3.25rem);
+    --hy-body-size: 1.125rem;
+  }
+}
+
+.hyb-subpage, .hyp-product-section, .hyp-news {
+  font: var(--hy-body-size)/var(--hy-body-leading) var(--hy-sans);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.hyb-subpage h1, .hyp-product-section h2 {
+  font-family: var(--hy-heading);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.hyb-subpage h1 { font-size: var(--hy-h1); }
+.hyp-product-section h2 { font-size: var(--hy-h2); }
+.hyb-subpage p, .hyp-product-section p { max-inline-size: var(--hy-reading); }
+@media (max-width: 767px) {
+  .hyb-subpage-copy, .hyp-product-section > div { padding-inline: var(--hy-gutter, 20px); }
+}
+@media (max-width: 359px) {
+  .hyb-subpage, .hyp-product-section, .hyp-news { --hy-gutter: 16px; }
+}
+
+/* These legacy detail paths can render without a public frame. */
+.hyb-subpage nav a { display: inline-flex; align-items: center; }
+:is(.hyb-subpage, .hyp-product-section, .hyp-news) :is(a, button) {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  scroll-margin-block: max(104px, 6.5rem) 20px;
+}
+:is(.hyb-subpage, .hyp-product-section, .hyp-news) :is(a, button):focus-visible {
+  outline: 3px solid var(--hy-focus, var(--hy-ink, currentColor));
+  outline-offset: 3px;
+}
+.hyp-product-section button:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+@media (forced-colors: active) {
+  :is(.hyb-subpage, .hyp-product-section, .hyp-news) :is(a, button):focus-visible { outline-color: Highlight; }
+}

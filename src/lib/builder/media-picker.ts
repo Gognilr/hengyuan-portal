@@ -16,7 +16,7 @@ import {
 export const siteImageSelect = {
   id: true, site: true, visibility: true, purpose: true, category: true, filename: true,
   mimeType: true, alt: true, filesize: true, width: true, height: true, source: true, license: true,
-  expiresAt: true, authorized: true, revision: true, fileDigest: true,
+  expiresAt: true, authorized: true, revision: true, fileDigest: true, brandBackground: true,
 } as const
 const limit = 20
 const maxPage = 10_000
@@ -39,6 +39,7 @@ type ImageDetails = Readonly<{
   license: string
   expiresAt: string | null
   revision: number
+  brandBackground?: 'light' | 'dark'
 }>
 
 export type ManagedSiteImage = ImageDetails & Readonly<{
@@ -68,6 +69,8 @@ function details(file: FileRow, siteId: string, lang: Language): ImageDetails | 
     source: typeof file.source === 'string' ? file.source : '',
     license: typeof file.license === 'string' ? file.license : '',
     expiresAt: isoExpiry(file.expiresAt) ? file.expiresAt : null, revision: file.revision,
+    ...(file.brandBackground === 'light' || file.brandBackground === 'dark'
+      ? { brandBackground: file.brandBackground } : {}),
   }
 }
 

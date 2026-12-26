@@ -1,6 +1,12 @@
 import { cache } from 'react'
 import { directoryVisible, isLegacySite } from './builder/legacy'
 import { hasVisiblePublicationText } from './builder/publication-language'
+import { brandProjection, photoProjection } from './builder/editorial-image'
+import { publicBrand } from './builder/brand-identity'
+import { publicFiling, previewFiling } from './builder/filing'
+import { publicCopyright } from './builder/filing-contract'
+import { availableSiteImage, siteImageCandidate, siteImageSelect } from './builder/media-picker'
+import { privateMediaDir } from '../access/mediaStorage'
 import { legacySwitch } from './site/operation-lists'
 import { englishDirectory, publicDirectory } from './site/directory-language'
 import { completeModuleLocale } from './site/module-locale'
@@ -110,6 +116,7 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
   }
   const readSite = (strict: boolean) => payload.find({
     collection: 'sites',
+    context:brandProjection,
     locale,
     ...(strict ? { fallbackLocale: false as const } : {}),
     draft: Boolean(preview),
@@ -143,20 +150,24 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
     })
       .map(n => ({...n, ...(Array.isArray(n.children) ? { children: links(n.children) } : {})}))
   }
-  let logo: unknown = site.logo
+  let logo: unknown = null
   if (site.designVersion !== 'v1' && site.logo != null) {
-    // The old header expects an object and would otherwise display a sample
-    // picture for a numeric ID. Expose only the URL of a permitted public logo.
+    // A historical ID alone is not a licence. Use only an original explicitly
+    // authorized for this site's mark on a specified background.
     const id = typeof site.logo === 'object' ? site.logo.id : site.logo
     const {docs} = await payload.find({collection:'media',overrideAccess:false,depth:0,limit:1,
-      context:{publicSiteScope:site.id},where:{id:{equals:id}},
-      select:{site:true,category:true,filename:true,purpose:true,visibility:true,mimeType:true}})
-    const file = docs[0]
-    logo = file?.filename && !/[/\\]/.test(file.filename) && (file.site==null || file.site===site.id) &&
-      file.purpose==='editorial' && file.visibility==='public' && !['notice','tds'].includes(String(file.category))
-      ? {url:'/api/media/file/'+encodeURIComponent(file.filename)} : null
+      context:{...photoProjection,publicSiteScope:site.id},where:{id:{equals:id}},select:siteImageSelect})
+    const candidate = docs[0] && siteImageCandidate(docs[0],String(site.id),locale)
+    if (candidate?.choice.brandBackground) {
+      const image = await availableSiteImage(privateMediaDir(),candidate).catch(() => undefined)
+      if (image) logo = {url:image.src,background:image.brandBackground}
+    }
   }
-  return { ...site, logo, enabledModules, navigation: links(site.navigation ?? []) }
+  const identity = site.designVersion === 'v1' ? await publicBrand(payload,{ ...site }) : undefined
+  const registration = preview ? await previewFiling(payload,site) : { filing:await publicFiling(payload,site), pending:false }
+  const { brandIdentity: _privateIdentity, filing: _review, footer, ...publicSite } = site
+  return { ...publicSite, logo, identity, footer:{ copyright:publicCopyright(footer?.copyright) },
+    registration:registration.filing, filingPending:registration.pending, enabledModules, navigation:links(site.navigation ?? []) }
 })
 
 export const getSitePage = cache(async function getSitePage(

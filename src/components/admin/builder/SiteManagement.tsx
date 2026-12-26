@@ -5,6 +5,8 @@ import { Building2, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react'
 import { businessKeys, moduleCatalog, moduleImpacts, moduleKeys } from '../../../lib/site/module-catalog'
 import { editableKeys, profileFields, settingDifferences, validReview,
   type SiteReview, type ProfileKey, type Settings, type Term } from '../../../lib/builder/settings-contract'
+import { filingInputs } from '../../../lib/builder/filing-contract'
+import { FilingEditor } from './FilingEditor'
 import { language, type BuilderAccess, type BuilderRequest, type Issue, type Locale, type SiteContext } from './contracts'
 import { same } from './merge'
 import { api, failure, isObject, issuesOf, numericId, requestKey, savedRevision } from './transport'
@@ -15,12 +17,14 @@ import a from './management.module.css'
 type Props = BuilderAccess & {
   site: SiteContext
   initial: SiteReview
+  startFiling?: boolean
   onBack: () => void
   onReload: () => void
   onTranslate: () => void
 }
-type Panel = 'profile' | 'modules' | 'language' | 'terms' | 'domain'
-const titles = { profile: '网站基本信息', modules: '站点模块', language: '语言与术语', terms: '本站术语', domain: '域名申请' }
+type Panel = 'profile' | 'modules' | 'language' | 'terms' | 'domain' | 'filing' | 'copyright'
+const titles = { profile: '网站基本信息', modules: '站点模块', language: '语言与术语', terms: '本站术语',
+  domain: '域名申请', filing: '备案与版权', copyright: '版权主体与声明' }
 const states = { staging: '筹备中', active: '已启用', paused: '暂停访问' }
 type Confirm = 'save' | 'publish' | 'leave' | 'reload'
 type Attempt = { command: BuilderRequest; publish: boolean }
@@ -39,7 +43,7 @@ export function SiteManagement(props: Props) {
   const [draft,setDraft] = useState(initial.draft)
   const [terms,setTerms] = useState(initial.preferences.terms)
   const [domain,setDomain] = useState(initial.preferences.requestedDomain ?? '')
-  const [panel,setPanel] = useState<Panel>('profile')
+  const [panel,setPanel] = useState<Panel>(props.startFiling ? 'filing' : 'profile')
   const [locale,setLocale] = useState<Locale>('zh')
   const [selected,setSelected] = useState<keyof Settings['modules']>('products')
   const [confirm,setConfirm] = useState<Confirm>()
@@ -61,8 +65,11 @@ export function SiteManagement(props: Props) {
     !!pending.length && !base.blockers.length
   const impacts = moduleImpacts(base.draft.modules,draft.modules)
   const savedImpacts = base.current ? moduleImpacts(base.current.modules,base.draft.modules) : []
+  const filingChange = pending.some(item => item.path.startsWith('filing.') || item.path.endsWith('footer.copyright'))
   const title = panel === 'terms' ? '保存术语' : panel === 'domain' ?
-    (domain.trim() ? '记录域名申请' : '撤销域名申请') : '保存草稿'
+    (domain.trim() ? '记录域名申请' : '撤销域名申请') :
+    panel === 'filing' && dirty && draft.filing.state === 'reviewed' ? '复核并保存草稿' :
+    panel === 'filing' && dirty && draft.filing.state === 'withdrawn' ? '保存撤回草稿' : '保存草稿'
   useLeaveWarning(!denied && (dirty || !!attempt))
   if (denied || !site.permissions.configure || initial.siteId !== site.id) return <NoAccess />
 
@@ -92,7 +99,12 @@ export function SiteManagement(props: Props) {
   function payload() {
     if (preferences) return { section: 'preferences', changes: panel === 'terms' ?
       { terms } : { requestedDomain:domain.trim() || null } }
-    if (panel === 'profile') {
+    if (panel === 'filing') {
+      if (draft.filing.state === 'withdrawn') return { section:'filing',changes:{ action:'withdraw' } }
+      const data = Object.fromEntries(filingInputs.map(key => [key,draft.filing[key]]))
+      return { section:'filing',changes:{ action:draft.filing.state === 'reviewed' ? 'review' : 'draft',data } }
+    }
+    if (panel === 'profile' || panel === 'copyright') {
       const changes = Object.fromEntries(editableKeys(locale).filter(key =>
         draft.profile[locale][key] !== base.draft.profile[locale][key]).map(key => [key,draft.profile[locale][key]]))
       return { section:'profile', locale, changes }
@@ -143,7 +155,8 @@ export function SiteManagement(props: Props) {
     }
   }
 
-  const primaryPanel = panel === 'terms' ? 'language' : panel === 'domain' ? 'profile' : panel
+  const primaryPanel = panel === 'terms' ? 'language' : panel === 'domain' ? 'profile' :
+    panel === 'copyright' ? 'filing' : panel
   return <section className={s.studio + ' ' + a.shell} aria-label="站点设置">
     <div className={a.inner}>
       <div className={s.split}>
@@ -157,7 +170,7 @@ export function SiteManagement(props: Props) {
       </div>
       <div className={s.split}>
         <div className={a.tabs} role="group" aria-label="站点设置栏目">
-          {(['profile','modules','language'] as const).map(key => <button type="button" key={key}
+          {(['profile','modules','language','filing'] as const).map(key => <button type="button" key={key}
             aria-pressed={primaryPanel === key} disabled={disabled} onClick={() => choose(key)}>{titles[key]}</button>)}
         </div>
         <span className={a.scope}><ShieldCheck size={16} />当前操作仅限{base.draft.profile.zh.name}</span>
@@ -174,22 +187,25 @@ export function SiteManagement(props: Props) {
       <div className={a.layout}>
         <section className={a.panel}>
           <header className={a.head}><h2>{titles[panel]}</h2>
-            {panel === 'profile' && <div className={s.row}>
+            {(panel === 'profile' || panel === 'copyright') && <div className={s.row}>
               {base.draft.modules.bilingual && (['zh','en'] as const).map(lang => <button type="button" key={lang}
                 aria-pressed={locale === lang} disabled={disabled} onClick={() => setLocale(lang)}>{language(lang)}</button>)}
-              <button type="button" disabled={disabled} onClick={() => choose('domain')}>域名申请</button>
+              {panel === 'profile' && <button type="button" disabled={disabled} onClick={() => choose('domain')}>域名申请</button>}
             </div>}
-            {(panel === 'domain' || panel === 'terms') && <button type="button" disabled={disabled}
+            {panel === 'filing' && <button type="button" disabled={disabled}
+              onClick={() => choose('copyright')}>维护版权</button>}
+            {(panel === 'domain' || panel === 'terms' || panel === 'copyright') && <button type="button" disabled={disabled}
               onClick={() => choose(primaryPanel)}>返回{titles[primaryPanel]}</button>}
           </header>
           <fieldset disabled={locked && !stale}>
-            {panel === 'profile' && <div className={a.fields}>
-              {editableKeys(locale).map(key => {
+            {(panel === 'profile' || panel === 'copyright') && <div className={a.fields}>
+              {panel === 'copyright' && <small className={a.full}>填写完整版权声明，包含实际版权主体。留空时页脚不显示版权行。</small>}
+              {editableKeys(locale).filter(key => (key === 'footer.copyright') === (panel === 'copyright')).map(key => {
                 const [name,limit,localized] = profileFields[key]
                 const value = draft.profile[locale][key] ?? ''
                 const hint = locale === 'en' ? draft.profile.zh[key] : undefined
                 const suggestion = hint && terms.find(term => term.zh === hint.trim())?.en
-                return <div key={key} className={key === 'overview' ? a.full : undefined}>
+                return <div key={key} className={key === 'overview' || key === 'footer.copyright' ? a.full : undefined}>
                   <label>{name}{localized ? ' · ' + language(locale) : ' · 共用'}
                     {hint && <small>中文原文　{hint}</small>}
                     {key === 'overview' ? <textarea rows={4} readOnly={stale} maxLength={limit} value={value}
@@ -202,8 +218,12 @@ export function SiteManagement(props: Props) {
                 </div>
               })}
             </div>}
+            {panel === 'filing' && <FilingEditor key={base.revision} site={site} request={props.request} session={props.session}
+              value={draft.filing} saved={base.draft.filing} context={base.filingContext} locked={locked}
+              change={filing => setDraft({ ...draft,filing })} />}
             {panel === 'domain' && <div className={a.body}>
               <p>当前域名　{base.domain ?? '未绑定'}</p>
+              <small>正式更换域名后，原备案停止展示，须按新域名重新核对。</small>
               <label>申请域名<input readOnly={stale} value={domain} maxLength={253} onChange={e => setDomain(e.target.value)} /></label>
               <small>只保存本站申请。域名需另行核准，保存不会更改解析、证书或访问地址。清空并保存可撤销申请。</small>
             </div>}
@@ -248,6 +268,17 @@ export function SiteManagement(props: Props) {
               <p>{moduleCatalog[selected][2]}</p>
               {!!base.dependencies[selected] && <small>公开页面中有 {base.dependencies[selected]} 处关联。</small>}
             </>}
+            {primaryPanel === 'filing' && <>
+              <h3>全站页脚</h3>
+              <p>覆盖首页、列表、详情和共用页脚的错误页。中英文保留备案号原文，版权按语言填写。</p>
+              {base.current && <small>公开版　{base.filingContext.publicReasons.length ?
+                base.filingContext.publicReasons.join(' ') : '已按主办者与域名复核'}</small>}
+              {base.current && base.state === 'active' && <div className={s.row}>
+                {base.locales.filter(lang => lang === 'zh' || base.current?.modules.bilingual).map(lang =>
+                  <a key={lang} href={'/sites/' + encodeURIComponent(site.slug) + (lang === 'en' ? '?lang=en' : '') + '#site-footer'}
+                    target="_blank" rel="noopener noreferrer">查看{language(lang)}首页页脚</a>)}
+              </div>}
+            </>}
             {impacts.map(row => <Notice key={row.key} tone={row.enabled ? 'info' : 'warning'}>
               {row.label} · {row.enabled ? '启用前核对' : '停用影响'}　{row.detail}</Notice>)}
             {preferences ? <small>只供本站管理使用，不随公开版本发布。</small> :
@@ -268,8 +299,13 @@ export function SiteManagement(props: Props) {
         <p>{base.draft.profile.zh.name} · v{base.revision}</p>
         {confirm === 'save' && (preferences ? <p>只保存{titles[panel]}，不修改公开网站。</p> :
           <><Differences rows={local} /><p>保存后仍需发布，公开网站不变。</p></>)}
+        {confirm === 'save' && panel === 'filing' && draft.filing.state === 'reviewed' &&
+          <p>确认已核对主办者、域名、两项适用性、编号原文和核准去向。系统将记录本次复核人和复核时间。</p>}
+        {confirm === 'save' && local.some(row => row.path === 'zh.name') && base.draft.filing.state === 'reviewed' &&
+          <p>更换中文网站名称后，备案草稿将转为待复核。请在发布设置前重新核对。</p>}
         {confirm === 'publish' && <>
           <p>生效语言　{base.locales.map(language).join('、')}</p>
+          {filingChange && <p>共用页脚将同步更新首页、列表、详情及使用该页脚的错误页。</p>}
           <Differences rows={pending} />
           {savedImpacts.map(row => <p key={row.key}>{row.label} · {row.detail}
             {!!base.dependencies[row.key] && ' 公开页面关联 ' + base.dependencies[row.key] + ' 处。'}</p>)}

@@ -9,7 +9,7 @@ import s from './studio.module.css'
 import css from './image-library.module.css'
 
 type Access = BuilderAccess & { site: SiteContext; locale: Locale }
-type Rights = { source: string; license: string; expiresAt: string | null }
+type Rights = { source: string; license: string; expiresAt: string | null; brandBackground?: 'light' | 'dark' | null }
 type WriteResult =
   | { kind: 'done'; id: number; revision: number }
   | { kind: 'retry' | 'change' | 'reload'; message: string }
@@ -48,6 +48,15 @@ function RightsFields({ value, change, disabled }: {
       placeholder="拍摄单位、原始出处或来源版本" onChange={e => change({ source: e.target.value })} /></label>
     <label>使用许可<input value={value.license} maxLength={300} disabled={disabled}
       placeholder="许可依据及可公开使用的范围" onChange={e => change({ license: e.target.value })} /></label>
+    <label>标志用途
+      <select disabled={disabled} value={value.brandBackground ?? ''}
+        onChange={e => change({ brandBackground: e.target.value === 'light' ? 'light' : e.target.value === 'dark' ? 'dark' : null })}>
+        <option value="">未授权作标志</option>
+        <option value="light">已核准原色标志 · 白底</option>
+        <option value="dark">已核准原色标志 · 深底</option>
+      </select>
+      <small>仅在许可明确覆盖该底色时选择。改版或续期后须在「品牌与页眉页脚」重新选用。</small>
+    </label>
     <label>授权失效时间（本地时间）
       <input type="datetime-local" value={local} disabled={disabled}
         onChange={e => change({ expiresAt: e.target.value ? new Date(e.target.value).toISOString() : null })} />
@@ -91,6 +100,7 @@ export function ImageUploads(props: Access & { disabled: boolean; reload: (id?: 
     body.set('alt', row.alt.trim())
     body.set('source', row.source.trim())
     body.set('license', row.license.trim())
+    if (row.brandBackground) body.set('brandBackground', row.brandBackground)
     body.set('expiresAt', row.expiresAt ?? '')
     const reply = await run({ method: 'POST', path: pathFor(site.id), body }, true, 60000)
     if (!reply) return
@@ -178,6 +188,7 @@ export function ImageRights(props: Access & {
     const reply = await run({ method: 'POST', path: pathFor(site.id), body: {
       requestId, locale, mediaId: image.id, revision: image.revision, authorized,
       source: info.source.trim(), license: info.license.trim(), expiresAt: info.expiresAt,
+      brandBackground: info.brandBackground ?? null,
       ...(authorized && alt.trim() && alt.trim() !== image.alt ? { alt: alt.trim() } : {}),
     } }, true, 15000)
     if (!reply) return

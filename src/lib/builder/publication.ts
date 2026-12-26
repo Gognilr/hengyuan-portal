@@ -4,6 +4,9 @@ import { resolveDesign } from '../design/resolve'
 import { appendEvent, assertPagePathAvailable, BuilderStoreError, getRevision } from './store'
 import { needsTranslationReview } from './offline/assist-command'
 import { appearanceConflicts } from './operation-scope'
+import { brandIssues } from './brand-identity'
+import { filingOpeningIssues } from './filing'
+import { isDeepStrictEqual } from 'node:util'
 import { checkReferences, pageIssues } from './draft'
 import { firstPageLanguageIssues, siteLanguageIssues } from './publication-language'
 import { assertPublishedImages, bindImageReview, rememberImages, requireImages, reviewImages, type ImageReview } from './image-release'
@@ -103,7 +106,15 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
 
   const issues: Issue[] = []
   const obj: ObjectRef[] = []
+  if (scope !== 'page') {
+    issues.push(...await brandIssues(req,site))
+    const design = resolveDesign(site)
+    if (design.kind === 'v1' && design.issues.some(i => i.code === 'low-contrast')) issues.push({
+      path:'/site/brandPrimary', code:'CONTRAST', severity:'error', message:'当前主色与背景对比不足，请先核对品牌色。',
+    })
+  }
   if (first) {
+    issues.push(...await filingOpeningIssues(req,site))
     const pages = await req.payload.find({ ...scoped(req), collection: 'pages', draft: true, sort: 'id',
       where: { site: { equals: +siteId } }, limit: 25 })
     if (!pages.docs.length || pages.totalDocs > 24 || pages.docs.length !== pages.totalDocs ||
@@ -196,7 +207,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
     }
   }
   const imageCheck = await bindImageReview(req,site,scope,effective,revisionSet,photos)
-  return { scope, obj, visitorPath, required:effective, photos, imageCheck, checked: {
+  return { scope, site, obj, visitorPath, required:effective, photos, imageCheck, checked: {
     canPublish: !issues.some(i => i.severity === 'error'), issues, revisionSet,
     ...(photos.size && {imageImpacts:[...photos.values()].flatMap(item => item.impacts),affectedLocales:effective}),
   } }
@@ -211,7 +222,7 @@ export async function checkPublication(req: PayloadRequest, siteId: string, body
 
 export async function publish(req: PayloadRequest, siteId: string, body: Obj, requestId: string) {
   fields(body, ['scope','targets','locales','requestId','revisionSet'])
-  const { obj, scope, visitorPath, required, checked, photos, imageCheck } = await review(req, siteId, body)
+  const { obj, scope, site, visitorPath, required, checked, photos, imageCheck } = await review(req, siteId, body)
   if (!sameRevisions(checked.revisionSet, body.revisionSet)) fail('STALE', '/revisionSet', '版本已变化，请重新检查')
   if (!checked.canPublish) throw new CommandError('PUBLISH_BLOCKED', checked.issues)
   if (imageCheck) await requireImages(req,siteId,imageCheck)
@@ -224,6 +235,11 @@ export async function publish(req: PayloadRequest, siteId: string, body: Obj, re
     const changes = t.kind === 'site' && scope === 'first' ? { siteStatus: 'active' } : {}
     const next = await save(req, t.kind, t.id, base, changes, 'zh', true)
     if (next !== base + 1) fail('RETRY_LATER')
+    if (t.kind === 'site') {
+      const actual = await documentById(req,'site',siteId,'zh',false)
+      if (!isDeepStrictEqual(actual.brandIdentity ?? null,site.brandIdentity ?? null) ||
+          !isDeepStrictEqual(actual.filing ?? null,site.filing ?? null)) fail('RETRY_LATER')
+    }
     const photo = t.kind === 'page' && photos.get(t.id)
     if (photo) await assertPublishedImages(req,t.id,photo)
     revisions.set(ref(t), next)

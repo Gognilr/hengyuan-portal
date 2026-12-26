@@ -48,8 +48,8 @@ function legacyHeader(site: Site, lang: Locale) {
     item(row).map(link => ({ ...link, children: records(row.children).flatMap(item) })))
   return {
     slug: site.slug, shortName: words(site.shortName) || words(site.name), domain: words(site.domain),
-    logo: isPublicPath(site.logo?.url) ? { url: site.logo.url } : null,
-    logoMonogram: words(site.logoMonogram), theme: site.theme, navigation,
+    logo: isPublicPath(site.logo?.url) ? { url: site.logo.url, background: site.logo.background } : null,
+    theme: site.theme, navigation,
     enabledModules: { search: moduleEnabled(site, 'search'), bilingual: moduleEnabled(site, 'bilingual') },
   }
 }

@@ -3,7 +3,8 @@ import type { LeadMode, PageRole } from './registry'
 
 export type Locale = 'zh' | 'en'
 export type PortalLink = { label: string; href: string; current?: boolean }
-export type PortalMenu = PortalLink & { children?: readonly PortalLink[] }
+export type PortalMenu = PortalLink & { children?: readonly PortalLink[]; contact?: boolean }
+export type PublicContact = { phone?: string; email?: string; address?: string; hours?: string }
 export type ImageView = {
   src: string
   alt: string
@@ -92,6 +93,10 @@ export interface PortalSite extends DesignInput {
   shortName?: string | null
   home: string
   logo?: PortalImage | null
+  identity?: import('./brand-contract').PublicBrand
+  contact?: PublicContact
+  registration?: import('../builder/filing').PublicFiling
+  filingPending?: boolean
   navigation?: readonly PortalMenu[]
   footerLinks?: readonly PortalMenu[]
   footerText?: string

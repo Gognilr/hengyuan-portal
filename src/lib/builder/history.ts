@@ -3,13 +3,14 @@ import type { PayloadRequest } from 'payload'
 import { CommandError, documentById, fail, id, needsBilingualGuard, record, requireGrant, scoped, type Obj } from './command-utils'
 import { pageDraft, pageRestoreData, siteDraft } from './draft'
 import { restoreAppearance } from './operation-scope'
+import { isBrandIdentity } from '../design/brand-contract'
 import { getRevision } from './store'
 import { chineseRestore, imageRestore } from './chinese-restore'
 
 const labels: Record<string,string> = {
   title: '标题', slug: '路径', pageRole: '页面角色', leadMode: '首屏', layout: '页面区块',
   pageHero: '横幅', seo: '搜索摘要', intakePlacement: '受理位置', theme: '主题', themeVersion: '主题版本',
-  colorMode: '配色方式', brandPrimary: '品牌主色', brandAccent: '强调色', shell: '外壳',
+  colorMode: '配色方式', brandPrimary: '品牌主色', brandAccent: '强调色', shell: '外壳', brandIdentity: '品牌标志',
 }
 
 const localizedLabels: Record<string,string> = {
@@ -18,6 +19,12 @@ const localizedLabels: Record<string,string> = {
 }
 
 function describe(v: unknown) {
+  if (isBrandIdentity(v)) {
+    const label = (ref: string) => ref === 'text' ? '本站简称' :
+      (ref.includes(':asset:') ? '原标' : '素材 #' + ref.split(':')[3] + ' v' + ref.split(':')[4]) +
+      (ref.endsWith(':dark') ? ' · 深底' : ' · 白底')
+    return '页眉 ' + label(v.header) + '，页脚 ' + label(v.footer)
+  }
   if (v == null || v === '') return '未设置'
   if (typeof v === 'string' || typeof v === 'number') return String(v).slice(0, 120)
   if (Array.isArray(v)) {
@@ -73,7 +80,8 @@ export async function history(req: PayloadRequest, siteId: string, scope: string
       else await siteDraft(req, site, patch)
     } catch (err) {
       if (!(err instanceof CommandError) || !['FORMAT','INVALID_PLAN','PATH_TAKEN'].includes(err.code)) throw err
-      unavailable.push(err.code === 'PATH_TAKEN' ? '历史地址已被其他页面或跳转规则占用' : '历史字段或引用已不可用，请先核对')
+      unavailable.push(err.issues.find(issue => issue.path === '/site/brandIdentity')?.message ??
+        (err.code === 'PATH_TAKEN' ? '历史地址已被其他页面或跳转规则占用' : '历史字段或引用已不可用，请先核对'))
     }
     versions.push({
       ...(zh && !unavailable.length ? { restoreLocale: 'zh' } : {}),

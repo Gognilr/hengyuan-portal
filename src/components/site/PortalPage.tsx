@@ -18,7 +18,9 @@ const states = {
   error: ['暂时无法加载，请稍后重试。', 'Unable to load this page. Please try again later.'],
 }
 
-export function PortalFrame({ lang, site, children }: { lang: Locale; site: PortalSite; children: ReactNode }) {
+export function PortalFrame({ lang, site, children, imageLead = false }: {
+  lang: Locale; site: PortalSite; children: ReactNode; imageLead?: boolean
+}) {
   const design = resolveDesign(site)
   if (design.kind !== 'v1') return null
   const tools = site.enabledModules?.bilingual === true && validLink(site.alternate) ? [site.alternate] : []
@@ -27,7 +29,8 @@ export function PortalFrame({ lang, site, children }: { lang: Locale; site: Port
     site.home === '/sites/' + scope + (lang === 'en' ? '?lang=en' : '')
     ? <SiteSearch scope={scope} lang={lang} /> : undefined
   return <SiteFrame design={design} lang={lang} portal name={site.name} shortName={site.shortName ?? undefined}
-    logo={site.logo} home={site.home} navigation={site.navigation} footerLinks={site.footerLinks}
+    imageLead={imageLead} identity={site.identity} home={site.home} navigation={site.navigation}
+    footerLinks={site.footerLinks} registration={site.registration} filingPending={site.filingPending} contact={site.contact}
     footerText={site.footerText} tools={tools} searchControl={search}>{children}</SiteFrame>
 }
 
@@ -89,7 +92,11 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children 
       form={block.type === 'embeddedForm' && page.pageRole === 'contact' ? formFor?.(block.key) : null} />
   }
   const crumbs = page.breadcrumbs?.filter(validLink)
-  return <PortalFrame lang={lang} site={site}>
+  const imageLead = !!hasLead && !finder && !page.notice && !crumbs?.length && !page.directory && !page.comparison &&
+    ((first.type === 'intro' && first.variant !== 'locations' || first.type === 'editorialSplit' || first.type === 'ctaBanner') &&
+      !!bindingOf(first.key).image || first.type === 'heroSlider' && !!bindingOf(first.key).rows?.[
+        String(records(first.fields.slides).find(row => words(row.title))?.id)]?.image)
+  return <PortalFrame lang={lang} site={site} imageLead={imageLead}>
     {crumbs && crumbs.length > 0 && <nav className="hyb-wrap hyp-crumbs" aria-label={en ? 'Breadcrumbs' : '面包屑'}>
       {crumbs.map((item, i) => <a key={i} href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a>)}
     </nav>}

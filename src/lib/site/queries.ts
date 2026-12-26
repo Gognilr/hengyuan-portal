@@ -1,6 +1,7 @@
 import { getPayload, type Where } from 'payload'
+import { publicCopyright } from '../builder/filing-contract'
 import config from '@payload-config'
-import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PortalImage, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
+import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
 import { planLayout } from '../design/registry'
 import { resolveDesign } from '../design/resolve'
 import { record, records, words } from '../design/text'
@@ -12,7 +13,7 @@ import { publicModulePath } from './module-path'
 import { liveSite } from '../../access/publicSite'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { hasVisiblePublicationText } from '../builder/publication-language'
-import { photoProjection, photoFileType } from '../builder/editorial-image'
+import { photoProjection } from '../builder/editorial-image'
 import { availableSiteImage, siteImageCandidate, siteImageSelect } from '../builder/media-picker'
 import { resolveImage, slotsOf } from '../builder/image-slots'
 
@@ -122,19 +123,18 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     colorMode: site.colorMode, brandPrimary: site.brandPrimary, brandAccent: site.brandAccent,
     name: words(brand.name), shortName: words(brand.shortName), enabledModules, home,
     searchScope: !preview && enabledModules.search === true ? slug : undefined,
-    footerText: [brand.contact?.phone,brand.contact?.email,brand.contact?.address,brand.contact?.workHours,
-      brand.footer?.copyright,brand.footer?.icp,brand.footer?.policeRecord].map(value => words(value)).filter(Boolean).join('　·　'),
+    identity:site.identity, registration:site.registration, filingPending:site.filingPending,
+    contact: { phone:words(brand.contact?.phone), email:words(brand.contact?.email),
+      address:words(brand.contact?.address), hours:words(brand.contact?.workHours) },
+    footerText:publicCopyright(brand.footer?.copyright),
   }
-  if (!moduleList && lang === 'en' && !words(page.title)) return {
-    lang, site:shell, page: { pageRole: page.pageRole, title: '', layout: [],
-      state:'missing-translation', back: { label:'查看中文版',href:root+currentPath } },
-  }
+  const missing = !moduleList && lang === 'en' && !words(page.title)
   const base = {
     overrideAccess:false, context:{publicSiteScope:site.id}, locale:lang,
     fallbackLocale:false, draft:false, depth:0,
   } as const
   const permitted: Where = { and: [{site:{equals:site.id}},{_status:{equals:'published'}}] }
-  const plan = planLayout({ layout: page.layout ?? [], pageRole:page.pageRole, locale:lang,
+  const plan = planLayout({ layout: missing ? [] : page.layout ?? [], pageRole:page.pageRole, locale:lang,
     leadMode:page.leadMode ?? 'auto', enabledModules })
   const references = new Set<number>()
   const images = new Set<number>()
@@ -144,7 +144,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     if (Number.isSafeInteger(id) && id > 0) set.add(id)
   }
   const navigation = records(brand.navigation)
-  collect(images,site.logo)
+  const contactPages = new Set<number>()
   for (const item of navigation) {
     collect(references,item.pageId)
     for (const child of records(item.children)) collect(references,child.pageId)
@@ -170,7 +170,6 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   // resolved as an anonymous visitor, including when previewing a staging site.
   const targets = new Map<number,PortalItem>()
   const media = new Map<number,ImageView>()
-  let logo: PortalImage | undefined
   const lists: Record<string,PortalItem[]> = Object.create(null)
   if (references.size || listPages) {
     const {docs} = await payload.find({...base,collection:'pages',
@@ -180,6 +179,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       if (num(doc.site) !== site.id || doc._status !== 'published' || !words(doc.title) ||
           (doc.pageRole === 'home') !== !!doc.isHome || !pageRouteEnabled(site,doc.slug,!!doc.isHome)) continue
       targets.set(doc.id,{title:doc.title,href:href(doc.isHome?'':'/'+encodeRouteSlug(doc.slug))})
+      if (doc.pageRole === 'contact') contactPages.add(doc.id)
     }
     lists.pages = [...targets].filter(([id]) => id !== page.id).map(([,item])=>item)
   }
@@ -188,14 +188,6 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       collection:'media',where:{id:{in:[...images]}},limit:0,pagination:false,select:siteImageSelect})
     const project = async (file: typeof docs[number]) => {
       if (!images.has(file.id)) return
-      // The existing logo route does not confer permission to use a brand as a photograph.
-      if (file.id === num(site.logo) && file.category === 'brand' && file.purpose === 'editorial' &&
-          (file.site === null || file.site === site.id) && file.visibility === 'public' &&
-          file.filename && photoFileType(file.filename, file.mimeType)) {
-        logo = { src:'/api/media/file/'+encodeURIComponent(file.filename),alt:words(file.alt),
-          ...dimensions(file.width,file.height) }
-        return
-      }
       const candidate = siteImageCandidate(file, String(site.id), lang)
       if (!candidate) return
       try {
@@ -228,7 +220,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     if (!label) return []
     if (item.targetKind === 'page') {
       const target = targets.get(num(item.pageId))
-      return target?.href ? [{label,href:target.href,current:num(item.pageId)===page.id}] : []
+      return target?.href ? [{label,href:target.href,current:num(item.pageId)===page.id,
+        ...(contactPages.has(num(item.pageId)) && { contact:true })}] : []
     }
     if (item.targetKind === 'module') {
       const name = words(item.href).replace(/^\//,'')
@@ -237,6 +230,13 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     return []
   }
   const menu = navigation.flatMap(n => link(n).map(row=>({...row,children:records(n.children).flatMap(link)})))
+  // The directory uses the same published target projection as the header,
+  // including localized labels, renamed paths and disabled-module filtering.
+  const chrome = { ...shell,navigation:menu,footerLinks:menu }
+  if (missing) return {
+    lang,site:chrome,page:{ pageRole:page.pageRole,title:'',layout:[],
+      state:'missing-translation',back:{ label:'查看中文版',href:root+currentPath } },
+  }
   const bindings: Record<string,BlockBinding> = Object.create(null)
   const layout = plan.blocks.map(b => {
     const f = b.fields
@@ -272,7 +272,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         href:root+currentPath+(lang==='zh'?'?lang=en':'')}
     }
   }
-  return {lang,site:{...shell,logo:logo ?? media.get(num(site.logo)),navigation:menu,alternate},
+  return {lang,site:{...chrome,alternate},
     page:{title:words(page.title),pageRole:page.pageRole,leadMode:page.leadMode??'auto',layout,
       description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings}
 }

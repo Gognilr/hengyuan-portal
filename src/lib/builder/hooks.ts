@@ -6,6 +6,7 @@ import { can, hasPlatform } from '../../access/policy'
 import { isDirectoryAction, isRestoreAction } from '../../access/tenantAccess'
 import { addressKey, placementsOf, slotsOf, validImageBlock } from './image-slots'
 import { checkSitePath, claimSitePath, guardSiteStatus } from './site-identity'
+import { filingOpeningIssues } from './filing'
 import { moduleKeys } from '../site/context'
 import { decodeRoutePath, industryPagePath, readableAliasSlug, readablePageSlug, validOrdinarySlug, validSlug } from '../site/routes'
 import { relId } from '../trust/records'
@@ -102,6 +103,10 @@ export const guardSite: CollectionBeforeChangeHook = async ({ req, data, origina
     }
     if (site.colorMode === 'custom' && ![site.brandPrimary,site.brandAccent].every(
       s => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s))) invalid()
+    if (operation === 'update' && site._status === 'published' && site.domain !== originalDoc?.domain) {
+      const [issue] = await filingOpeningIssues(req,site)
+      if (issue) throw new APIError(issue.message,422)
+    }
   } else if (site.designVersion != null && site.designVersion !== 'legacy') invalid()
   if (site.directoryGroup && !validSlug(site.directoryGroup)) invalid()
   // Directory commands compare every non-directory field before committing.
@@ -116,6 +121,10 @@ export const guardSite: CollectionBeforeChangeHook = async ({ req, data, origina
       if (!isDeepStrictEqual(originalDoc?.navigation, site.navigation)) refuse()
       references = { ...site, navigation: undefined }
     }
+    // An explicit V1 selection supersedes the old upload. It must remain
+    // possible to replace an expired image with the site's own name.
+    if (site.designVersion === 'v1' && site.brandIdentity && operation === 'update' &&
+        relId(originalDoc?.logo) === relId(site.logo)) references = { ...references, logo: undefined }
     await checkRefs(req, originalDoc?.id, references)
   }
   return data

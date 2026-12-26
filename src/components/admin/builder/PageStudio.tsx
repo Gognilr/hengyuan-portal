@@ -368,7 +368,7 @@ function Editor(props: StudioProps) {
       </>}
     {manager && <button type="button" onClick={() => navigate({ kind: 'settings' })}>站点设置</button>}
     {manager && props.appearanceEnabled && <button type="button" onClick={() => navigate({ kind: 'appearance' })}>
-      主题与品牌
+      品牌与页眉页脚
     </button>}
   </div>
 

@@ -24,8 +24,6 @@ export const hyshjtSeed = {
       },
       footer: {
         copyright: '© 2026 山东恒源石油化工股份有限公司 版权所有',
-        icp: '鲁ICP备11018800号-1',
-        policeRecord: '鲁公网安备 37142402000100号',
       },
       navigation: [
         {
@@ -92,8 +90,6 @@ export const hyshjtSeed = {
       },
       footer: {
         copyright: '© 2026 Shandong Hengyuan Petrochemical Co., Ltd. All Rights Reserved.',
-        icp: 'Lu ICP 11018800-1',
-        policeRecord: 'Public Security Record 37142402000100',
       },
       navigation: [
         {

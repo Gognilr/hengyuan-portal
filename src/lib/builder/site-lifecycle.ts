@@ -1,12 +1,14 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
 import { hasPlatform } from '../../access/policy'
+import { assignedBrand, isBrandKey } from '../design/brand-contract'
 import { fail, fields, id, positive, type Obj } from './command-utils'
 import { appendEvent, database, expectRevision, firstRow, getRevision, isNewBuilderSite, recordWrite } from './store'
 
 type State = 'active' | 'staging' | 'paused'
 type Owner = { enterprise_key: string | null; resume_state: State | null }
-type Site = Owner & { site_status: State | null; _status: string | null }
+type Site = Owner & { site_status: State | null; _status: string | null
+  brand_pack: string | null; cover_image_url: string | null; design_version: string | null }
 type Enterprise = { id: number; name: string }
 
 export function requireLifecycle(req: PayloadRequest) {
@@ -74,8 +76,9 @@ export async function platformSites(req: PayloadRequest) {
   const db = await database(req)
   const enterprises = await db.all<Enterprise>(sql`SELECT id,name FROM site_enterprises ORDER BY id`)
   const sites = await db.all<{ id: number; slug: string | null; name: string | null; revision: number
-    site_status: State | null; enterprise_key: string | null }>(sql`
-    SELECT s.id,s.slug,s.site_status,o.enterprise_key,COALESCE(r.revision,1) AS revision,
+    site_status: State | null; enterprise_key: string | null; brand_pack: string | null
+    cover_image_url: string | null; design_version: string | null }>(sql`
+    SELECT s.id,s.slug,s.site_status,o.enterprise_key,o.brand_pack,s.cover_image_url,s.design_version,COALESCE(r.revision,1) AS revision,
       COALESCE(l.name,l.short_name) AS name
     FROM sites s LEFT JOIN sites_locales l ON l._parent_id=s.id AND l._locale='zh'
       LEFT JOIN site_ownerships o ON o.site_key=CAST(s.id AS TEXT)
@@ -83,6 +86,7 @@ export async function platformSites(req: PayloadRequest) {
   return {
     enterprises: enterprises.map(row => ({ id: String(row.id), name: row.name })),
     managedSites: sites.map(row => ({ id: String(row.id), name: row.name || row.slug || '站点 ' + row.id,
+      ...(row.design_version === 'v1' && { brandPack: assignedBrand(row.brand_pack,row.cover_image_url) ?? null }),
       slug: row.slug ?? '', enterpriseId: row.enterprise_key, revision: Number(row.revision),
       state: row.site_status ?? 'staging' })),
   }
@@ -90,7 +94,7 @@ export async function platformSites(req: PayloadRequest) {
 
 async function operationalSite(req: PayloadRequest, siteId: string) {
   const db = await database(req)
-  const row = await firstRow<Site>(db, sql`SELECT s.site_status,s._status,o.enterprise_key,o.resume_state
+  const row = await firstRow<Site>(db, sql`SELECT s.site_status,s._status,s.design_version,s.cover_image_url,o.enterprise_key,o.resume_state,o.brand_pack
     FROM sites s LEFT JOIN site_ownerships o ON o.site_key=CAST(s.id AS TEXT) WHERE s.id=${+siteId}`)
   if (!row) fail('NOT_FOUND')
   return row
@@ -98,9 +102,9 @@ async function operationalSite(req: PayloadRequest, siteId: string) {
 
 export async function changeLifecycle(req: PayloadRequest, siteId: string, input: Obj, requestId: string) {
   requireLifecycle(req)
-  const { action, baseRevision, enterpriseId } = fields(input,['requestId','action','baseRevision','enterpriseId'])
-  if (action !== 'pause' && action !== 'resume' && action !== 'transfer') fail('FORMAT')
-  if ((action === 'transfer') !== (enterpriseId !== undefined)) fail('FORMAT')
+  const { action, baseRevision, enterpriseId, brandPack } = fields(input,['requestId','action','baseRevision','enterpriseId','brandPack'])
+  if (action !== 'pause' && action !== 'resume' && action !== 'transfer' && action !== 'brand') fail('FORMAT')
+  if ((action === 'transfer') !== (enterpriseId !== undefined) || (action === 'brand') !== (brandPack !== undefined)) fail('FORMAT')
   const base = positive(baseRevision)
   const db = await database(req)
   const previous = await operationalSite(req, siteId)
@@ -108,7 +112,15 @@ export async function changeLifecycle(req: PayloadRequest, siteId: string, input
   let state = previous.site_status
   let resume = previous.resume_state
   let owner = previous.enterprise_key
-  if (action === 'transfer') {
+  let pack = previous.brand_pack
+  if (action === 'brand') {
+    if (previous.design_version !== 'v1' || (brandPack !== null && !isBrandKey(brandPack))) fail('FORMAT')
+    if ((assignedBrand(pack, previous.cover_image_url) ?? null) === brandPack) fail('STALE')
+    // Grants only determine which master may be selected. No staging or
+    // published brand is written by this operational command.
+    pack = brandPack ?? 'none'
+  } else if (action === 'transfer') {
+    pack = 'none'
     owner = await existingCompany(req, enterpriseId)
     if (owner === previous.enterprise_key) fail('STALE', '/enterpriseId', '该网站已归属所选企业。')
   } else {
@@ -130,15 +142,16 @@ export async function changeLifecycle(req: PayloadRequest, siteId: string, input
       WHERE id=${+siteId} AND site_status IS ${previous.site_status} RETURNING id`)
     if (!changed) fail('STALE')
   }
-  await db.run(sql`INSERT INTO site_ownerships(site_key,enterprise_key,resume_state)
-    VALUES(${siteId},${owner},${resume}) ON CONFLICT(site_key) DO UPDATE SET
-    enterprise_key=excluded.enterprise_key,resume_state=excluded.resume_state`)
+  await db.run(sql`INSERT INTO site_ownerships(site_key,enterprise_key,resume_state,brand_pack)
+    VALUES(${siteId},${owner},${resume},${pack}) ON CONFLICT(site_key) DO UPDATE SET
+    enterprise_key=excluded.enterprise_key,resume_state=excluded.resume_state,brand_pack=excluded.brand_pack`)
   await recordWrite(req, 'site', siteId, false, true)
   const revision = await getRevision(req, 'site', siteId)
   const current = await operationalSite(req, siteId)
   if (revision !== base + 1 || current.site_status !== state || current.enterprise_key !== owner ||
-      current.resume_state !== resume || current._status !== previous._status) fail('RETRY_LATER')
-  const details = JSON.stringify({ from: previous.site_status, to: state, fromEnterprise: previous.enterprise_key, toEnterprise: owner })
+      current.resume_state !== resume || current._status !== previous._status || current.brand_pack !== pack) fail('RETRY_LATER')
+  const details = JSON.stringify({ from: previous.site_status, to: state, fromEnterprise: previous.enterprise_key, toEnterprise: owner,
+    ...(action === 'brand' && { fromBrand: previous.brand_pack, toBrand: pack }) })
   const eventId = await appendEvent(req, { actorId: req.user!.id, siteId, requestId, details,
     action, objectKind: 'site', objectId: siteId, fromRev: base, toRev: revision, outcome: 'success' })
   return { siteId, result: { siteId, revision, state: state ?? 'staging', enterpriseId: owner, eventId } }

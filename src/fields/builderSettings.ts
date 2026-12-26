@@ -1,5 +1,8 @@
 import type { Field } from 'payload'
 import { platformField } from '../access/tenantAccess'
+import { can } from '../access/policy'
+import { isBuilderTransaction } from '../lib/builder/store'
+import { brandProjection } from '../lib/builder/editorial-image'
 
 const groupOnly = { create: platformField('site.create'), update: platformField('directory') }
 function select(name: string, label: string, ...options: string[]): Field {
@@ -21,6 +24,20 @@ export const siteSettings: Field[] = [
   select('primaryLocale', '主语言', 'zh'),
   { type: 'checkbox', name: 'listed', label: '列入公开目录', access: groupOnly },
   { type: 'text', name: 'directoryGroup', label: '站群组键', access: groupOnly },
+  // Store only versioned references. Neither a public REST read nor a signed
+  // page preview is a grant to read filing evidence or media revisions.
+  ...(['brandIdentity', 'filing'] as const).map((name): Field => ({
+    name, type: 'json', label: name === 'filing' ? '备案核对记录' : '页眉页脚标志',
+    admin: { hidden: true },
+    access: {
+      read: ({ req }) => (name === 'brandIdentity' && req.context.brandProjection === brandProjection.brandProjection) ||
+        isBuilderTransaction(req),
+      create: () => false,
+      update: async ({ req, id }) => !!id && await isBuilderTransaction(req) &&
+        (can(req.user, 'configure', id, 'sites', id) ||
+          (name === 'brandIdentity' && can(req.user, 'restore', id, 'sites', id))),
+    },
+  })),
   { type: 'group', name: 'shell', label: '公共外观', fields: [
     select('header', '页眉', 'top', 'overlay', 'masthead', 'rail'),
     select('footer', '页脚', 'simple', 'directory'),

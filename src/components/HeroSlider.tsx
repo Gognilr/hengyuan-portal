@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
-import { getThemeTokens, resolveMediaUrl, resolveSiteHref } from '@/lib/themes'
+import { getThemeTokens, heroImage, resolveSiteHref } from '@/lib/themes'
 import type { LocaleCode } from '@/lib/format'
 
 interface HeroSliderProps {
@@ -35,7 +35,7 @@ export function HeroSlider({ slides, siteSlug, theme, lang }: HeroSliderProps) {
     <section className="relative h-screen min-h-[680px] max-h-[1040px] w-full overflow-hidden bg-[#080D17] text-white">
       {/* 全幅摄影背景层 */}
       {slides.map((slide, idx) => {
-        const bgSrc = resolveMediaUrl(slide.image, slide.imageUrl)
+        const bgSrc = heroImage(slide)
         const isCurrent = idx === active
         return (
           <div
@@ -44,13 +44,13 @@ export function HeroSlider({ slides, siteSlug, theme, lang }: HeroSliderProps) {
               isCurrent ? 'opacity-100 z-0' : 'opacity-0 pointer-events-none z-0'
             }`}
           >
-            <img
+            {bgSrc && <img
               src={bgSrc}
-              alt={slide.title || 'Hero visual'}
+              alt=""
               className={`h-full w-full object-cover object-center ${
                 isCurrent ? 'animate-hero-zoom' : ''
               }`}
-            />
+            />}
             {/* 大厂画报式左侧阅读渐变遮罩（绝不发灰脏乱） */}
             <div
               className="absolute inset-0"

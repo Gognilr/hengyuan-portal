@@ -14,7 +14,8 @@ import { appendEvent, beginRequest, completeRequest, database, firstRow } from '
 
 export const maxPhotoBytes = 10 * 1024 * 1024
 const extensions = { 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp' }
-type Rights = { source:string; license:string; expiresAt:string | null; authorized:boolean }
+type Rights = { source:string; license:string; expiresAt:string | null; authorized:boolean
+  brandBackground?: 'light' | 'dark' | null }
 type Upload = { data:Buffer; mime:PhotoType; digest:string; name:string; alt:string }
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex')
 
@@ -29,10 +30,11 @@ function text(value: unknown, field: string, required = true, max = 300) {
 }
 
 function rights(body: Obj): Rights {
-  const { authorized, expiresAt } = body
+  const { authorized, expiresAt, brandBackground } = body
+  if (brandBackground != null && brandBackground !== 'light' && brandBackground !== 'dark') fail('FORMAT')
   if (typeof authorized !== 'boolean' || (expiresAt !== null && !isoExpiry(expiresAt))) fail('FORMAT')
   return { source:text(body.source,'source',authorized), license:text(body.license,'license',authorized),
-    expiresAt, authorized }
+    expiresAt, authorized, ...(brandBackground !== undefined && { brandBackground }) }
 }
 
 function requireCurrent(input: Rights) {
@@ -57,6 +59,7 @@ export function replayImage(req: PayloadRequest, siteId: unknown, stored: Obj): 
 
 async function uploadFields(input: FormData) {
   const names = ['requestId','locale','source','license','expiresAt','alt','file']
+  if (input.has('brandBackground')) names.push('brandBackground')
   if ([...input.keys()].length !== names.length || names.some(name => input.getAll(name).length !== 1)) fail('FORMAT')
   const file = input.get('file')
   if (!file || typeof file === 'string' || file.size > maxPhotoBytes || !file.size) invalidFile()
@@ -67,11 +70,12 @@ async function uploadFields(input: FormData) {
   const expiry = input.get('expiresAt')
   return { requestId:key(input.get('requestId')), locale:language(input.get('locale')), upload,
     rights: rights({ source:input.get('source'), license:input.get('license'),
+      ...(input.has('brandBackground') && { brandBackground:input.get('brandBackground') }),
       expiresAt:expiry === '' ? null : expiry, authorized:true }) }
 }
 
 function changeFields(input: unknown) {
-  const body = fields(input,['requestId','locale','mediaId','revision','source','license','authorized','expiresAt','alt'])
+  const body = fields(input,['requestId','locale','mediaId','revision','source','license','authorized','expiresAt','alt','brandBackground'])
   if (body.alt != null && body.authorized !== true) fail('FORMAT')
   return { requestId:key(body.requestId), locale:language(body.locale), mediaId:positive(body.mediaId),
     revision:positive(body.revision), rights:rights(body),
@@ -135,9 +139,9 @@ async function createPhoto(req: PayloadRequest, siteId: string, locale: Language
   const db = await database(req)
   const inserted = await firstRow<{ id:number }>(db,sql`INSERT INTO media
     (site_id,visibility,purpose,category,source,license,authorized,expires_at,revision,
-     filename,mime_type,filesize,width,height,file_digest)
+     filename,mime_type,filesize,width,height,file_digest,brand_background)
     VALUES (${+siteId},'public','editorial','photo',${input.source},${input.license},1,${input.expiresAt},1,
-      ${name},${upload.mime},${upload.data.length},${width},${height},${upload.digest}) RETURNING id`)
+      ${name},${upload.mime},${upload.data.length},${width},${height},${upload.digest},${input.brandBackground ?? null}) RETURNING id`)
   if (!inserted?.id) fail('RETRY_LATER')
   await db.run(sql`INSERT INTO media_locales (_parent_id,_locale,alt) VALUES (${inserted.id},${locale},${upload.alt})`)
   return { siteId, mediaId:inserted.id, revision:1 }
@@ -176,6 +180,7 @@ async function changeRights(req: PayloadRequest, siteId: string, change: Change)
   const db = await database(req)
   const updated = await firstRow<{ revision:number }>(db,sql`UPDATE media
     SET source=${input.source || row.source || null},license=${input.license || row.license || null},
+      brand_background=${input.authorized ? (input.brandBackground === undefined ? row.brandBackground ?? null : input.brandBackground) : null},
       authorized=${input.authorized ? 1 : 0},visibility=${input.authorized ? 'public' : 'private'},
       expires_at=${input.expiresAt},file_digest=${fileDigest},revision=revision+1,updated_at=${new Date().toISOString()}
     WHERE id=${mediaId} AND site_id=${+siteId} AND revision=${revision}
@@ -215,6 +220,7 @@ export async function writeImage(req: PayloadRequest, siteId: string, input: unk
   const alt = 'upload' in command ? command.upload.alt : command.alt
   if (grant.authorized ? (!image || image.revision !== receipt.revision || image.source !== grant.source ||
     image.license !== grant.license || image.expiresAt !== grant.expiresAt ||
+    (grant.brandBackground !== undefined && (image.brandBackground ?? null) !== grant.brandBackground) ||
     (alt !== undefined && image.alt !== alt)) : !!image) {
     fail('INVALID_PLAN','/file','原件或授权不可用，请核对后重试。')
   }

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { LegacyMark } from './site/LegacyMark'
 import headerStyles from './SiteHeader.module.css'
 import { usePathname, useSearchParams } from 'next/navigation'
 import {
@@ -13,7 +14,7 @@ import {
   ArrowUpRight,
   Building2,
 } from 'lucide-react'
-import { getThemeTokens, resolveMediaUrl, resolveSiteHref } from '@/lib/themes'
+import { getThemeTokens, resolveSiteHref } from '@/lib/themes'
 import type { LocaleCode } from '@/lib/format'
 
 interface SiteHeaderProps {
@@ -107,9 +108,12 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
 
   const navItems: any[] = Array.isArray(site.navigation) ? site.navigation : []
   const mods = site.enabledModules || {}
-  const logoUrl = site.logo ? resolveMediaUrl(site.logo, '') : ''
+  const mobileTrigger = useRef<HTMLButtonElement>(null)
+  const siteTrigger = useRef<HTMLButtonElement>(null)
+  const dropdownTriggers = useRef<(HTMLButtonElement | null)[]>([])
+  useEffect(() => () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current) }, [])
 
-  const solidHeader = scrolled || openDropdown !== null || siteMenuOpen
+  const solidHeader = scrolled || openDropdown !== null || siteMenuOpen || mobileOpen
   const textColor = solidHeader ? tokens.navScrolledText : '#FFFFFF'
 
   const handleEnterMenu = (idx: number) => {
@@ -118,14 +122,31 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
     setSiteMenuOpen(false)
   }
 
-  const handleLeaveMenu = () => {
-    closeTimerRef.current = setTimeout(() => setOpenDropdown(null), 160)
+  const handleLeaveMenu = (event: React.MouseEvent<HTMLElement>) => {
+    const menu = event.currentTarget
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+    closeTimerRef.current = setTimeout(() => {
+      if (!menu.contains(document.activeElement)) setOpenDropdown(null)
+    }, 160)
+  }
+  function dismiss() {
+    setOpenDropdown(null)
+    setMobileOpen(false)
+    setSiteMenuOpen(false)
   }
 
   return (
     <>
       <header
-        className="fixed inset-x-0 top-0 z-50 transition-colors duration-150"
+        className={headerStyles.header + ' fixed inset-x-0 top-0 z-50 transition-colors duration-150'}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) dismiss() }}
+        onKeyDown={event => {
+          if (event.key !== 'Escape') return
+          if (openDropdown !== null) dropdownTriggers.current[openDropdown]?.focus()
+          else if (siteMenuOpen) siteTrigger.current?.focus()
+          else if (mobileOpen) mobileTrigger.current?.focus()
+          dismiss()
+        }}
         style={{
           backgroundColor: solidHeader ? tokens.navScrolledBg : 'transparent',
           backgroundImage: solidHeader
@@ -144,21 +165,10 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
             href={resolveSiteHref(site.slug, '/', lang)}
             className={headerStyles.brand+' flex items-center gap-3.5 group'}
           >
-            {logoUrl ? (
-              <img src={logoUrl} alt={site.shortName} className="h-9 w-auto object-contain" />
-            ) : (
-              <div
-                className="flex h-10 w-10 items-center justify-center text-sm font-bold tracking-widest text-white transition-transform duration-300 group-hover:scale-[1.03]"
-                style={{
-                  background: `linear-gradient(135deg, ${tokens.primary} 0%, ${tokens.accent} 145%)`,
-                }}
-              >
-                {site.logoMonogram || 'HY'}
-              </div>
-            )}
+            <LegacyMark logo={site.logo} />
             <div className="flex flex-col">
               <span className="text-[17px] font-bold tracking-wide leading-tight">
-                {site.shortName}
+                {site.shortName || site.name}
               </span>
               <span
                 className={headerStyles.domain+' text-[10px] font-medium uppercase tracking-[0.18em] mt-0.5'}
@@ -170,7 +180,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
           </Link>
 
           {/* 中部一级导航与二级下拉 */}
-          <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
+          <nav aria-label={lang === 'en' ? 'Navigation' : '站内导航'} className="hidden lg:flex flex-wrap items-center gap-1 xl:gap-2">
             {navItems.map((item, idx) => {
               const hasChildren = Array.isArray(item.children) && item.children.length > 0
               const isOpen = openDropdown === idx
@@ -179,25 +189,33 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
               return (
                 <div
                   key={idx}
-                  className="relative"
+                  className="relative flex items-center"
+                  onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget) && isOpen) setOpenDropdown(null) }}
                   onMouseEnter={() => (hasChildren ? handleEnterMenu(idx) : setOpenDropdown(null))}
                   onMouseLeave={handleLeaveMenu}
                 >
                   <Link
                     href={resolvedHref}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[14px] font-medium tracking-wide transition-opacity hover:opacity-80"
+                    className="inline-flex items-center gap-1.5 px-2 py-2.5 text-[14px] font-medium tracking-wide transition-opacity hover:opacity-80"
                   >
                     <span>{item.label}</span>
-                    {hasChildren && (
-                      <ChevronDown
-                        className={`h-3.5 w-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-                      />
-                    )}
                   </Link>
+                  {hasChildren && <button type="button" ref={node => { dropdownTriggers.current[idx] = node }}
+                    aria-label={item.label + (lang === 'en' ? ' submenu' : '子菜单')} aria-expanded={isOpen}
+                    aria-controls={isOpen ? 'hy-menu-' + idx : undefined} className="inline-flex items-center justify-center"
+                    onClick={() => isOpen ? setOpenDropdown(null) : handleEnterMenu(idx)}
+                    onKeyDown={event => {
+                      if (event.key !== 'ArrowDown') return
+                      event.preventDefault()
+                      handleEnterMenu(idx)
+                      requestAnimationFrame(() => document.getElementById('hy-menu-' + idx)?.querySelector('a')?.focus())
+                    }}>
+                    <ChevronDown aria-hidden="true" className={isOpen ? 'h-3.5 w-3.5 rotate-180' : 'h-3.5 w-3.5'} />
+                  </button>}
 
                   {hasChildren && isOpen && (
                     <div
-                      className="absolute left-0 top-full pt-2 w-[360px]"
+                      id={'hy-menu-' + idx} className={headerStyles.dropdown + ' absolute top-full pt-2 w-[360px]'}
                       onMouseEnter={() => handleEnterMenu(idx)}
                       onMouseLeave={handleLeaveMenu}
                     >
@@ -248,7 +266,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
                 type="button"
                 ref={searchTrigger} disabled={!interactive}
                 aria-haspopup="dialog"
-                onClick={() => setSearchOpen(true)}
+                onClick={() => { dismiss(); setSearchOpen(true) }}
                 aria-label={lang === 'en' ? 'Search' : '全站搜索'}
                 className="inline-flex h-9 w-9 items-center justify-center border border-current/20 transition-colors hover:border-current/50"
               >
@@ -267,10 +285,12 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
             )}
 
             {/* 集团多站快捷切换 */}
-            {allSites.length > 0 && <div className="relative hidden sm:block">
+            {allSites.length > 0 && <div className="relative hidden sm:block"
+              onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSiteMenuOpen(false) }}>
               <button
                 type="button"
-                onClick={() => setSiteMenuOpen((v) => !v)}
+                ref={siteTrigger} aria-expanded={siteMenuOpen} aria-controls={siteMenuOpen ? 'hy-site-switcher' : undefined}
+                onClick={() => { setOpenDropdown(null); setMobileOpen(false); setSiteMenuOpen(v => !v) }}
                 className="inline-flex h-9 items-center gap-1.5 px-3 text-[12px] font-semibold tracking-wide text-white transition-opacity hover:opacity-90"
                 style={{ backgroundColor: tokens.primary }}
               >
@@ -281,7 +301,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
 
               {siteMenuOpen && (
                 <div
-                  className="absolute right-0 top-full mt-2 w-72 border shadow-2xl p-2"
+                  id="hy-site-switcher" className={headerStyles.dropdown + ' absolute right-0 top-full mt-2 w-72 border shadow-2xl p-2'}
                   style={{
                     background: tokens.isDarkBase ? '#0B1324' : '#FFFFFF',
                     borderColor: tokens.isDarkBase ? 'rgba(148,163,184,0.22)' : '#E2E8F0',
@@ -289,7 +309,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
                   }}
                 >
                   <div className="px-3 py-2 text-[11px] font-semibold uppercase tracking-widest opacity-55">
-                    {lang === 'en' ? 'Hengyuan Portal Network' : '恒源多站门户成员官网'}
+                    {lang === 'en' ? 'Member sites' : '成员网站'}
                   </div>
                   {allSites.map((item) => (
                     <Link
@@ -316,31 +336,14 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
                       <ArrowUpRight className="h-3.5 w-3.5 opacity-50" />
                     </Link>
                   ))}
-                  <div className="mt-1 border-t border-slate-500/15 pt-1 flex items-center justify-between px-3 py-2 text-[12px]">
-                    <Link
-                      href="/"
-                      onClick={() => setSiteMenuOpen(false)}
-                      className="font-medium hover:underline"
-                    >
-                      {lang === 'en' ? 'Portal Hub' : '平台总览页'}
-                    </Link>
-                    <Link
-                      href="/admin"
-                      onClick={() => setSiteMenuOpen(false)}
-                      className="font-semibold"
-                      style={{ color: tokens.primary }}
-                    >
-                      {lang === 'en' ? 'CMS Admin →' : '统一后台 →'}
-                    </Link>
-                  </div>
                 </div>
               )}
             </div>}
 
             <button
               type="button"
-              onClick={() => setMobileOpen((v) => !v)}
-              aria-expanded={mobileOpen} aria-controls="hy-mobile-nav"
+              ref={mobileTrigger} onClick={() => { setSiteMenuOpen(false); setOpenDropdown(null); setMobileOpen(v => !v) }}
+              aria-expanded={mobileOpen} aria-controls={mobileOpen ? 'hy-mobile-nav' : undefined}
               aria-label={lang==='en'?'Site menu':'站点菜单'}
               className="inline-flex h-9 w-9 items-center justify-center border border-current/20 lg:hidden"
             >
@@ -352,7 +355,7 @@ export function SiteHeader({ site, allSites, lang, overlayHero = true }: SiteHea
         {/* 移动端抽屉导航 */}
         {mobileOpen && (
           <div
-            id="hy-mobile-nav" className="border-t lg:hidden px-6 py-6 space-y-4"
+            id="hy-mobile-nav" className={headerStyles.drawer + ' border-t lg:hidden px-6 py-6 space-y-4'}
             style={{
               background: tokens.isDarkBase ? '#080D17' : '#FFFFFF',
               borderColor: tokens.isDarkBase ? 'rgba(148,163,184,0.18)' : '#E2E8F0',

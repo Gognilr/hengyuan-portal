@@ -1,12 +1,17 @@
 import React, { type ReactNode } from 'react'
 import { resolveSection, type DesignV1 } from '../../../lib/design/resolve'
-import type { ImageView, PlacedImage, PortalImage } from '../../../lib/design/public-model'
+import type { ImageView, PlacedImage, PortalImage, PortalMenu, PortalSite } from '../../../lib/design/public-model'
+import type { BrandMark } from '../../../lib/design/brand-contract'
+import { brandAssets } from '../../../lib/design/brand-assets'
+import { contactLines, FilingArea } from '../FooterDetails'
+import '../shell.css'
+import '../brand-shell.css'
 import { Disclosure, Logo, PlacedStill, Still } from './enhancements'
 import { isPublicPath, validLink as usable } from '../links'
 import { palette as colors } from '../surface'
 
 export type PublicLink = { href: string; label: string; current?: boolean }
-export type MenuItem = PublicLink & { children?: readonly PublicLink[] }
+export type MenuItem = PortalMenu
 export type PublicStill = PortalImage
 
 // Local references only. Ownership, target eligibility, language and canonical
@@ -32,7 +37,7 @@ function Menu({ items, top = false }: { items: readonly MenuItem[]; top?: boolea
           <ul>{children.map((child, i) => <li key={i}><LinkText item={child} /></li>)}</ul>
         ) : null
         return (
-          <li key={index}>
+          <li key={index} data-contact={item.contact || undefined}>
             {list && top ?
               <Disclosure label={item.label} group="hyb-primary-menu">
                 <div><LinkText item={item} />{list}</div>
@@ -46,7 +51,8 @@ function Menu({ items, top = false }: { items: readonly MenuItem[]; top?: boolea
 }
 
 export function SiteFrame({ design, lang, name, shortName, home, navigation = [], footerLinks = [],
-  footerText, children, logo, tools = [], searchControl, portal = false }: {
+  footerText, children, identity, contact, registration, filingPending, tools = [], searchControl, portal = false,
+  imageLead = false }: Pick<PortalSite,'identity' | 'contact' | 'registration' | 'filingPending'> & {
   design: DesignV1
   lang: 'zh' | 'en'
   name: string
@@ -59,42 +65,84 @@ export function SiteFrame({ design, lang, name, shortName, home, navigation = []
   tools?: readonly PublicLink[]
   searchControl?: ReactNode
   portal?: boolean
+  imageLead?: boolean
   children: ReactNode
 }) {
   const { shell } = design
   const links = navigation.filter(usable)
-  const footer = footerLinks.filter(usable)
+  const footer = shell.footer === 'directory' ? footerLinks.filter(usable) : []
   const utilities = tools.filter(usable)
   const brand = shortName?.trim() || name.trim()
   const menuLabel = lang === 'zh' ? '导航' : 'Navigation'
+  const pack = identity?.key && brandAssets[identity.key]
+  const contactItem = identity?.key && identity.key !== 'group' ? links.find(item => item.contact && !item.children?.length) : undefined
+  const header = shell.header === 'overlay' && !imageLead ||
+    pack && (shell.header === 'rail' || shell.header === 'masthead') ? 'top' : shell.header
+  const contacts = contactLines(contact)
+  const showMain = !!(footer.length || contacts.address || identity?.footer)
+  const copyright = footerText?.trim()
+  const showFooter = !!(showMain || copyright || registration?.icp || registration?.police || filingPending)
+  const title = name.trim() && name.trim() !== brand ? `${brand} · ${name.trim()}` : brand
+  function lockup(mark?: BrandMark) {
+    if (!brand) return null
+    const file = mark && local(mark.src) ? mark : undefined
+    const content = <>{file && <Logo src={file.src} key={file.src} alt="" width={file.width} height={file.height} />}
+      <span>{brand}</span></>
+    return local(home)
+      ? <a className="hyb-brand" href={home} aria-label={title} data-background={file?.background ?? 'text'}
+          data-combined={file?.combined || undefined}>{content}</a>
+      : <span className="hyb-brand">{brand}</span>
+  }
+  const languageLinks = utilities.map((item,index) => <a className="hyb-language" href={item.href} key={index}
+    aria-label={item.label} hrefLang={lang === 'zh' ? 'en' : 'zh-CN'}>
+    <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" /><ellipse cx="12" cy="12" rx="4.7" ry="10" /><path d="M2 12H22" />
+    </svg>
+    <span>{pack && lang === 'zh' ? 'EN' : item.label}</span>
+  </a>)
   return (
     <div className={portal ? 'hyb-frame hyp-portal' : 'hyb-frame'} lang={lang === 'zh' ? 'zh-CN' : 'en'}
-      data-theme={design.theme} data-header={shell.header} data-font={shell.fontPreset}
+      data-theme={design.theme} data-header={header} data-brand={identity?.key} data-font={shell.fontPreset}
       data-density={shell.density} style={colors(design.surfaces[design.tone])}>
       <a className="hyb-skip" href="#hyb-main">{lang === 'zh' ? '跳至正文' : 'Skip to content'}</a>
       <header className="hyb-wrap hyb-head">
-        {brand && (local(home)
-          ? <a className="hyb-brand" href={home} aria-label={name.trim() && name.trim() !== brand ? `${brand} · ${name.trim()}` : brand}>
-            {logo && local(logo.src) && <Logo src={logo.src} key={logo.src} alt="" />}
-            <span>{brand}</span>
-          </a>
-          : <span className="hyb-brand">{brand}</span>)}
-        {(utilities.length > 0 || searchControl) && <div className="hyp-utilities">
-          {searchControl}
-          {utilities.map((item, index) => <LinkText item={item} key={index} />)}
-        </div>}
+        {lockup(identity?.header)}
         {links.length > 0 && (
           <nav aria-label={menuLabel}>
             <Menu items={links} top={portal} />
-            <Disclosure label={menuLabel} drawer><Menu items={links} /></Disclosure>
+            <Disclosure label={menuLabel} drawer>
+              <Menu items={links} />
+              {pack && utilities.length > 0 && <div className="hyb-drawer-tools">{languageLinks}</div>}
+            </Disclosure>
           </nav>
         )}
+        {(utilities.length > 0 || searchControl || contactItem) && <div className="hyp-utilities">
+          {searchControl}{languageLinks}
+          {contactItem && <a className="hyb-contact-link" href={contactItem.href}
+            aria-current={contactItem.current ? 'page' : undefined}>{contactItem.label}</a>}
+        </div>}
       </header>
       <main id="hyb-main" tabIndex={-1}>{children}</main>
-      {(footer.length > 0 || footerText?.trim()) && (
-        <footer className="hyb-wrap hyb-foot" data-footer={shell.footer}>
-          {footer.length > 0 && <Menu items={footer} />}
-          {footerText?.trim() && <p>{footerText}</p>}
+      {showFooter && (
+        <footer id="site-footer" tabIndex={-1} className="hyb-foot" data-footer={shell.footer}>
+          {pack && contacts.hasActions && <div className="hyb-contact-band"><div className="hyb-wrap">
+            <span>{lang === 'zh' ? '联系我们' : 'Contact us'}</span>
+            <div>{contacts.actions}</div>
+            {pack.wordmark && <strong aria-hidden="true">{pack.wordmark}<i>.</i></strong>}
+          </div></div>}
+          <div className="hyb-wrap hyb-foot-inner">
+            {showMain && <div className="hyb-foot-main">
+              {(identity?.footer || footer.length > 0 && pack) && <div className="hyb-foot-identity">
+                {lockup(identity?.footer)}
+                {name.trim() !== brand && <p className="hyb-company">{name}</p>}
+              </div>}
+              {footer.length > 0 && <Menu items={footer} />}
+              {contacts.address}
+            </div>}
+            {copyright && <p className="hyb-copyright">{copyright}</p>}
+            <FilingArea lang={lang} registration={registration} filingPending={filingPending} />
+          </div>
         </footer>
       )}
     </div>

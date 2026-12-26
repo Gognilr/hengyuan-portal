@@ -149,7 +149,7 @@ export default async function ProductDetailPage({
           className="h-6 w-6 shrink-0 mt-0.5"
           style={{ color: isDark ? tokens.accent : tokens.primary }}
         />
-        <div className="min-w-0 break-words text-[14px] font-bold">{tdsTitle}</div>
+        <div className="min-w-0 break-words text-base font-bold">{tdsTitle}</div>
       </div>
       <OriginalDownload row={product} endpoint={`/api/tds/${encodeURIComponent(product.slug)}`} siteSlug={site.slug} lang={lang} />
     </div>
@@ -182,7 +182,7 @@ export default async function ProductDetailPage({
 
         {/* 产品概览与主图双栏 */}
         <section
-          className="py-16 lg:py-24 border-b"
+          className="hyp-product-section py-16 lg:py-24 border-b"
           style={{
             backgroundColor: presentation ? tokens.pageBg : isDark ? tokens.surfaceDark : '#FFFFFF',
             borderColor: borderCol,
@@ -192,7 +192,7 @@ export default async function ProductDetailPage({
             <div className="mb-8">
               <Link
                 href={backHref}
-                className="inline-flex items-center gap-2 text-[13px] font-semibold hover:opacity-100 opacity-75"
+                className="inline-flex items-center gap-2 text-base font-semibold"
               >
                 <ArrowLeft className="h-4 w-4" />
                 <span>{lang === 'en' ? 'Back to Product Center' : '返回产品中心'}</span>
@@ -214,12 +214,12 @@ export default async function ProductDetailPage({
               <div className={textOnly ? 'min-w-0 space-y-8' : 'lg:col-span-6 space-y-8'}>
                 <div>
                   <div
-                    className="text-[12px] font-semibold uppercase tracking-[0.2em] mb-3"
+                    className="text-xs font-semibold uppercase tracking-[0.2em] mb-3"
                     style={{ color: mutedText }}
                   >
                     {lang === 'en' ? 'TECHNICAL OVERVIEW' : '产品技术概述'}
                   </div>
-                  <p className="text-[15px] leading-[1.85]" style={{ color: presentation ? tokens.pageText : isDark ? '#CBD5E1' : '#334155' }}>
+                  <p style={{ color: presentation ? tokens.pageText : isDark ? '#CBD5E1' : '#334155' }}>
                     {product.summary}
                   </p>
                 </div>
@@ -227,7 +227,7 @@ export default async function ProductDetailPage({
                 {applications.length > 0 && (
                   <div>
                     <div
-                      className="text-[12px] font-semibold uppercase tracking-[0.2em] mb-3"
+                      className="text-xs font-semibold uppercase tracking-[0.2em] mb-3"
                       style={{ color: mutedText }}
                     >
                       {lang === 'en' ? 'TARGET APPLICATIONS' : '典型应用领域'}
@@ -236,7 +236,7 @@ export default async function ProductDetailPage({
                       {applications.map((app, i) => (
                         <span
                           key={i}
-                          className="border px-3.5 py-1.5 text-[13px] font-medium"
+                          className="border px-3.5 py-1.5 text-sm font-medium"
                           style={{
                             borderColor: borderCol,
                             backgroundColor: isDark ? tokens.surfaceDarkAlt : '#F8FAFC',
@@ -252,7 +252,7 @@ export default async function ProductDetailPage({
                 {highlights.length > 0 && (
                   <div className="border-t pt-6 space-y-4" style={{ borderColor: borderCol }}>
                     <div
-                      className="text-[12px] font-semibold uppercase tracking-[0.2em]"
+                      className="text-xs font-semibold uppercase tracking-[0.2em]"
                       style={{ color: mutedText }}
                     >
                       {lang === 'en' ? 'KEY PERFORMANCE ADVANTAGES' : '核心工艺与性能优势'}
@@ -264,9 +264,9 @@ export default async function ProductDetailPage({
                           style={{ color: isDark ? tokens.accent : tokens.primary }}
                         />
                         <div>
-                          <div className="text-[15px] font-bold">{h.title}</div>
+                          <div className="font-bold">{h.title}</div>
                           {h.detail && (
-                            <p className="mt-1 text-[14px] leading-relaxed" style={{ color: mutedText }}>
+                            <p className="mt-1" style={{ color: mutedText }}>
                               {h.detail}
                             </p>
                           )}
@@ -286,7 +286,7 @@ export default async function ProductDetailPage({
                   />}
                   {product.standardCode && (
                     <span
-                      className="inline-flex items-center gap-1.5 text-[12px] font-mono"
+                      className="inline-flex items-center gap-1.5 text-sm font-mono"
                       style={{ color: mutedText }}
                     >
                       <ShieldCheck className="h-4 w-4" style={{ color: tokens.accent }} />
@@ -304,7 +304,7 @@ export default async function ProductDetailPage({
         {/* 旧行保留原顺序读法；按码的新行仅由上方受控表格读。 */}
         {specMatrix.length > 0 && (
           <section
-            className="py-20 lg:py-24 border-b"
+            className="hyp-product-section py-20 lg:py-24 border-b"
             style={{
               backgroundColor: isDark ? tokens.surfaceDarkAlt : tokens.surfaceLightAlt,
               borderColor: borderCol,
@@ -319,17 +319,17 @@ export default async function ProductDetailPage({
                       style={{ backgroundColor: isDark ? tokens.accent : tokens.primary }}
                     />
                     <span
-                      className="text-[12px] font-semibold uppercase tracking-[0.2em]"
+                      className="text-xs font-semibold uppercase tracking-[0.2em]"
                       style={{ color: mutedText }}
                     >
                       {lang === 'en' ? 'MULTI-GRADE COMPARISON MATRIX' : '多牌号理化指标对比矩阵'}
                     </span>
                   </div>
-                  <h2 className="text-[28px] lg:text-[36px] font-bold">
+                  <h2 className="font-bold">
                     {lang === 'en' ? 'Typical Technical Specifications by Grade' : '各牌号技术参数对照表'}
                   </h2>
                 </div>
-                {allowInquiry && <p className="text-[13px]" style={{ color: mutedText }}>
+                {allowInquiry && <p style={{ color: mutedText }}>
                   {lang === 'en'
                     ? 'Click any grade column button below to prefill your inquiry form.'
                     : '点击任意牌号列中的「询此牌号」按钮，即可自动带入下方商务询价表单。'}
@@ -352,13 +352,13 @@ export default async function ProductDetailPage({
                       className="text-white"
                       style={{ backgroundColor: isDark ? '#111C33' : tokens.surfaceDark }}
                     >
-                      <th className="px-6 py-5 text-[13px] font-semibold tracking-wider border-r border-white/15">
+                      <th className="px-6 py-5 text-sm font-semibold tracking-wider border-r border-white/15">
                         {lang === 'en' ? 'Property / Indicator' : '检测指标'}
                       </th>
-                      <th className="px-5 py-5 text-[13px] font-semibold tracking-wider border-r border-white/15">
+                      <th className="px-5 py-5 text-sm font-semibold tracking-wider border-r border-white/15">
                         {lang === 'en' ? 'Unit' : '单位'}
                       </th>
-                      <th className="px-5 py-5 text-[13px] font-semibold tracking-wider border-r border-white/15">
+                      <th className="px-5 py-5 text-sm font-semibold tracking-wider border-r border-white/15">
                         {lang === 'en' ? 'Test Method' : '检测标准/方法'}
                       </th>
                       {grades.map((g, gIdx) => (
@@ -366,11 +366,11 @@ export default async function ProductDetailPage({
                           key={gIdx}
                           className="px-6 py-5 border-r border-white/15 last:border-r-0 min-w-[180px]"
                         >
-                          <div className="font-mono text-[16px] font-bold text-white">
+                          <div className="font-mono text-base font-bold text-white">
                             {g.gradeCode}
                           </div>
                           {g.gradeTag && (
-                            <div className="mt-1 text-[11px] font-normal text-slate-300">
+                            <div className="mt-1 text-xs font-normal text-slate-300">
                               {g.gradeTag}
                             </div>
                           )}
@@ -378,7 +378,7 @@ export default async function ProductDetailPage({
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y text-[14px]" style={{ borderColor: borderCol }}>
+                  <tbody className="divide-y text-base" style={{ borderColor: borderCol }}>
                     {specMatrix.map((row, rIdx) => (
                       <tr
                         key={rIdx}
@@ -401,13 +401,13 @@ export default async function ProductDetailPage({
                           {row.indicator}
                         </td>
                         <td
-                          className="px-5 py-4 font-mono text-[13px] border-r"
+                          className="px-5 py-4 font-mono text-sm border-r"
                           style={{ borderColor: borderCol, color: mutedText }}
                         >
                           {row.unit || '—'}
                         </td>
                         <td
-                          className="px-5 py-4 font-mono text-[12px] border-r"
+                          className="px-5 py-4 font-mono text-sm border-r"
                           style={{ borderColor: borderCol, color: mutedText }}
                         >
                           {row.method || '—'}
@@ -415,7 +415,7 @@ export default async function ProductDetailPage({
                         {grades.map((_, gIdx) => (
                           <td
                             key={gIdx}
-                            className="px-6 py-4 font-mono text-[15px] font-bold tabular-nums border-r last:border-r-0"
+                            className="px-6 py-4 font-mono font-bold tabular-nums border-r last:border-r-0"
                             style={{
                               borderColor: borderCol,
                               color: isDark ? '#F8FAFC' : '#0F172A',
@@ -436,7 +436,7 @@ export default async function ProductDetailPage({
                     >
                       <td
                         colSpan={3}
-                        className="px-6 py-4 text-[13px] font-semibold border-r"
+                        className="px-6 py-4 text-sm font-semibold border-r"
                         style={{ borderColor: borderCol, color: mutedText }}
                       >
                         {lang === 'en' ? 'Direct Grade Selection' : '选定目标牌号快速询价'}
@@ -469,14 +469,14 @@ export default async function ProductDetailPage({
                       backgroundColor: isDark ? '#080D17' : '#FFFFFF',
                     }}
                   >
-                    <div className="flex items-center gap-2.5 text-[13px] font-bold uppercase tracking-wider mb-3">
+                    <div className="flex items-center gap-2.5 text-sm font-bold uppercase tracking-wider mb-3">
                       <Package
                         className="h-4 w-4"
                         style={{ color: isDark ? tokens.accent : tokens.primary }}
                       />
                       <span>{lang === 'en' ? 'Packaging & Logistics' : '包装、交付与储运规范'}</span>
                     </div>
-                    <p className="text-[14px] leading-[1.8]" style={{ color: mutedText }}>
+                    <p style={{ color: mutedText }}>
                       {product.packaging}
                     </p>
                   </div>
@@ -490,7 +490,7 @@ export default async function ProductDetailPage({
                       backgroundColor: isDark ? '#080D17' : '#FFFFFF',
                     }}
                   >
-                    <div className="text-[13px] font-bold uppercase tracking-wider mb-4">
+                    <div className="text-sm font-bold uppercase tracking-wider mb-4">
                       {lang === 'en' ? 'Active Reference Quotations' : '本产品当期有效参考报价'}
                     </div>
                     <div className="divide-y" style={{ borderColor: borderCol }}>
@@ -498,22 +498,22 @@ export default async function ProductDetailPage({
                         <div
                           key={pr.id}
                           style={{ borderColor: borderCol }}
-                          className="py-3 flex items-center justify-between gap-4"
+                          className="py-3 flex flex-wrap items-center justify-between gap-4"
                         >
                           <div>
-                            <div className="text-[14px] font-semibold">{pr.gradeName}</div>
-                            <div className="text-[12px]" style={{ color: mutedText }}>
+                            <div className="text-sm font-semibold">{pr.gradeName}</div>
+                            <div className="text-xs" style={{ color: mutedText }}>
                               {pr.tradeTerm} · {lang === 'en' ? 'Valid' : '有效至'}{' '}
                               {formatDateStr(pr.validUntil, lang)}
                             </div>
                           </div>
                           <div
-                            className="font-mono text-[20px] font-bold tabular-nums shrink-0"
+                            className="font-mono text-xl font-bold tabular-nums max-w-full"
                             style={{ color: isDark ? tokens.accent : tokens.primary }}
                           >
                             {pr.currency === 'USD' ? '$' : '¥'}
                             {Number(pr.price).toLocaleString()}
-                            <span className="text-[12px] font-normal" style={{ color: mutedText }}>
+                            <span className="text-xs font-normal" style={{ color: mutedText }}>
                               /{pr.unit}
                             </span>
                           </div>

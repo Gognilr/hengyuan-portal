@@ -109,6 +109,10 @@ async function changeDraft(
     ? await planPageWrite(req, objectId, locale, changes, draft.recovered) : undefined
   const revision = await save(req, kind, objectId, base, plan?.localized ?? changes, plan?.localized ? 'all' : locale)
   if (revision !== base + 1) fail('RETRY_LATER')
+  if (kind === 'site' && 'brandIdentity' in changes) {
+    const actual = await documentById(req,'site',siteId)
+    if (!isDeepStrictEqual(actual.brandIdentity ?? null, changes.brandIdentity ?? null)) fail('RETRY_LATER')
+  }
   const identities = plan ? await confirmPageWrite(req, objectId, plan, 'layout' in changes) : {}
   if (kind === 'page' && 'layout' in changes) await retainRemovedPositions(req,siteId,objectId,doc,changes.layout)
   let imageBasis: string | undefined

@@ -7,13 +7,14 @@ export function Disclosure({ label, children, group, drawer = false }: {
   label: string; children: ReactNode; group?: string; drawer?: boolean
 }) {
   const host = useRef<HTMLDetailsElement>(null)
+  const trigger = useRef<HTMLElement>(null)
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       const el = host.current
       if (!el?.open || !(event.target instanceof Node) || el.contains(event.target)) return
       // A click on blank space has no focus target of its own. Do not leave focus
       // inside collapsed content; on a control, the pointer's default focus still wins.
-      if (el.contains(document.activeElement)) el.querySelector('summary')?.focus({ preventScroll: true })
+      if (el.contains(document.activeElement)) trigger.current?.focus({ preventScroll: true })
       el.open = false
     }
     document.addEventListener('pointerdown', closeOutside)
@@ -26,21 +27,32 @@ export function Disclosure({ label, children, group, drawer = false }: {
       }}
       onClick={event => {
         if (!(event.target instanceof Element) || !event.target.closest('a')?.getAttribute('href')?.startsWith('#')) return
-        event.currentTarget.querySelector('summary')?.focus({ preventScroll: true })
+        trigger.current?.focus({ preventScroll: true })
         event.currentTarget.open = false
       }}
       onKeyDown={event => {
         const owner = event.currentTarget
-        if (!owner.open || event.isDefaultPrevented() || event.nativeEvent.isComposing) return
-        if (event.key === 'Escape') {
+        if (event.isDefaultPrevented() || event.nativeEvent.isComposing) return
+        if (event.key === 'Escape' && owner.open) {
           event.stopPropagation()
           event.preventDefault()
-          owner.querySelector('summary')?.focus({ preventScroll: true })
           owner.open = false
+          trigger.current?.focus({ preventScroll: true })
+          // A long drawer can put the trigger above the visible viewport.
+          trigger.current?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+          return
+        }
+        if (event.target === trigger.current && owner.closest('nav') &&
+            (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+            !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+          event.preventDefault()
+          owner.open = true
+          const links = owner.querySelectorAll<HTMLAnchorElement>('a[href]')
+          links[event.key === 'ArrowDown' ? 0 : links.length - 1]?.focus()
         }
         // This is in-flow content, not a modal. Tab and Shift+Tab may leave it.
       }}>
-      <summary>{label}</summary>
+      <summary ref={trigger}>{label}</summary>
       {children}
     </details>
   )
@@ -132,9 +144,9 @@ export function Still({ src, phoneSrc, alt, position, mobilePosition, lead, sour
     width={phoneSize?.width} height={phoneSize?.height} />{image}</picture> : image
 }
 
-export function Logo({ src, alt }: { src: string; alt: string }) {
+export function Logo({ src, alt, width, height }: { src: string; alt: string; width?: number; height?: number }) {
   const [failed, setFailed] = useState(false)
-  return failed ? null : <img src={src} alt={alt} className="hyp-logo"
+  return failed ? null : <img src={src} alt={alt} className="hyp-logo" width={width} height={height}
     onError={() => setFailed(true)} ref={node => {
       if (node?.complete && node.naturalWidth === 0) setFailed(true)
     }} />

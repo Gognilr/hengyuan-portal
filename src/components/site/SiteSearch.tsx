@@ -104,7 +104,13 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
           (en ? 'Searching…' : '正在搜索…')
   return <>
     {ready && <button className="hyp-search-open" type="button" ref={trigger}
-      aria-haspopup="dialog" aria-controls={id} onClick={show}>{title}</button>}
+      aria-label={title} aria-haspopup="dialog" aria-controls={id} onClick={show}>
+      <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6"
+        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="10" cy="10" r="7.2" /><path d="M15.2 15.2L21.5 21.5" />
+      </svg>
+      <span className="hyp-search-label">{title}</span>
+    </button>}
     <dialog ref={dialog} id={id} className="hyp-search-dialog" aria-labelledby={id + '-title'}
       onCancel={event => {
         event.preventDefault()

@@ -199,6 +199,8 @@ export const Media: CollectionConfig = {
     { name:'expiresAt', type:'date', label:'失效时间', access:rightsAccess, admin:{readOnly:true} },
     { name:'revision', type:'number', label:'原件及授权版本', defaultValue:1, min:1, access:rightsAccess, admin:{readOnly:true} },
     { name:'fileDigest', type:'text', label:'原件摘要', access:rightsAccess, admin:{hidden:true} },
+    { name:'brandBackground', type:'select', options:['light','dark'], label:'标志获准底色',
+      access:rightsAccess, admin:{readOnly:true} },
     {
       name: 'category',
       type: 'select',

@@ -8,6 +8,7 @@ import { encodeRouteSlug, pageRouteEnabled, readablePageSlug, reservedRoots, val
 import { assertPagePathAvailable, BuilderStoreError } from './store'
 import { paragraphs } from './compile'
 import { appearanceKeys } from './operation-scope'
+import { brandIssues } from './brand-identity'
 import { imageIds, imageIssues, prepareImageWrite, type ImageChange } from './page-images'
 import { recoverDraftRows } from './page-draft-effect'
 import { readSiteImageMap } from './media-picker'
@@ -277,8 +278,13 @@ export async function siteDraft(req: PayloadRequest, site: Obj, input: unknown) 
       (combined.catalogMode === 'compare' && record(combined.enabledModules).products !== true)) fail('INVALID_PLAN')
   const design = resolveDesign(combined)
   if (design.kind !== 'v1' || design.issues.some(i => i.code !== 'low-contrast')) fail('INVALID_PLAN')
+  if (appearanceKeys.some(key => Object.hasOwn(changes,key))) {
+    if (design.issues.length) fail('INVALID_PLAN','/brandPrimary','主色与当前背景对比不足，请调整原色或选择其他背景。')
+    const [issue] = await brandIssues(req,combined)
+    if (issue) fail('INVALID_PLAN',issue.path,issue.message)
+  }
   return { changes, issues: design.issues.map(i => ({
-    path: '/' + i.field, code: 'CONTRAST', severity: 'warning', message: '品牌色对比不足，将使用可读的后备色',
+    path: '/' + i.field, code: 'CONTRAST', severity: 'warning', message: '当前品牌色对比不足，请在品牌与页眉页脚中调整。',
   })) }
 }
 

@@ -1,0 +1,113 @@
+/* The common shell owns document flow and interaction. R14 controls each
+   brand's dimensions, colours and device-specific navigation separately. */
+.hyb-frame:not([data-brand]) .hyb-head .hyp-search-open svg,
+.hyb-frame:not([data-brand]) .hyb-language svg { display: none; }
+.hyb-frame:not([data-brand]) .hyb-head .hyp-utilities { margin-inline-start: auto; }
+.hyb-frame:not([data-brand]) .hyb-brand[data-background="light"]:has(img) {
+  background: #fff; color: #111b24; padding-inline: .5rem;
+}
+.hyb-frame:not([data-brand]) .hyb-brand[data-background="dark"]:has(img) {
+  background: #12161b; color: #fff; padding-inline: .5rem;
+}
+.hyb-frame:not([data-brand]) .hyb-brand[data-combined] > img + span { display: none; }
+.hyb-frame:not([data-brand]) .hyb-head > .hyb-brand { max-inline-size: 100%; }
+.hyb-frame:not([data-brand]) .hyb-foot-inner { display: grid; gap: 1.5rem; }
+.hyb-frame:not([data-brand]) .hyb-foot-main {
+  display: flex; flex-wrap: wrap; align-items: start; gap: 1.5rem 2.5rem;
+}
+.hyb-frame:not([data-brand]) .hyb-foot-main > .hyb-menu {
+  flex: 1 1 28rem; display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr));
+  gap: 1rem 2rem;
+}
+.hyb-frame:not([data-brand]) .hyb-foot-main :is(.hyb-foot-identity,.hyb-contacts) {
+  flex: 1 1 15rem;
+}
+.hyb-frame:not([data-brand]) .hyb-contacts {
+  display: grid; justify-items: start; font-style: normal; line-height: var(--hy-body-leading);
+}
+.hyb-frame:not([data-brand]) .hyb-copyright { max-inline-size: none; font-size: 1rem; }
+.hyb-frame:not([data-brand]) .hyb-foot[data-footer="simple"] { padding-block: 1.25rem; }
+.hyb-frame .hyb-foot .hyb-contacts a { display: inline-flex; align-items: center; }
+.hyb-frame .hyp-utilities:empty { display: none; }
+.hyb-frame .hyb-head .hyb-language, .hyb-frame .hyb-head .hyp-search-open {
+  justify-content: center; align-items: center;
+}
+@media (min-width: 768px) {
+  .hyb-frame:not([data-brand], [data-header="rail"], [data-header="masthead"]) .hyb-head nav {
+    flex: 1 1 40rem;
+  }
+}
+@media (min-width: 1200px) {
+  .hyb-frame:not([data-brand])[data-header="rail"] .hyb-head {
+    flex-direction: column; justify-content: flex-start; align-items: stretch;
+  }
+  .hyb-frame:not([data-brand])[data-header="rail"] .hyb-head nav { flex-basis: auto; }
+}
+
+/* Only an actual primary image may underlap the header. A withdrawn image,
+   an empty device placement, or a text-first page retains its top header.
+   Margin overlap is bounded to the image. An expanded menu remains in flow. */
+.hyb-frame[data-header="overlay"]:has(> main > [data-lead]:first-child .hyp-feature[data-primary-lead] > .hyb-figure img) {
+  --hy-overlap: var(--hy-available-overlap, 44px);
+  & > .hyb-head {
+    position: relative;
+    z-index: 2;
+    margin-block-end: calc(-1 * var(--hy-overlap));
+  }
+  &:not([data-brand]) > .hyb-head {
+    background: var(--hy-paper);
+    padding-inline: clamp(12px, 2vw, 32px);
+    border-block-end: 0;
+  }
+  & > main > [data-lead]:first-child { padding-block-start: 0; }
+  & > main > [data-lead]:first-child > .hyb-wrap { inline-size: 100%; }
+  & > main > [data-lead]:first-child .hyp-feature[data-primary-lead] {
+    grid-template-columns: minmax(0,1fr);
+  }
+  & > main > [data-lead]:first-child .hyp-feature[data-primary-lead] > * {
+    grid-column: 1 / -1;
+  }
+  & > main > [data-lead]:first-child .hyp-feature[data-primary-lead] > .hyb-figure {
+    order: -1;
+    margin-block: 0;
+  }
+  & > main > [data-lead]:first-child .hyp-feature[data-primary-lead] > .hyb-figure img {
+    aspect-ratio: 16 / 7;
+    min-block-size: calc(var(--hy-overlap) + 6rem);
+  }
+  & > main > [data-lead]:first-child .hyp-feature > :not(.hyb-figure),
+  & > main > [data-lead]:first-child .hyp-stories > article:not(:first-child) {
+    inline-size: min(var(--hy-width), 100% - 2 * var(--hy-gutter));
+    margin-inline: auto;
+  }
+}
+@media (width < 768px) {
+  .hyb-frame[data-header="overlay"]:has([data-primary-lead] > .hyb-figure picture[data-no-phone]) { --hy-available-overlap: 0px; }
+}
+@media (768px <= width < 1200px) {
+  .hyb-frame[data-header="overlay"]:has([data-primary-lead] > .hyb-figure picture[data-no-tablet]) { --hy-available-overlap: 0px; }
+}
+@media (width >= 1200px) {
+  .hyb-frame[data-header="overlay"]:has([data-primary-lead] > .hyb-figure picture[data-no-desk]) { --hy-available-overlap: 0px; }
+}
+
+/* Legal rows are outside the directory and every disclosure. Only reviewed
+   fields are emitted, so an exempt site has no reserved empty stripe. */
+.hyb-filing {
+  display: grid; justify-items: center; gap: 4px; text-align: center;
+  inline-size: 100%; padding-block: 20px; overflow-wrap: anywhere;
+  font: 400 .9375rem/1.75 var(--hy-sans, system-ui,sans-serif);
+}
+.hyb-filing .hyb-icp { display: grid; justify-items: center; }
+.hyb-filing :is(.hyb-icp > span,.hyb-police) { font-variant-numeric: tabular-nums; }
+.hyb-filing .hyb-icp > a { text-decoration: underline; text-underline-offset: .22em; }
+.hyb-filing a, .hyb-frame .hyb-filing a {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 6px; padding-block: 6px; min-inline-size: 44px; min-block-size: 44px;
+  max-inline-size: 100%; color: inherit;
+}
+.hyb-filing .hyb-police img, .hyb-frame .hyb-filing .hyb-police img {
+  flex: none; inline-size: 20px; block-size: 20px; object-fit: contain;
+}
+.hyb-filing a.hyb-police:not(:has(img)), .hyb-frame .hyb-filing a.hyb-police:not(:has(img)) { display: none; }

@@ -29,7 +29,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
   }
   if (studio && p.configure) {
     add('settings', '站点设置', () => open(id, 'settings'))
-    add('appearance', '主题与品牌', () => open(id, 'appearance'))
+    add('appearance', '品牌与页眉页脚', () => open(id, 'appearance'))
     add('navigation', '站名与导航', () => open(id, 'navigation'))
   }
   if (studio && (p.upload || p.edit)) {

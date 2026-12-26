@@ -2,12 +2,14 @@ import type { PayloadRequest } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
 import { businessKeys, completeModules, type Switches } from '../site/module-catalog'
 import { appearanceKeys } from './operation-scope'
+import { publicCopyright } from './filing-contract'
 import { documentById, fail, fields, language, positive, record, requireGrant, save, scoped,
   type Language, type Obj } from './command-utils'
 import { appendEvent, getRevision } from './store'
 import { matchesSiteEnglishDraft } from './site-english-draft'
 import { firstPageLanguageIssues, hasVisiblePublicationText, siteLanguageIssues } from './publication-language'
 import { readPreferences, writePreferences } from './site-preferences'
+import { filingPatch, filingProjection, filingReview, pendingAfterRename } from './filing'
 import { editableKeys, profileFields, profileKeys, settingDifferences,
   type Profile, type ProfileKey, type Settings, type SiteReview } from './settings-contract'
 import { siteDraft } from './draft'
@@ -32,7 +34,8 @@ function projection(doc: Obj): Settings {
   function profile(locale: Language): Profile {
     return Object.fromEntries(editableKeys(locale).map(key => [key,profileValue(doc,key,locale)]))
   }
-  return { profile: { zh: profile('zh'), en: profile('en') }, modules: enabledModules, catalogMode }
+  return { profile: { zh: profile('zh'), en: profile('en') }, filing:filingProjection(doc.filing),
+    modules: enabledModules, catalogMode }
 }
 
 // Flat, allow-listed fields only. A partial group is never treated as a request
@@ -58,6 +61,9 @@ function profilePatch(all: Obj, locale: Language, input: unknown) {
     }
     if (path === 'contact.email' && value && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/u.test(value)) {
       invalid(issue,'请核对联系邮箱。')
+    }
+    if (path === 'footer.copyright' && value && !publicCopyright(value)) {
+      invalid(issue,'版权声明中请勿填写备案号或查询地址，请到“备案与版权”单独核对。')
     }
     if (locale === 'en' && value && !hasVisiblePublicationText(profileValue(all,path,'zh'))) {
       invalid(issue,'请先填写中文' + label + '。')
@@ -100,6 +106,9 @@ function unrelated(doc: Obj) {
   const data = structuredClone(content(doc))
   delete data.enabledModules
   delete data.catalogMode
+  // The S10 projection and release checks run separately. Historic unreviewed
+  // footer.icp and footer.policeRecord remain outside the settings write scope.
+  delete data.filing
   for (const path of profileKeys) {
     const [key,leaf] = path.split('.')
     const parent = leaf ? child(data,key) : data
@@ -164,6 +173,8 @@ async function review(req: PayloadRequest, siteId: string) {
   const draft = projection(latest)
   const locales: Language[] = draft.modules.bilingual || current?.modules.bilingual ? ['zh','en'] : ['zh']
   const blockers = current ? releaseBlockers(live,latest) : []
+  const filing = await filingReview(req,live,latest)
+  if (current) blockers.push(...filing.blockers)
   const usage = await dependencies(req,siteId,!!current && !current.modules.bilingual && draft.modules.bilingual)
   if (usage.missing) blockers.push('还有 ' + usage.missing + ' 个公开页面缺少英文内容，请先补译并发布页面。')
   if (current && draft.modules.bilingual) {
@@ -173,6 +184,7 @@ async function review(req: PayloadRequest, siteId: string) {
   const data: SiteReview = {
     siteId, revision: await getRevision(req,'site',siteId), state, current, draft, locales, blockers,
     domain: typeof live.domain === 'string' ? live.domain : null,
+    filingContext: filing.context,
     preferences: await readPreferences(req,siteId), dependencies: usage.counts,
   }
   return { data, latest }
@@ -217,13 +229,20 @@ export async function saveSettings(req: PayloadRequest, siteId: string, body: Ob
     const update = profilePatch(all,locale,body.changes)
     patch = update.patch
     expected = update.expected
+    if (locale === 'zh' && Object.hasOwn(patch,'name')) {
+      const pending = pendingAfterRename(all.filing)
+      if (pending) { patch.filing = pending; expected.filing = structuredClone(pending) }
+    }
+  } else if (body.section === 'filing') {
+    patch = { filing:await filingPatch(req,all,body.changes) }
+    expected = { ...all,...structuredClone(patch) }
   } else fail('FORMAT')
   const next = await save(req,'site',siteId,base,patch,locale)
   const after = await documentById(req,'site',siteId,'all')
   if (!matchesSiteEnglishDraft(after,expected,all) ||
       !isDeepStrictEqual(before,await documentById(req,'site',siteId,'all',false))) stale()
   const paths = settingDifferences(projection(all),projection(after)).map(row => row.path)
-  const shared = body.section === 'modules' || paths.some(path =>
+  const shared = body.section === 'modules' || Object.hasOwn(patch,'filing') || paths.some(path =>
     path.startsWith('zh.') && !profileFields[path.slice(3) as ProfileKey][2])
   const affected: Language[] = shared && (record(all.enabledModules).bilingual || record(after.enabledModules).bilingual)
     ? ['zh','en'] : [locale]

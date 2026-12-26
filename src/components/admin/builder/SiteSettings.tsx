@@ -3,6 +3,8 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { resolveDesign } from '../../../lib/design/resolve'
+import type { BrandIdentity, BrandReview } from '../../../lib/design/brand-contract'
+import { BrandPanel, requiresMarkSelection } from './BrandPanel'
 import { language, themeKeys, themeNames, type BuilderAccess, type Issue, type PageSummary, type SiteContext, type Theme } from './contracts'
 import { api, failure, issuesOf, requestKey, savedRevision } from './transport'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
@@ -10,11 +12,14 @@ import { same } from './merge'
 import { SiteLanguageFields } from './SiteLanguageFields'
 import type { SiteLanguages } from './site-translation'
 import s from './studio.module.css'
+import b from './brand.module.css'
 
 export type Appearance = {
   colorMode: 'inherit' | 'custom'
   brandPrimary?: string | null
   brandAccent?: string | null
+  brandIdentity?: BrandIdentity | null
+  brandReview?: BrandReview
   shell: {
     header: 'top' | 'overlay' | 'masthead' | 'rail'
     footer: 'simple' | 'directory'
@@ -36,15 +41,18 @@ export type SiteSettingsProps = BuilderAccess & {
   onBack: () => void
   onPublishAppearance?: () => void
   onRestoreAppearance?: () => void
+  onProfile?: () => void
+  onFiling?: () => void
+  onImages?: () => void
 }
 const fieldNames: Record<string, string> = {
-  theme: '主题', brandPrimary: '主色', brandAccent: '辅色', shell: '页头、页脚、字号与密度',
+  theme: '主题', brandIdentity: '页眉与页脚标志', brandPrimary: '主色', brandAccent: '辅色', shell: '页头、页脚、字号与密度',
   navigation: '站内导航', colorMode: '颜色策略', themeVersion: '主题版本',
 }
 const headers = { top: '顶部', overlay: '叠加', masthead: '刊头', rail: '侧边' }
 const footers = { simple: '简洁', directory: '目录' }
 const density = { airy: '宽松', normal: '普通', compact: '紧凑' }
-const fonts = { inherit: '跟随主题', sans: '黑体', editorial: '宋体标题与黑体正文' }
+const fonts = { inherit: '跟随主题', sans: '现代黑体', editorial: '典雅宋体' }
 
 export function SiteSettings(props: SiteSettingsProps) {
   const { mode, site, session, navigation, appearance, pages } = props
@@ -94,11 +102,12 @@ function Settings(props: SiteSettingsProps) {
       if (style.colorMode === 'custom' && style[key] !== props.appearance?.[key]) changes[key] = style[key]
     }
     if (!same(style.shell, props.appearance?.shell)) changes.shell = style.shell
+    if (style.brandIdentity && !same(style.brandIdentity, props.appearance?.brandIdentity)) changes.brandIdentity = style.brandIdentity
   }
   if (!visual && !same(navigation, props.navigation)) changes.navigation = navigation
   const dirty = Object.keys(changes).length > 0 && !completed
   const lookup = resolveDesign({ designVersion: 'v1', themeVersion: 1, theme, ...style })
-  const invalid = visual ? lookup.kind !== 'v1' || !!lookup.issues.length :
+  const invalid = visual ? lookup.kind !== 'v1' || !!lookup.issues.length || !!style && requiresMarkSelection(style) :
     navigation.flatMap(item => [item, ...(item.children ?? [])]).some(item => !item.label.trim() ||
       !pages.some(page => Number(page.id) === item.pageId))
   useLeaveWarning(dirty && !denied)
@@ -118,10 +127,10 @@ function Settings(props: SiteSettingsProps) {
     setMessage(failure(reply.status ? reply : undefined))
   }
   if (denied) return <NoAccess />
-  return <section className={s.studio} aria-label={visual ? '主题与品牌' : '站内导航'}>
+  return <section className={s.studio} aria-label={visual ? '品牌与页眉页脚' : '站内导航'}>
     <div className={s.topbar}>
       <button type="button" disabled={busy} onClick={() => dirty ? setConfirm('leave') : onBack()}>返回编辑</button>
-      <strong className={s.grow}>{site.name} · {visual ? '主题与品牌' : '站内导航'}</strong>
+      <strong className={s.grow}>{site.name} · {visual ? '品牌与页眉页脚' : '站内导航'}</strong>
       <span>{visual ? site.locales.map(language).join(' / ') : '中文'} · v{completed ?? site.revision} · {session.account}</span>
     </div>
     <div className={s.content}>
@@ -130,8 +139,14 @@ function Settings(props: SiteSettingsProps) {
       <IssueList issues={issues} />
       <fieldset disabled={busy || !!pending || !!completed || stale} className={s.stack}>
         {visual && style ? <>
-          <section className={s.panel}>
-            <h2>比较外观 · 版本 1</h2>
+          <BrandPanel style={style} design={lookup.kind === 'v1' ? lookup : undefined}
+            name={site.name} title={pages.find(p => p.role === 'home')?.title}
+            focusMark={props.focusPath === '/site/brandIdentity'}
+            select={brandIdentity => setStyle({ ...style, brandIdentity })}
+            reset={() => { setStyle(props.appearance); setTheme(site.theme) }}
+            dirty={dirty} onProfile={props.onProfile} onFiling={props.onFiling} onImages={props.onImages}>
+          <details className={s.panel}>
+            <summary>比较外观 · {themeNames[theme]}</summary>
             <p>下方为同一内容的无图排版示意。选择仅试用，保存外观草稿后可在页面预览中查看实际效果。</p>
             <div className={s.two}>
               {[site.theme, ...themeKeys.filter(key => key !== site.theme)].map(key => <div key={key} className={s.theme} data-theme={key}>
@@ -142,9 +157,9 @@ function Settings(props: SiteSettingsProps) {
                 </button>
               </div>)}
             </div>
-          </section>
-          <section className={s.panel}>
-            <h2>品牌色与版式</h2>
+          </details>
+          <section className={s.stack}>
+            <h3>网站配色</h3>
             <div className={s.two}>
               <Choice<Appearance['colorMode']> title="颜色策略" options={{ inherit: '跟随主题', custom: '自定义' }} value={style.colorMode}
                 change={colorMode => setStyle({ ...style, colorMode })} />
@@ -153,17 +168,33 @@ function Settings(props: SiteSettingsProps) {
                   <input value={style[field] ?? ''} maxLength={7} placeholder="#123456"
                     onChange={e => setStyle({ ...style, [field]: e.target.value })} />
                 </label>)}
-              <Choice<Appearance['shell']['header']> title="页头" options={headers} value={style.shell.header} change={header => setStyle({ ...style, shell: { ...style.shell, header } })} />
+              <Choice<Appearance['shell']['header']> title="页头导航" options={headers} value={style.shell.header} change={header => setStyle({ ...style, shell: { ...style.shell, header } })} />
               <Choice<Appearance['shell']['footer']> title="页脚" options={footers} value={style.shell.footer} change={footer => setStyle({ ...style, shell: { ...style.shell, footer } })} />
-              <Choice<Appearance['shell']['fontPreset']> title="文字" options={fonts} value={style.shell.fontPreset} change={fontPreset => setStyle({ ...style, shell: { ...style.shell, fontPreset } })} />
               <Choice<Appearance['shell']['density']> title="密度" options={density} value={style.shell.density} change={value => setStyle({ ...style, shell: { ...style.shell, density: value } })} />
             </div>
+            <fieldset><legend>标题字体</legend>
+              <div className={b.fonts}>
+                {(Object.keys(fonts) as (keyof typeof fonts)[]).map(fontPreset =>
+                  <button type="button" key={fontPreset} aria-pressed={style.shell.fontPreset === fontPreset}
+                    data-font={fontPreset === 'inherit' ? theme === 'editorial-gallery' ? 'editorial' : 'sans' : fontPreset}
+                    onClick={() => setStyle({ ...style, shell: { ...style.shell, fontPreset } })}>
+                    <strong aria-hidden="true">{Array.from(style.brandReview?.shortName || site.name).slice(0,2).join('')}</strong>
+                    {fonts[fontPreset]}
+                  </button>)}
+              </div>
+            </fieldset>
             {lookup.kind === 'v1' && lookup.issues.map((issue, i) => <Notice key={i} tone="danger">
               {issue.code === 'low-contrast' ? '主色 ' + style.brandPrimary + ' 与背景 ' + lookup.surfaces[lookup.tone].paper +
                 ' 对比不足。请调整主色或改为跟随主题。' : (fieldNames[issue.field] ?? issue.field) + ' 不符合规范，请核对输入。'}
             </Notice>)}
-            <small>站名、标志与联系方式不随外观一起保存或发布。</small>
+            {style.brandReview?.pack && style.brandIdentity &&
+              (style.brandIdentity.header !== 'text' || style.brandIdentity.footer !== 'text') &&
+              <small>使用本站定稿标志时，页眉沿用原稿顶部布局。刊头和侧边仅在通用版式下生效。</small>}
+            {style.shell.header === 'overlay' && <small>首屏介绍或首张轮播有可用主图时叠加，缺图时回到顶部。</small>}
+            {style.shell.footer === 'directory' && <small>页脚目录跟随本站已发布的导航，空目录不显示。</small>}
+            <small>站名、联系方式、版权及备案在网站设置中单独保存和发布。</small>
           </section>
+          </BrandPanel>
         </> : <section ref={navPanel} className={s.panel}>
           <h2>站内导航</h2>
           <p>这里只编辑中文导航，保存不会改变访客菜单。移出导航只移除菜单入口，不等于下架页面；地址跟随所选页面，最多两级。</p>
@@ -174,7 +205,7 @@ function Settings(props: SiteSettingsProps) {
       <div className={s.row}>
         {dirty && <button type="button" className={s.primary} disabled={busy || invalid || stale}
           onClick={() => setConfirm('save')}>{pending ? '使用原编号重试' : visual ? '保存外观草稿' : '保存导航草稿'}</button>}
-        {visual && !dirty && props.onPublishAppearance && <button type="button" onClick={props.onPublishAppearance}>仅检查外观发布</button>}
+        {visual && !dirty && props.onPublishAppearance && <button type="button" disabled={invalid} onClick={props.onPublishAppearance}>仅检查外观发布</button>}
         {visual && !dirty && props.onRestoreAppearance && <button type="button" onClick={props.onRestoreAppearance}>查看外观历史</button>}
       </div>
       {confirm && <Dialog title={confirm === 'save' ? '核对草稿改动' : '离开本页？'} busy={busy} close={() => setConfirm(undefined)}>

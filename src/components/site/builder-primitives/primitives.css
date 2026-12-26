@@ -1,22 +1,19 @@
-/* Import once at the future V1 entry. All selectors stay local to a frame. */
+@import "./typography.css";
+
 .hyb-frame {
   --hy-gutter: 20px;
   --hy-gap: 16px;
   --hy-cols: 4;
   --hy-width: 100%;
-  --hy-heading: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
-  --hy-h1: clamp(2.125rem, 9vw, 2.75rem);
-  --hy-h2: clamp(1.625rem, 7vw, 2rem);
-  font: 1rem/1.8 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font: var(--hy-body-size)/var(--hy-body-leading) var(--hy-sans);
   font-variant-numeric: tabular-nums;
   background: var(--hy-paper);
   color: var(--hy-ink);
   overflow-wrap: anywhere;
   min-inline-size: 0;
 }
-.hyb-frame[data-font="editorial"] {
-  --hy-heading: "Songti SC", SimSun, "Noto Serif CJK SC", serif;
-}
+.hyb-frame[data-font="sans"] { --hy-heading: var(--hy-sans); }
+.hyb-frame[data-font="editorial"] { --hy-heading: "Songti SC", SimSun, "Noto Serif CJK SC", serif; }
 .hyb-frame :where(*, *::before, *::after) { box-sizing: border-box; min-inline-size: 0; }
 .hyb-frame :where(h1, h2, p, figure, ul) { margin: 0; }
 .hyb-frame :where(ul) { padding: 0; list-style: none; }
@@ -28,13 +25,16 @@
 }
 .hyb-frame h1 { font-size: var(--hy-h1); }
 .hyb-frame h2 { font-size: var(--hy-h2); }
-.hyb-frame p { max-inline-size: 40em; white-space: pre-line; }
+.hyb-frame p { max-inline-size: var(--hy-reading); white-space: pre-line; }
+.hyb-frame :is(a, button, summary, select, input, textarea) {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 100%;
+  scroll-margin-block: 20px;
+}
 .hyb-frame a, .hyb-frame summary {
   color: inherit;
   display: inline-block;
-  min-block-size: 44px;
-  min-inline-size: min(100%, 44px);
-  max-inline-size: 100%;
   padding-block: .5rem;
   cursor: pointer;
   line-height: 1.75;
@@ -42,7 +42,8 @@
 }
 .hyb-frame summary { display: list-item; }
 .hyb-frame a:is(:hover, :active, [aria-current="page"]) { text-decoration: underline 2px; }
-.hyb-frame :focus-visible { outline: 3px solid var(--hy-ink); outline-offset: 3px; }
+.hyb-frame :focus-visible { outline: 3px solid var(--hy-focus, var(--hy-ink)); outline-offset: 3px; }
+.hyb-frame main:focus-visible { outline-offset: -3px; }
 .hyb-frame .hyb-skip:not(:focus) { position: absolute; clip-path: inset(50%); pointer-events: none; }
 .hyb-frame .hyb-skip:focus { display: block; margin-inline: var(--hy-gutter); }
 .hyb-frame .hyb-wrap {
@@ -54,6 +55,13 @@
 .hyb-frame .hyb-foot { border-block-start: 1px solid currentColor; }
 .hyb-frame .hyb-brand { font-family: var(--hy-heading); font-size: 1.5rem; font-weight: 700; }
 .hyb-frame .hyb-head nav > .hyb-menu { display: none; }
+.hyb-frame .hyb-head nav, .hyb-frame .hyp-utilities,
+.hyb-frame .hyb-menu, .hyb-frame .hyb-menu :is(li, details) {
+  min-inline-size: 44px;
+  max-inline-size: 100%;
+}
+.hyb-frame .hyb-menu li { min-block-size: 44px; }
+.hyb-frame .hyb-head nav > .hyb-menu > li > a { text-align: center; }
 .hyb-frame .hyb-menu ul { padding-inline-start: 1em; }
 .hyb-frame .hyb-menu > li > a { font-weight: 650; }
 .hyb-frame .hyb-section, .hyb-frame .hyb-empty {
@@ -111,8 +119,6 @@
     --hy-gutter: 32px;
     --hy-cols: 8;
     --hy-gap: 24px;
-    --hy-h1: 3.5rem;
-    --hy-h2: 2.25rem;
   }
   .hyb-frame .hyb-figure img { object-position: var(--hy-position); }
   .hyb-frame .hyb-head nav > details { display: none; }
@@ -130,9 +136,6 @@
   .hyb-frame {
     --hy-width: min(88.889vw, 1520px);
     --hy-cols: 12;
-    --hy-h1: clamp(4rem, 5vw, 5.5rem);
-    --hy-h2: clamp(2.25rem, 3vw, 3.25rem);
-    font-size: 1.125rem;
   }
   .hyb-frame .hyb-section, .hyb-frame .hyb-empty { padding-block: 104px; }
   .hyb-frame [data-density="compact"] { padding-block: 88px; }
@@ -146,4 +149,17 @@
   .hyb-frame[data-header="rail"] .hyb-head nav > .hyb-menu { display: block; }
   .hyb-frame[data-header="rail"] main { grid-column: 2; }
   .hyb-frame[data-header="rail"] :is(.hyb-skip, .hyb-foot) { grid-column: 1 / -1; }
+}
+
+/* Measure the space left to the generic menu after the brand and utilities.
+   The three approved brand headers and the vertical rail own their layouts. */
+.hyb-frame:not([data-brand], [data-header="rail"]) .hyb-head nav {
+  container: hy-navigation / inline-size;
+}
+@container hy-navigation (inline-size < 40rem) {
+  .hyb-frame .hyb-head nav > .hyb-menu { display: none; }
+  .hyb-frame .hyb-head nav > details[data-drawer] { display: block; }
+}
+@media (forced-colors: active) {
+  .hyb-frame :focus-visible { outline-color: Highlight; }
 }

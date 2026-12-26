@@ -77,21 +77,16 @@
   --hyp-gap: 56px;
   --hyp-line: color-mix(in srgb, currentColor 24%, transparent);
   --hyp-soft: color-mix(in srgb, currentColor 5%, transparent);
-  --hyp-index: clamp(1.25rem, 2.2vw, 2rem);
-  --hyp-sans: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --hyp-index: var(--hy-index);
+  --hyp-sans: var(--hy-sans);
   --hyp-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   min-block-size: 100dvh;
 }
 .hyp-portal :where(ol, ul, h3, h4, dl, dd, blockquote, figure) { margin: 0; padding: 0; }
 .hyp-portal :where(ol, ul) { list-style: none; }
 .hyp-portal :where(h1,h2,h3,h4) { letter-spacing: -.02em; }
+.hyp-portal:lang(en) :where(h1,h2,h3,h4) { letter-spacing: normal; }
 .hyp-portal :where(h3, h4) { font: 650 var(--hyp-index)/1.4 var(--hy-heading); text-wrap: balance; }
-.hyp-portal :is(a, button, summary, select, input, textarea) {
-  min-block-size: 44px;
-  min-inline-size: min(100%, 44px);
-  max-inline-size: 100%;
-  scroll-margin-block: 20px;
-}
 .hyp-portal :is(a, button, summary) { touch-action: manipulation; }
 .hyp-portal :is(button, input, select) { color: inherit; font: inherit; }
 .hyp-portal :is(button, summary) { cursor: pointer; }
@@ -195,7 +190,7 @@
   border-block-start: 1px solid var(--hyp-line);
 }
 .hyp-portal .hyp-copy p, .hyp-portal .hyp-copy blockquote, .hyp-portal .hyp-copy ul {
-  max-inline-size: 40em;
+  max-inline-size: var(--hy-reading);
   white-space: pre-line;
 }
 .hyp-portal .hyp-copy > * + * { margin-block-start: 1em; }
@@ -204,12 +199,31 @@
   border-inline-start: 3px solid var(--hy-accent);
 }
 .hyp-portal :is(.hyp-points,.hyp-copy ul) { list-style: disc; padding-inline-start: 1.25em; }
-.hyp-portal .hyp-reading { max-inline-size: 40em; margin-inline: auto; }
+.hyp-portal .hyp-reading { max-inline-size: var(--hy-reading); margin-inline: auto; }
+/* The news heading already carries its date and list path. Keep the approved
+   lead photograph full width and align the surrounding copy to one column. */
+.hyp-portal .hyp-title:has(+ .hyp-news, + .hyp-notice + .hyp-news) { padding-block-end: 0; }
+.hyp-portal .hyp-title:has(+ .hyp-news, + .hyp-notice + .hyp-news) > :is(h1, p) {
+  inline-size: min(100%, calc(40 * var(--hy-body-size)));
+  max-inline-size: 100%;
+  margin-inline: auto;
+}
+.hyb-subpage:has(+ .hyp-news) .hyb-subpage-copy { padding-block-end: 24px; }
+.hyp-news {
+  inline-size: min(var(--hy-reading), 100% - 2 * var(--hy-gutter, 20px));
+  margin-inline: auto;
+  padding-block: var(--hyp-rhythm, 24px) var(--hyp-gap, 56px);
+}
+.hyp-news > * + *, .hyp-news-copy > p + p { margin-block-start: var(--hyp-rhythm, 24px); }
+.hyp-news .hyb-frame .hyr-notice { inline-size: 100%; padding-block: 0; }
+.hyp-news-copy:empty { display: none; }
+.hyp-news-downloads { display: grid; gap: 12px; }
+.hyp-news-downloads a { display: inline-flex; flex-direction: column; }
 .hyp-portal .hyp-section[data-kind="richText"] + .hyp-section[data-kind="richText"] {
   padding-block-start: calc(var(--hyp-gap) / 2);
 }
 .hyp-portal .hyb-figure img { aspect-ratio: 4 / 3; }
-.hyp-portal .hyb-figure .hyb-caption { padding-block-start: 12px; line-height: 1.7; max-inline-size: 40em; }
+.hyp-portal .hyb-figure .hyb-caption { padding-block-start: 12px; line-height: 1.7; max-inline-size: var(--hy-reading); }
 .hyp-portal .hyb-figure + * { margin-block-start: 20px; }
 .hyp-portal .hyp-section[data-layout="portrait"] .hyb-figure {
   inline-size: min(100%, 36rem);
@@ -266,7 +280,14 @@
 
 /* Search and pagination stay native GET/links. A narrow filter disclosure is not a modal overlay. */
 .hyp-portal .hyp-search { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; }
-.hyp-portal .hyp-search label { display: grid; gap: 8px; flex: 1 1 14rem; }
+.hyp-portal .hyp-search label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  flex: 1 1 14rem;
+  min-inline-size: 44px;
+  max-inline-size: 100%;
+}
 .hyp-portal .hyp-search :is(input,select) {
   inline-size: 100%;
   padding: 8px 12px;
@@ -428,7 +449,9 @@
 }
 .hyp-platform .hyp-index h2 a { padding-inline: 4px; }
 .hyp-portal.hyp-legacy-list { padding-block-start: 80px; }
-.hyp-portal.hyp-legacy-list :is(a, input, select, button, [id]) { scroll-margin-block-start: 104px; }
+.hyp-portal.hyp-legacy-list :is(a, input, select, button, summary, [id]) {
+  scroll-margin-block-start: max(104px, 6.5rem);
+}
 .hyp-portal .hyp-product-controls details { border-block: 1px solid var(--hyp-line); }
 .hyp-portal .hyp-product-controls summary, .hyp-portal .hyp-ledger summary {
   display: flex;
@@ -459,7 +482,7 @@
 }
 .hyp-portal .hyp-product-specs > div {
   display: grid;
-  grid-template-columns: minmax(0, 6.5em) minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(6.5em, 42%)) minmax(0, 1fr);
   gap: 8px 16px;
 }
 .hyp-portal .hyp-product-specs dt { font-weight: 650; }

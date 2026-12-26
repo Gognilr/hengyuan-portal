@@ -9,6 +9,7 @@ import * as siteOwnership from './20261226_124400_qy07_site_ownership';
 import * as sitePreferences from './20261226_130300_qy08_site_preferences';
 import * as siteImages from './20261226_134000_qy10_site_images';
 import * as workbench from './20261226_141500_qy12_workbench';
+import * as brandFiling from './20261226_143400_qy13_brand_filing';
 
 export const migrations = [
   {
@@ -41,4 +42,5 @@ export const migrations = [
   { up: sitePreferences.up, down: sitePreferences.down, name: '20261226_130300_qy08_site_preferences' },
   { up: siteImages.up, down: siteImages.down, name: '20261226_134000_qy10_site_images' },
   { up: workbench.up, down: workbench.down, name: '20261226_141500_qy12_workbench' },
+  { up: brandFiling.up, down: brandFiling.down, name: '20261226_143400_qy13_brand_filing' },
 ];

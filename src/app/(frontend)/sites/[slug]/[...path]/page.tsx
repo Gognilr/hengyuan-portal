@@ -17,7 +17,7 @@ import {
   getSiteRedirect,
   parseLocale,
 } from '@/lib/portal-data'
-import { getThemeTokens, resolveSiteHref } from '@/lib/themes'
+import { getThemeTokens, heroImage, resolveSiteHref } from '@/lib/themes'
 import { SiteHeader } from '@/components/SiteHeader'
 import { SubpageHero } from '@/components/SubpageHero'
 import { BlockRenderer } from '@/components/BlockRenderer'
@@ -114,6 +114,8 @@ export default async function CustomSiteSubpage({
   const tokens = getThemeTokens(site.theme)
   const layoutBlocks = Array.isArray(page.layout) ? page.layout : []
   const hasHeroSlider = layoutBlocks.some((b: any) => b.blockType === 'heroSlider')
+  const imageLead = hasHeroSlider ? layoutBlocks[0]?.blockType === 'heroSlider' && !!heroImage(layoutBlocks[0].slides?.[0]) :
+    !!(page.pageHero?.imageUrl || site.coverImageUrl)
   const showInquiry = site.enabledModules?.inquiries !== false
 
   return (
@@ -125,7 +127,7 @@ export default async function CustomSiteSubpage({
       }}
     >
       <LivePreviewListener enabled={Boolean(preview)} />
-      <SiteHeader site={site} allSites={siteSwitches(site, allSites)} lang={lang} overlayHero />
+      <SiteHeader site={site} allSites={siteSwitches(site, allSites)} lang={lang} overlayHero={imageLead} />
 
       <main>
         {!hasHeroSlider && (

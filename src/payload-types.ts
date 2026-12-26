@@ -188,6 +188,8 @@ export interface Site {
   primaryLocale?: 'zh' | null;
   listed?: boolean | null;
   directoryGroup?: string | null;
+  brandIdentity?: unknown;
+  filing?: unknown;
   shell?: {
     header?: ('top' | 'overlay' | 'masthead' | 'rail') | null;
     footer?: ('simple' | 'directory') | null;
@@ -310,6 +312,7 @@ export interface Media {
   expiresAt?: string | null;
   revision?: number | null;
   fileDigest?: string | null;
+  brandBackground?: ('light' | 'dark') | null;
   category?: ('photo' | 'tds' | 'notice' | 'brand') | null;
   updatedAt: string;
   createdAt: string;
@@ -1475,6 +1478,8 @@ export interface SitesSelect<T extends boolean = true> {
   primaryLocale?: T;
   listed?: T;
   directoryGroup?: T;
+  brandIdentity?: T;
+  filing?: T;
   shell?:
     | T
     | {
@@ -2404,6 +2409,7 @@ export interface MediaSelect<T extends boolean = true> {
   expiresAt?: T;
   revision?: T;
   fileDigest?: T;
+  brandBackground?: T;
   category?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2583,11 +2589,13 @@ export interface SiteOwnership {
   siteKey: string;
   enterpriseKey?: string | null;
   resumeState?: string | null;
+  brandPack?: string | null;
 }
 export interface SiteOwnershipsSelect<T extends boolean = true> {
   siteKey?: T;
   enterpriseKey?: T;
   resumeState?: T;
+  brandPack?: T;
 }
 export interface SitePreference {
   id: number;

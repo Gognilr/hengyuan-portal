@@ -1,7 +1,11 @@
 import React from 'react'
 import Link from 'next/link'
-import { ArrowUpRight, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react'
+import { Mail, MapPin, Phone } from 'lucide-react'
 import { getThemeTokens, resolveSiteHref } from '@/lib/themes'
+import { LegacyMark } from './site/LegacyMark'
+import { FilingArea } from './site/FooterDetails'
+import styles from './SiteHeader.module.css'
+import './site/shell.css'
 import type { LocaleCode } from '@/lib/portal-data'
 
 interface SiteFooterProps {
@@ -10,13 +14,13 @@ interface SiteFooterProps {
   lang: LocaleCode
 }
 
-export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
+export function SiteFooter({ site, lang }: SiteFooterProps) {
   const tokens = getThemeTokens(site.theme)
   const navItems: any[] = Array.isArray(site.navigation) ? site.navigation : []
 
   return (
-    <footer
-      className="w-full border-t"
+    <footer id="site-footer" tabIndex={-1}
+      className={styles.footer + ' w-full border-t'}
       style={{
         backgroundColor: tokens.surfaceDarkAlt,
         borderColor: tokens.borderDark,
@@ -26,16 +30,9 @@ export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
       <div className="mx-auto max-w-[1440px] px-6 py-16 lg:px-10 lg:py-20">
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
           {/* 品牌信息 */}
-          <div className="lg:col-span-4 space-y-5">
-            <div className="flex items-center gap-3.5">
-              <div
-                className="flex h-11 w-11 items-center justify-center text-sm font-bold tracking-widest text-white"
-                style={{
-                  background: `linear-gradient(135deg, ${tokens.primary} 0%, ${tokens.accent} 150%)`,
-                }}
-              >
-                {site.logoMonogram || 'HY'}
-              </div>
+          <div className="lg:col-span-5 space-y-5">
+            <div className="flex flex-wrap items-center gap-3.5">
+              <LegacyMark logo={site.logo} />
               <div>
                 <div className="text-[18px] font-bold text-white">{site.name}</div>
                 <div className="text-[11px] uppercase tracking-[0.18em] text-slate-400">
@@ -73,8 +70,8 @@ export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
           </div>
 
           {/* 快捷导航 */}
-          <div className="lg:col-span-4 grid grid-cols-2 gap-8">
-            <div>
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-8">
+            {navItems.length > 0 && <div>
               <div className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-400 mb-4">
                 {lang === 'en' ? 'Navigation' : '站内导航'}
               </div>
@@ -90,9 +87,10 @@ export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
                   </li>
                 ))}
               </ul>
-            </div>
+            </div>}
 
-            <div>
+            {(site.enabledModules?.investorRelations === true ||
+              ['prices','downloads','certificates','suppliers','selfService'].some(key => site.enabledModules?.[key] !== false)) && <div>
               <div className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-400 mb-4">
                 {lang === 'en' ? 'Enterprise Modules' : '商务、合规与自助通道'}
               </div>
@@ -160,53 +158,15 @@ export function SiteFooter({ site, allSites, lang }: SiteFooterProps) {
                   </li>
                 )}
               </ul>
-            </div>
-          </div>
-
-          {/* 集团成员企业网站矩阵 */}
-          {allSites.length > 0 && <div className="lg:col-span-4">
-            <div className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-400 mb-4">
-              {lang === 'en' ? 'Hengyuan Group Portals' : '恒源集团成员官网矩阵'}
-            </div>
-            <div className="space-y-2.5">
-              {allSites.map((s) => (
-                <Link
-                  key={s.slug}
-                  href={`/sites/${s.slug}${lang === 'en' && s.bilingual === true ? '?lang=en' : ''}`}
-                  hrefLang={lang==='en' && s.bilingual===true ? 'en' : 'zh-CN'}
-                  className="group flex items-center justify-between border border-white/10 bg-white/[0.03] px-4 py-3 transition-colors hover:border-white/30 hover:bg-white/[0.07]"
-                >
-                  <div>
-                    <div className="text-[14px] font-semibold text-white">{s.shortName}{lang==='en' && s.bilingual!==true && <span lang="zh-CN"> · 中文</span>}</div>
-                    <div className="text-[12px] text-slate-400">{s.industrySector || s.domain}</div>
-                  </div>
-                  <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-white transition-colors" />
-                </Link>
-              ))}
-            </div>
-          </div>}
-        </div>
-
-        {/* 底部备案与后台入口 */}
-        <div className="mt-14 flex flex-col gap-4 border-t border-white/12 pt-7 text-[12px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <span>{site.footer?.copyright || `© 2026 ${site.name}`}</span>
-            {site.footer?.icp && <span>{site.footer.icp}</span>}
-            {site.footer?.policeRecord && <span>{site.footer.policeRecord}</span>}
-          </div>
-          <div className="flex items-center gap-5">
-            <Link href="/" className="hover:text-white transition-colors">
-              {lang === 'en' ? 'Platform Overview' : '多站平台总览'}
-            </Link>
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>{lang === 'en' ? 'CMS Admin' : '统一管理后台'}</span>
-            </Link>
+            </div>}
           </div>
         </div>
+        {site.footer?.copyright?.trim() && (
+          <p className="mt-14 border-t border-white/15 pt-7 text-center text-base text-slate-300">
+            {site.footer.copyright}
+          </p>
+        )}
+        <FilingArea lang={lang} registration={site.registration} filingPending={site.filingPending} />
       </div>
     </footer>
   )

@@ -24,8 +24,6 @@ export const hytclSeed = {
       },
       footer: {
         copyright: '© 2026 恒源碳材料股份有限公司 版权所有',
-        icp: '鲁ICP备2023018901号-1',
-        policeRecord: '鲁公网安备 37142402000188号',
       },
       navigation: [
         {
@@ -92,8 +90,6 @@ export const hytclSeed = {
       },
       footer: {
         copyright: '© 2026 Hengyuan Carbon Materials Co., Ltd. All Rights Reserved.',
-        icp: 'Lu ICP 2023018901-1',
-        policeRecord: 'Public Security Record 37142402000188',
       },
       navigation: [
         {

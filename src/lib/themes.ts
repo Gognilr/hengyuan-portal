@@ -123,6 +123,12 @@ export function resolveSiteHref(siteSlug: string, href?: string | null, lang: 'z
   return hash ? `${joined}#${hash}` : joined
 }
 
+// Hero images are site-specific. Missing imagery leaves the text on its own surface.
+export function heroImage(slide?: { image?: { url?: string } | number | null; imageUrl?: string | null }) {
+  const src = typeof slide?.image === 'object' && slide.image?.url || slide?.imageUrl
+  return typeof src === 'string' ? src.trim() : ''
+}
+
 export function resolveMediaUrl(media?: any, fallbackUrl?: string | null): string {
   if (media && typeof media === 'object' && typeof media.url === 'string' && media.url) {
     return media.url

@@ -9,10 +9,12 @@ const extensions = {
 // A local-only projection can inspect provenance while building a public page.
 // Never include the provenance, digest or this capability in the visitor DTO.
 export const photoProjection = { photoProjection: Symbol('photo projection') }
+export const brandProjection = { brandProjection: Symbol('brand projection') }
 export const photoManagement = { photoManagement: Symbol('photo management') }
 
 export type PhotoRecord = {
   site?: unknown; purpose?: unknown; visibility?: unknown; category?: unknown; mimeType?: unknown
+  brandBackground?: unknown
   source?: unknown; license?: unknown; authorized?: unknown; expiresAt?: unknown; revision?: unknown
   fileDigest?: unknown
 }

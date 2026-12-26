@@ -20,6 +20,7 @@ export type BuilderTransport = (command: BuilderRequest, signal: AbortSignal) =>
 export type Issue = { path: string; message: string; code: string; severity: 'error' | 'warning' }
 export type Enterprise = { id: string; name: string }
 export type ManagedSite = Pick<SiteRow, 'id' | 'name' | 'slug' | 'state'> & {
+  brandPack?: import('../../../lib/design/brand-assets').BrandKey | null
   enterpriseId: string | null; revision: number
 }
 export type LifecycleData = { enterprises: Enterprise[]; managedSites: ManagedSite[] }

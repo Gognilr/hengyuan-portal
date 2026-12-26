@@ -160,7 +160,7 @@ export async function POST(req: Request) {
         updatedAt: doc.updatedAt,
       },
     },{headers:privateHeaders})
-  } catch (err) {
+  } catch {
     console.error('[API /api/receipt-status] Error:')
     return NextResponse.json({ error: '进度查询异常，请稍后重试。' }, { status: 500 })
   }

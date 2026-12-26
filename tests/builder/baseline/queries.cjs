@@ -33,7 +33,7 @@ Database.prototype.prepare = function (sql, ...args) {
         const metrics = request.getStore()
         if (metrics) {
           metrics.reads++
-          if (/\b(?:from|join)\s+["`\[]?products\b/i.test(sql)) metrics.productReads++
+          if (/\b(?:from|join)\s+["`[]?products\b/i.test(sql)) metrics.productReads++
         }
         return original.apply(this, params)
       }

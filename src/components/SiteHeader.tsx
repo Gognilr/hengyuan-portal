@@ -15,6 +15,7 @@ import {
   Building2,
 } from 'lucide-react'
 import { getThemeTokens, resolveSiteHref } from '@/lib/themes'
+import { hasAsciiControl } from '@/lib/ascii-controls'
 import type { LocaleCode } from '@/lib/format'
 
 interface SiteHeaderProps {
@@ -96,7 +97,7 @@ export function SiteHeader({ site, allSites, lang, selectedGrades, overlayHero =
       if (key !== 'grade' && values.length > 1) continue
       for (const value of new Set(values)) {
         if (key === 'grade' && params.getAll('grade').length === 2) break
-        if (value && value.length <= 128 && !/[\x00-\x1f\x7f]/.test(value)) params.append(key,value)
+        if (value && value.length <= 128 && !hasAsciiControl(value)) params.append(key,value)
       }
     }
     if (targetLang === 'en') {

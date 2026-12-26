@@ -97,7 +97,7 @@ export async function POST(req: Request) {
       },
       { status: 201,headers:privateHeaders },
     )
-  } catch (err: any) {
+  } catch {
     console.error('[API /api/inquiries] Error:')
     return NextResponse.json(
       { error: '提交失败，请稍后重试。' },

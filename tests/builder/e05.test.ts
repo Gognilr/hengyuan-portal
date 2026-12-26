@@ -77,11 +77,12 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
 
   function browser(token: string, scope?: string) {
     return async (method: 'GET' | 'POST' | 'PATCH', path: string, body?: object) => {
+      if (method === 'GET' && body !== undefined) throw new TypeError('GET requests cannot have a body')
       const response = await http[method](new Request(origin + '/api/builder/v1/' + path, {
         method, headers: { authorization: 'JWT ' + token, origin,
           ...(scope ? { 'x-builder-session': scope } : {}),
           ...(method !== 'GET' ? { 'x-portal-action': 'builder', 'content-type': 'application/json' } : {}) },
-        body: body && JSON.stringify(body),
+        ...(method !== 'GET' && body ? { body: JSON.stringify(body) } : {}),
       }), { params: Promise.resolve({ segments: path.split('/') }) })
       assert.match(response.headers.get('cache-control') ?? '', /no-store/)
       return { status: response.status, body: await response.json() }

@@ -1,4 +1,5 @@
 import { moduleEnabled, type Module } from '../../access/publicSite'
+import { hasAsciiControl } from '../ascii-controls'
 
 export const dedicated = {
   products: ['products','prices'], news: ['news','procurement'], careers: ['careers'],
@@ -24,7 +25,7 @@ const fold = (part: string) => part.normalize('NFKC').toLowerCase()
 export function readableSegment(value: unknown): value is string {
   if (typeof value !== 'string' || !value.trim()) return false
   const part = fold(value)
-  return part !== '.' && part !== '..' && !/[\/\\?#%\p{Cc}\p{Cs}]/u.test(part)
+  return part !== '.' && part !== '..' && !/[/\\?#%\p{Cc}\p{Cs}]/u.test(part)
 }
 
 /** Only stored URL paths may contain an encoded form. Invalid encoding,
@@ -154,14 +155,14 @@ export function listHref(slug: string, list: 'products' | 'news', lang: 'zh' | '
   if (lang === 'en') params.set('lang', 'en')
   for (const key of list === 'products' ? ['q','category','use','app'] : ['tab']) {
     const value = filters[key]
-    if (typeof value === 'string' && value && value.length <= 128 && !/[\x00-\x1f\x7f]/.test(value)) {
+    if (typeof value === 'string' && value && value.length <= 128 && !hasAsciiControl(value)) {
       params.set(key,value)
     }
   }
   if (list === 'products') {
     const grades = Array.isArray(filters.grade) ? filters.grade : [filters.grade]
     for (const value of new Set(grades)) {
-      if (typeof value === 'string' && value.trim() && value.length <= 128 && !/[\x00-\x1f\x7f]/.test(value)) {
+      if (typeof value === 'string' && value.trim() && value.length <= 128 && !hasAsciiControl(value)) {
         params.append('grade',value)
         if (params.getAll('grade').length === 2) break
       }

@@ -26,7 +26,7 @@ type Modal = 'save' | 'leave' | 'merge' | 'reload'
 /** The existing navigation editor's bilingual mode. Chinese is a read-only
  * source, never the initial value of a missing English field. */
 export function SiteLanguageFields(props: Props) {
-  const { site, session } = props
+  const { site } = props
   if (!site.permissions.configure || !site.locales.includes('en') ||
       props.languages.siteId !== site.id || props.languages.revision !== site.revision) return <NoAccess />
   return <LanguageEditor {...props} />

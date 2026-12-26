@@ -2,7 +2,7 @@
 
 import { documentLink } from '@/lib/trust/document-policy'
 import React, { useEffect, useMemo, useState } from 'react'
-import { Download, FileText, Search } from 'lucide-react'
+import { FileText, Search } from 'lucide-react'
 import { getThemeTokens } from '@/lib/themes'
 import type { ModulePresentation } from '@/lib/design/module-presentation'
 import { formatDateStr, type LocaleCode } from '@/lib/format'

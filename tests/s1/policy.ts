@@ -234,7 +234,6 @@ try {
       }),
     })
   const f = path.join(temp, 'test.png')
-  const { writeFileSync } = await import('node:fs')
   const sharp = (await import('sharp')).default
   await sharp({ create: { width: 3, height: 3, channels: 4, background: '#abbccc' } })
     .png()
@@ -374,7 +373,7 @@ try {
     (await intake(req({ ...contact, category: 'complaint', selection }))).status === 400,
     'non-business intake has no selection',
   )
-  const closed = await p.update({
+  await p.update({
     collection: 'sites',
     id: a.id,
     data: { enabledModules: { inquiries: false }, _status: 'published' },

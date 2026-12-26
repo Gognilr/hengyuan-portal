@@ -37,7 +37,7 @@ function decode(raw: string | Uint8Array): string {
 function checkNames(json: string, maxDepth: number) {
   type Frame = { path: string; keys: Set<string> | null; field: string; index: number }
   const stack: Frame[] = []
-  const tokens = /"[^"\\]*(?:\\.[^"\\]*)*"|[{}\[\],]/g
+  const tokens = /"[^"\\]*(?:\\.[^"\\]*)*"|[{}[\],]/g
   for (const match of json.matchAll(tokens)) {
     const token = match[0]
     const parent = stack.at(-1)

@@ -1,7 +1,7 @@
 import {OriginalDownload} from '@/components/OriginalDownload'
 import React from 'react'
 import Link from 'next/link'
-import { ArrowRight, ArrowUpRight, Award, Check, FileText } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Award, Check } from 'lucide-react'
 import { getThemeTokens, resolveMediaUrl, resolveSiteHref } from '@/lib/themes'
 import type { LocaleCode } from '@/lib/format'
 import { legacyActions } from '@/lib/portal-data'

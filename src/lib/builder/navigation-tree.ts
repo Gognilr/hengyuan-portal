@@ -6,6 +6,7 @@ import { record as entry, records, words } from '../design/text'
 import { canonical, documentById, fail, fields, id, positive, record, type Issue, type Obj } from './command-utils'
 import { destinationKey, destinationKeys, type NavigationChoice, type NavigationRow } from './navigation-contract'
 import { navigationOptions } from './navigation-destinations'
+import { omitFields } from './omit-fields'
 import { hasVisiblePublicationText } from './publication-language'
 import { builderSessionScope } from './session'
 import { getRevision } from './store'
@@ -270,8 +271,7 @@ export async function assertNavigationWrite(req:PayloadRequest,siteId:string,bef
   const after = await documentById(req,'site',siteId,'all')
   const current = await documentById(req,'site',siteId,'all',false)
   function rest(doc:Obj) {
-    const {navigation,updatedAt,_version,_status,...fields} = doc
-    return fields
+    return omitFields(doc,'navigation','updatedAt','_version','_status')
   }
   if (after._status !== 'draft' || !isDeepStrictEqual(rest(before),rest(after)) ||
       !isDeepStrictEqual(navigationContent(tree),navigationContent(after.navigation)) || !isDeepStrictEqual(live,current)) {

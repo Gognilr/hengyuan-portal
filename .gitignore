@@ -8,3 +8,5 @@ media/
 !.env.example
 *.tsbuildinfo
 *.log
+# Next.js recreates its own route and image declarations during typegen and build.
+/next-env.d.ts

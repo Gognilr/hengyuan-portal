@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
+import { hasAsciiControl } from '../ascii-controls'
 import { readableAliasSlug, validOrdinarySlug } from '../site/routes'
 import { documentById, fail, fields, id, positive, record, requireGrant, scoped, type Obj } from './command-utils'
 import { appendEvent, expectRevision, getRevision } from './store'
@@ -48,7 +49,7 @@ export async function createOrdinaryPage(req:PayloadRequest, siteId:string, inpu
   requireGrant(req,siteId,'page')
   const { slug,title,baseRevision,source } = fields(input,['requestId','baseRevision','title','slug','source'])
   if (!ordinaryPath(slug)) fail('INVALID_PLAN','/slug','请选择未保留的普通路径，最多四段，不含开头斜线')
-  if (typeof title !== 'string' || !title.trim() || /[\x00-\x1f\x7f]/.test(title)) fail('FORMAT','/title','请填写页面标题')
+  if (typeof title !== 'string' || !title.trim() || hasAsciiControl(title)) fail('FORMAT','/title','请填写页面标题')
   const site = await documentById(req,'site',siteId)
   if (await getRevision(req,'site',siteId) !== positive(baseRevision)) fail('STALE','/baseRevision','站点有更新，请重新打开页面')
   if (site.primaryLocale !== 'zh' || !['active','staging'].includes(String(site.siteStatus))) fail('DENIED')

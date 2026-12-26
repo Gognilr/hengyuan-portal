@@ -1,3 +1,4 @@
+import { hasAsciiControl } from '../../lib/ascii-controls'
 import type { Locale, PortalDirectory } from '../../lib/design/public-model'
 
 export type SearchParams = Record<string, string | string[] | undefined>
@@ -7,7 +8,7 @@ type PageInfo = { page: number; totalPages: number; totalDocs: number }
 
 /** Do not flatten incoming searchParams. The fields below are the only shareable state. */
 export function field(value: unknown) {
-  return typeof value === 'string' && value.length <= 128 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : ''
+  return typeof value === 'string' && value.length <= 128 && !hasAsciiControl(value) ? value.trim() : ''
 }
 
 export function listingHref(path: string, lang: Locale, filters: ListingFilters = {}, page = 1) {

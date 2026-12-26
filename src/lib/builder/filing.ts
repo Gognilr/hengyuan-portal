@@ -9,6 +9,7 @@ import { fail, fields, requireGrant, type Issue, type Obj } from './command-util
 import { isoExpiry, permittedPhotos, photoProjection } from './editorial-image'
 import { emptyFiling, filingInputs, filingKeys, miitQuery, validFiling, type Filing, type FilingContext } from './filing-contract'
 import { availableSiteImage, readSiteImage, siteImageCandidate, siteImageSelect, type SiteImageChoice } from './media-picker'
+import { omitFields } from './omit-fields'
 import { database, firstRow } from './store'
 
 export type PublicFiling = {
@@ -70,8 +71,7 @@ function stored(value: unknown): Stored | undefined {
 export function filingProjection(value: unknown): Filing {
   const entry = stored(value)
   if (!entry) return { ...emptyFiling }
-  const { siteId, enterpriseId, siteName, transfer, reviewer, ...visible } = entry
-  return visible
+  return omitFields(entry, 'siteId', 'enterpriseId', 'siteName', 'transfer', 'reviewer')
 }
 
 // A later rename back to the original Chinese name must not revive a review

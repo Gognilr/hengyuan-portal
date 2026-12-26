@@ -1,6 +1,7 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
 import { can } from '../../access/policy'
+import { hasAsciiControl } from '../ascii-controls'
 import { canReadPage } from '../site/context'
 import { reachableRedirectTarget } from '../site/redirect-target'
 import {
@@ -114,7 +115,7 @@ function scanReferences(value:unknown, siteSlug:string, visit:(key:string)=>bool
     if (typeof v !== 'string') return uncertain()
     const raw = v.trim()
     if (!raw || /^[?#]/.test(raw) || /^(mailto|tel):/i.test(raw)) return false
-    if (/[\\\x00-\x1f\x7f]/.test(raw) || (/^[a-z][a-z\d+.-]*:/i.test(raw) && !/^https?:\/\//i.test(raw))) return uncertain()
+    if (raw.includes('\\') || hasAsciiControl(raw) || (/^[a-z][a-z\d+.-]*:/i.test(raw) && !/^https?:\/\//i.test(raw))) return uncertain()
     // A navigation/redirect row may be used from many different pages.
     // A bare relative path is not safely resolvable without one known base.
     if (!/^(\/|https?:\/\/)/i.test(raw) && (sourceSlug == null || !readablePageSlug(sourceSlug,sourceSlug==='home'))) return uncertain()
@@ -123,7 +124,7 @@ function scanReferences(value:unknown, siteSlug:string, visit:(key:string)=>bool
     try {
       const url = new URL(raw,'https://example.invalid' + from)
       const path = decodeURIComponent(url.pathname).replace(/\/+$/,'')
-      if (/%[\da-f]{2}|[\\\x00-\x1f\x7f]/i.test(path)) return uncertain()
+      if (/%[\da-f]{2}/i.test(path) || path.includes('\\') || hasAsciiControl(path)) return uncertain()
       return visit(path.startsWith(root) ? '/' + path.slice(root.length) : path || '/')
     } catch { return uncertain() }
   }

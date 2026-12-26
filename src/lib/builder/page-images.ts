@@ -13,6 +13,7 @@ import {
   type ImageAddress, type ImageLocation, type ImagePlacement,
 } from './image-slots'
 import { readImageRevisions, readSiteImage, readSiteImageMap, type SiteImageChoice } from './media-picker'
+import { omitFields } from './omit-fields'
 import { database, firstRow, getRevision } from './store'
 import { accountImageUsage } from './channel-records'
 import { footageImageUsage } from './footage-records'
@@ -124,8 +125,7 @@ async function imageBasis(req: PayloadRequest, site: Obj, page: Obj, layout: Obj
 
 function storedValue(input?: ImagePlacement) {
   if (!input) return {}
-  const { slot, scope, device, revision, mediaVersion, unavailable, ...value } = input
-  return value
+  return omitFields(input, 'slot', 'scope', 'device', 'revision', 'mediaVersion', 'unavailable')
 }
 
 function mergeLocations(block: Obj, prior: Obj | undefined, locale: Language, arrange: boolean, restore: boolean) {

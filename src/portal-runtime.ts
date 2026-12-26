@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { hasAsciiControl } from './lib/ascii-controls'
 
 export type PortalProfile = 'development' | 'demo' | 'production'
 export const DEMO_DB_BASENAME = 'hengyuan-demo.sqlite'
@@ -13,7 +14,7 @@ function localDatabasePath(raw: string | undefined): string {
     throw new Error('PORTAL_SQLITE_REQUIRED: DATABASE_URI must explicitly name a local SQLite file.')
   }
   const name = raw.slice('file:'.length)
-  if (!name || name === ':memory:' || /[\u0000-\u001f?#]/.test(name)) {
+  if (!name || name === ':memory:' || /[?#]/.test(name) || hasAsciiControl(name, 'DEL')) {
     throw new Error('PORTAL_SQLITE_REQUIRED: DATABASE_URI must name a persistent SQLite file without URI options.')
   }
   // Preserve file:./data/... for existing development installs; standard file URLs handle absolute Windows/POSIX paths.

@@ -3,6 +3,7 @@ import { getPayload, type Payload, type Where } from 'payload'
 import config from '@payload-config'
 import {portalPublicOrigin} from '@/lib/server/publicOrigin'
 import {liveSite,moduleEnabled,postEnabled} from '@/access/publicSite'
+import { hasAsciiControl } from '../lib/ascii-controls'
 import { dedicated, pageRouteEnabled, routeEnabled } from '../lib/site/routes'
 import { addressableProducts, productPath } from '../lib/site/product-routes'
 import type {Site} from '@/payload-types'
@@ -30,7 +31,7 @@ async function* rows(p:Payload,collection:Collection,where:Where,siteId?:number)
 }
 function segment(value:string|undefined|null,nested=false) {
   const parts=(value||'').split('/')
-  if((!nested&&parts.length!==1)||parts.some(x=>!x||x==='.'||x==='..'||/[\\?#\u0000-\u001f\u007f]/.test(x)))throw Error('PORTAL_SITEMAP_INVALID_CONTENT_SLUG')
+  if((!nested&&parts.length!==1)||parts.some(x=>!x||x==='.'||x==='..'||/[\\?#]/.test(x)||hasAsciiControl(x)))throw Error('PORTAL_SITEMAP_INVALID_CONTENT_SLUG')
   return parts.map(encodeURIComponent).join('/')
 }
 export default async function sitemap():Promise<MetadataRoute.Sitemap> {

@@ -1,9 +1,10 @@
 import React from 'react'
+import { hasAsciiControl } from '../../lib/ascii-controls'
 import type { PortalLink } from '../../lib/design/public-model'
 
 /** Shape check only, never a substitute for server-side eligibility/tenant checks. */
 export function isPublicPath(href: unknown): href is string {
-  if (typeof href !== 'string' || /[\\\s\u0000-\u001f\u007f]/.test(href)) return false
+  if (typeof href !== 'string' || /[\\\s]/.test(href) || hasAsciiControl(href)) return false
   if (/^#[a-zA-Z][\w-]*$/.test(href)) return true
   if (!/^\/(?!\/)/.test(href)) return false
   const path = href.split(/[?#]/, 1)[0]

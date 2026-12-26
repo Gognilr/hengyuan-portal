@@ -6,6 +6,7 @@ import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest, Where } from 'payload'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { can, hasAction, siteIds } from '../../access/policy'
+import { spaceAsciiControls } from '../ascii-controls'
 import { documentById, fail, record, scoped, type Language } from './command-utils'
 import { database } from './store'
 import { channelFlags } from './channel-access'
@@ -64,7 +65,7 @@ function positive(value: unknown): value is number {
 function details(file: FileRow, siteId: string, lang: Language): ImageDetails | undefined {
   if (!positive(file.id) || !positive(file.revision) || !positive(file.site) || String(file.site) !== siteId ||
       file.purpose !== 'editorial' || file.category !== 'photo' || !photoTypes.some(m => m === file.mimeType)) return
-  const alt = typeof file.alt === 'string' ? file.alt.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0,160) : ''
+  const alt = typeof file.alt === 'string' ? spaceAsciiControls(file.alt).trim().slice(0,160) : ''
   return {
     id: file.id, alt, label: alt || (lang === 'en' ? 'Site image #' : '本站图片 #') + file.id,
     source: typeof file.source === 'string' ? file.source : '',

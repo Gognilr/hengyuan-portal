@@ -1,3 +1,4 @@
+import { hasAsciiControl } from '../../lib/ascii-controls'
 import type { Locale } from '../../lib/design/public-model'
 import { record, words } from '../../lib/design/text'
 import { isPublicPath } from './links'
@@ -10,7 +11,7 @@ export function validSearchScope(scope: unknown): scope is string {
 
 export function searchRequest(scope: string, lang: Locale, raw: string) {
   const q = raw.trim()
-  if (!validSearchScope(scope) || !q || q.length > 120 || /[\u0000-\u001f\u007f]/.test(q)) return undefined
+  if (!validSearchScope(scope) || !q || q.length > 120 || hasAsciiControl(q)) return undefined
   return '/api/search?' + new URLSearchParams({ site: scope, lang, q })
 }
 

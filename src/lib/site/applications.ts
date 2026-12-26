@@ -1,3 +1,4 @@
+import { hasAsciiControl } from '../ascii-controls'
 import { productPath } from './product-routes'
 
 /** E9 read-side contracts. Server callers supply freshly read, anonymous,
@@ -63,7 +64,7 @@ export function e9Slug(value: unknown): value is string {
 }
 
 export function e9Text(value: unknown, max: number): string | undefined {
-  if (typeof value !== 'string' || value.length > max * 2 || /[\x00-\x08\x0b-\x1f\x7f]/.test(value)) return
+  if (typeof value !== 'string' || value.length > max * 2 || hasAsciiControl(value, 'TAB+LF')) return
   const text = value.trim()
   if (text && Array.from(text).length <= max) return text
 }

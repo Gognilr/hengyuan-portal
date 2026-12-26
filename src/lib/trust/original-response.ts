@@ -1,3 +1,4 @@
+import { hasAsciiControl } from '../ascii-controls'
 import { constants } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
 import { basename,join } from 'node:path'
@@ -8,7 +9,7 @@ export const unavailable = () => new Response('Approved original unavailable / æ
 
 export async function readOriginalBytes(dir:string, filename:unknown) {
   if (typeof filename !== 'string' || !filename || filename.startsWith('.') || basename(filename)!==filename ||
-      /[\\/:\x00-\x1f]/.test(filename)) return
+      /[\\/:]/.test(filename) || hasAsciiControl(filename, 'DEL')) return
   try {
     const path = join(dir,filename)
     const info = await lstat(path)

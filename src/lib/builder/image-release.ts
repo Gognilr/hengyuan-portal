@@ -8,6 +8,7 @@ import { addresses, addressKey, hasPlacement, imageSources, placementsOf, resolv
   type ImageAddress, type ImagePlacement } from './image-slots'
 import { detachedRevisions, imageIds, placementKey, sealImages } from './page-images'
 import { readImageRevisions, readSiteImageMap } from './media-picker'
+import { omitFields } from './omit-fields'
 import { database, firstRow, getRevision } from './store'
 
 const screens = ['desk','tablet','phone'] as const
@@ -25,11 +26,10 @@ const local = (block: Obj, lang: Language) => ({
 /** Publishing a whole Payload document with a smaller locale confirmation is
  * safe only when every non-image field and every omitted view is unchanged. */
 function nonImageContent(page: Obj) {
-  const { updatedAt, _status, _version, ...other } = page
+  const other = omitFields(page, 'updatedAt', '_status', '_version')
   return {...other,layout:layout(page).map(block => {
     if (!slotsOf(block).length) return block
-    const { imageSlots, media, mobileMedia, focalX, focalY, mobileFocalX, mobileFocalY, alt, ...rest } = block
-    return rest
+    return omitFields(block, 'imageSlots', 'media', 'mobileMedia', 'focalX', 'focalY', 'mobileFocalX', 'mobileFocalY', 'alt')
   })}
 }
 

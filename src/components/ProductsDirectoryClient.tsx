@@ -3,7 +3,7 @@
 import {OriginalDownload} from '@/components/OriginalDownload'
 import React, { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowUpRight, FileText, Search, Clock, Archive } from 'lucide-react'
+import { ArrowUpRight, Search, Clock, Archive } from 'lucide-react'
 import { getThemeTokens, resolveMediaUrl, resolveSiteHref } from '@/lib/themes'
 import { productPath } from '@/lib/site/product-routes'
 import { summaryValue } from './pilot/materials'

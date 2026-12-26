@@ -1,4 +1,5 @@
 import { moduleEnabled, type Module } from '../../access/publicSite'
+import { hasAsciiControl } from '../ascii-controls'
 import { hasVisiblePublicationText as visibleText } from '../builder/publication-language'
 
 const displayedText = {
@@ -24,7 +25,7 @@ export function completeModuleLocale(kind: ModuleRecords, doc: unknown) {
   return row.fields.every(field => {
     if (!field || typeof field !== 'object') return false
     const key = field.name
-    if (typeof key !== 'string' || !visibleText(key) || key.trim() !== key || /[\u0000-\u001f\u007f]/.test(key) ||
+    if (typeof key !== 'string' || !visibleText(key) || key.trim() !== key || hasAsciiControl(key) ||
         Object.hasOwn(Object.prototype, key) || keys.has(key) || !visibleText(field.label) ||
         !fieldTypes.has(field.fieldType)) return false
     keys.add(key)

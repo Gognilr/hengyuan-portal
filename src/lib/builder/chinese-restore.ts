@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { record, type Obj } from './command-utils'
 import { addressKey, hasPlacement, placementsOf, slotsOf, validImageBlock } from './image-slots'
+import { omitFields } from './omit-fields'
 
 // Only for server-resolved versions with parent/site identity checked separately.
 // A Payload version lacks the top-level document ID. Nested IDs always matter.
@@ -66,10 +67,7 @@ export function imageRestore(current: Obj, historical: Obj, localized: Obj) {
       const row = { ...record(input) }
       if (slotsOf(row).length) {
         for (const key of mediaKeys) delete row[key]
-        if (group(row.alt)) {
-          const { zh, ...rest } = row.alt
-          row.alt = rest
-        }
+        if (group(row.alt)) row.alt = omitFields(row.alt, 'zh')
       }
       return row
     })
@@ -84,8 +82,7 @@ export function imageRestore(current: Obj, historical: Obj, localized: Obj) {
     const from = record(current.layout[i]), to = record(historical.layout[i])
     if (from.blockKey !== block.blockKey || from.id !== block.id || !validImageBlock(from) || !validImageBlock(to)) return
     const values = (b: Obj) => new Map(placementsOf(b).filter(hasPlacement).map(row => {
-      const {revision, ...data} = row
-      return [addressKey(row),data] as const
+      return [addressKey(row),omitFields(row,'revision')] as const
     }))
     const oldAlt = group(to.alt) ? to.alt.zh : undefined
     if (isDeepStrictEqual(values(from),values(to)) && (block.alt ?? null) === (oldAlt ?? null)) continue

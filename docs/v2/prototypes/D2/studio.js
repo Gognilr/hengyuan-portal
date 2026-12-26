@@ -1,4 +1,5 @@
 'use strict';
+const {sourceMap,templates}=window.studioStructures;
 const $=s=>document.querySelector(s), app=$('#app'), box=$('#box');
 const clone=x=>JSON.parse(JSON.stringify(x));
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16,7 +17,7 @@ const schema={
 };
 const make=doc=>({doc:clone(doc),published:null,undo:[],redo:[],rev:0,snaps:[],dirty:false,conflict:false});
 const work=[];
-let si=-1,pid='',role='admin',size='auto',show='edit',language='zh',panel='property',mode='name',sub='',seq=0,stack=[],fileTarget=null,flashTimer,expired=false;
+let si=-1,pid='',role='admin',size='auto',show='edit',language='zh',panel='property',mode='name',seq=0,stack=[],fileTarget=null,flashTimer,expired=false;
 const state=()=>work[si], doc=()=>show==='public'?state().published:state().doc;
 const home=()=>doc().nodes[0], node=id=>doc().nodes.find(n=>n.id===id), page=()=>node(pid)||home();
 function say(t){const e=$('#notice');e.textContent=t;e.classList.add('on');clearTimeout(flashTimer);flashTimer=setTimeout(()=>e.classList.remove('on'),3200)}
@@ -33,13 +34,13 @@ function changes(delta){
  let s=state(),a=delta<0?s.undo:s.redo,b=delta<0?s.redo:s.undo;
  if(!a.length||!writable())return;b.push(clone(s.doc));s.doc=a.pop();s.rev++;s.dirty=true;draw()
 }
-function switchSite(i){if(!work[i])return;clearTimeout(flashTimer);$('#notice').classList.remove('on');dashboard=false;si=i;pid=work[i].doc.nodes[0].id;stack=[];sub='';mode='name';language='zh';show='edit';panel='property';expired=false;draw(true)}
+function switchSite(i){if(!work[i])return;clearTimeout(flashTimer);$('#notice').classList.remove('on');dashboard=false;si=i;pid=work[i].doc.nodes[0].id;stack=[];mode='name';language='zh';show='edit';panel='property';expired=false;draw(true)}
 function go(id,back=false){
  if(!node(id))return;
  if(!allowed(node(id))&&show!=='edit')return say('本站已关闭此模块。');
  if(node(id).type==='lang'){language=language==='zh'?'en':'zh';if(pid===id)pid=home().id;draw();return}
  if(!back&&pid!==id)stack.push(pid);
- pid=id;mode='name';sub='';panel='property';draw(true)
+ pid=id;mode='name';panel='property';draw(true)
 }
 function move(i,by){if(i+by<0||i+by>=doc().sections.length)return;mutate(d=>{const part=d.sections.splice(i,1)[0];d.sections.splice(i+by,0,part)})}
 function flags(o){return o?'checked':''}

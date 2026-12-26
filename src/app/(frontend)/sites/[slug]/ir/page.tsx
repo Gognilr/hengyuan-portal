@@ -2,7 +2,7 @@ import {OriginalDownload} from '@/components/OriginalDownload'
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
-import { Building2, Download, FileText, Globe2, ShieldCheck } from 'lucide-react'
+import { Building2, FileText, Globe2, ShieldCheck } from 'lucide-react'
 import {
   formatDateStr,
   getSiteBySlug,

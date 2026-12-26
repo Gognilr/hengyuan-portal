@@ -1,5 +1,5 @@
 // 所有企业共用的内容类型与起步结构。初始网站为零。
-const sourceMap = {
+window.studioStructures = { sourceMap: {
   "home": [
     "首页",
     "Pages.layout · heroSlider.slides[].image",
@@ -140,8 +140,8 @@ const sourceMap = {
     "A10",
     "保留方法、条件、专题正文与资料入口"
   ]
-};
-const templates = [
+},
+templates: [
   {
     "key": "blank",
     "title": "从空白开始",
@@ -241,4 +241,4 @@ const templates = [
       ]
     ]
   }
-];
+] };

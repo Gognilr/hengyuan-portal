@@ -59,7 +59,7 @@ test('E9 T09-2: duplicate route/ID and translations fail closed, products module
   assert.equal(noProducts.applications[0]?.products.length, 0)
   const noEnglish = projectApplications({ ...base, locale:'en', site:{ ...site, enabledModules:{ products:true } } })
   assert.deepEqual(noEnglish, { products:[], applications:[] })
-  const en = projectApplications({ ...base, locale:'en', pages:[...base.pages.map(a=>({...a,title:''}))] })
+  const en = projectApplications({ ...base, locale:'en', pages:base.pages.map(a=>({...a,title:''})) })
   assert.equal(en.products[0]?.href, '/sites/fixture/products/example-1?lang=en')
   assert.equal(en.applications.length, 0)
 })

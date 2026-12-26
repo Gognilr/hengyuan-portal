@@ -1,4 +1,5 @@
 import type { Where } from 'payload'
+import { hasAsciiControl } from '../ascii-controls'
 
 export const photoTypes = ['image/jpeg', 'image/png', 'image/webp'] as const
 export type PhotoType = typeof photoTypes[number]
@@ -20,14 +21,14 @@ export type PhotoRecord = {
 }
 
 export function validPhotoText(text: unknown, max = 300): text is string {
-  return typeof text === 'string' && !/[\x00-\x1f\x7f\u2028-\u202e\u2066-\u2069\uD800-\uDFFF]/u.test(text) &&
+  return typeof text === 'string' && !hasAsciiControl(text) && !/[\u2028-\u202e\u2066-\u2069\uD800-\uDFFF]/u.test(text) &&
     text.length <= max && text.replace(/[\s\u200b-\u200f\ufeff]/gu, '').length > 0
 }
 
 export function photoFileType(name: unknown, type: unknown) {
   const mime = photoTypes.find(t => type === t)
   if (mime && typeof name === 'string' && name.length <= 255 && name === name.trim() &&
-      !name.startsWith('.') && !/[/\\%?#:<>|*\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069\uD800-\uDFFF]/u.test(name) &&
+      !name.startsWith('.') && !hasAsciiControl(name) && !/[/\\%?#:<>|*\u202a-\u202e\u2066-\u2069\uD800-\uDFFF]/u.test(name) &&
       extensions[mime].test(name)) return mime
 }
 

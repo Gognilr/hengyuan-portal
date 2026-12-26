@@ -1,4 +1,5 @@
 import { cache } from 'react'
+import { hasAsciiControl } from './ascii-controls'
 import { directoryVisible, isLegacySite } from './builder/legacy'
 import { hasVisiblePublicationText } from './builder/publication-language'
 import { brandProjection, photoProjection } from './builder/editorial-image'
@@ -274,7 +275,7 @@ export async function getSiteRedirect(siteId: string | number, fromPath: string,
     if (depth === 11 || pages.has(key) || !readableAliasSlug(current.slice(1)) ||
         matches.length !== 1 || decodeRoutePath(matches[0].from) !== current) return null
     const {to,statusCode} = matches[0]
-    if (!to || /[\\\u0000-\u001f\u007f]/.test(to) || to.startsWith('//')) return null
+    if (!to || to.includes('\\') || hasAsciiControl(to) || to.startsWith('//')) return null
     temporary = temporary || statusCode === '302'
     if (/^https?:\/\//i.test(to)) {
       // Historical explicit web links only. Never forward a preview signature.

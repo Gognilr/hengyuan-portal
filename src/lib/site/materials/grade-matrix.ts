@@ -1,3 +1,5 @@
+import { hasAsciiControl } from '../../ascii-controls'
+
 export type GradeEntry = { gradeCode: string; value: string }
 type RawValue = { value?: unknown } | null | undefined
 type GradeHeader = { gradeCode?: unknown; gradeTag?: unknown }
@@ -39,7 +41,7 @@ function optional(v: unknown): string | null | undefined {
 export function validGradeCode(v: unknown): v is string {
   // No alias guessing, normalization, rewriting, or index lookup outside a verified legacy snapshot.
   return typeof v === 'string' && v.length > 0 && v.length <= 128 && v.trim() === v &&
-    !/[\u0000-\u001f\u007f]/.test(v)
+    !hasAsciiControl(v)
 }
 function codes(values: readonly unknown[]): string[] | undefined {
   if (!Array.isArray(values)) return

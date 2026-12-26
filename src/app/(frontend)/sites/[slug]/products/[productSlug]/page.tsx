@@ -16,7 +16,7 @@ import {publicMaterial} from '@/components/pilot/materials'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
-import { ArrowLeft, CheckCircle2, Download, FileText, Package, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, FileText, Package, ShieldCheck } from 'lucide-react'
 import {
   formatDateStr,
   siteSwitches, getAllSites,

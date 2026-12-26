@@ -1,6 +1,6 @@
-import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-sqlite'
+import { MigrateUpArgs, sql } from '@payloadcms/db-sqlite'
 
-export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
+export async function up({ db }: MigrateUpArgs): Promise<void> {
   await db.run(sql`ALTER TABLE \`inquiries\` ADD \`claimed_by\` numeric;`)
   await db.run(sql`ALTER TABLE \`inquiries\` ADD \`claimed_by_name\` text;`)
   await db.run(sql`ALTER TABLE \`inquiries\` ADD \`claimed_at\` text;`)

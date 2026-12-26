@@ -75,7 +75,7 @@ export async function POST(
       },
       { status: 201,headers:privateHeaders },
     )
-  } catch (err: any) {
+  } catch {
     console.error('[API /api/custom-forms/submit] Error:')
     return NextResponse.json({ error: '表单提交失败。' }, { status: 500 })
   }

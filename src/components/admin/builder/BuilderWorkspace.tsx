@@ -76,9 +76,12 @@ type Route =
   | { kind: ReleaseSection }
   | { kind: 'history'; filter?: HistoryTarget }
 type Location = { siteId: string; pageId?: string; locale: Locale; route: Route }
+function isNewsView(kind: Route['kind']): kind is NewsView {
+  return kind === 'news' || kind === 'writeNews' || kind === 'translations' ||
+    kind === 'newsTasks' || kind === 'newsDisplay'
+}
 function isNewsRoute(route: Route): route is NewsRoute {
-  return route.kind === 'news' || route.kind === 'writeNews' || route.kind === 'translations' ||
-    route.kind === 'newsTasks' || route.kind === 'newsDisplay'
+  return isNewsView(route.kind)
 }
 function canPreviewNavigation({site,pages,navigation}: SiteBook) {
   return !!navigation && site.published && site.state === 'active' && site.permissions.configure && site.permissions.preview &&
@@ -467,6 +470,10 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         if (action === 'page' || action === 'first' || action === 'publishAppearance') {
           return launch(siteId, { kind: 'publish', scope: action === 'publishAppearance' ? 'appearance' : action,
             candidateId:thumbnail?.candidateId }, position?.pageId, locale)
+        }
+        if (isNewsView(action)) {
+          const route: NewsRoute = { kind: action }
+          return launch(siteId, route, undefined, locale)
         }
         launch(siteId, { kind: action }, undefined, locale)
       }} />

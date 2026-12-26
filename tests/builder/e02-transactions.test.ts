@@ -28,6 +28,7 @@ if (process.send && process.argv[2] === '--sqlite-reader') {
     assert.equal(sites.get()?.n, before)
     reader.exec('ROLLBACK')
   } finally { reader.close() }
+  trace('reader-released', {reader:process.pid})
 } else await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
   assert.notEqual(process.env.NODE_ENV, 'production')
   const file = join(dir, 'hengyuan-demo.sqlite')
@@ -70,12 +71,11 @@ if (process.send && process.argv[2] === '--sqlite-reader') {
   // exclusive upgrade at COMMIT. Keep the same live adapter for recovery.
   async function holdReader(write: () => Promise<unknown>, code: string) {
     const reader = fork(new URL(import.meta.url), ['--sqlite-reader', dir], {execArgv:['--import','tsx']})
-    const closed = new Promise<number | null>(resolve => { reader.once('close', resolve) })
+    // Register before the handshake. The reader inherits stdio and we disconnect
+    // IPC to release its lock, so wait for process exit, not stream closure.
+    const exited = once(reader, 'exit')
     try {
-      const [message] = await Promise.race([
-        once(reader, 'message'),
-        closed.then(exit => ['reader exited before acquiring the lock: ' + exit]),
-      ])
+      const [message] = await Promise.race([once(reader, 'message'), exited])
       assert.equal(message, 'shared')
       const probe = new DatabaseSync(file)
       try {
@@ -91,9 +91,11 @@ if (process.send && process.argv[2] === '--sqlite-reader') {
       assert.ok(reader.connected)
     } finally {
       if (reader.connected) reader.disconnect()
-      trace('reader-exit', {code:await closed})
+      const [exitCode, signal] = await exited
+      trace('reader-exit', {reader:reader.pid, code:exitCode, signal})
     }
-    assert.equal(await closed, 0)
+    assert.equal(reader.exitCode, 0)
+    assert.equal(reader.signalCode, null)
     assert.deepEqual(Object.keys(payload.db.sessions ?? {}), [])
     const probe = new DatabaseSync(file)
     try { probe.exec('BEGIN EXCLUSIVE; ROLLBACK') } finally { probe.close() }

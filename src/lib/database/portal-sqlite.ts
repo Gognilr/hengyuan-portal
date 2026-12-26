@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { sqliteAdapter, type SQLiteAdapter } from '@payloadcms/db-sqlite'
+import { drizzle } from '@payloadcms/db-sqlite/drizzle/libsql'
 import type { IsolatedClient } from './native-client'
 
 type Factory = ReturnType<typeof sqliteAdapter>
@@ -9,16 +10,42 @@ type Session = NonNullable<SQLiteAdapter['sessions']>[string]
 type RequestId = Parameters<SQLiteAdapter['commitTransaction']>[0]
 const fault = (code: string) => Object.assign(new Error(code), { code })
 
-// The default continues to use the official, unmodified adapter. Only the
-// private native validation mode binds the whole adapter to another client.
+// The pinned libSQL file client transfers the handle to the transaction
+// only after BEGIN succeeds. A failed BEGIN leaves the handle on its client.
+// Never let that client serve a later read, rollback or write.
+function fileClient(config: Options['client']) {
+  const open = () => drizzle({ connection: config }).$client
+  const shared = open()
+  shared.transaction = async mode => {
+    if (shared.closed) throw fault('CLIENT_CLOSED')
+    const owner = open()
+    const transaction = await owner.transaction(mode).catch(error => {
+      try { owner.close() }
+      catch (closeError) {
+        throw new AggregateError([error, closeError], 'PORTAL_SQLITE_BEGIN_AND_CLOSE_FAILED', { cause: error })
+      }
+      throw error
+    })
+    // In @libsql/client 0.14.0 the file client is now empty. Only the
+    // transaction owns the handle. Drizzle commits or rolls it back.
+    owner.close()
+    return transaction
+  }
+  return shared
+}
+
 export function portalSqliteAdapter(config: Options, databaseFile: string, env: NodeJS.ProcessEnv): Factory {
   const factory = sqliteAdapter(config)
-  if (env.PORTAL_SQLITE_TRANSPORT === undefined) return factory
-  if (env.PORTAL_SQLITE_TRANSPORT !== 'node' || !env.PORTAL_NODE_SQLITE_ROOT)
+  const native = env.PORTAL_SQLITE_TRANSPORT !== undefined
+  if (native && (env.PORTAL_SQLITE_TRANSPORT !== 'node' || !env.PORTAL_NODE_SQLITE_ROOT))
     throw fault('PORTAL_NATIVE_SQLITE_ISOLATION_REQUIRED')
-  if (config.push || config.wal || config.busyTimeout || Object.keys(config.client).some(key => key !== 'url') ||
-      !config.client.url.startsWith('file:') || fileURLToPath(config.client.url) !== databaseFile)
+  const localFile = !config.wal && !config.busyTimeout && Object.keys(config.client).every(key => key === 'url') &&
+    config.client.url.startsWith('file:') && fileURLToPath(config.client.url) === databaseFile
+  if (native && (config.push || !localFile))
     throw fault('PORTAL_NATIVE_SQLITE_UNSUPPORTED_ADAPTER_OPTIONS')
+  if (!native && (!localFile || !config.transactionOptions)) return factory
+  const prefix = native ? 'PORTAL_NATIVE_SQLITE_' : 'PORTAL_SQLITE_'
+  const transactionOptions = (!native && config.transactionOptions) || { behavior:'immediate' as const }
 
   return {
     ...factory,
@@ -27,44 +54,51 @@ export function portalSqliteAdapter(config: Options, databaseFile: string, env: 
       const originalConnect = db.connect
       const originalDestroy = db.destroy
       if (!originalConnect || !originalDestroy) throw fault('PORTAL_SQLITE_ADAPTER_INCOMPATIBLE')
-      let client: IsolatedClient | undefined
+      let client: SQLiteAdapter['client'] | undefined
+      let isolated: IsolatedClient | undefined
       let starting: Promise<void> | undefined
       let destruction: Promise<void> | undefined
       let disposing = false
       let startFailed = false
       const ending = new Map<string, Promise<void>>()
       db.connect = async (options) => {
-        if (disposing || startFailed) throw fault('PORTAL_NATIVE_SQLITE_START_FAILED')
+        // Payload reload destroys and then reconnects the same adapter.
+        if (!native && options?.hotReload && destruction) {
+          await destruction
+          destruction = undefined
+          disposing = false
+        }
+        if (disposing || startFailed) throw fault(prefix+'START_FAILED')
         if (starting) return starting
         starting = (async () => {
           if (db.client && (db.client !== client || client?.closed))
-            throw fault('PORTAL_NATIVE_SQLITE_UNEXPECTED_CLIENT')
-          if (!client) {
+            throw fault(prefix+'UNEXPECTED_CLIENT')
+          if (!client && native) {
             const { createNativeClient } = await import('./native-client')
             if (disposing) throw fault('PORTAL_NATIVE_SQLITE_START_FAILED')
-            client = createNativeClient(databaseFile,env.PORTAL_NODE_SQLITE_ROOT)
+            isolated = createNativeClient(databaseFile,env.PORTAL_NODE_SQLITE_ROOT)
+            client = isolated
             await client.execute('SELECT 1')
             if (disposing) throw fault('PORTAL_NATIVE_SQLITE_START_FAILED')
-            // Pinned official connect creates its own Drizzle once around
-            // this client, skipping libSQL client creation entirely.
-            db.client = client
           }
+          if (!client) client = fileClient(config.client)
+          db.client = client
           await originalConnect.call(db,options)
-          if (disposing || db.drizzle.$client !== client) throw fault('PORTAL_NATIVE_SQLITE_BINDING_MISMATCH')
-          args.payload.logger.info({ transport:'node:sqlite', journal:'delete' }, 'PORTAL_SQLITE_TRANSPORT_READY')
+          if (disposing || db.drizzle.$client !== client) throw fault(prefix+'BINDING_MISMATCH')
+          if (native) args.payload.logger.info({ transport:'node:sqlite', journal:'delete' }, 'PORTAL_SQLITE_TRANSPORT_READY')
         })()
         try { await starting }
         catch (error) {
           startFailed = true
           client?.close()
-          // Leave any failed binding in place; never retry using libSQL.
+          // Leave any failed binding in place. Never switch transports.
           throw error
         } finally { starting = undefined }
       }
       db.destroy = () => {
         if (destruction) return destruction
         disposing = true
-        client?.quiesce()
+        isolated?.quiesce()
         destruction = (async () => {
           try { await starting } catch { /* failed start must still release native handles */ }
           let failure: unknown
@@ -75,6 +109,7 @@ export function portalSqliteAdapter(config: Options, databaseFile: string, env: 
           try { client?.close() } catch (error) { failure ??= error }
           finally {
             client = undefined
+            isolated = undefined
             Reflect.deleteProperty(db,'client')
           }
           if (failure) throw failure
@@ -84,28 +119,28 @@ export function portalSqliteAdapter(config: Options, databaseFile: string, env: 
 
       // The upstream lifted transaction helper catches the Drizzle promise
       // even after readiness resolves. Propagate physical commit failures for
-      // migration/native Local API writes too, not only Builder commands.
+      // Local API writes too, not only Builder commands.
       db.beginTransaction = async () => {
-        if (disposing) throw fault('PORTAL_NATIVE_SQLITE_NOT_READY')
+        if (disposing) throw fault(prefix+'NOT_READY')
         await db.initializing
         if (disposing || !client || client.closed || db.drizzle.$client !== client)
-          throw fault('PORTAL_NATIVE_SQLITE_NOT_READY')
+          throw fault(prefix+'NOT_READY')
         const id = randomUUID()
         const ready = Promise.withResolvers<Session['db']>()
         const finish = Promise.withResolvers<void>()
-        const rollback = fault('PORTAL_NATIVE_SQLITE_ROLLBACK')
+        const rollback = fault(prefix+'ROLLBACK')
         const done = db.drizzle.transaction(async tx => {
           // The official generic registry is structurally wider than the
-          // pinned Drizzle SQLite type; this is the original native tx.
+          // pinned Drizzle SQLite type; this is the original transaction.
           ready.resolve(tx as unknown as Session['db'])
           await finish.promise
-        },{ behavior:'immediate' })
+        },transactionOptions)
         void done.catch(error=>ready.reject(error))
         const transaction = await ready.promise
         if (disposing) {
           finish.reject(rollback)
           try { await done } catch (error) { if (error !== rollback) throw error }
-          throw fault('PORTAL_NATIVE_SQLITE_NOT_READY')
+          throw fault(prefix+'NOT_READY')
         }
         db.sessions[id] = {
           db:transaction,
@@ -123,16 +158,16 @@ export function portalSqliteAdapter(config: Options, databaseFile: string, env: 
         const key = String(id)
         const existing = ending.get(key)
         if (existing) {
-          if (action === 'resolve') throw fault('PORTAL_NATIVE_SQLITE_COMMIT_UNCONFIRMED')
+          if (action === 'resolve') throw fault(prefix+'COMMIT_UNCONFIRMED')
           return existing
         }
         const session = db.sessions[key]
         if (!session) {
-          if (action === 'resolve') throw fault('PORTAL_NATIVE_SQLITE_COMMIT_UNCONFIRMED')
+          if (action === 'resolve') throw fault(prefix+'COMMIT_UNCONFIRMED')
           return
         }
         // Keep the scoped session (and never expose the default handle) until
-        // native completion. Builder's callback only poisons its outer scope,
+        // physical completion. Builder's callback only poisons its outer scope,
         // rather than waiting on itself.
         const operation = Promise.resolve().then(()=>session[action]())
         ending.set(key,operation)

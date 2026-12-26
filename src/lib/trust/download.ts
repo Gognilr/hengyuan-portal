@@ -7,6 +7,7 @@ import {hasOriginal,relId} from './records'
 import {serveOriginal,unavailable} from './original-response'
 import {downloadDocument} from './document-download'
 import {productPath} from '../site/product-routes'
+import {visiblePost} from '../site/news'
 
 export async function downloadOriginal(req:Request, collection:'products'|'documents'|'ir-reports'|'posts', key:string) {
   const query=new URL(req.url).searchParams
@@ -19,12 +20,15 @@ export async function downloadOriginal(req:Request, collection:'products'|'docum
   if(!site || !moduleEnabled(site,'downloads') ||
       (query.get('lang')==='en' && !moduleEnabled(site,'bilingual'))) return unavailable()
   const bySlug=collection==='products'||collection==='posts'
+  const lang=query.get('lang')==='en'?'en':'zh'
   const results=await payload.find({collection,overrideAccess:false,depth:0,limit:2,draft:false,context:{publicSiteScope:site.id},
+    ...(collection==='posts' && {locale:lang,fallbackLocale:false} as const),
     where:{and:[{site:{equals:site.id}},{[bySlug?'slug':'id']:{equals:key}},...(bySlug?[{_status:{equals:'published'}}]:[])]}})
   if(results.docs.length!==1) return unavailable()
   const record:any=results.docs[0]
   if(String(relId(record.site))!==String(site.id) || (collection==='products' && record.slug!==key)) return unavailable()
   if(collection==='posts') {
+    if(record.slug!==key || !visiblePost(record,site.id,lang)) return unavailable()
     const current=await resolvePublicSite(payload,{siteSlug,siteId:site.id},'downloads')
     if(!current || !postEnabled(current,record.category)) return unavailable()
   }

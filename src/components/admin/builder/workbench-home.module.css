@@ -199,7 +199,7 @@
 .ico { width: 35px; height: 35px; border-radius: 9px; }
 .ico svg { stroke-width: 1.9; }
 .ico[data-task=posts] { color: #097a60; background: #e1f6ef; }
-.ico[data-task=products] { color: #365cc7; background: #edf2ff; }
+.ico[data-task=products], .ico[data-task=translations] { color: #365cc7; background: #edf2ff; }
 .ico[data-task=images] { color: #7045b8; background: #f3effd; }
 .ico[data-task=edit] { color: #a85512; background: #fff2df; }
 .mailbox { margin-inline-start: auto; border-left: 1px solid #e0e7e5; padding-left: 28px; gap: 10px; font-weight: 520; }
@@ -209,6 +209,11 @@
 .lower > :only-child { grid-column: 1 / -1; }
 .tasks, .release { padding: 0 23px 10px; }
 .title { min-height: 55px; gap: 9px; }
+.title .number { min-width: 22px; height: 21px; background: #edf2f1; color: #435b5d; font-size: 12px; }
+.taskScope { position: relative; }
+.taskScope select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.taskScope:focus-within { outline: 3px solid #178371; outline-offset: 2px; }
+.main > .tasks { margin-top: var(--gap); }
 .title h2, .empty h2 { font-weight: 645; font-size: 17px; }
 .muted, .action { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); }
 .muted::before { margin: 0 10px 0 6px; height: 14px; }

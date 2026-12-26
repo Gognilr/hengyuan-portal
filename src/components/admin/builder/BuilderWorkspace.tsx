@@ -35,6 +35,8 @@ import { SharingManagement } from './SharingManagement'
 import { SpecialManagement } from './SpecialManagement'
 import { DeliveryManagement } from './DeliveryManagement'
 import { SupplyManagement } from './SupplyManagement'
+import { NewsManagement } from './NewsManagement'
+import type { NewsView } from '../../../lib/builder/news-contract'
 import { DocumentManagement } from './DocumentManagement'
 import { CertificateManagement } from './CertificateManagement'
 import { validChannelReview } from './channel-view'
@@ -53,6 +55,7 @@ import s from './studio.module.css'
 import n from './navigation-review.module.css'
 
 export type BuilderWorkspaceProps = Identity & { assistEnabled?: boolean; startCreate?: boolean; startOverview?: boolean }
+type NewsRoute = { kind: NewsView; focusId?: string }
 type Route =
   | { kind: 'edit'; focusPath?: string; position?: WorkPosition; expected?:PreviewProps['expected'] }
   | { kind: 'assist'; blockKey?: string }
@@ -62,11 +65,16 @@ type Route =
   | { kind: 'images' }
   | { kind: 'footage' | 'documents' | 'qualifications' | 'profiles' | 'units' | 'sharing' | 'delivery' | 'supply' }
   | { kind: 'journal' | 'tour' | 'application'; focusId?:string }
+  | NewsRoute
   | { kind: 'links' | 'accounts'; fromBrand?: boolean }
   | { kind: 'publish'; scope: PublishScope; candidateId?:string; fromLibrary?:'journal'|'tour'|'application'; changeId?:string; fromDesk?:boolean }
   | { kind: ReleaseSection }
   | { kind: 'history'; filter?: HistoryTarget }
 type Location = { siteId: string; pageId?: string; locale: Locale; route: Route }
+function isNewsRoute(route: Route): route is NewsRoute {
+  return route.kind === 'news' || route.kind === 'writeNews' || route.kind === 'translations' ||
+    route.kind === 'newsTasks' || route.kind === 'newsDisplay'
+}
 function canPreviewNavigation({site,pages,navigation}: SiteBook) {
   return !!navigation && site.published && site.state === 'active' && site.permissions.configure && site.permissions.preview &&
     pages.some(page => page.role === 'home' && page.slug === 'home' && site.locales.some(locale =>
@@ -272,7 +280,16 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           (route.kind === 'navigationPreview' && !canPreviewNavigation(book)) ||
           (route.kind === 'publish' && !canCheckRelease(site,route.scope,pages,current?.id))) return deny()
       const scene: Scene = { kind: 'site', access, location, current, book }
-      if (route.kind === 'edit' && current?.role === 'feature' && current.slug.startsWith('applications/')) {
+      if (isNewsRoute(route)) {
+        const news = site.news
+        if (!news || !site.modules.includes('news') || (route.kind === 'writeNews' && !news.create) ||
+            (route.kind === 'translations' && !news.translate) || (route.kind === 'newsDisplay' && !news.design)) return deny()
+        // A task may have been reassigned between opening D and clicking it.
+        // Only carry an object id still present in this fresh personal queue.
+        if (route.kind === 'newsTasks' && route.focusId && !news.tasks.some(task => task.id === route.focusId)) {
+          scene.location = { ...location, route: { kind: 'newsTasks' } }
+        }
+      } else if (route.kind === 'edit' && current?.role === 'feature' && current.slug.startsWith('applications/')) {
         if (!grant.application) return deny()
         scene.location = { ...location, route:{kind:'application',focusId:current.id} }
       } else if (route.kind === 'edit' || route.kind === 'assist') {
@@ -399,6 +416,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       onCreate={create ? () => void home('wizard') : undefined}
       onExample={create ? () => setScreen({ kind: 'example', access }) : undefined}
       onOpen={(siteId, action, locale, position, thumbnail) => {
+        if (typeof action === 'object') return launch(siteId, action)
         if (action === 'edit') return launch(siteId, { kind: 'edit', position,
           expected:thumbnail && thumbnail.locale === locale && (!position || position.pageId === thumbnail.pageId)
             ? {candidateId:thumbnail.candidateId,revisionSet:thumbnail.revisionSet} : undefined,
@@ -436,6 +454,9 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     const enter = (next: Route, pageId = current?.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
     const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
     const back = () => current?.permissions?.readable ? edit() : dashboard()
+    if (isNewsRoute(route)) {
+      return <NewsManagement {...access} site={site} onBack={dashboard} initialView={route.kind} focusId={route.focusId} />
+    }
     if (route.kind === 'profiles' || route.kind === 'units') {
       return <EnterpriseManagement {...access} site={site} kind={route.kind} onBack={dashboard} backLabel="多站中心" />
     }

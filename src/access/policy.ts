@@ -9,7 +9,7 @@ export type TenantUser = {
   accessPolicy?: unknown
 }
 type Id = number | string
-type Scope = { site: number; objectId?: number; locale?: 'zh' | 'en' }
+type Scope = { site: number; objectId?: number; locale?: 'zh' | 'en'; newsOnly?:true }
 
 export function positiveId(id: unknown): id is number {
   return typeof id === 'number' && Number.isSafeInteger(id) && id > 0
@@ -135,8 +135,9 @@ export function scopes(user: unknown, action: Action, resource: string): Scope[]
         g.actions.some(a => ['edit', 'publish', 'configure', 'preview', 'restore'].includes(a))) {
       result.push({ site: g.site })
     } else if (matchesResource(g, resource) && (g.actions.includes(action) ||
-        (action === 'read' && g.actions.some(a => ['edit', 'preview', 'publish', 'withdraw', 'restore', 'upload', 'configure'].includes(a))))) {
-      result.push({ site: g.site, objectId: g.objectId, locale: g.locale })
+        (action === 'read' && g.actions.some(a => ['edit', 'translate', 'preview', 'publish', 'withdraw', 'restore', 'upload', 'configure'].includes(a))))) {
+      result.push({ site: g.site, objectId: g.objectId, locale: g.locale,
+        ...(g.duty === 'news_translator' && {newsOnly:true as const}) })
     }
   }
   return result

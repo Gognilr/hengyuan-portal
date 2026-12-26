@@ -1,4 +1,5 @@
 @import "./builder-primitives/primitives.css";
+@import "./news.css";
 
 /* Studio miniatures are intentionally inert. They fit an inspector button as well as a preview cell. */
 .hyp-thumb {

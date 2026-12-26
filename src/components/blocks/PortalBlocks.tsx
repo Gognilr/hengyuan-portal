@@ -5,6 +5,7 @@ import { resolveSection, type DesignV1 } from '../../lib/design/resolve'
 import { readingLines, records, words } from '../../lib/design/text'
 import { PublicFigure } from '../site/builder-primitives'
 import { anchorId, IndexList, SearchForm } from '../site/Directory'
+import { NewsHighlights } from '../site/NewsHighlights'
 import { isImagePath, linkAttributes, RouteLink, visibleLink } from '../site/links'
 import { palette } from '../site/surface'
 import { MotionStage } from './motion/MotionStage'
@@ -129,7 +130,9 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
       if (!items.length && !binding.directory) return null
       return <>
         <div className="hyp-title-row"><div>{head}<Words value={f.description} /></div>{actions}</div>
-        {items.length ? <IndexList items={items} variant={leadMode === 'gallery' || variant === 'gallery' ? 'gallery' : 'rows'} /> :
+        {items.length ? binding.news && f.source === 'news'
+          ? <NewsHighlights items={items} {...binding.news} lang={lang} />
+          : <IndexList items={items} variant={leadMode === 'gallery' || variant === 'gallery' ? 'gallery' : 'rows'} /> :
           <div className="hyp-state">
             <p>{binding.directory?.message || (lang === 'en' ? 'No items found.' : '暂无符合条件的内容。')}</p>
             <RouteLink link={binding.directory?.clear} />

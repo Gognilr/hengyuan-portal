@@ -2,6 +2,8 @@ import { cache } from 'react'
 import { hasAsciiControl } from './ascii-controls'
 import { directoryVisible, isLegacySite } from './builder/legacy'
 import { hasVisiblePublicationText } from './builder/publication-language'
+import { postIdentity, visiblePost } from './site/news'
+import { newsCovers } from './site/news-covers'
 import { brandProjection, photoProjection } from './builder/editorial-image'
 import { publicBrand } from './builder/brand-identity'
 import { publicFiling, previewFiling } from './builder/filing'
@@ -102,13 +104,12 @@ export async function legacyActions(site: any, locale: LocaleCode, rows: any[]) 
   const allowed = new Set<string>()
   if (wanted.size) {
     const payload = await getPayload({config})
-    const result = await payload.find({collection:'posts', locale, draft:false, depth:0, limit:0, pagination:false,
+    const result = await payload.find({collection:'posts', locale, fallbackLocale:false, draft:false, depth:0, limit:0, pagination:false,
       overrideAccess:false, context:{publicSiteScope:site.id},
       where:{and:[{site:{equals:site.id}},{_status:{equals:'published'}},{slug:{in:[...wanted]}}]},
-      select:{slug:true,category:true,title:true,site:true,_status:true}})
+      select:postIdentity})
     for (const row of result.docs) {
-      if (row.site === site.id && row._status === 'published' && row.title?.trim() &&
-          postEnabled(site,row.category)) allowed.add(row.slug)
+      if (visiblePost(row,site.id,locale) && postEnabled(site,row.category)) allowed.add(row.slug)
     }
   }
   const allowedProducts = new Set<string>()
@@ -416,7 +417,7 @@ export async function getSitePosts(
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'posts',
-    ...policy,
+    ...policy, fallbackLocale:false, draft:false,
     where: {
       and: [
         { site: { equals: siteId } }, { _status: { equals: 'published' } },
@@ -425,14 +426,22 @@ export async function getSitePosts(
       ],
     },
     sort: ['-publishedAt','-id'],
-    limit, pagination: limit > 0,
-    depth: 2,
+    limit:0, pagination:false, depth:0,
+    select:{...postIdentity,summary:true,publishedAt:true,recommended:true,coverImage:true,coverRevision:true,
+      noticeCode:true,deadline:true,attachments:true},
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
-  return (policy.fallbackLocale === false ? res.docs.filter(item => item.title?.trim()) : res.docs) as any[]
+  const visible = res.docs.filter(item => visiblePost(item,siteId,locale))
+  // The historical home and full centre stay chronological. Only a v1
+  // contentList projection in queries.ts consumes published display rules.
+  return limit > 0 ? visible.slice(0,limit) : visible
 }
 
-export async function getPostBySlug(
+export async function getNewsCovers(siteId:number,lang:LocaleCode,rows:Parameters<typeof newsCovers>[3]) {
+  return newsCovers(await getPayload({config}),siteId,lang,rows)
+}
+
+export const getPostBySlug = cache(async function getPostBySlug(
   siteId: string | number,
   postSlug: string,
   locale: LocaleCode = 'zh',
@@ -443,7 +452,7 @@ export async function getPostBySlug(
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'posts',
-    ...policy,
+    ...policy, fallbackLocale:false,
     where: {
       and: [
         { site: { equals: siteId } },
@@ -456,10 +465,9 @@ export async function getPostBySlug(
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
   const post = res.docs[0]
-  if (res.docs.length !== 1 || !post || post.slug !== postSlug || post._status !== 'published' ||
-      String(relId(post.site)) !== String(siteId) || !hasVisiblePublicationText(post.title)) return null
+  if (res.docs.length !== 1 || !post || post.slug !== postSlug || !visiblePost(post,siteId,locale)) return null
   return post as any
-}
+})
 
 export async function getSiteJobs(siteId: string | number, locale: LocaleCode = 'zh') {
   const policy = await localizedRead(siteId, locale, true)

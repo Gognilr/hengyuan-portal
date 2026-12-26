@@ -3,11 +3,15 @@ import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { moduleEnabled } from '@/access/publicSite'
 import { Directory } from '@/components/site/Directory'
+import { NewsCentre } from '@/components/site/NewsCentre'
+import { PortalFrame } from '@/components/site/PortalPage'
 import { operationSite, OperationFrame } from '@/components/site/OperationFrame'
 import { detailPath, field, listingHref, pagination, type SiteRequest } from '@/components/site/operation-paths'
 import type { Locale, PortalItem } from '@/lib/design/public-model'
 import { words, records } from '@/lib/design/text'
-import { getSitePosts, parseLocale, formatDateStr } from '@/lib/portal-data'
+import { getNewsCovers, getSitePosts, parseLocale, formatDateStr } from '@/lib/portal-data'
+import { newsCategory, newsDate } from '@/lib/site/news'
+import { getPublicSiteShell } from '@/lib/site/queries'
 import { newsPage } from '@/lib/site/operation-lists'
 import { hasOriginal } from '@/lib/trust/records'
 import '@/components/site/portal.css'
@@ -54,9 +58,14 @@ export default async function SiteNewsPage({ params, searchParams }: SiteRequest
       { key: 'disclosure', label: en ? 'Disclosures' : '公示披露' }] : []),
   ]
   const tab = tabs.find(item => item.key === requested)?.key ?? 'all'
-  const filters = { tab: tab === 'all' ? '' : tab }
+  const brand = news && site.designVersion === 'v1' ? site.identity?.key : undefined
+  const year = field(sp.year)
+  const filters = { tab: tab === 'all' ? '' : tab,year:brand && /^\d{4}$/.test(year) ? year : '',
+    q:brand === 'ruilai' && moduleEnabled(site,'search') ? field(sp.q) : '' }
   const posts = await getSitePosts(site.id, lang)
-  const result = newsPage(site, posts.filter(row => words(row.title) && detailPath(path, row.slug)), tab, sp.page)
+  const available = posts.filter(row => words(row.title) && detailPath(path,row.slug))
+  const result = newsPage(site,available,tab,sp.page,filters)
+  const covers = await getNewsCovers(site.id,lang,result.docs.filter(post => newsCategory(post.category)))
   const labels = new Map([
     ['company_news', en ? 'Company' : '企业新闻'], ['industry_news', en ? 'Industry' : '行业动态'],
     ['procurement', en ? 'Procurement' : '招采公告'], ['disclosure', en ? 'Disclosure' : '公示披露'],
@@ -71,18 +80,32 @@ export default async function SiteNewsPage({ params, searchParams }: SiteRequest
     ].filter(Boolean)
     return {
       anchor: 'post-' + post.id, title: words(post.title), href: listingHref(detailPath(path, post.slug)!, lang, filters, result.page),
-      summary: words(post.summary), date: publishedDate(post.publishedAt, lang), eyebrow: info.join(' · '),
+      image:covers.get(post.id), summary: words(post.summary),
+      date: brand && newsCategory(post.category) ? newsDate(post.publishedAt) : publishedDate(post.publishedAt, lang),
+      eyebrow: info.join(' · '),
     }
   })
   const pager = pagination(result, lang, page => listingHref(path, lang, filters, page))
+  const data = {
+    ...pager,empty:pager.empty ?? (en ? 'No items in this section yet.' : '当前栏目暂无发布内容。'),
+    tabs:tabs.length > 2 ? tabs.map(({key,label}) => ({
+      label,href:listingHref(path,lang,{ ...filters,tab:key === 'all' ? '' : key }),current:tab === key,
+    })) : undefined,groups:[{items}],
+  }
+  if (brand) {
+    const shell = await getPublicSiteShell(site.slug,lang,'/news')
+    if (!shell || shell.identity?.key !== brand) notFound()
+    const alternate = shell.alternate && {...shell.alternate,href:listingHref(path,en ? 'zh' : 'en',filters,result.page)}
+    const years = [...new Set(available.map(post => words(post.publishedAt).slice(0,4))
+      .filter(year => /^\d{4}$/.test(year)))].sort().reverse()
+    const index = result.page === 1 ? result.docs.findIndex(post => newsCategory(post.category)) : -1
+    return <PortalFrame lang={lang} site={{...shell,alternate}}>
+      <NewsCentre lang={lang} brand={brand} path={path} shell={shell} filters={filters} years={years} data={data}
+        items={items.filter((_,i) => i !== index)} lead={items[index]} />
+    </PortalFrame>
+  }
   return <OperationFrame site={site} lang={lang} route="/news" title={heading(site, en)}
     filters={filters} page={result.page}>
-    <Directory lang={lang} data={{
-      ...pager, empty: pager.empty ?? (en ? 'No items in this section yet.' : '当前栏目暂无发布内容。'),
-      tabs: tabs.length > 2 ? tabs.map(({ key, label }) => ({
-        label, href: listingHref(path, lang, { tab: key === 'all' ? '' : key }), current: tab === key,
-      })) : undefined,
-      groups: [{ items }],
-    }} />
+    <Directory lang={lang} data={data} />
   </OperationFrame>
 }

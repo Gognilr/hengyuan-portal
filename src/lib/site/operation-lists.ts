@@ -55,15 +55,20 @@ type Post = {
   category?: string | null
   _status?: string | null
   site?: number | string | { id: number | string } | null
+  publishedAt?:string|null; title?:string|null; summary?:string|null
 }
 
-export function newsPage<T extends Post>(site: SiteRow, posts: readonly T[], tab: unknown, page: unknown) {
+export function newsPage<T extends Post>(site: SiteRow, posts: readonly T[], tab: unknown, page: unknown,
+  filters:{year?:string;q?:string} = {}) {
   const filter = ['news', 'procurement', 'disclosure'].find(v => v === tab) ?? 'all'
+  const query = filters.q?.trim().toLowerCase()
   return paginate(posts.filter(row => {
     const owner = typeof row.site === 'object' ? row.site?.id : row.site
     if (!active(site) || row._status !== 'published' || owner == null ||
         String(owner) !== String(site.id)) return false
     if (!postEnabled(site,row.category)) return false
+    if (filters.year && row.publishedAt?.slice(0,4) !== filters.year) return false
+    if (query && ![row.title,row.summary].some(text => text?.toLowerCase().includes(query))) return false
     const tab = row.category === 'company_news' || row.category === 'industry_news' ? 'news' : row.category
     return filter === 'all' || filter === tab
   }), page)

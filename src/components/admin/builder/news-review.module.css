@@ -1,0 +1,44 @@
+/* A17。左侧采用工作室现有的公开版与本次草稿对照。 */
+.grid { display:grid; grid-template-columns:minmax(0,2.18fr) minmax(336px,1fr); gap:var(--gap); }
+.side { display:flex; flex-direction:column; gap:var(--gap); }
+.side section:last-child { flex:1; }
+.side section > div:first-child { min-height:64px; }
+.scope { padding:0 var(--in) 13px; }
+.identity { padding:14px; background:#f3f7f7; border-radius:9px; margin-bottom:10px; }
+.identity b { font-size:15px; }
+.grid .identity small { font:12px/1.5 Consolas,monospace; margin-top:3px; }
+.key { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:39px; }
+.key span { color:var(--studio-muted); }
+.key b { font-weight:530; text-align:right; }
+.grid .key select { min-height:38px; padding-block:4px; font-size:14px; }
+.ranking { border-top:1px solid var(--studio-line); }
+.ranking small { margin-top:10px; }
+.grid .ranking p { font-size:14px; }
+.checks { padding:0 var(--in) 19px; display:grid; gap:14px; }
+.checks button { width:100%; }
+.grid .record { grid-template-columns:minmax(0,1.05fr) minmax(0,1.3fr) minmax(0,1.55fr); gap:12px; }
+.grid .record > strong[data-unchanged=true] { color:#587074; font-weight:400; }
+.mini { overflow:auto; overscroll-behavior:contain; }
+.mini[data-phone=true] { width:min(100%,390px); margin-inline:auto; }
+.mini article { zoom:.55; }
+.mini[data-phone=true] article { zoom:.88; }
+.mini > div { zoom:.52; }
+@container workspace (max-width:1100px) {
+  .grid { grid-template-columns:minmax(0,1fr); }
+  .side { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .side section > div:first-child { min-height:53px; }
+  .scope { padding-bottom:15px; }
+  .identity { padding:13px; margin-bottom:13px; }
+  .key { min-height:41px; }
+  .checks { padding-bottom:15px; gap:12px; }
+  .checks button { min-height:40px; }
+}
+@container workspace (max-width:680px) {
+  .side { grid-template-columns:minmax(0,1fr); }
+  .key { min-height:38px; }
+  .grid .record { grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap:8px; }
+  .grid .record > div svg { display:none; }
+  .mini article,.mini > div { zoom:.32; }
+  .mini[data-phone=true] article { zoom:.5; }
+  .checks { gap:12px; padding-bottom:16px; }
+}

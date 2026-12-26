@@ -3,6 +3,7 @@ import { liveSite, moduleEnabled, postEnabled } from '../../access/publicSite'
 import { hasVisiblePublicationText } from '../builder/publication-language'
 import { resolveDesign } from '../design/resolve'
 import { publicModulePath } from './module-path'
+import { postIdentity, visiblePost } from './news'
 import { productPath } from './product-routes'
 import { pageRouteEnabled, routeCollisionKey, routeEnabled, validSlug } from './routes'
 
@@ -76,9 +77,9 @@ export async function reachableRedirectTarget(
     return matches.length === 1 && matches[0].slug === route.slug && (!v1 || hasVisiblePublicationText(matches[0].name))
   }
   const rows = await payload.find({ ...base, collection:'posts', where:published(siteId),
-    select:{slug:true,title:true,category:true} })
+    select:postIdentity })
   const matches = rows.docs.filter(row => routeCollisionKey('/news/' + row.slug) === key)
   const post = matches[0]
-  if (matches.length !== 1 || post.slug !== route.slug || (v1 && !hasVisiblePublicationText(post.title))) return false
+  if (matches.length !== 1 || post.slug !== route.slug || !visiblePost(post,siteId,locale)) return false
   return postEnabled(site,post.category)
 }

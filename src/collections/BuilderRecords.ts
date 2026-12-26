@@ -50,6 +50,8 @@ export const BuilderRecords = [
     key('digest'), text('binding'), text('siteId'), text('actorId'), revision('expiresAt'),
   ]),
   record('release-authors', [key('versionKey'), text('siteId'), text('objectId'), text('actorId'), text('stamp')]),
+  record('news-records', [key('recordKey'), text('siteId'), text('content'),
+    { name:'version',type:'number',required:true,min:1 }]),
   record('workbench-marks', [
     key('markKey'), { name: 'actorId', type: 'text', required: true, index: true }, text('siteId'), text('value'),
     text('changedAt'), text('requestId'), { name: 'version', type: 'number', required: true, min: 1 },

@@ -1,4 +1,5 @@
-import { encodeRouteSlug, pageRouteEnabled, readableSegment } from '@/lib/site/routes'
+import { encodeRouteSlug, pageRouteEnabled } from '@/lib/site/routes'
+import { postIdentity, visiblePost } from '@/lib/site/news'
 import { productPath } from '@/lib/site/product-routes'
 import { publishedProductOwners } from '@/lib/site/product-read'
 import { searchDeliveries } from '@/lib/site/delivery-read'
@@ -46,10 +47,9 @@ export async function GET(req: Request) {
         overrideAccess: false, context:{publicSiteScope:site.id},
       }),
       !moduleEnabled(site,'news') && !moduleEnabled(site,'procurement') ? {docs:[]} : payload.find({
-        collection: 'posts', depth: 0, sort: ['-publishedAt','-id'],
-        select: { slug:true,title:true,summary:true,category:true,noticeCode:true },
-        locale: lang,
-        ...(site.designVersion === 'v1' ? {fallbackLocale:false as const} : {}),
+        collection: 'posts', depth: 0, draft:false, sort: ['-publishedAt','-id'],
+        select: { ...postIdentity,summary:true,noticeCode:true },
+        locale: lang, fallbackLocale:false,
         where: {
           and: [
             { site: { equals: site.id } },
@@ -58,6 +58,8 @@ export async function GET(req: Request) {
               or: [
                 { title: { contains: q } },
                 { summary: { contains: q } },
+                { and: [{ category: { in:['company_news','industry_news'] } },
+                  { or:[{ content:{contains:q} },{ newsSource:{contains:q} }] }] },
                 { noticeCode: { contains: q } },
               ],
             },
@@ -102,7 +104,7 @@ export async function GET(req: Request) {
       }))
     const results = [
       ...Array.from(new Map([...deliveries,...products].map(row => [row.href,row])).values()).slice(0,8),
-      ...postsRes.docs.filter(p=>p.title?.trim() && readableSegment(p.slug) && postEnabled(site,p.category)).map((p: any) => ({
+      ...postsRes.docs.filter(p=>visiblePost(p,site.id,lang) && postEnabled(site,p.category)).slice(0,8).map(p => ({
         type: 'post',
         badge:
           p.category === 'procurement'

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { SitePlanV1 } from '../../../lib/builder/site-plan-contract'
+import type { NewsSummary } from '../../../lib/builder/news-contract'
 import type { TenantUser } from '../../../access/tenantAccess'
 import { businessKeys, moduleCatalog } from '../../../lib/site/module-catalog'
 import { themeNames } from '../../../lib/builder/workbench-contract'
@@ -63,6 +64,7 @@ export type SiteRow = {
   permissionLabel: string
   updatedAt: string
   issueCount?: number
+  news?: NewsSummary
   // Server-projected capabilities for this exact account + site.
   permissions: {
     links?: boolean

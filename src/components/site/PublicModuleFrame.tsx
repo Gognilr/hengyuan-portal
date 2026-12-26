@@ -45,6 +45,12 @@ export async function PublicModuleFrame({ site, lang, path, publicHeading, legac
         headerSite = {...site,enabledModules:{...site.enabledModules,bilingual:false}}
       }
     }
+    if (detail && path.startsWith('/news/') && site.enabledModules?.bilingual) {
+      const translated = await getPostBySlug(site.id,path.slice('/news/'.length),lang === 'zh' ? 'en' : 'zh')
+      if (!translated || translated.id !== detail.id || translated.updatedAt !== detail.revision) {
+        headerSite = {...site,enabledModules:{...site.enabledModules,bilingual:false}}
+      }
+    }
     return <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>
       <SiteHeader site={headerSite} allSites={allSites} lang={lang} overlayHero={Boolean(legacyHero)} selectedForm={form}
         selectedGrades={Array.isArray(grades) ? grades.filter((code): code is string => typeof code === 'string') : undefined} />

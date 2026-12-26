@@ -33,6 +33,8 @@ export type WorkbenchView = {
   shortcuts: (site: WorkbenchSite) => SiteAction[]
   inbox: (site: WorkbenchSite) => SiteAction | undefined
   records?: () => void
+  taskSiteId?: string
+  openTasks?: (site: WorkbenchSite, focusId?: string) => void
   receipts?: React.ReactNode
   panels?: Partial<Record<'W03' | 'W05' | 'W06' | 'W07', React.ReactNode>>
 }

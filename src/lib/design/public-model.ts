@@ -47,6 +47,7 @@ export interface BlockBinding {
   action?: PortalLink
   secondary?: PortalLink
   items?: readonly PortalItem[]
+  news?: {layout:import('../builder/news-contract').NewsRules['layout'];brand?:import('./brand-assets').BrandKey}
   /** Asset/target projections indexed by the immutable ID of a legacy slide or item. */
   rows?: Readonly<Record<string, Pick<BlockBinding, 'image' | 'action' | 'secondary'>>>
   /** Optional approved anchor e.g. a department address. */

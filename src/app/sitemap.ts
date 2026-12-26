@@ -6,20 +6,22 @@ import {liveSite,moduleEnabled,postEnabled} from '@/access/publicSite'
 import { hasAsciiControl } from '../lib/ascii-controls'
 import { dedicated, pageRouteEnabled, routeEnabled } from '../lib/site/routes'
 import { addressableProducts, productPath } from '../lib/site/product-routes'
+import { postIdentity, visiblePost } from '../lib/site/news'
 import type {Site} from '@/payload-types'
 export const dynamic='force-dynamic'
 
-type Row={id:number|string;slug?:string|null;updatedAt:string;site?:unknown;name?:string|null;_status?:string|null;category?:string|null;isHome?:boolean|null;designVersion?:Site['designVersion'];enabledModules?:Site['enabledModules']}
+type Row={id:number|string;slug?:string|null;updatedAt:string;site?:unknown;name?:string|null;title?:string|null;englishReady?:boolean|null;_status?:string|null;category?:string|null;isHome?:boolean|null;designVersion?:Site['designVersion'];enabledModules?:Site['enabledModules']}
 type Collection='sites'|'pages'|'products'|'posts'
 const pageSize=50
 async function* rows(p:Payload,collection:Collection,where:Where,siteId?:number):AsyncGenerator<Row> {
   let cursor=0
   for(;;){
     const result=await p.find({collection,where:{and:[where,{id:{greater_than:cursor}}]},sort:'id',limit:pageSize,depth:0,
+      ...(collection==='posts' && {locale:'zh' as const,fallbackLocale:false as const,draft:false}),
       overrideAccess:false,context:siteId===undefined?{}:{publicSiteScope:siteId},
       select:{slug:true,updatedAt:true,...(collection==='sites'?{enabledModules:true,designVersion:true}:{site:true}),
         ...(collection==='products'?{name:true,_status:true}:{}),
-        ...(collection==='pages'?{isHome:true}:{}),...(collection==='posts'?{category:true}:{})}})
+        ...(collection==='pages'?{isHome:true}:{}),...(collection==='posts'?postIdentity:{})}})
     if(!result.docs.length)return
     for(const doc of result.docs as Row[]){
       const id=Number(doc.id)
@@ -62,7 +64,7 @@ export default async function sitemap():Promise<MetadataRoute.Sitemap> {
       if(collection==='posts'&&!moduleEnabled(site,'news')&&!moduleEnabled(site,'procurement'))continue
       for await(const doc of rows(p,collection,published,siteId)){
         if(collection==='pages'&&(doc.isHome||!pageRouteEnabled(site,doc.slug,false)))continue
-        if(collection==='posts'&&!postEnabled(site,doc.category))continue
+        if(collection==='posts'&&(!postEnabled(site,doc.category)||!visiblePost(doc,siteId,'zh')))continue
         add(root+'/'+(collection==='posts'?'news/':'')+segment(doc.slug,collection==='pages'),doc,0.8)
       }
     }

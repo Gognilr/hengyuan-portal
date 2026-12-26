@@ -6,10 +6,12 @@ import { moduleEnabled } from '../../access/publicSite'
 import { resolveDesign } from '../design/resolve'
 import { words } from '../design/text'
 import { validSlug } from '../site/routes'
-import { libraryPermissions } from '../site/context'
+import { libraryPermissions, studioPostSites } from '../site/context'
 import { fail, scoped, type Language } from './command-utils'
 import { directoryVisible, isLegacySite } from './legacy'
 import { studioContext } from './reader'
+import type { NewsSummary } from './news-contract'
+import { newsSummary } from './news-reader'
 import { database } from './store'
 import { themeLabel, type IntakeAccess, type WorkbenchPage, type WorkbenchQuery, type WorkbenchSite } from './workbench-contract'
 import { publicDestinations, workbenchCovers, workbenchThumbnail } from './workbench-cover'
@@ -21,6 +23,10 @@ const siteFields = {
   themeVersion: true, siteStatus: true, _status: true, updatedAt: true, directoryGroup: true,
   listed: true, enabledModules: true,
 } as const
+const newsKeywords = {
+  list:'新闻与公告 新闻稿件 推荐', create:'写新闻', translate:'翻译与校对 译校 补英文',
+  design:'资讯区展示 调整新闻区', tasks:'我的待办 新闻待办 待核',
+}
 
 async function visibleSites(req: PayloadRequest) {
   const ids = new Set(siteIds(req.user))
@@ -75,6 +81,9 @@ type Coverage = Map<number, ReadGroup>
 function coverage(req: PayloadRequest, entries: Map<number, Entry>, resource: Resource) {
   const allowed: Coverage = new Map()
   for (const grant of scopes(req.user, 'read', resource)) {
+    // v1 news has its own object-scoped projection. A translator gains no
+    // native posts or procurement access through that projection.
+    if (resource === 'posts' && grant.newsOnly) continue
     const entry = entries.get(grant.site)
     const locale = grant.locale ?? 'zh'
     if (!entry?.locales.includes(locale)) continue
@@ -120,13 +129,29 @@ async function countContent(req: PayloadRequest, collection: 'pages' | 'products
   }
 }
 
+const procurementCategories = ['procurement', 'disclosure']
+async function procurementAccess(req: PayloadRequest, site: number, allowed: Coverage) {
+  const grant = allowed.get(site)
+  if (!grant) return false
+  if (grant.whole) return true
+  for (const { locale, where } of slices(allowed,new Set([site]))) {
+    const result = await req.payload.find({ ...scoped(req,locale), collection:'posts', draft:true,
+      select:{ site:true,category:true }, limit:1,
+      where:{ and:[where,{category:{in:procurementCategories}}] } })
+    if (result.docs.some(doc => doc.site === site && grant.objects.get(doc.id) === locale &&
+        procurementCategories.includes(doc.category))) return true
+  }
+  return false
+}
+
 async function addDrafts(req: PayloadRequest, collection: Resource, allowed: Coverage,
-  targets: Set<number>, flags: Set<number>) {
+  targets: Set<number>, flags: Set<number>, procurement = false) {
   const remaining = new Set([...targets].filter(id => !flags.has(id)))
   for (const { locale, where } of slices(allowed, remaining)) {
     const result = await req.payload.find({ ...scoped(req, locale), collection,
       draft: true, select: { site: true, _status: true }, limit: 0, pagination: false,
-      where: { and: [where, { _status: { equals: 'draft' } }] } })
+      where: { and: [where, { _status: { equals: 'draft' } },
+        ...(procurement ? [{ category: { in: procurementCategories } }] : [])] } })
     for (const doc of result.docs) {
       if (typeof doc.site !== 'number' || !remaining.has(doc.site) || doc._status !== 'draft') continue
       const group = allowed.get(doc.site)
@@ -148,7 +173,8 @@ function intakeAccess(req: PayloadRequest, id: number): IntakeAccess {
   }
 }
 
-function nativeActions(req: PayloadRequest, entry: Entry & { jobs: boolean }, hasPages: boolean, hasProducts: boolean, posts: Coverage) {
+function nativeActions(req: PayloadRequest, entry: Entry & { jobs: boolean }, hasPages: boolean, hasProducts: boolean,
+  posts: Coverage, procurement: boolean) {
   const { live, site, id } = entry
   const legacy = isLegacySite(live)
   const receives = (resource: string) => hasAction(req.user, 'receive', id, resource)
@@ -156,7 +182,9 @@ function nativeActions(req: PayloadRequest, entry: Entry & { jobs: boolean }, ha
   if (legacy && (hasAction(req.user, 'read', id, 'sites') || can(req.user, 'configure', id, 'sites') ||
       can(req.user, 'publish', id, 'sites'))) native.site = true
   if (legacy && hasPages) native.pages = true
-  if (posts.has(id) && (moduleEnabled(site, 'news') || moduleEnabled(site, 'procurement'))) native.posts = true
+  if (procurement) native.procurement = true
+  if (site.designVersion !== 'v1' && posts.has(id) &&
+      (moduleEnabled(site, 'news') || moduleEnabled(site, 'procurement'))) native.posts = true
   if (native.posts && moduleEnabled(site, 'news') && can(req.user, 'edit', id, 'posts')) native.writePost = true
   if (entry.jobs) native.jobs = true
   if (hasProducts && moduleEnabled(site, 'products')) native.products = true
@@ -182,11 +210,34 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
   const pages = coverage(req, entries, 'pages')
   const products = coverage(req, entries, 'products')
   const posts = coverage(req, entries, 'posts')
+  const legacyPosts: Coverage = new Map()
+  const procurement: Coverage = new Map()
+  for (const [id,grant] of posts) {
+    const site = entries.get(id)?.site
+    if (site?.designVersion !== 'v1') legacyPosts.set(id,grant)
+    else if (moduleEnabled(site,'procurement')) procurement.set(id,grant)
+  }
   const jobSites = new Set(scopes(req.user, 'read', 'jobs').map(grant => grant.site))
   const drafts = new Set(rows.filter(row => row.draft).map(row => row.id))
   const channels = await channelFlags(req,rows.filter(row => row.site.designVersion === 'v1').map(row => row.id))
   for (const [id,flags] of channels) if (flags.pending) drafts.add(id)
   const keyword = query.search.trim().normalize('NFKC').toLowerCase()
+  const news = new Map<number,NewsSummary>()
+  const readers = studioPostSites(req.user)
+  async function includeNews(sites: Entry[]) {
+    for (const { id,site } of sites) {
+      if (!readers.has(id) || site.designVersion !== 'v1' || !moduleEnabled(site,'news') ||
+          !validSlug(site.slug) || resolveDesign(site).kind !== 'v1') continue
+      const summary = await newsSummary(req,String(id))
+      if (!summary) continue
+      news.set(id,summary)
+      if (summary.drafts) drafts.add(id)
+    }
+  }
+  // Load summaries before filtering only when the filter itself needs them.
+  // Ordinary overview requests stay bounded to the visible sites.
+  const filterNews = query.draft || !!keyword && Object.values(newsKeywords).some(value => value.includes(keyword))
+  if (filterNews) await includeNews(rows)
   const candidates = rows.flatMap(entry => {
     const { id, live, site, name, locales } = entry
     const owner = bySite.get(id)
@@ -197,7 +248,11 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
     const intake = intakeAccess(req, id)
     const jobs = jobSites.has(id) && moduleEnabled(site, 'careers')
     const libraries = site.designVersion === 'v1' && libraryPermissions(req.user,id)
+    const articles = news.get(id)
     if (keyword && ![name, site.shortName, owner?.name, live.name, live.shortName, live.domain, '/sites/' + live.slug,
+      articles ? newsKeywords.list : '', articles?.create ? newsKeywords.create : '',
+      articles?.translate ? newsKeywords.translate : '', articles?.design ? newsKeywords.design : '',
+      articles?.tasks.length ? newsKeywords.tasks : '',
       libraries && libraries.footage ? '相册与视频 影像 海报 字幕 文字稿' : '',
       libraries && libraries.documents ? '资料与文件版本 原件 下载 撤回' : '',
       libraries && libraries.qualifications ? '资质与荣誉 企业证书 续证 到期' : '',
@@ -231,7 +286,8 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
   async function includeContentDrafts(ids: Set<number>) {
     await addDrafts(req, 'pages', pages, ids, drafts)
     await addDrafts(req, 'products', products, ids, drafts)
-    await addDrafts(req, 'posts', posts, ids, drafts)
+    await addDrafts(req, 'posts', legacyPosts, ids, drafts)
+    await addDrafts(req, 'posts', procurement, ids, drafts, true)
   }
   const state = (entry: Entry): WorkbenchSite['state'] => entry.live.siteStatus === 'paused'
     ? 'paused' : destinations.has(entry.id) ? 'active' : 'staging'
@@ -248,6 +304,7 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
   })
   const page = Math.min(query.page, Math.max(1, Math.ceil(matches.length / query.size)))
   const visible = matches.slice((page - 1) * query.size, page * query.size)
+  if (!filterNews) await includeNews(visible)
   if (!query.state) destinations = await publicDestinations(req, visible.map(row => row.live))
   if (!query.draft) await includeContentDrafts(new Set(visible.map(row => row.id)))
   const covers = await workbenchCovers(req, visible.filter(row => destinations.has(row.id) &&
@@ -259,11 +316,11 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
     const pageCount = await countContent(req, 'pages', pages, id)
     const productCount = await countContent(req, 'products', products, id)
     const studio = resolveDesign(site).kind === 'v1' && validSlug(site.slug) &&
-      (channels.get(id)?.links || channels.get(id)?.accounts || Object.values(libraryPermissions(req.user,id)).some(Boolean) ||
+      (news.has(id) || channels.get(id)?.links || channels.get(id)?.accounts || Object.values(libraryPermissions(req.user,id)).some(Boolean) ||
         pageCount !== undefined || can(req.user, 'upload', id, 'media') || can(req.user, 'configure', id, 'sites') ||
         can(req.user, 'publish', id, 'sites') || siteHistoryAccess(req.user,id).history ||
         can(req.user,'releaseAudit',id,'sites'))
-    const context = studio ? await studioContext(req, { ...site }, { ...live }, channels.get(id)) : undefined
+    const context = studio ? await studioContext(req, { ...site }, { ...live }, channels.get(id),{ news:news.get(id) }) : undefined
     const published = destinations.has(id)
     const preferred = query.locale || position?.locale
     const previewLocale = preferred && scopes(req.user,'preview','pages').some(grant =>
@@ -278,6 +335,7 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
       favorite: mark?.favorite ?? false, favoriteVersion: mark?.favoriteVersion ?? 0,
       position: studio ? position : undefined, cover: covers.get(id), thumbnail, hasDrafts: drafts.has(id),
       pageCount, productCount,
+      ...(context?.news && { news:context.news }),
       studio, revision: context?.revision, draftListed: context?.draftListed,
       directoryGroupChange: context?.directoryGroupChange, readLocale: locale(context?.readLocale),
       previewLocale, permissionLabel: [...duties].join(' · ') || '只读',
@@ -290,7 +348,8 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
         upload: false, copy: false,
       },
       intake: entry.intake,
-      native: nativeActions(req, entry, pageCount !== undefined, productCount !== undefined, posts),
+      native: nativeActions(req, entry, pageCount !== undefined, productCount !== undefined, posts,
+        await procurementAccess(req,id,procurement)),
     })
   }
   return { sites, enterprises, total: rows.length, matched: matches.length, page,

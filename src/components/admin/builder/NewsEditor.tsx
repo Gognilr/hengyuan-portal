@@ -1,0 +1,277 @@
+'use client'
+
+import React, { useLayoutEffect, useRef, useState } from 'react'
+import { Eye, FileText, Languages, Save } from 'lucide-react'
+import {
+  emptyNewsText, newNews, newsCategories, newsSummaryText, newsTranslationLabels,
+  type NewsDraft, type NewsEntry, type NewsLibrary, type NewsLocale, type NewsOperation, type NewsText,
+} from '../../../lib/builder/news-contract'
+import { resolveDesign } from '../../../lib/design/resolve'
+import { newsDate } from '../../../lib/site/news'
+import { listHref } from '../../../lib/site/routes'
+import type { SiteContext } from './contracts'
+import { same } from './merge'
+import {
+  articleLink, baseOf, coverFor, fieldNames, names, statusOf, textFields, type NewsWrite,
+} from './news-reader'
+import { Dialog, Notice } from './ui'
+import s from './studio.module.css'
+import a from './management.module.css'
+import n from './news-desk.module.css'
+
+export type Editing = {
+  id?:string; locale:NewsLocale; draft:NewsDraft; translation:NewsText; terms:string; path?:string
+}
+export function startEditing(entry?:NewsEntry,locale:NewsLocale='zh',path?:string):Editing {
+  return {id:entry?.id,locale,path,draft:entry?.draft ?? newNews(),
+    translation:entry?.translation ?? emptyNewsText(),terms:entry?.terms.join('\n') ?? ''}
+}
+export function editingChanged(current:Editing,entry?:NewsEntry) {
+  const original = startEditing(entry)
+  return current.locale === 'zh' ? !same(original.draft,current.draft) :
+    !same(original.translation,current.translation) || original.terms !== current.terms
+}
+type Props = {
+  library:NewsLibrary; site:SiteContext; entry?:NewsEntry; value:Editing; locked:boolean
+  change:(value:Editing) => void; write:(command:NewsWrite) => void
+  review:(operation:NewsOperation) => void; back:() => void; backLabel:string
+}
+type ArticleProps = {
+  site:SiteContext; text:NewsText; date:string; eventDate?:string; locale:NewsLocale; cover?:string
+}
+export function NewsArticle({site,text,date,eventDate,locale,cover}:ArticleProps) {
+  const design = resolveDesign({designVersion:'v1',themeVersion:1,theme:site.theme})
+  const surface = design.kind === 'v1' ? design.surfaces[design.tone] : undefined
+  const summary = newsSummaryText(text)
+  return <article className={n.visitor} lang={locale} style={{background:surface?.paper,color:surface?.ink}}>
+    <header>
+      <p>{[newsDate(date),text.source].filter(Boolean).join(' · ')}</p>
+      {text.title && <h2>{text.title}</h2>}
+      {summary && <p>{summary}</p>}
+    </header>
+    {cover && <img src={cover} alt="" referrerPolicy="no-referrer"/>}
+    <section>
+      {newsDate(eventDate) && <p>{locale === 'en' ? 'Event date: ' : '活动日期：'}{newsDate(eventDate)}</p>}
+      {text.content.split(/\n+/).filter(p => p.trim()).map((paragraph,i) => <p key={i}>{paragraph}</p>)}
+    </section>
+  </article>
+}
+
+export function NewsPreviewDialog(props:ArticleProps & {close:() => void; live?:boolean}) {
+  const [share,setShare] = useState(false)
+  const {site,text,cover,close,live} = props
+  return <Dialog title={(live ? '当前公开' : '内部预览') + ' · ' + site.name} size="wide" close={close}>
+    <div className={s.row} role="group" aria-label="预览内容">
+      <button type="button" aria-pressed={!share} onClick={() => setShare(false)}>访客正文</button>
+      <button type="button" aria-pressed={share} onClick={() => setShare(true)}>搜索与分享</button>
+    </div>
+    {share ? <div className={a.summary + ' ' + n.share}>
+      {cover && <img alt="" src={cover} referrerPolicy="no-referrer"/>}
+      <div><strong>{text.title}</strong><p>{newsSummaryText(text)}</p><small>{site.name}</small></div>
+    </div> : <NewsArticle {...props}/>}
+  </Dialog>
+}
+
+function CopyField({name,value,change,locale,readonly}:{
+  name:keyof NewsText; value:string; change:(value:string) => void; locale:NewsLocale; readonly:boolean
+}) {
+  const label = (locale === 'en' ? '英文' : '') + textFields[name]
+  const attr = {'data-news-field':'/' + locale + '/' + name,value,readOnly:readonly,lang:locale,
+    onChange:(e:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement>) => change(e.target.value)}
+  return <label>{label}
+    {name === 'summary' || name === 'content' ? <textarea {...attr} rows={name === 'content' ? 12 : 3}
+      placeholder={name === 'summary' ? '留空时取正文前 120 个字' : undefined}/> : <input {...attr}/>}
+  </label>
+}
+
+export function NewsEditor({library,site,entry,value,locked,change,write,review,back,backLabel}:Props) {
+  const {draft,translation,locale} = value
+  const en = locale === 'en'
+  const dirty = editingChanged(value,entry)
+  const submitted = !!entry?.submitted.length
+  const editable = !submitted && !entry?.withdrawn && (entry ? en ? entry.translate : entry.edit : library.create)
+  const confirmSource = en && entry?.translationState === 'changed'
+  const cover = coverFor(library,draft.cover)
+  const coverUrl = cover?.url ?? (entry && same(draft.cover,entry.draft.cover) ? entry.coverUrl : undefined)
+  const invalidCover = !!draft.cover && !cover
+  const [preview,setPreview] = useState(false)
+  const [restore,setRestore] = useState(false)
+  const [proof,setProof] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const terms = value.terms.split('\n').map(term => term.trim()).filter(Boolean)
+  const invalidTerms = terms.length > 30 || terms.some(term => Array.from(term).length > 80) || terms.length !== new Set(terms).size
+  const missing = terms.filter(term => !fieldNames.some(field => translation[field].includes(term)))
+  const base = baseOf(library,entry)
+  const proofReady = en && entry?.translationState === 'pending' && !dirty && editable
+  const canReview = !!entry && !entry.withdrawn && !dirty && (entry.publish ||
+    !submitted && (entry.edit || en && entry.translate && entry.canPublishEnglish && entry.translationState === 'checked'))
+  function locate(path?:string) {
+    if (!path) return
+    const input = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-news-field]') ?? [])
+      .find(node => node.dataset.newsField === path)
+    const details = input?.closest('details')
+    if (details) details.open = true
+    input?.focus()
+  }
+  useLayoutEffect(() => { locate(value.path) },[value.path,locale])
+  function patch(changes:Partial<NewsDraft>) { change({...value,draft:{...draft,...changes}}) }
+  function switchLanguage(language:NewsLocale) {
+    change({...value,locale:language,path:entry?.returned?.path})
+  }
+  function save() {
+    if (locked || !editable || !(dirty || confirmSource)) return
+    if (en) write({...base,action:'translate',translation,terms})
+    else write({...base,action:'save',draft})
+  }
+  const returned = entry?.returned
+  const returnedName = fieldNames.find(key => returned?.path.endsWith('/' + key))
+  const returnedEnglish = returned?.path.startsWith('/en/')
+  const displayTranslation = library.bilingual && entry?.translate && !entry.withdrawn
+  return <div className={s.stack} ref={root}>
+    {returned && returnedName && <Notice tone="warning">
+      <strong>{returnedEnglish ? '英文' : '中文'}{textFields[returnedName]}已退回 · v{entry?.revision}</strong>
+      <p>{returned.reason}</p><small>退回时的值　{(returnedEnglish ? entry?.translation : entry?.draft)?.[returnedName] || '（空）'}</small>
+      {(en === returnedEnglish || displayTranslation) && <button type="button" className={s.action} disabled={locked || dirty && en !== returnedEnglish}
+        onClick={() => en === returnedEnglish ? locate(returned.path) : switchLanguage(returnedEnglish ? 'en' : 'zh')}>定位问题</button>}
+    </Notice>}
+    {entry && submitted && <Notice>{names(entry.submitted)}已提交核对，核对结束前暂不能修改。</Notice>}
+    {entry?.withdrawn && <Notice>已撤回，恢复后仅生成草稿，须重新核对和发布。</Notice>}
+    {en && entry ? <section className={a.panel}>
+      <div className={a.head}>
+        <h2>原文与译文</h2>
+        <div className={s.row}><small>中文原稿 · v{entry.revision}</small>
+          {entry.translationState && <span className={n.tag} data-warning={entry.translationState !== 'checked'}>
+            {newsTranslationLabels[entry.translationState]}
+          </span>}
+        </div>
+      </div>
+      <fieldset disabled={locked} className={n.translation}>
+        {fieldNames.map(name => {
+          const before = entry.original?.[name]
+          const changed = before !== undefined && draft[name] !== before
+          return <div className={n.pair} key={name}>
+            <div><strong>中文{textFields[name]}</strong><p>{draft[name] || '（空）'}</p>
+              {changed && <div className={n.previous}><strong>上次对照的原文</strong><p>{before || '（空）'}</p></div>}
+            </div>
+            <CopyField locale={locale} name={name} value={translation[name]} readonly={!editable}
+              change={next => change({...value,translation:{...translation,[name]:next}})}/>
+          </div>
+        })}
+        <div className={n.pair}>
+          <div><strong>本站术语</strong>
+            {library.glossary.map(({zh,en:word},index) => <div className={s.split} key={index}>
+              <span>{zh} · {word}</span>
+              {editable && <button className={s.action} type="button" disabled={terms.includes(word) || terms.length >= 30}
+                onClick={() => change({...value,terms:[...terms,word].join('\n')})}>{terms.includes(word) ? '已锁定' : '锁定术语'}</button>}
+            </div>)}
+            {!library.glossary.length && <small>暂无本站术语。</small>}
+          </div>
+          <label>译文须原样保留的英文术语
+            <textarea readOnly={!editable} value={value.terms} rows={3} data-news-field="/terms"
+              onChange={e => change({...value,terms:e.target.value})}/>
+            <small>每行一个，最多 30 个，每个不超过 80 个字符。</small>
+          </label>
+        </div>
+        {invalidTerms && <Notice tone="warning">术语重复、过长或数量超限，请调整后保存。</Notice>}
+        {!!missing.length && <Notice tone="warning">译文尚未原样保留　{missing.join('、')}</Notice>}
+        {entry.translationState === 'checked' && !entry.canPublishEnglish && !entry.edit && !entry.publish &&
+          <small>中文原稿尚未公开或已修改。英文可随中文一同提交，中文公开后也可单独提交英文。</small>}
+      </fieldset>
+    </section> : <div className={a.layout}>
+      <section className={a.panel}>
+        <div className={a.head}><h2>中文原稿</h2>
+          {entry && <small>v{entry.revision} · {statusOf(entry)}</small>}
+        </div>
+        <fieldset disabled={locked} className={n.copy}>
+          <label>本站栏目<select value={draft.category} disabled={!editable} data-news-field="/category"
+            onChange={e => patch({category:e.target.value as NewsDraft['category']})}>
+            {Object.entries(newsCategories).map(([key,name]) => <option key={key} value={key}>{name}</option>)}
+          </select></label>
+          {fieldNames.map(name => <CopyField key={name} locale={locale} name={name} value={draft[name]} readonly={!editable}
+            change={next => patch({[name]:next})}/>)}
+          <div className={n.pair}>
+            <label>发生日（选填）<input type="date" data-news-field="/eventDate" readOnly={!editable}
+              value={draft.eventDate} onChange={e => patch({eventDate:e.target.value})}/></label>
+            <label>刊发日<input type="date" data-news-field="/publishedAt" readOnly={!editable}
+              value={draft.publishedAt} onChange={e => patch({publishedAt:e.target.value})}/></label>
+          </div>
+          <small>提交前请填写标题、正文、来源和刊发日。发生日单独记录。</small>
+          <details><summary>文章地址</summary>
+            <label>路径标识<input data-news-field="/slug" value={draft.slug} readOnly={!!entry || !editable} placeholder="首次保存时自动生成"
+              onChange={e => patch({slug:e.target.value})}/></label>
+          </details>
+        </fieldset>
+      </section>
+      <div className={s.stack}>
+        <section className={a.panel}>
+          <div className={a.head}><h2>封面与推荐</h2></div>
+          <fieldset className={n.copy} disabled={locked || !editable}>
+            {coverUrl ? <img className={n.cover} src={coverUrl} alt="" referrerPolicy="no-referrer"/> :
+              <span className={s.row}><FileText size={18}/>文字版</span>}
+            <label>封面图<select value={invalidCover ? 'invalid' : draft.cover?.id ?? ''} data-news-field="/cover" onChange={e => {
+              const choice = library.covers.find(c => String(c.id) === e.target.value)
+              patch({cover:choice ? {id:choice.id,revision:choice.revision} : null})
+            }}>
+              <option value="">无图，使用文字版</option>
+              {invalidCover && <option value="invalid" disabled>原封面不可用</option>}
+              {library.covers.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select></label>
+            {invalidCover && editable && <Notice tone="warning">原封面已变更或失效，请重选或改用文字版。</Notice>}
+            <label className={s.check}><input type="checkbox" checked={draft.recommended} data-news-field="/recommended"
+              onChange={e => patch({recommended:e.target.checked})}/>推荐这篇新闻</label>
+          </fieldset>
+        </section>
+        <details className={a.panel + ' ' + n.impact} open>
+          <summary>会影响哪里</summary>
+          <small>正文、资讯列表、推荐、搜索和分享</small>
+          {library.bilingual && <small>{dirty && entry?.translation ? '保存中文变更后，译文须重新核对。' :
+            entry?.translationState ? '英文 · ' + newsTranslationLabels[entry.translationState] : '保存原稿后可安排译校。'}</small>}
+          {entry?.attachments.map((name,i) => <small key={i}>关联附件 · {name}</small>)}
+          {entry && entry.published.map(lang => {
+            const link = articleLink(site.slug,entry,lang)
+            return link && <a key={lang} href={link} target="_blank" rel="noopener noreferrer">
+              查看已发布的{lang === 'zh' ? '中文' : '英文'}正文
+            </a>
+          })}
+          {site.published && site.state === 'active' && entry && (entry.withdrawn || !!entry.published.length) &&
+            <div className={s.row}>
+              <a href={listHref(site.slug,'news','zh',{tab:'news'})} target="_blank" rel="noopener noreferrer">查看公开列表</a>
+              <a href={'/sites/' + encodeURIComponent(site.slug)} target="_blank" rel="noopener noreferrer">查看首页推荐</a>
+            </div>}
+        </details>
+      </div>
+    </div>}
+    <div className={n.bar}>
+      <button type="button" onClick={back} disabled={locked}>{backLabel}</button>
+      <button type="button" onClick={() => setPreview(true)} disabled={locked}>
+        <Eye size={16}/>访客预览
+      </button>
+      {displayTranslation && <button type="button" onClick={() => switchLanguage(en ? 'zh' : 'en')} disabled={locked || dirty}>
+        <Languages size={16}/>{en ? '返回原稿' : '翻译与校对'}
+      </button>}
+      {entry?.withdraw && !!entry.published.length && !entry.withdrawn && !dirty &&
+        <button type="button" className={s.danger} disabled={locked} onClick={() => review('withdraw')}>撤回整稿</button>}
+      {entry?.restore && entry.withdrawn &&
+        <button type="button" className={s.primary} disabled={locked} onClick={() => setRestore(true)}>恢复为草稿</button>}
+      {entry && canReview && !proofReady && !confirmSource && <button type="button" className={s.primary} disabled={locked}
+        onClick={() => review(entry.publish ? 'publish' : 'submit')}>{entry.publish ? '检查并发布' : '提交核对'}</button>}
+      {proofReady && <button type="button" className={s.primary} disabled={locked || !!missing.length} onClick={() => setProof(true)}>
+        标记校对完毕
+      </button>}
+      {editable && (dirty || confirmSource || !entry) && <button type="button" className={s.primary}
+        disabled={locked || !(dirty || confirmSource) || (en ? invalidTerms : invalidCover)} onClick={save}>
+        <Save size={16}/>{en ? confirmSource ? '按当前原文保存译文' : '保存译文' : '保存草稿'}
+      </button>}
+    </div>
+    {preview && <NewsPreviewDialog site={site} text={en ? translation : draft} date={draft.publishedAt} eventDate={draft.eventDate} locale={locale}
+      cover={coverUrl} close={() => setPreview(false)}/>}
+    {restore && <Dialog title="恢复为草稿" close={() => setRestore(false)}>
+      <strong>{draft.title}</strong><p>恢复后的内容仅供内部编辑，不会立即公开。</p>
+      <button type="button" className={s.primary} onClick={() => {setRestore(false);write({...base,action:'restore'})}}>确认恢复</button>
+    </Dialog>}
+    {proof && <Dialog title="标记校对完毕" close={() => setProof(false)}>
+      <strong>{draft.title} · v{entry?.revision}</strong><p>确认已按当前中文原稿核对英文和锁定术语。校对完成后仍需单独发布。</p>
+      <button type="button" className={s.primary} onClick={() => {setProof(false);write({...base,action:'proof'})}}>确认校对完毕</button>
+    </Dialog>}
+  </div>
+}

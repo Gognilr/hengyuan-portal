@@ -38,13 +38,17 @@ function forbidden(): never {
 function rel(value: unknown) {
   return value && typeof value === 'object' && 'id' in value ? value.id : value
 }
-function filter(user: unknown, action: Action, slug: string, req: PayloadRequest, version = false): Where[] {
+function filter(user: unknown, action: Action, slug: string, req: PayloadRequest, version = false, studioNews = false): Where[] {
   const result: Where[] = []
   const unrestricted = new Set<number>()
   const owner = slug === 'sites' ? (version ? 'parent' : 'id') : version ? 'version.site' : 'site'
   for (const grant of scopes(user, action, slug)) {
     if (grant.locale && (req.locale !== grant.locale || (req.fallbackLocale && req.fallbackLocale !== grant.locale))) continue
-    if (grant.objectId) {
+    if (grant.newsOnly) {
+      if (!studioNews || action !== 'read' || slug !== 'posts' || version) continue
+      result.push({ and:[{site:{equals:grant.site}},{category:{in:['company_news','industry_news']}},
+        ...(grant.objectId ? [{id:{equals:grant.objectId}}] : [])] })
+    } else if (grant.objectId) {
       result.push({ and: [{ [owner]: { equals: grant.site } }, { [version ? 'parent' : 'id']: { equals: grant.objectId } }] })
     } else unrestricted.add(grant.site)
   }
@@ -85,6 +89,7 @@ export function tenantScopedRead(options?: {
         // Only the bound studio transaction may read a site summary for
         // these duties. No native site, version or page grant follows.
         if (await isBuilderTransaction(req)) {
+          for (const grant of scopes(user,'translate','posts')) all.add(grant.site)
           for (const grant of scopes(user, 'upload', 'media')) if (!grant.objectId) all.add(grant.site)
           for (const grant of scopes(user,'releaseAudit','sites')) all.add(grant.site)
           for (const collection of ['pages','sites']) {
@@ -117,7 +122,7 @@ export function tenantScopedRead(options?: {
         }
         return anyOf(or)
       }
-      const where = filter(user, 'read', slug, req)
+      const where = filter(user, 'read', slug, req,false,slug === 'posts' && await isBuilderTransaction(req))
       // Only the server-side navigation projection may consult titles of
       // pages outside a configurator's content duties.
       if (slug === 'pages' && await isBuilderTransaction(req)) {
@@ -178,7 +183,9 @@ export function tenantScopedRead(options?: {
       const or: Where[] = []
       if (news.length)
         or.push({
-          and: [{ site: { in: news } }, { category: { in: ['company_news', 'industry_news'] } }],
+          and: [{ site: { in: news } }, { category: { in: ['company_news', 'industry_news'] } },
+            ...(locale === 'en' ? [{or:[{englishReady:{equals:true}},{englishReady:{exists:false}}]},
+              {title:{exists:true,not_equals:''}}] : [])],
         })
       if (procurement.length)
         or.push({

@@ -90,7 +90,8 @@ export function BuilderDashboard(props: DashboardProps) {
           const site = next.sites[0]
           const { actions, primary } = actionsFor(site, onOpen, onIntake)
           const duties = [...actions.keys()].filter(key => key !== 'visit')
-          if (primary && site.studio && ['resume', 'edit', 'images', 'settings'].includes(primary.key)) primary.run()
+          if (primary && site.studio &&
+              ['resume', 'edit', 'images', 'settings', 'newsTasks', 'translations', 'news'].includes(primary.key)) primary.run()
           else if (primary && duties.length === 1 && inboxKeys.has(primary.key) &&
             performance.getEntriesByType('navigation').every(item =>
               (item as PerformanceNavigationTiming).type !== 'back_forward')) primary.run()
@@ -153,7 +154,8 @@ export function BuilderDashboard(props: DashboardProps) {
     const { actions: items } = actions(site)
     const tasks: { key: TaskKey; item: SiteAction }[] = []
     for (const key of taskKeys) {
-      const item = key === 'inbox' ? inbox(site) : items.get(key) ?? (key === 'edit' ? items.get('pages') : undefined)
+      const item = key === 'inbox' ? inbox(site) : items.get(key) ?? (key === 'edit' ? items.get('pages') :
+        key === 'posts' ? items.get('translations') ?? items.get('news') : undefined)
       if (item) tasks.push({ key, item })
     }
     return tasks
@@ -165,9 +167,19 @@ export function BuilderDashboard(props: DashboardProps) {
     home: () => switchView(3), center: () => switchView(5),
     manage: onManage, create: onCreate, resumeCreation: resume, example: onExample,
     profile: () => setModal('profile'), records: showRecords, panels: props.panels,
+    taskSiteId: current ? current.id : undefined,
+    openTasks: (site,focusId) => {
+      if (!site.news?.tasks.length || (focusId && !site.news.tasks.some(task => task.id === focusId))) return
+      onOpen(site.id, focusId ? { kind:'newsTasks',focusId } : 'newsTasks')
+    },
     directory: session.platform?.directory ? () => window.open('/', '_blank', 'noopener,noreferrer') : undefined,
     primary: site => {
       const item = /公众号|抖音|视频号|企业微信|二维码|社交账号|官方账号/.test(query.search) ? 'accounts'
+        : /写新闻/.test(query.search) ? 'posts'
+        : /翻译|校对|译校|补英文/.test(query.search) ? 'translations'
+        : /待办|待核/.test(query.search) ? 'newsTasks'
+        : /资讯|展示|调整新闻区/.test(query.search) ? 'newsDisplay'
+        : /新闻|公告|稿件|推荐/.test(query.search) ? 'news'
         : /友链|友情链接|页脚链接/.test(query.search) ? 'links'
         : /相册|视频|影像|海报|字幕|文字稿/.test(query.search) ? 'footage'
         : /互链|资料许可|跨站|共享|撤销/.test(query.search) ? 'sharing'
@@ -206,6 +218,7 @@ export function BuilderDashboard(props: DashboardProps) {
         {!loading && !error && <><strong>授权范围 · {data.total} 个网站</strong><Counts data={data} /></>}
         <div className={s.row}>
           {showRecords && <button type="button" onClick={showRecords}>我的草稿和记录</button>}
+          {query.size === 3 && data.total > 1 && <button type="button" onClick={view.center}>多站中心</button>}
           {onManage && <button type="button" onClick={() => onManage()}>企业与站点管理</button>}
           {onCreate && <button type="button" onClick={onCreate}>{resume ? '继续上次建站' : '新建网站'}</button>}
           {props.tools}

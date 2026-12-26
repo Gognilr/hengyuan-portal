@@ -13,6 +13,8 @@ import { readFootage, writeFootage } from './footage-command'
 import { readEnterprise, writeEnterprise } from './enterprise-command'
 import { readSharing, writeSharing } from './sharing-command'
 import { readSpecial, writeSpecial } from './special-command'
+import { readNews, readNewsQueue } from './news-reader'
+import { writeNews } from './news-command'
 import { readDelivery, writeDelivery } from './delivery-command'
 import { readSupply, writeSupply } from './supply-command'
 import { readCertificates, writeCertificate } from './certificate-command'
@@ -153,11 +155,18 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   const [resource, objectId, action] = parts
   if (resource === 'workbench') return { status: 200, body: await workbenchCommand(req, method, parts, input) }
   const post = method === 'POST'
+  if (method === 'GET' && resource === 'sites' && action === 'news' && parts.length === 4 && parts[3] === 'tasks') {
+    return {status:200,body:await readNewsQueue(req,id(objectId))}
+  }
   if (post && resource === 'sites' && action === 'documents' && parts.length === 4 && parts[3] === 'upload') {
     if (!(input instanceof FormData)) fail('FORMAT')
     return uploadDocument(req,id(objectId),input)
   }
   if (resource === 'sites' && parts.length === 3) {
+    if (action === 'news') {
+      if (method === 'GET') return {status:200,body:await readNews(req,id(objectId))}
+      if (post) return writeNews(req,id(objectId),record(input))
+    }
     if (action === 'intake-settings' && (method === 'GET' || method === 'POST')) {
       return intakeSettings(req,id(objectId),method,input)
     }

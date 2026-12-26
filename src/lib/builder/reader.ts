@@ -23,6 +23,8 @@ import { platformSites } from './site-lifecycle'
 import { positionVersion } from './workbench-marks'
 import { brandEditor } from './brand-identity'
 import { channelFlags, type ChannelFlags } from './channel-access'
+import { newsSummary } from './news-reader'
+import type { NewsSummary } from './news-contract'
 
 export { editableLayout, editableText } from './editable-layout'
 
@@ -31,7 +33,8 @@ function directoryGroupKey(value: unknown) {
   return value == null ? null : validSlug(value) ? value : undefined
 }
 
-export async function studioContext(req: PayloadRequest, site: Obj, publishedSite?: Obj, flags?: ChannelFlags) {
+export async function studioContext(req: PayloadRequest, site: Obj, publishedSite?: Obj, flags?: ChannelFlags,
+  workbench?: { news?: NewsSummary }) {
   const siteId = id(String(site.id))
   const manager = canWriteSite(req.user, siteId, 'site')
   const channels = flags ?? (await channelFlags(req,[+siteId])).get(+siteId)
@@ -47,6 +50,7 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
     ? { current: currentGroup, draft: draftGroup }
     : undefined
   const mods = record(site.enabledModules ?? {})
+  const news = workbench ? workbench.news : mods.news === true ? await newsSummary(req,siteId) : undefined
   const locales = mods.bilingual === true ? ['zh','en'] : ['zh']
   const edit = hasAction(req.user, 'edit', siteId, 'pages')
   const readScopes = scopes(req.user, 'read', 'pages').filter(s => s.site === +siteId)
@@ -65,13 +69,17 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
     liveEnglish: live._status === 'published' && record(live.enabledModules ?? {}).bilingual === true,
     state: live.siteStatus, published,
     // Directory draft values are not proof that the visitor directory changed.
-    listed, hasDrafts: site._status === 'draft' || !!channels?.pending, updatedAt: site.updatedAt,
+    listed, hasDrafts: site._status === 'draft' || !!channels?.pending || !!news?.drafts, updatedAt: site.updatedAt,
+    ...(news && { news }),
     ...(directory && site._status === 'draft' &&
       typeof site.listed === 'boolean' && site.listed !== listed ? { draftListed: site.listed } : {}),
     ...(directoryGroupChange ? { directoryGroupChange } : {}),
     permissionLabel: [manager && '站点管理', edit && '内容编辑', can(req.user,'upload',siteId,'media') && '素材管理', (publish || pagePublish.length > 0) && '发布',
       channels?.links && can(req.user,'edit',siteId,'links') && '链接编辑',
       channels?.accounts && can(req.user,'edit',siteId,'accounts') && '渠道编辑',
+      news && hasAction(req.user,'edit',siteId,'posts') && '新闻编辑',
+      news?.translate && '翻译与校对',
+      news && hasAction(req.user,'publish',siteId,'posts') && '新闻发布',
       can(req.user,'edit',siteId,'profiles') && '企业资料维护',
       can(req.user,'edit',siteId,'units') && '单位维护',
       can(req.user,'read',siteId,'sharing') && '资源负责人',

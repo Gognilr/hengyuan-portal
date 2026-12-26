@@ -4,6 +4,8 @@ import type { Page, Site } from '../../payload-types'
 import { can, positiveId, scopes } from '../../access/policy'
 import { publicCopyright } from '../builder/filing-contract'
 import { publicChannels } from '../builder/channel-public'
+import { rankNews, type NewsRules } from '../builder/news-contract'
+import { publicNewsRules } from '../builder/news-display-store'
 import config from '@payload-config'
 import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
 import { planLayout } from '../design/registry'
@@ -15,6 +17,8 @@ import { canReadPage, expandModules } from './context'
 import { visitorMenu } from './public-navigation'
 import { encodeRouteSlug, pageRouteEnabled, readablePageSlug, routeEnabled, validSlug } from './routes'
 import { publicModulePath } from './module-path'
+import { newsCategory, newsDate, newsLabel, postIdentity, visiblePost } from './news'
+import { newsCovers } from './news-covers'
 import { productPath } from './product-routes'
 import { publishedProductOwners } from './product-read'
 import { liveSite } from '../../access/publicSite'
@@ -377,21 +381,36 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         return {title:p.name,summary:words(p.summary),...(visitor ? {href:href(productPath(p.slug)!)} : {disabledReason})}
       })
   }
+  let newsRules:NewsRules|undefined
   for (const topic of ['news','procurement'] as const) {
     if (!enabledModules[topic] || !listLimits[topic]) continue
     const posts = listScope('posts')
     if (!posts) continue
     const categories = topic === 'news' ? ['company_news','industry_news'] : ['procurement','disclosure']
     const {docs} = await payload.find({...posts,collection:'posts',where:{and:[permitted,{category:{in:categories}}]},
-      sort:['-publishedAt','-id'],limit:12,select:{site:true,slug:true,title:true,summary:true,publishedAt:true,category:true,_status:true,updatedAt:true}})
-    lists[topic] = docs.filter(post => num(post.site)===site.id && post._status==='published' &&
-      categories.includes(post.category) && validSlug(post.slug) && words(post.title) &&
+      sort:['-publishedAt','-id'],limit:0,pagination:false,select:{...postIdentity,summary:true,publishedAt:true,
+        updatedAt:true,recommended:true,coverImage:true,coverRevision:true}})
+    const rows = docs.filter(post => visiblePost(post,site.id,lang) && categories.includes(post.category) &&
       (visitor || req && can(req.user,'read',site.id,'posts',post.id,lang)))
-      .slice(0,listLimits[topic]).map(post => {
-        if (req) referencesUsed.push([topic,post.id,post.updatedAt])
-        return {title:post.title,summary:words(post.summary),date:post.publishedAt,
-          ...(visitor ? {href:href('/news/'+post.slug)} : {disabledReason})}
-      })
+    if (topic === 'news') {
+      newsRules = await publicNewsRules(payload,site.id,req)
+      if (req) referencesUsed.push(['news-rules',newsRules ?? null])
+    }
+    const rules = topic === 'news' ? newsRules : undefined
+    const selected = (topic === 'news' ? rankNews(rows,rules) : rows).slice(0,rules?.limit ?? listLimits[topic])
+    const layout = rules?.layout ?? (site.identity?.key ? 'lead' :
+      plan.blocks.some(b => b.fields.source === 'news' && b.variant === 'gallery') ? 'cards' : 'list')
+    const illustrated = topic !== 'news' || layout === 'list' ? []
+      : layout === 'lead' ? selected.slice(0,1) : selected
+    const covers = await newsCovers(payload,site.id,lang,illustrated,req ? {req,media} : undefined)
+    lists[topic] = selected.map(post => {
+      if (req) referencesUsed.push([topic,post.id,post.updatedAt])
+      return {title:post.title,summary:words(post.summary),
+        date:topic !== 'news' ? post.publishedAt : rules?.showDate === false ? undefined : newsDate(post.publishedAt),
+        eyebrow:newsCategory(post.category) && rules?.showCategory !== false ? newsLabel(post.category,lang) : undefined,
+        image:covers.get(post.id),
+        ...(visitor ? {href:href('/news/'+encodeURIComponent(post.slug))} : {disabledReason})}
+    })
   }
   function action(id:number,label?:string): PortalMenu | undefined {
     if (!positiveId(id)) return req && label ? {label,href:'',disabledReason} : undefined
@@ -436,12 +455,18 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         const dest = action(num(item.pageId),words(item.label))
         return dest ? [{title:dest.label,href:dest.href,disabledReason:dest.disabledReason}] : []
       }) : lists[words(f.source)] ?? []
-      out.items = items.slice(0,Number(f.limit))
+      const rules = f.source === 'news' ? newsRules : undefined
+      out.items = items.slice(0,rules?.limit ?? Number(f.limit))
+      if (f.source === 'news') out.news = {brand:site.identity?.key,layout:rules?.layout ??
+        (site.identity?.key ? 'lead' : b.variant === 'gallery' ? 'cards' : 'list')}
       if (req && !out.items.length && !visitor && f.source !== 'manual') out.directory = {
         message:lang === 'en' ? 'No public items are available yet.' : '当前列表尚无可公开访问的内容。',
       }
     }
     bindings[b.key] = out
+    if (b.type === 'contentList' && f.source === 'news' && newsRules) {
+      return {...fields(f),limit:newsRules.limit}
+    }
     // Retain the planned slot through PortalPage's second layout pass. Its
     // relationship is resolved separately against the current intake policy.
     if (b.type === 'embeddedForm') return {

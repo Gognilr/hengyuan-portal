@@ -25,7 +25,7 @@ export function errorRoute(pathname:string, query:URLSearchParams) {
   let directory = ''
   if (section === 'products' || section === 'news') {
     directory = section
-    for (const key of section === 'news' ? ['tab'] : ['q','category','use','app','grade']) keep(key)
+    for (const key of section === 'news' ? ['tab','year','q'] : ['q','category','use','app','grade']) keep(key)
     const page = pageNumber(query.getAll('page').length === 1 ? query.get('page') : null)
     if (page > 1) filters.set('page',String(page))
   } else if (segments.length > 1 && segments.length <= 5) {

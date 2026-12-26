@@ -2,7 +2,7 @@ import { readablePageSlug, readableSegment } from '../../../lib/site/routes'
 import { parsePreview } from './DraftPreview'
 import type { WorkbenchPage, WorkbenchQuery, WorkbenchSite, WorkPosition, WorkRecord } from '../../../lib/builder/workbench-contract'
 import type { BuilderTransport } from './contracts'
-import { AccessChanged } from './reader'
+import { AccessChanged, validNewsSummary } from './reader'
 import { accessLost, api, isObject, isRevision, numericId, validSegment } from './transport'
 
 function count(n: unknown): n is number { return n === 0 || isRevision(n) }
@@ -32,6 +32,8 @@ function site(item: unknown): item is WorkbenchSite {
        /^\/api\/media\/file\/[^/\\?#]+$/.test(item.cover)))) return false
   if (item.position !== undefined && (!item.studio || !position(item.position) || !item.locales.includes(item.position.locale))) return false
   if (item.studio && (!isRevision(item.revision) || !readableSegment(item.slug))) return false
+  if (item.news !== undefined && (!item.studio || item.native.posts ||
+      !validNewsSummary(item.news,item.locales.includes('en')))) return false
   const p = item.permissions
   if (item.thumbnail !== undefined) {
     const entry = item.thumbnail

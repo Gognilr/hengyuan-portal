@@ -18,11 +18,18 @@ export function libraryPermissions(user: unknown, siteId: number) {
     documents:allowed('documents') || can(user,'upload',siteId,'media'), qualifications:allowed('certificates') }
 }
 
+// News reads include the source and its translation. Object grants stay
+// scoped in the news reader and a locale-only grant cannot open this view.
+export function studioPostSites(user: unknown) {
+  return new Set(scopes(user, 'read', 'posts').filter(scope => !scope.locale).map(scope => scope.site))
+}
+
 /** Library duties do not confer page access. */
 export function studioSites(user: unknown) {
   const pages = new Set(scopes(user, 'read', 'pages').map(scope => scope.site))
+  const posts = studioPostSites(user)
   return siteIds(user).filter(siteId =>
-    pages.has(siteId) || can(user, 'upload', siteId, 'media') || Object.values(libraryPermissions(user,siteId)).some(Boolean) ||
+    pages.has(siteId) || posts.has(siteId) || can(user, 'upload', siteId, 'media') || Object.values(libraryPermissions(user,siteId)).some(Boolean) ||
     can(user, 'edit', siteId, 'links') || can(user, 'edit', siteId, 'accounts') ||
     canWriteSite(user, siteId, 'site') || can(user, 'publish', siteId, 'sites', siteId) ||
     siteHistoryAccess(user,siteId).history || can(user,'releaseAudit',siteId,'sites'))

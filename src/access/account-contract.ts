@@ -1,5 +1,6 @@
 // Browser-safe vocabulary. The server validates commands against these allow-lists.
 export const actionLabels = {
+  translate: '翻译与校对新闻',
   releaseRules: '管理本站核对规则', releaseAudit: '查阅本站发布记录',
   arrange: '编排页面区段',
   read: '查看', edit: '编辑', preview: '预览', upload: '上传', publish: '发布', withdraw: '撤回',
@@ -25,6 +26,7 @@ const content: Resource[] = ['pages', 'posts', 'products', 'product-categories',
 const template = (actions: Action[], resources: Resource[] = []) => ({ actions, resources, platform: !resources.length })
 const queue = (resource: Resource) => template(['receive', 'process', 'claim', 'attachment'], [resource])
 export const grantTemplates = {
+  news_translator: template(['translate'], ['posts']),
   intake_manager: template(['configure'], ['intake']),
   contact_editor: template(['edit'], ['contacts']),
   delivery_editor: template(['read', 'edit', 'restore'], ['delivery']),
@@ -48,6 +50,7 @@ export const grantTemplates = {
 }
 export type Duty = keyof typeof grantTemplates
 export const dutyLabels: Record<Duty, string> = {
+  news_translator: '新闻译校员',
   intake_manager: '渠道管理员', contact_editor: '联系资料维护人',
   delivery_editor: '形态维护人', delivery_publisher: '形态发布人',
   supply_editor: '供应依据登记人', supply_reviewer: '供应核实人',

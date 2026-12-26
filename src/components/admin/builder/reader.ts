@@ -4,6 +4,8 @@ import { accessLost, api, isObject, isRevision, makeTransport, numericId, validS
 import { readablePageSlug, readableSegment } from '../../../lib/site/routes'
 import { openPublicationJournal, publicationSiteIds, type PublicationJournal } from './publication-journal'
 import { taskKeys, type TaskKey } from '../../../lib/builder/workbench-contract'
+import type { NewsSummary } from '../../../lib/builder/news-contract'
+import { hasAsciiControl } from '../../../lib/ascii-controls'
 import type { Appearance } from './SiteSettings'
 import { destinationKey, destinationKeys, type NavigationChoice, type NavigationRow } from '../../../lib/builder/navigation-contract'
 import { isBrandIdentity, isBrandKey, isBrandReview } from '../../../lib/design/brand-contract'
@@ -41,6 +43,15 @@ export async function readSettings(request: BuilderTransport, site: SiteContext,
   return result
 }
 
+export function validNewsSummary(value: unknown, bilingual: boolean): value is NewsSummary {
+  return isObject(value) && [value.create,value.translate,value.design,value.drafts].every(v => typeof v === 'boolean') &&
+    (!value.translate || bilingual) && Array.isArray(value.tasks) &&
+    value.tasks.every((task): task is NewsSummary['tasks'][number] => isObject(task) && numericId(task.id) &&
+      (task.kind === undefined || oneOf(task.kind,'edit','translate','review')) &&
+      (task.time === undefined || text(task.time) && Number.isFinite(Date.parse(task.time))) &&
+      text(task.label) && !!task.label.trim() && !hasAsciiControl(task.label)) && uniqueIds(value.tasks)
+}
+
 function isSite(s: unknown): s is SiteContext {
   if (!isObject(s) || !numericId(s.id) || !text(s.name) || !readableSegment(s.slug) ||
       !isRevision(s.revision) || !text(s.permissionLabel) || !text(s.updatedAt) ||
@@ -49,6 +60,7 @@ function isSite(s: unknown): s is SiteContext {
       (s.liveEnglish !== undefined && typeof s.liveEnglish !== 'boolean') ||
       !Array.isArray(s.locales) || s.locales[0] !== 'zh' ||
       !(s.locales.length === 1 || (s.locales.length === 2 && s.locales[1] === 'en')) ||
+      (s.news !== undefined && (!s.modules.includes('news') || !validNewsSummary(s.news,s.locales.includes('en')))) ||
       ![s.published, s.listed, s.hasDrafts].every(x => typeof x === 'boolean') ||
       (s.issueCount !== undefined && !(typeof s.issueCount === 'number' && Number.isSafeInteger(s.issueCount) && s.issueCount >= 0))) return false
   const grants = s.permissions

@@ -8,6 +8,7 @@ import { replayFootage } from './footage-command'
 import { replayEnterprise } from './enterprise-command'
 import { replayDelivery } from './delivery-command'
 import { replaySupply } from './supply-command'
+import { replayNews } from './news-command'
 import { replaySharing } from './sharing-command'
 import { replayDocument } from './document-command'
 import { replayDocumentUpload } from './document-upload'
@@ -68,6 +69,7 @@ function safeReceipt(scope: LockScope | null, result: Obj, body: Obj) {
 }
 export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   const stored = record(input)
+  if (stored.kind === 'news') return replayNews(req,siteId,stored)
   if (stored.kind === 'image') return replayImage(req, siteId, stored)
   if (stored.kind === 'footage') return replayFootage(req, siteId, stored)
   if (stored.kind === 'profiles' || stored.kind === 'units') return replayEnterprise(req, siteId, stored)

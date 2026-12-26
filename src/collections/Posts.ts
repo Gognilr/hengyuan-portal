@@ -8,6 +8,7 @@ import {
   tenantScopedWrite,
 } from '../access/tenantAccess'
 import { seoFields } from '../fields/seo'
+import { protectNewsChange, protectNewsDelete } from '../access/news'
 
 export const Posts: CollectionConfig = {
   slug: 'posts',
@@ -34,6 +35,8 @@ export const Posts: CollectionConfig = {
   },
   hooks: {
     beforeOperation: [tenantOperation],
+    beforeChange: [protectNewsChange],
+    beforeDelete: [protectNewsDelete],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
@@ -97,6 +100,11 @@ export const Posts: CollectionConfig = {
                 },
               ],
             },
+            { name:'newsSource',type:'text',label:'稿件来源',localized:true },
+            { name:'eventDate',type:'date',label:'发生日' },
+            { name:'recommended',type:'checkbox',label:'推荐' },
+            { name:'englishReady',type:'checkbox',label:'英文已公开',admin:{readOnly:true} },
+            { name:'coverRevision',type:'number',label:'封面版本',min:1,admin:{readOnly:true} },
             {
               name: 'summary',
               type: 'textarea',

@@ -11,6 +11,7 @@ import { publicSupply } from '../builder/supply-public'
 import { validFormKey } from '../trust/document-policy'
 import { projectTourStops } from './tour-stops'
 import { projectJournal } from './journal'
+import { postIdentity, visiblePost } from './news'
 import { publicDocuments } from '../trust/document-read'
 import { gradeOptions, publishedGradeTable } from './materials/grade-matrix'
 import { projectNotice } from './materials/procurement-notice'
@@ -73,9 +74,10 @@ async function issues(site: Site, locale: LocaleCode, year: unknown, path: strin
     publicImages(payload,site.id,locale,covers),
     moduleEnabled(site,'news') && reports.length ? payload.find({...base,collection:'posts',limit:0,pagination:false,
       where:{and:[published(site),{id:{in:reports}},{category:{in:['company_news','industry_news']}}]},
-      select:{site:true,slug:true,title:true,category:true,publishedAt:true,_status:true}}) : null,
+      select:{...postIdentity,publishedAt:true}}) : null,
   ])
-  const data = projectJournal(descriptor,locale,{pages,year:selected,total:serial,photos,reports:posts?.docs.map(p=>({...p})),
+  const data = projectJournal(descriptor,locale,{pages,year:selected,total:serial,photos,
+    reports:posts?.docs.filter(p=>visiblePost(p,site.id,locale)).map(p=>({...p})),
     documents:files.map(({row})=>({...row})),media:images?.docs.map(m=>({...m}))})
   if (path==='journal') return {kind:'journal',data} as const
   const issue = data.entries.find(i=>i.href.split('?')[0]===root+path)

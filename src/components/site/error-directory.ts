@@ -23,18 +23,21 @@ export async function errorDirectory(site:Site, lang:Locale, directory:string, q
     if (!news && !notices) return
     const key = field(query.get('tab'))
     const tab = (news && key === 'news') || (notices && (key === 'procurement' || key === 'disclosure')) ? key : ''
+    const year = field(query.get('year'))
+    const filters = {tab,year:/^\d{4}$/.test(year) ? year : '',
+      q:moduleEnabled(site,'search') ? field(query.get('q')) : ''}
     const requested = key && key !== 'all' && !tab ? 1 : page
     let current = 1
     if (requested > 1) {
       const posts = await getSitePosts(site.id,lang)
-      const list = newsPage(site,posts.filter(row => words(row.title) && detailPath(path,row.slug)),tab,String(requested))
+      const list = newsPage(site,posts.filter(row => words(row.title) && detailPath(path,row.slug)),tab,String(requested),filters)
       if (list.page <= list.totalPages) current = list.page
     }
     const label = tab === 'procurement' ? (en ? 'Back to procurement' : '返回招采公告')
       : tab === 'disclosure' ? (en ? 'Back to disclosures' : '返回公示披露')
         : !news ? (en ? 'Back to notices' : '返回招采与公示')
           : (en ? 'Back to news' : '返回新闻列表')
-    return { label,href:listingHref(path,lang,{tab},current) }
+    return { label,href:listingHref(path,lang,filters,current) }
   }
   if (directory === 'products') {
     if (!moduleEnabled(site,'products')) return

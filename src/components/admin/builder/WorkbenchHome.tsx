@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import {
   ArrowRight, ArrowUpRight, Building2, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown,
-  Ellipsis, Eye, History, Inbox, Languages, LayoutGrid, List, ListFilter, Package, PanelsTopLeft,
+  Ellipsis, Eye, History, Inbox, Languages, LayoutGrid, List, ListChecks, ListFilter, Package, PanelsTopLeft,
   Plus, Search, Send, ShieldCheck, SlidersHorizontal, SquarePen, Star, Upload, X,
 } from 'lucide-react'
 import { language } from './contracts'
@@ -197,6 +197,7 @@ function SiteCard({ site, view, current, actions }: {
   const position = current && main?.key === 'resume' ? site.position : undefined
   const time = stamp(position?.time || site.updatedAt)
   const name = site.shortName || site.name
+  const drafts = site.readLocale ? site.hasDrafts : site.news?.drafts
   return <article className={s.sitecard} data-current={current} aria-label={site.name}>
     <div className={s.info}>
       <div className={s.identity}>
@@ -211,8 +212,8 @@ function SiteCard({ site, view, current, actions }: {
         </div>
         {site.slug && <div className={s.slug}>/sites/{site.slug}</div>}
       </div>
-      {site.studio && site.readLocale && <span className={s.light} data-draft={site.hasDrafts}>
-        {site.hasDrafts ? '有草稿' : '无新变更'}
+      {site.studio && drafts !== undefined && <span className={s.light} data-draft={drafts}>
+        {drafts ? '有草稿' : '无新变更'}
       </span>}
       <button className={s.more} type="button" aria-label={site.name + '更多操作'} aria-haspopup="dialog"
         onClick={() => view.more(site)}><Ellipsis size={18} /></button>
@@ -238,6 +239,52 @@ function SiteCard({ site, view, current, actions }: {
     </div>
     {current && <CommonTasks view={view} site={site} actions={actions} mobile />}
   </article>
+}
+
+function PersonalTasks({ view, sites, open, all }: {
+  view: WorkbenchView; sites: WorkbenchSite[]; open: NonNullable<WorkbenchView['openTasks']>; all: () => void
+}) {
+  const [scope, setScope] = useState(view.taskSiteId ?? '')
+  const selected = sites.find(site => site.id === scope)
+  const { data } = view
+  const scopeName = data.matched > view.query.size ? '本页网站' :
+    data.matched < data.total ? '筛选结果' : '全部网站'
+  const tasks = (selected ? [selected] : sites).flatMap(site => (site.news?.tasks ?? []).map(task => ({ site, task })))
+    .sort((a,b) => (b.task.time ? Date.parse(b.task.time) : 0) - (a.task.time ? Date.parse(a.task.time) : 0))
+  return <section className={s.tasks} aria-label="我的待办">
+    <div className={s.title}>
+      <h2>{data.total === 1 ? '我的待办' : '跨站待办'}</h2>
+      <b className={s.number} aria-label={'共 ' + tasks.length + ' 条待办'}>{tasks.length}</b>
+      {data.total === 1 ? <span className={s.muted}>本站</span> :
+        <label className={s.muted + ' ' + s.taskScope}>
+          {selected?.shortName || selected?.name || scopeName}<ChevronDown size={14} />
+          <select aria-label="待办网站" value={selected?.id ?? ''} onChange={e => setScope(e.target.value)}>
+            <option value="">{scopeName}</option>
+            {sites.map(site => <option key={site.id} value={site.id}>{site.shortName || site.name}</option>)}
+          </select>
+        </label>}
+      <button type="button" className={s.action} onClick={selected ? () => open(selected) : all}>
+        查看全部<ArrowRight size={17} />
+      </button>
+    </div>
+    {tasks.slice(0,4).map(({ site,task }) => {
+      const translating = task.kind === 'translate'
+      const reviewing = task.kind === 'review'
+      const Icon = translating ? Languages : reviewing ? ShieldCheck : SquarePen
+      const action = translating ? '补齐翻译' : reviewing ? '去核对' : '去处理'
+      const name = site.shortName || site.name
+      return <article className={s.line} key={site.id + '/' + task.id}>
+        <span className={s.ico} data-task={translating ? 'translations' : reviewing ? 'edit' : 'posts'}><Icon size={17} /></span>
+        <div className={s.details}>
+          <h3>{task.label}</h3>
+          <span>{name}</span>
+          {task.time && <time dateTime={task.time}>{stamp(task.time)}</time>}
+        </div>
+        <button type="button" className={s.todo} onClick={() => open(site,task.id)}
+          aria-label={name + ' · ' + task.label + ' · ' + action}>{action}<ChevronRight size={16} /></button>
+      </article>
+    })}
+  </section>
 }
 
 function RecentWork({ view }: { view: WorkbenchView }) {
@@ -315,8 +362,9 @@ function Empty({ view }: { view: WorkbenchView }) {
 }
 
 export function WorkbenchHome(view: WorkbenchView) {
-  const { data, query, account, roleLabel, loading, error, home, center, records, create, panels } = view
+  const { data, query, account, roleLabel, loading, error, home, center, records, create, panels, openTasks } = view
   const [filters, setFilters] = useState(false)
+  const [queues, setQueues] = useState(false)
   const ready = !loading && !error
   const current = ready ? data.sites[0] : undefined
   const actions = current ? view.shortcuts(current) : []
@@ -325,6 +373,11 @@ export function WorkbenchHome(view: WorkbenchView) {
   const single = data.total === 1 && !query.search && !query.enterprise && !query.state && !query.locale &&
     !query.favorite && !query.draft ? current : undefined
   const showCenter = data.total > 1 || !!(view.manage || view.directory || create)
+  const taskSites = ready && !panels?.W03 ? data.sites.filter(site => site.studio && site.news?.tasks.length) : []
+  const hasTasks = openTasks && taskSites.length > 0 && (!view.taskSiteId || taskSites.some(site => site.id === view.taskSiteId))
+  const allTasks = () => taskSites.length === 1 ? openTasks?.(taskSites[0]) : setQueues(true)
+  const personal = panels?.W03 ?? (hasTasks && openTasks && <PersonalTasks key={view.taskSiteId ?? ''}
+    view={view} sites={taskSites} open={openTasks} all={allTasks} />)
   const pages = Math.ceil(data.matched / query.size)
   return <>
     <div className={s.home}>
@@ -334,7 +387,8 @@ export function WorkbenchHome(view: WorkbenchView) {
         </button>
         <nav aria-label="工作室导航">
           <button type="button" aria-current="page" onClick={home}>网站总览</button>
-          {showCenter && <button type="button" onClick={center}>多站中心</button>}
+          {hasTasks ? <button type="button" onClick={allTasks}>{single ? '我的待办' : '跨站待办'}</button>
+            : showCenter && <button type="button" onClick={center}>多站中心</button>}
           {inbox && <button type="button" onClick={inbox.run}>业务收件</button>}
           {publication && <button type="button" onClick={publication.run}>审核发布</button>}
           {records && <button type="button" className={s.recordLink} onClick={records}>操作记录</button>}
@@ -371,22 +425,31 @@ export function WorkbenchHome(view: WorkbenchView) {
             </nav>}
             <CommonTasks view={view} site={current} actions={actions} />
             <div className={s.lower}>
-              {panels?.W03 ?? <RecentWork view={view} />}
+              {personal || <RecentWork view={view} />}
               {publication && <Release site={current} action={publication} view={view} />}
             </div>
-            {panels?.W03 && <RecentWork view={view} />}
+            {personal && <RecentWork view={view} />}
             {panels?.W05}{panels?.W06}{panels?.W07}
           </>}
         {ready && view.receipts}
       </div>
       <footer className={s.footer}>
         <button type="button" aria-current="page" onClick={home}><LayoutGrid size={20} />网站</button>
-        {showCenter && <button type="button" onClick={center}><Building2 size={20} />找网站</button>}
+        {hasTasks ? <button type="button" onClick={allTasks}><ListChecks size={20} />待办</button>
+          : showCenter && <button type="button" onClick={center}><Building2 size={20} />找网站</button>}
         {inbox && <button type="button" onClick={inbox.run}><Inbox size={20} />收件</button>}
         {publication && <button type="button" onClick={publication.run}><Send size={20} />发布</button>}
         {records && <button type="button" onClick={records}><History size={20} />记录</button>}
       </footer>
     </div>
     {filters && ready && <Filters view={view} close={() => setFilters(false)} />}
+    {queues && hasTasks && openTasks && <div className={studio.studio + ' ' + s.filters}>
+      <Dialog title="跨站待办" close={() => setQueues(false)}>
+        <ul className={studio.summaryRows}>{taskSites.map(site => <li key={site.id}>
+          <div><strong>{site.shortName || site.name}</strong><small>新闻待办 {site.news?.tasks.length}</small></div>
+          <button type="button" onClick={() => openTasks(site)}>查看全部</button>
+        </li>)}</ul>
+      </Dialog>
+    </div>}
   </>
 }

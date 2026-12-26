@@ -98,6 +98,7 @@ export interface Config {
     'release-changes': ReleaseChange;
     'release-checks': ReleaseCheck;
     'release-authors': ReleaseAuthor;
+    'news-records': NewsRecord;
     'workbench-marks': WorkbenchMark;
     'site-channels': SiteChannel;
     'site-footage': SiteFootage;
@@ -149,6 +150,7 @@ export interface Config {
     'release-changes': ReleaseChangesSelect<false> | ReleaseChangesSelect<true>;
     'release-checks': ReleaseChecksSelect<false> | ReleaseChecksSelect<true>;
     'release-authors': ReleaseAuthorsSelect<false> | ReleaseAuthorsSelect<true>;
+    'news-records': NewsRecordsSelect<false> | NewsRecordsSelect<true>;
     'workbench-marks': WorkbenchMarksSelect<false> | WorkbenchMarksSelect<true>;
     'site-channels': SiteChannelsSelect<false> | SiteChannelsSelect<true>;
     'site-footage': SiteFootageSelect<false> | SiteFootageSelect<true>;
@@ -1129,6 +1131,11 @@ export interface Post {
   publishedAt: string;
   title: string;
   slug: string;
+  newsSource?: string | null;
+  eventDate?: string | null;
+  recommended?: boolean | null;
+  englishReady?: boolean | null;
+  coverRevision?: number | null;
   summary: string;
   content: string;
   coverImage?: (number | null) | Media;
@@ -1563,6 +1570,17 @@ export interface ReleaseAuthor {
   objectId: string;
   actorId: string;
   stamp: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "news-records".
+ */
+export interface NewsRecord {
+  id: number;
+  recordKey: string;
+  siteId: string;
+  content: string;
+  version: number;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -2596,6 +2614,11 @@ export interface PostsSelect<T extends boolean = true> {
   publishedAt?: T;
   title?: T;
   slug?: T;
+  newsSource?: T;
+  eventDate?: T;
+  recommended?: T;
+  englishReady?: T;
+  coverRevision?: T;
   summary?: T;
   content?: T;
   coverImage?: T;
@@ -3047,6 +3070,16 @@ export interface ReleaseAuthorsSelect<T extends boolean = true> {
   objectId?: T;
   actorId?: T;
   stamp?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "news-records_select".
+ */
+export interface NewsRecordsSelect<T extends boolean = true> {
+  recordKey?: T;
+  siteId?: T;
+  content?: T;
+  version?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

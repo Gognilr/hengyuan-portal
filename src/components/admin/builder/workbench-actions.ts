@@ -1,5 +1,6 @@
 import { readableSegment } from '../../../lib/site/routes'
 import { channelTitles } from '../../../lib/builder/channels-contract'
+import type { NewsView } from '../../../lib/builder/news-contract'
 import { deskQueues, deskTitles, type IntakeView, type WorkPosition } from '../../../lib/builder/workbench-contract'
 import { canOpenReleases, canPublish, type Locale } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
@@ -7,7 +8,7 @@ import type { SiteAction, WorkbenchSite } from './workbench-view'
 export type WorkAction = 'edit' | 'preview' | 'history' | 'appearance' | 'navigation' | 'settings' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'supply' |
-  'releases' | 'releaseRules' | 'releaseAudit'
+  'releases' | 'releaseRules' | 'releaseAudit' | NewsView | { kind: 'newsTasks'; focusId: string }
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
 
@@ -53,6 +54,13 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (studio && p.delivery) add('delivery','物质、形态与包装',() => open(id,'delivery'))
   if (studio && p.application) add('application','应用与选型指南',() => open(id,'application'))
   if (studio && p.supply) add('supply','生产与供应状态',() => open(id,'supply'))
+  if (studio && site.news) {
+    if (site.news.create) add('posts','写新闻',() => open(id,'writeNews'))
+    add('news','新闻与公告',() => open(id,'news'))
+    if (site.news.translate) add('translations','翻译与校对',() => open(id,'translations'))
+    if (site.news.tasks.length) add('newsTasks','新闻待办',() => open(id,'newsTasks'))
+    if (site.news.design) add('newsDisplay','资讯区展示',() => open(id,'newsDisplay'))
+  }
   if (openIntake) {
     const access = site.intake
     if (access?.contacts) add('contacts', '联系与常见问题', () => openIntake(site, 'contacts'))
@@ -81,6 +89,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (native.pages) collection('pages', '原后台页面', 'pages')
   if (native.site) add('site', '原后台站点', () => window.location.assign('/admin/collections/sites/' + id))
   if (native.posts) collection('posts', native.writePost ? '写新闻' : '新闻与招采', 'posts')
+  if (native.procurement) collection('procurement','招采与相关公示','posts','&where[category][in][0]=procurement&where[category][in][1]=disclosure')
   if (native.jobs) collection('jobs', '岗位与招聘信息', 'jobs')
   if (native.products) collection('products', native.editProduct ? '更新产品' : '产品', 'products')
   if (native.inbox) add('inbox', deskQueues.some(queue => site.intake?.[queue]) ? '其他业务收件' : '本站收件',
@@ -91,10 +100,11 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
     collection('reports', '实名举报', 'inquiries', '&where[sourcePage][like]=%2Fsuppliers&where[isAnonymous][equals]=false')
   }
   const first = (...keys: string[]) => keys.map(key => actions.get(key)).find(Boolean)
-  const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'images', 'footage', 'documents', 'qualifications',
+  const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'newsTasks',
+    ...(!site.news?.create ? ['translations'] : []), 'news', 'images', 'footage', 'documents', 'qualifications',
     'profiles','units','sharing','journal','tour','delivery','application','supply',
     'contacts', 'routes', 'definitions', 'pages', 'site', 'jobs', ...deskQueues, 'inbox', 'forms',
-    'anonymous', 'posts', 'products', 'history', 'publishAppearance', 'releases', 'releaseAudit', 'visit')
+    'anonymous', 'posts', 'procurement', 'products', 'history', 'publishAppearance', 'releases', 'releaseAudit', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
   return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page', 'releases') }
 }

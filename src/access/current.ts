@@ -1,6 +1,7 @@
 import type { PayloadRequest } from 'payload'
 import type { User, AccountPolicy } from '../payload-types'
 import { isPolicy, positiveId, type Policy } from './policy'
+import { scheduledExecution } from './scheduled'
 
 export type Actor = User & { _sid?: string; accessPolicy?: Policy }
 export const accountFields = {
@@ -35,7 +36,11 @@ export async function currentAccount(req: PayloadRequest): Promise<Actor | null>
   })
   if (!row || row.id !== user.id) return null
   const accessPolicy = await readPolicy(req, row.id)
-  if (accessPolicy?.frozen || (accessPolicy?.revokedAt && !sid) || (sid != null && (typeof sid !== 'string' ||
+  // A queued command has no browser credentials. It must have been approved
+  // under the exact policy generation still in force after any revocation.
+  const job = scheduledExecution(req)
+  if (accessPolicy?.frozen || (accessPolicy?.revokedAt && !sid && job?.version !== accessPolicy.version) ||
+      (sid != null && (typeof sid !== 'string' ||
       !row.sessions?.some(s => s.id === sid && validSession(s, accessPolicy))))) return null
   return { ...row, accessPolicy, collection: 'users', ...(typeof sid === 'string' ? { _sid: sid } : {}) }
 }

@@ -4,7 +4,7 @@ import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
 import { can, scopes } from '../../access/policy'
 import { photoManagement, photoTypes, validPhotoText } from './editorial-image'
-import { builderSessionScope } from './session'
+import { projectionScope } from './session'
 import { canReadPage, libraryPermissions } from '../site/context'
 import { validSlug } from '../site/routes'
 import { validFormKey } from '../trust/document-policy'
@@ -107,10 +107,8 @@ export async function projectPageImages(req: PayloadRequest, site: Obj, page: Ob
 
 export function sealImages(req: PayloadRequest, data: unknown) {
   // Opaque so even a single redacted reference cannot be guessed from a digest.
-  const user = req.user
-  if (!user || !('_sid' in user) || typeof user._sid !== 'string' || !user._sid) fail('LOGIN')
   return createHmac('sha256',req.payload.secret).update('qy/placement/v1\0')
-    .update(builderSessionScope(req.payload.secret,user,user._sid)).update('\0')
+    .update(projectionScope(req)).update('\0')
     .update(canonical(data)).digest('hex')
 }
 

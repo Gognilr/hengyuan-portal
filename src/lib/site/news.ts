@@ -15,16 +15,17 @@ export function newsLabel(category:NewsCategory,lang:NewsLocale) {
 // Run on strict-locale projections only. Null readiness belongs to historical
 // rows. An explicitly invalidated translation can still have a non-empty title.
 export const postIdentity = {
-  site:true, _status:true, title:true, slug:true, category:true, englishReady:true,
+  site:true, _status:true, title:true, slug:true, category:true, englishReady:true, publicUntil:true,
 } as const
 
 type PostRow = {
-  site?:unknown; _status?:unknown; title?:unknown; slug?:unknown; category?:unknown; englishReady?:unknown
+  site?:unknown; _status?:unknown; title?:unknown; slug?:unknown; category?:unknown; englishReady?:unknown; publicUntil?:unknown
 }
 export function visiblePost(post:PostRow,siteId:number|string,lang:NewsLocale) {
   if (String(relId(post.site)) !== String(siteId) || post._status !== 'published' ||
       !readableSegment(post.slug) || !hasVisiblePublicationText(post.title)) return false
   if (!newsCategory(post.category)) return post.category === 'procurement' || post.category === 'disclosure'
+  if (post.publicUntil != null && (typeof post.publicUntil !== 'string' || !(Date.parse(post.publicUntil)>Date.now()))) return false
   return lang === 'zh' || post.englishReady === true || post.englishReady == null
 }
 

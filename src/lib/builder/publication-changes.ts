@@ -1,5 +1,6 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
+import { scheduledExecution } from '../../access/scheduled'
 import { documentById, fail, fields, id, positive, type Obj } from './command-utils'
 import { assignedReviewer, grantStamp, hasPublisher, releaseAccess, releaseRule, requireRelease, responsible } from './publication-access'
 import type { ReleaseChange, ReleaseCheck, ReleaseScope, ReleaseState, ReleaseTarget } from './publication-contract'
@@ -11,7 +12,7 @@ export type Candidate = ReleaseCandidate<ReleaseTarget> & {scope:ReleaseScope}
 type Snapshot = Pick<ReleaseChange,'scope'|'targets'|'locales'|'submittedBy'|'reviewedBy'|'reviewerId'|
   'path'|'fields'|'revisions'|'eventId'> & {
     submitGrant:string;reviewGrant?:string;ruleVersion:number;dependencies:Record<string,number>
-    submittedAt:string;timing:'immediate'
+    submittedAt:string;timing:'immediate'|'scheduled';scheduleId?:string
   }
 export type ChangeRow = {
   id:number;site_id:string;basis:string;state:ReleaseState;snapshot:string;version:number;changed_at:string
@@ -178,6 +179,11 @@ export async function actOnChange(req:PayloadRequest,decision:Decision,body:Obj,
 export async function beginPublication(req:PayloadRequest,decision:Decision) {
   if (!decision.release.canConfirm) fail('PUBLISH_BLOCKED','/changeId','本次范围尚未核对通过，请先处理变更单。')
   const item = decision.active ?? await createChange(req,decision,'published')
+  const job = scheduledExecution(req)
+  if (job) {
+    item.data.timing = 'scheduled'
+    item.data.scheduleId = job.scheduleId
+  }
   const changeId = String(item.row.id)
   return {changeId,finish:async (eventId:string) => {
     decision.confirmation.assertFresh()

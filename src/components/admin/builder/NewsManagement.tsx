@@ -5,14 +5,17 @@ import { Plus, RefreshCw, Save } from 'lucide-react'
 import type {
   NewsCheck, NewsCommand, NewsEntry, NewsLibrary, NewsOperation, NewsQueue, NewsQueueEntry, NewsRules, NewsView,
 } from '../../../lib/builder/news-contract'
+import type { ScheduleItem, ScheduleTarget } from '../../../lib/builder/schedule-contract'
 import type { BuilderAccess, BuilderReply, Issue, SiteContext } from './contracts'
 import { NewsDisplay } from './NewsDisplay'
 import { editingChanged, NewsEditor, startEditing, type Editing } from './NewsEditor'
 import { NewsList, NewsTasks, type NewsListView } from './NewsList'
 import { NewsReview } from './NewsReview'
+import { useReleaseRequest } from './ReleaseRequest'
+import { createSchedule, ScheduleDesk, type ScheduleTime } from './ReleaseSchedule'
 import { same } from './merge'
 import { baseOf, labels, readNews, readNewsCheck, readNewsQueue, readNewsReceipt, type NewsWrite } from './news-reader'
-import { api, failure, issuesOf, numericId, requestKey } from './transport'
+import { api, failure, isObject, issuesOf, numericId, requestKey } from './transport'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
@@ -20,6 +23,8 @@ import n from './news-desk.module.css'
 
 type Props = BuilderAccess & {site:SiteContext;onBack:() => void;initialView:NewsView;focusId?:string}
 type Attempt = NewsWrite & {requestId:string}
+const changesPublic = (command:NewsWrite) =>
+  command.action === 'publish' || command.action === 'publishRules' || command.action === 'withdraw'
 type Leave = 'back'|'reload'
 const headings = {news:'新闻与公告',newsTasks:'我的待办',translations:'翻译与校对'}
 const result:Record<NewsWrite['action'],string> = {
@@ -39,6 +44,7 @@ function Desk(props:Props) {
   const {site,initialView,focusId,onBack} = props
   const path = api + '/sites/' + site.id + '/news'
   const {run,busy,denied} = useOperation(props)
+  const planning = useReleaseRequest(props)
   const [library,setLibrary] = useState<NewsLibrary>()
   const [queue,setQueue] = useState<NewsQueue>()
   const [view,setView] = useState<NewsListView>(initialView === 'newsTasks' || initialView === 'translations' ? initialView : 'news')
@@ -50,6 +56,8 @@ function Desk(props:Props) {
   const [issues,setIssues] = useState<Issue[]>([])
   const [leave,setLeave] = useState<Leave>()
   const [attempt,setAttempt] = useState<Attempt>()
+  const [lookupState,setLookupState] = useState<'unknown'|'queried'|'retryable'>('unknown')
+  const [plans,setPlans] = useState(false)
   const [stale,setStale] = useState(false)
   const [waiting,setWaiting] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -57,10 +65,13 @@ function Desk(props:Props) {
   const caller = useRef<HTMLElement | null>(null)
   const entry = library?.entries.find(row => row.id === editor?.id)
   const dirty = editor ? editingChanged(editor,entry) : !!rules && !same(rules,library?.rules)
-  const locked = busy || waiting || !!attempt || stale
+  const locked = busy || waiting || !!attempt || stale || planning.locked
+  const hold = busy || waiting || planning.busy || planning.awaitingLookup ||
+    !!attempt && changesPublic(attempt) && lookupState === 'unknown'
+  const canPlan = library && (library.publishRules || library.entries.some(row => row.publish))
   useLeaveWarning(!denied && (dirty || !!attempt))
 
-  function resetFeedback() { setMessage('');setError('');setIssues([]) }
+  function resetFeedback() { setMessage('');setError('');setIssues([]);planning.clear() }
   function report(reply:BuilderReply,allowReturn=false) {
     setIssues(issuesOf(reply.body) ?? [])
     setError(failure(reply.status ? reply : undefined))
@@ -125,7 +136,7 @@ function Desk(props:Props) {
     const timer = setTimeout(() => {void load()},Math.max(1000,Math.min(2147483647,due-Date.now())))
     return () => clearTimeout(timer)
   },[list,view,queue,locked])
-  if (denied) return <NoAccess/>
+  if (denied || planning.denied) return <NoAccess/>
   function remember() {
     if (list && document.activeElement instanceof HTMLElement) caller.current = document.activeElement
     resetFeedback()
@@ -152,6 +163,20 @@ function Desk(props:Props) {
     if (locked) return
     remember()
     select(row,mode,field)
+  }
+  async function inspectPlan(item:ScheduleItem) {
+    if (locked || !list || item.siteId !== site.id) return
+    setPlans(false);remember()
+    const current = await getLibrary()
+    if (!current) return
+    setLibrary(current)
+    if (item.scope === 'newsDisplay' && current.publishRules) {setRules(current.rules);return}
+    const post = current.entries.find(row => row.id === item.objectId)
+    if (item.scope !== 'news' || !post?.publish) {setError('原稿已变化或不可用，请核对最新列表。');return}
+    select(post,'edit')
+    if (item.expiresAt && (item.state === 'published' || item.state === 'expired')) {
+      setMessage(post.withdrawn ? '已到期，请先恢复为草稿，再重新核对排期。' : '请核对最新中文稿，定时发布时指定新的整稿截止时间。')
+    }
   }
   async function openTask(row:NewsQueueEntry) {
     if (locked || !row.task.mine || !queue) return
@@ -186,8 +211,8 @@ function Desk(props:Props) {
     else onBack()
   }
   function ask(action:Leave) {
-    if (busy || waiting) return
-    if (dirty || attempt) setLeave(action)
+    if (hold) return
+    if (dirty || attempt || planning.locked) setLeave(action)
     else if (action === 'reload' || stale && !list) void load()
     else goBack()
   }
@@ -199,14 +224,35 @@ function Desk(props:Props) {
     if (reply.status === 200 && readNewsCheck(reply.body,site.id,command)) return reply.body
     report(reply,command.operation === 'publish' && !!entry?.submitted.length && entry.publish)
   }
-  async function write(command:NewsWrite) {
-    if (busy || waiting || stale || !(library || queue)) return
+  async function schedule(target:ScheduleTarget,time:ScheduleTime) {
+    if (locked || dirty || !library || !('action' in target) || target.action !== review ||
+        target.postId !== (entry?.id ?? null) || target.siteRevision !== library.siteRevision ||
+        (target.action === 'publish' ? !entry?.publish : !library.publishRules)) return
+    resetFeedback()
+    await createSchedule(planning,site.id,target,time,receipt => {
+      setMessage(receipt)
+      setReview(undefined)
+    })
+  }
+  async function write(command:NewsWrite,lookup=false) {
+    if (busy || waiting || stale || planning.locked || !(library || queue)) return
+    if (lookup ? !attempt || !changesPublic(attempt) : attempt && changesPublic(attempt) && lookupState !== 'retryable') return
     const body:Attempt = attempt ?? {...command,requestId:requestKey()}
-    setWaiting(true);setAttempt(body);resetFeedback()
+    setWaiting(true);setAttempt(body);setLookupState('unknown');resetFeedback()
     try {
-      const reply = await run({method:'POST',path,body},false,30000)
+      const reply = await run(lookup ? {method:'GET',path:api + '/requests/' + body.requestId} :
+        {method:'POST',path,body},lookup,30000)
       if (!reply) return
-      if (reply.status !== 200 || !readNewsReceipt(reply.body,body)) {
+      if (reply.status !== 200 || lookup && (!isObject(reply.body) || reply.body.state !== 'ready') || !readNewsReceipt(reply.body,body)) {
+        if (changesPublic(body) && (lookup || ![400,409,422].includes(reply.status) || !isObject(reply.body) ||
+            typeof reply.body.code !== 'string' || reply.body.code === 'KEY_REUSED')) {
+          const failed = lookup && reply.status === 200 && isObject(reply.body) && reply.body.state === 'failed' &&
+            reply.body.retryable === true
+          if (lookup) setLookupState(failed ? 'retryable' : 'queried')
+          setError(failed ? '原操作未完成，可用同一编号和内容续办。' : lookup && reply.status === 404 ?
+            '未查到原操作，请先核对操作记录，勿重复提交。' : '尚未确认处理结果，请按原操作号查询。')
+          return
+        }
         if (reply.status >= 400 && reply.status < 500 && ![408,429].includes(reply.status)) {
           setAttempt(undefined)
           if (reply.status === 409 && (body.action === 'claim' || body.action === 'defer')) {
@@ -261,13 +307,14 @@ function Desk(props:Props) {
     <div className={n.inner} ref={body}>
       <header className={n.heading}>
         <div><div className={n.crumb}>
-          <button type="button" disabled={busy || waiting} onClick={() => ask('back')}>{backLabel}</button>
+          <button type="button" disabled={hold} onClick={() => ask('back')}>{planning.locked ? '返回工作台' : backLabel}</button>
           <span>/</span><b>{site.name}</b><span>/</span>{review ? '审核发布' : display ? '首页' : '内容管理'}
         </div>
           <h1 tabIndex={-1} ref={heading}>{title}</h1>
         </div>
         {(library || queue) && list && <div className={s.row}>
           <button type="button" disabled={locked} onClick={() => ask('reload')} aria-label="刷新列表"><RefreshCw size={17}/></button>
+          {canPlan && view === 'news' && <button type="button" disabled={locked} onClick={() => setPlans(true)}>计划与到期</button>}
           {library?.create && view === 'news' && <button type="button" disabled={locked} className={s.primary}
             onClick={() => navigate('writeNews')}><Plus size={17}/>新建新闻</button>}
         </div>}
@@ -278,12 +325,19 @@ function Desk(props:Props) {
         </div>}
       </header>
       {(busy || waiting) && <Notice>{attempt ? '正在处理' + labels[attempt.action] + '…' : '正在读取本站新闻…'}</Notice>}
+      {planning.busy && <Notice>正在核对排期…</Notice>}
       {message && <Notice tone="success">{message}</Notice>}
       {error && <Notice tone="warning">{error}</Notice>}
+      {planning.status}
       <IssueList issues={issues} onLocate={editor && !locked ? locate : undefined}/>
       {(!busy && !waiting && (attempt || stale)) && <div className={s.row}>
-        {attempt && !stale && <button type="button" onClick={() => void write(attempt)}>按原请求重试</button>}
-        <button type="button" onClick={() => ask('reload')}>重新读取</button>
+        {attempt && changesPublic(attempt) && <>
+          <small>原操作号 <code>{attempt.requestId}</code></small>
+          <button type="button" onClick={() => void write(attempt,true)}>查询原操作</button>
+          {lookupState === 'retryable' && <button type="button" onClick={() => void write(attempt)}>使用原编号续办</button>}
+        </>}
+        {attempt && !changesPublic(attempt) && !stale && <button type="button" onClick={() => void write(attempt)}>按原请求重试</button>}
+        <button type="button" disabled={hold} onClick={() => ask('reload')}>重新读取</button>
       </div>}
       {library && view !== 'newsTasks' && <div hidden={!list}>
         <NewsList library={library} view={view} locked={locked} navigate={navigate} open={open}/>
@@ -293,23 +347,28 @@ function Desk(props:Props) {
           claim={row => void write({siteRevision:queue.siteRevision,postId:row.id,baseRevision:row.revision,action:'claim'})}
           defer={(row,until,reason) => void write({siteRevision:queue.siteRevision,postId:row.id,baseRevision:row.revision,
             action:'defer',until,reason})}/>}
-      {library && (review ? <NewsReview key={review} {...{site,library,entry,locked,check,write}} operation={review}
+      {plans && library && list && canPlan && <ScheduleDesk {...props} news={library} close={() => setPlans(false)}
+        check={item => (item.scope === 'newsDisplay' ? library.publishRules :
+          library.entries.some(row => row.id === item.objectId && row.publish)) ? () => void inspectPlan(item) : undefined}/>}
+      {library && (review ? <NewsReview key={review} {...{site,library,entry,locked,check,write,schedule}} operation={review}
         language={editor?.locale} back={() => ask('back')} change={operation => {resetFeedback();setReview(operation)}}/> :
         editor ? <NewsEditor {...{library,site,entry,locked,write,backLabel}} value={editor} back={() => ask('back')}
           change={next => {resetFeedback();setEditor(next)}} review={mode => {resetFeedback();setReview(mode)}}/> :
         rules && <NewsDisplay library={library} value={rules} locked={locked} dirty={dirty}
           change={next => {resetFeedback();setRules(next)}} open={row => void open(row,'edit')}
           publish={() => {resetFeedback();setReview('publishRules')}}/>)}
-      {leave && <Dialog title={leave === 'reload' ? '重新读取' : backLabel} close={() => setLeave(undefined)}>
+      {leave && <Dialog title={planning.locked ? '返回工作台' : leave === 'reload' ? '重新读取' : backLabel} close={() => setLeave(undefined)}>
         {dirty && <p>离开后将放弃尚未保存的输入。</p>}
+        {planning.locked && <p>尚未确认排期结果。请记下原操作号，到“计划与到期”核对记录，勿重复提交。</p>}
         {attempt && <p>上次操作结果尚未确认，重新读取后请核对原记录。</p>}
         <div className={s.row}>
           <button type="button" onClick={() => setLeave(undefined)}>取消</button>
           <button type="button" className={s.danger} onClick={() => {
             setLeave(undefined)
-            if (leave === 'reload' || stale || attempt) void load()
+            if (planning.locked) onBack()
+            else if (leave === 'reload' || stale || attempt) void load()
             else goBack()
-          }}>确认{leave === 'reload' || stale || attempt ? '重新读取' : '放弃并返回'}</button>
+          }}>确认{planning.locked ? '返回工作台' : leave === 'reload' || stale || attempt ? '重新读取' : '放弃并返回'}</button>
         </div>
       </Dialog>}
     </div>

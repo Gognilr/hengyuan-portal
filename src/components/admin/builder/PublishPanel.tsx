@@ -10,6 +10,7 @@ import {
 import { api, failure, isObject, isRevision, issuesOf, numericId, publicationReceipt, requestKey, targetKey } from './transport'
 import { PublicationRecovery } from './PublicationRecovery'
 import { useReleaseRequest } from './ReleaseRequest'
+import { createSchedule, ScheduleDialog, scheduleTime, type ScheduleTime } from './ReleaseSchedule'
 import { useRestorePreview } from './RestorePreview'
 import { changeStates, fieldName, reviewReceipt, validLocales, validReleaseCheck, type ReviewAction } from './release-view'
 import type { ReleaseCheck, ReleaseField } from '../../../lib/builder/publication-contract'
@@ -130,7 +131,8 @@ function Publication(props: PublishProps) {
   const [message, setMessage] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const [confirmedLocales,setConfirmedLocales] = useState<Locale[]>([])
-  const [dialog, setDialog] = useState(false)
+  const [dialog, setDialog] = useState<'publish'|'schedule'|false>(false)
+  const [scheduled,setScheduled] = useState('')
   const [checked, setChecked] = useState<Record<string, number>>()
   const [navigation,setNavigation] = useState<CheckedNavigation>()
   const [candidates,setCandidates] = useState<CheckedPage[]>([])
@@ -180,7 +182,7 @@ function Publication(props: PublishProps) {
   }
 
   async function check() {
-    if (busy || dirty || recovery || receipt) return
+    if (busy || dirty || recovery || receipt || scheduled) return
     if (retry && (retry.expires <= Date.now() || !sameRelease(retry, site, scope, targets))) {
       setRecovery(retry)
       return
@@ -272,9 +274,15 @@ function Publication(props: PublishProps) {
     })
     invalidate()
   }
-  async function publish() {
-    if (busy || lock.current || dirty || receipt || recovery || !checked || !publisher || !release?.canConfirm ||
-        needsConfirmation || (scope === 'navigation' && !navigation) || !dialog || expired()) return
+  async function publish(time?:ScheduleTime) {
+    if (busy || lock.current || dirty || receipt || scheduled || recovery || !checked || !publisher || !release?.canConfirm ||
+        needsConfirmation || (scope === 'navigation' && !navigation) || dialog !== (time ? 'schedule' : 'publish') || expired()) return
+    if (time) {
+      if (retry) return
+      await createSchedule(operation,site.id,{...data,locales:affected,revisionSet:checked},time,setScheduled)
+      invalidate()
+      return
+    }
     const controller = new AbortController()
     lock.current = controller
     setSending(true)
@@ -372,10 +380,20 @@ function Publication(props: PublishProps) {
     </details>}
   </div>
   const returnField = release?.fields.find(f => f.path === path)
+  const summary = dialog && <>
+    <p>{site.name} · {affected.map(language).join('、')} · 共 {targets.length} 个目标</p>
+    {change && <p>变更单 {change.changeId} · 第 {change.version} 版</p>}
+    {release && <p>公开地址　{release.visitorPath} · {release.fields.length} 处修改</p>}
+    {navigation && <p>仅发布导航，共 {navigation.navigationChanges.length} 处改动。
+      {navigation.navigation.draft.length ? '访客将看到本次确认的菜单。' : '访客菜单将清空。'}
+      外观、联系方式、模块和页面草稿保持不变。</p>}
+    {!!impacts.length && <p>包含 {impacts.length} 处图位变更，其他位置保留当前版本。</p>}
+    <ul>{targets.map(t => <li key={targetKey(t)}>{t.name} · v{t.revision}</li>)}</ul>
+  </>
   const panel = <div className={s.panel + (comparison ? ' ' + n.scope : '')}>
       <div className={s.split}><h2>{names[scope]}</h2>
-        <small>{site.name} · {(release || receipt ? affected : site.locales).map(language).join('、')} · {props.session.account}</small></div>
-      {receipt ? <>
+        <small>{site.name} · {(release || receipt || scheduled ? affected : site.locales).map(language).join('、')} · {props.session.account}</small></div>
+      {scheduled ? <Notice tone="success">{scheduled}</Notice> : receipt ? <>
         <Notice tone="success">发布完成 · 变更单 {receipt.changeId} · 事件 {receipt.eventId}</Notice>
         <ul>{receipt.objects.map(t => <li key={targetKey(t)}>
           {targets.find(original => targetKey(original) === targetKey(t))?.name} · 已发布 v{t.revision}
@@ -433,7 +451,7 @@ function Publication(props: PublishProps) {
           <small>访客地址　{release.visitorPath}</small>
           <small>核对方式　{release.mode === 'direct' ? '发布人直接确认' : '先提交核对'}
             {release.reviewerId && ' · 指定核对人 #' + release.reviewerId}</small>
-          <small>本次检查有效至 {new Date(release.expiresAt).toLocaleString('zh-CN',{hour12:false})}</small>
+          <small>本次检查有效至 {scheduleTime(release.expiresAt)}（北京时间）</small>
           {change && <p>变更单 {change.changeId} · 第 {change.version} 版 · {changeStates[change.state]}</p>}
           {release.message && <Notice>{release.message}</Notice>}
           {returned && <div className={s.row}><strong>退回字段　{fieldName(returned)}</strong>
@@ -464,8 +482,12 @@ function Publication(props: PublishProps) {
             <button type="button" className={s.primary} disabled={busy || dirty || needsConfirmation}
               onClick={() => setAction('approve')}>核对通过</button>
           </>}
-          {publisher && checked && release?.canConfirm && <button type="button" className={s.primary} disabled={busy || dirty || needsConfirmation}
-            onClick={() => setDialog(true)}>{retry ? '续办原请求' : '核对并发布'}</button>}
+          {publisher && checked && release?.canConfirm && <>
+            {!retry && <button type="button" disabled={busy || dirty || needsConfirmation}
+              onClick={() => setDialog('schedule')}>定时发布</button>}
+            <button type="button" className={s.primary} disabled={busy || dirty || needsConfirmation}
+              onClick={() => setDialog('publish')}>{retry ? '续办原请求' : '核对并发布'}</button>
+          </>}
         </div>
       </>}
       {action && release && <Dialog title={actions[action]} close={() => setAction(undefined)} busy={operation.busy}>
@@ -487,15 +509,12 @@ function Publication(props: PublishProps) {
             onClick={() => void decide()}>确认{actions[action]}</button>
         </div>
       </Dialog>}
-      {dialog && <Dialog title={'确认' + names[scope] + '？'} close={() => setDialog(false)} busy={busy}>
-        <p>{site.name} · {affected.map(language).join('、')} · 共 {targets.length} 个目标</p>
-        {change && <p>变更单 {change.changeId} · 第 {change.version} 版</p>}
-        {release && <p>公开地址　{release.visitorPath} · {release.fields.length} 处修改</p>}
-        {navigation && <p>仅发布导航，共 {navigation.navigationChanges.length} 处改动。
-          {navigation.navigation.draft.length ? '访客将看到本次确认的菜单。' : '访客菜单将清空。'}
-          外观、联系方式、模块和页面草稿保持不变。</p>}
-        {!!impacts.length && <p>包含 {impacts.length} 处图位变更，其他位置保留当前版本。</p>}
-        <ul>{targets.map(t => <li key={targetKey(t)}>{t.name} · v{t.revision}</li>)}</ul>
+      {dialog === 'schedule' && <ScheduleDialog locked={busy} close={() => setDialog(false)} submit={time => void publish(time)}>
+        <strong>{names[scope]}</strong>
+        {summary}
+      </ScheduleDialog>}
+      {dialog === 'publish' && <Dialog title={'确认' + names[scope] + '？'} close={() => setDialog(false)} busy={busy}>
+        {summary}
         <p>变更会对访客生效。需要恢复时将先创建新的草稿。</p>
         <div className={s.row}>
           <button type="button" disabled={busy} onClick={() => setDialog(false)}>暂不发布</button>
@@ -508,7 +527,7 @@ function Publication(props: PublishProps) {
   return <section className={s.studio} aria-label="发布中心">
     <div className={s.topbar}>
       <strong className={s.grow}>发布中心 · {site.name}</strong>
-      <button type="button" disabled={sending || posting || operation.busy} onClick={onClose}>返回编辑</button>
+      <button type="button" disabled={sending || posting || operation.busy || operation.awaitingLookup} onClick={onClose}>返回编辑</button>
       {props.onReleases && <button type="button" disabled={busy} onClick={props.onReleases}>送审与待核</button>}
       {props.onHistory && <button type="button" disabled={busy} onClick={props.onHistory}>历史版本</button>}
     </div>

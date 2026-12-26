@@ -3,12 +3,14 @@
 import React, { useEffect, useState } from 'react'
 import { AlignLeft, CheckCircle2, Eye, Monitor, Smartphone } from 'lucide-react'
 import {
-  defaultNewsRules, type NewsCheck, type NewsCommand, type NewsEntry, type NewsLibrary,
+  defaultNewsRules, newsDay, type NewsCheck, type NewsCommand, type NewsEntry, type NewsLibrary,
   type NewsLocale, type NewsOperation,
 } from '../../../lib/builder/news-contract'
+import type { ScheduleTarget } from '../../../lib/builder/schedule-contract'
 import { NewsArticle, NewsPreviewDialog } from './NewsEditor'
 import { newsRows, NewsShelf } from './NewsDisplay'
-import { baseOf, fieldNames, labels, languageName, names, textFields, type NewsWrite } from './news-reader'
+import { ScheduleDialog, scheduleTime, type ScheduleTime } from './ReleaseSchedule'
+import { baseOf, fieldNames, labels, languageName, names, newsDeadline, newsExpired, textFields, type NewsWrite } from './news-reader'
 import type { SiteContext } from './contracts'
 import { Dialog, Notice } from './ui'
 import s from './studio.module.css'
@@ -22,6 +24,7 @@ type Props = {
   operation:NewsOperation; change:(operation:NewsOperation) => void; back:() => void
   check:(command:Extract<NewsCommand,{action:'check'}>) => Promise<NewsCheck|undefined>
   write:(command:NewsWrite) => void
+  schedule:(target:ScheduleTarget,time:ScheduleTime) => void
 }
 const instructions = {
   publish:'只公开已核对的语言。列表、推荐、分享和站内搜索随之更新。',
@@ -44,14 +47,14 @@ function languages(entry:NewsEntry|undefined,operation:NewsOperation,language?:N
   return options
 }
 
-export function NewsReview({site,library,entry,locked,operation,language,check,write,change,back}:Props) {
+export function NewsReview({site,library,entry,locked,operation,language,check,write,schedule,change,back}:Props) {
   const options = languages(entry,operation,language)
   const [index,setIndex] = useState(0)
   const locales = options[index] ?? []
   const [locale,setLocale] = useState<NewsLocale>(locales[0] ?? 'zh')
   const [candidate,setCandidate] = useState<NewsCheck>()
   const [expired,setExpired] = useState(false)
-  const [confirm,setConfirm] = useState(false)
+  const [confirm,setConfirm] = useState<'now'|'schedule'|false>(false)
   const [phone,setPhone] = useState(false)
   const [expanded,setExpanded] = useState<'current'|'next'>()
   const [returnPath,setReturnPath] = useState('')
@@ -59,11 +62,18 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
   const display = operation === 'publishRules'
   const withdraw = operation === 'withdraw'
   const submit = operation === 'submit'
+  const elapsed = newsExpired(entry)
+  const canPlan = display ? library.publishRules :
+    operation === 'publish' && entry?.publish && (!elapsed || locales.includes('zh'))
+  const deadline = operation === 'publish' ? newsDeadline(entry) : undefined
+  const needsPublisher = deadline && locales.includes('zh') && !(entry?.canExpire ?? entry?.withdraw)
+  const future = operation === 'publish' && !!entry && entry.draft.publishedAt > newsDay()
+  const mustSchedule = future || operation === 'publish' && elapsed
   const base = baseOf(library,entry,display)
   const checked = candidate && !expired
   const fields = candidate?.fields ?? []
   const changes = fields.filter(row => row.before !== row.after).length
-  const current = locale === 'en' ? entry?.liveTranslation : entry?.live
+  const current = elapsed ? undefined : locale === 'en' ? entry?.liveTranslation : entry?.live
   const next = withdraw ? undefined : locale === 'en' ? entry?.translation : entry?.draft
   const liveDate = entry?.live?.eventDate ?? fields.find(field => field.path === '/eventDate')?.before
   const active = library.activeRules ?? defaultNewsRules
@@ -73,14 +83,14 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
   const scope = display ? '资讯区展示规则' : '仅这篇新闻'
   useEffect(() => {
     if (!candidate) return
-    const expires = Date.parse(candidate.expiresAt)
+    const expires = Math.min(Date.parse(candidate.expiresAt),deadline && !elapsed ? Date.parse(deadline) : Infinity)
     function expire() {
       if (expires <= Date.now()) {setExpired(true);setConfirm(false)}
     }
     const timer = setTimeout(expire,Math.max(0,expires-Date.now()))
     document.addEventListener('visibilitychange',expire)
     return () => {clearTimeout(timer);document.removeEventListener('visibilitychange',expire)}
-  },[candidate])
+  },[candidate,deadline,elapsed])
   async function prepare() {
     setCandidate(undefined);setExpired(false)
     const result = await check({...base,action:'check',operation,locales})
@@ -89,12 +99,18 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
       setExpired(Date.parse(result.expiresAt) <= Date.now())
     }
   }
-  function commit() {
-    if (!candidate || locked || expired) return
+  function commit(time?:ScheduleTime) {
+    if (!candidate || locked || expired || confirm !== (time ? 'schedule' : 'now') || !time && mustSchedule) return
     setConfirm(false)
-    if (Date.parse(candidate.expiresAt) <= Date.now()) {setExpired(true);return}
+    if (Date.parse(candidate.expiresAt) <= Date.now() || deadline && !elapsed && newsExpired(entry)) {
+      setExpired(true);return
+    }
     setCandidate(undefined)
-    write({...base,action:operation,locales,revisionSet:candidate.revisionSet})
+    if (time) {
+      if (canPlan && !needsPublisher && (operation === 'publish' || operation === 'publishRules')) {
+        schedule({...base,action:operation,locales,revisionSet:candidate.revisionSet},time)
+      }
+    } else write({...base,action:operation,locales,revisionSet:candidate.revisionSet})
   }
   function frame(live:boolean) {
     if (display) {
@@ -103,13 +119,20 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
       return <div className={r.mini}><NewsShelf rules={rules} rows={newsRows(library,rules,'live')} device={phone ? 'phone' : 'desktop'}/></div>
     }
     const text = live ? current : next
-    if (!text || !entry) return <span className={c.empty}>{live ? '此语言尚未公开' : '撤回后停止展示'}</span>
+    if (!text || !entry) return <span className={c.empty}>
+      {live ? elapsed && entry?.live ? '已到期，停止公开' : '此语言尚未公开' : '撤回后停止展示'}
+    </span>
     return <div className={r.mini} data-phone={phone}><NewsArticle site={site} locale={locale} text={text}
       date={live ? entry.live?.publishedAt.slice(0,10) ?? '' : entry.draft.publishedAt}
       eventDate={live ? liveDate : entry.draft.eventDate}
       cover={live ? entry.live?.coverUrl : entry.coverUrl}/></div>
   }
   const expandedText = expanded === 'current' ? current : next
+  const summary = confirm && <>
+    <strong>{site.name} · {entry?.draft.title ?? scope} · v{base.baseRevision}</strong>
+    {!!locales.length && <p>涉及语言　{names(locales)}</p>}
+    <Notice tone={withdraw ? 'warning' : 'info'}>{instructions[operation]}</Notice>
+  </>
   return <div className={r.grid}>
     <section className={c.compare} aria-label="公开前后对比">
       <header className={c.heading}>
@@ -180,8 +203,16 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
           </Notice>
           {entry && library.bilingual && !withdraw && !locales.includes('en') &&
             !entry.canPublishEnglish && <small>中文变化后，旧英文入口将暂停展示。</small>}
-          {checked ? <button type="button" disabled={locked} className={withdraw ? s.danger : s.primary}
-            onClick={() => setConfirm(true)}>{labels[operation]}</button> :
+          {future && <small>刊发日尚未到，完成检查后可安排定时发布。</small>}
+          {deadline && <small>整稿截止　{scheduleTime(deadline)}（北京时间）。
+            {elapsed ? '已到期，续期请核对中文原稿并重新设置截止时间。' : '立即发布或单独发布英文均沿用原截止时间。'}</small>}
+          {needsPublisher && <small>中文重新排期需由有整稿撤回权限的发布人指定新截止时间。</small>}
+          {checked ? <>
+            <button type="button" disabled={locked || mustSchedule} className={withdraw ? s.danger : mustSchedule ? '' : s.primary}
+              onClick={() => setConfirm('now')}>{labels[operation]}</button>
+            {canPlan && !needsPublisher && <button type="button" disabled={locked} className={mustSchedule ? s.primary : ''}
+              onClick={() => setConfirm('schedule')}>定时发布</button>}
+          </> :
             <button type="button" className={s.primary} disabled={locked || !options.length} onClick={() => void prepare()}>
               {expired ? '重新检查' : submit ? '开始提交检查' : withdraw ? '开始撤回检查' : '开始发布检查'}
             </button>}
@@ -198,13 +229,15 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
       live={expanded === 'current'} date={expanded === 'current' ? entry.live?.publishedAt.slice(0,10) ?? '' : entry.draft.publishedAt}
       eventDate={expanded === 'current' ? liveDate : entry.draft.eventDate}
       cover={expanded === 'current' ? entry.live?.coverUrl : entry.coverUrl} close={() => setExpanded(undefined)}/>}
-    {confirm && checked && <Dialog title={'确认' + labels[operation]} close={() => setConfirm(false)}>
-      <strong>{site.name} · {entry?.draft.title ?? scope} · v{base.baseRevision}</strong>
-      {!!locales.length && <p>涉及语言　{names(locales)}</p>}
-      <Notice tone={withdraw ? 'warning' : 'info'}>{instructions[operation]}</Notice>
+    {confirm === 'schedule' && checked && canPlan && <ScheduleDialog locked={locked}
+      news={operation === 'publish' && entry ? {entry,chinese:locales.includes('zh')} : undefined}
+      close={() => setConfirm(false)} submit={commit}>{summary}</ScheduleDialog>}
+    {confirm === 'now' && checked && <Dialog title={'确认' + labels[operation]} close={() => setConfirm(false)}>
+      {summary}
+      {deadline && <p>整稿仍将于北京时间 {scheduleTime(deadline)} 停止公开。</p>}
       <div className={s.row}>
         <button type="button" onClick={() => setConfirm(false)}>返回核对</button>
-        <button type="button" className={withdraw ? s.danger : s.primary} onClick={commit} disabled={locked}>确认{labels[operation]}</button>
+        <button type="button" className={withdraw ? s.danger : s.primary} onClick={() => commit()} disabled={locked || mustSchedule}>确认{labels[operation]}</button>
       </div>
     </Dialog>}
     {canReturn && returnPath && <Dialog title="退回修改" close={() => setReturnPath('')}>

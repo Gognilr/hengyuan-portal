@@ -3,28 +3,30 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Check, CircleCheck, Copy, LayoutGrid, LockKeyhole, Maximize, Scan, Sparkles, SquareDashed, X } from 'lucide-react'
 import { parseSitePlan } from '../../../lib/builder/site-plan-contract'
+import { requiredModules, structurePlan, type CopyFrom, type SiteStructure } from '../../../lib/builder/site-structure-contract'
 import {
   language, moduleKeys, moduleNames, starterNames, themeKeys, themeNames, type BuilderAccess, type BuilderTransport,
   type CreationReceipt, type Issue, type ModuleKey, type PlanRenderer, type SitePlanV1, type Starter,
 } from './contracts'
-import { api, creationReceipt, failure, isObject, issuesOf, requestKey } from './transport'
-import { creationStorageKey, defaultIntent, enterpriseLabel, invalidField, pendingCreation, planFor, resumableCreation, validEnterpriseName, type Intent } from './starter'
+import { api, creationReceipt, failure, isObject, issuesOf, numericId, requestKey } from './transport'
+import { creationStorageKey, defaultIntent, enterpriseLabel, invalidField, pendingCreation, planFor, resumableCreation,
+  structurePreview, structureResponse, validEnterpriseName, type Intent } from './starter'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation, Viewport } from './ui'
 import s from './studio.module.css'
 import q from './provision.module.css'
 
 export type WizardProps = BuilderAccess & {
   seed?: Intent
+  copySiteId?: string
   enterpriseId?: string
   resumeRequest?: BuilderTransport
   onExit: () => void
   onCreated: (result: CreationReceipt) => void
   renderPlan?: PlanRenderer
-  // Optional, permission-checked entry points. They do not grant permission
-  // to copy content or hand a raw source record to the creation endpoint.
-  onStart?: Partial<Record<'assistant' | 'reference' | 'copy', () => void>>
+  onStart?: Partial<Record<'assistant' | 'reference', () => void>>
 }
-type Task = { id: string; plan?: SitePlanV1; enterpriseId?: string; enterpriseName?: string; retry: boolean }
+type Task = { id: string; plan?: SitePlanV1; enterpriseId?: string; enterpriseName?: string; copyFrom?: CopyFrom; retry: boolean }
+type Source = { id: string; name: string }
 const steps = ['选择方式', '基本资料', '用途与页面', '比较外观', '核对创建']
 const methods = [
   ['blank', SquareDashed, '空白建站', '自行安排页面和内容'],
@@ -52,10 +54,15 @@ function Wizard(props: WizardProps) {
   const { session, onExit, onCreated, renderPlan, onStart } = props
   const [job, setJob] = useState<Task>()
   const { busy, run, denied } = useOperation({ session, request: job && props.resumeRequest ? props.resumeRequest : props.request })
+  const listing = useOperation(props)
   const [step, setStep] = useState(props.seed ? 1 : 0)
   const [fields, setFields] = useState<Intent>(props.seed ?? defaultIntent)
   const [template, setTemplate] = useState<Exclude<Starter, 'blank'>>('services')
-  const [show, setShow] = useState<'preview' | 'templates'>()
+  const [show, setShow] = useState<'preview' | 'templates' | 'copy'>()
+  const [sources, setSources] = useState<Source[]>()
+  const [sourceId, setSourceId] = useState(props.copySiteId ?? '')
+  const [structure, setStructure] = useState<SiteStructure>()
+  const [sourceProblem, setSourceProblem] = useState('')
   const enterprises = session.platform?.lifecycle ? session.management?.enterprises : undefined
   const [enterpriseId, setEnterpriseId] = useState(props.enterpriseId ?? '')
   const [enterpriseName, setEnterpriseName] = useState('')
@@ -77,8 +84,13 @@ function Wizard(props: WizardProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const storageKey = creationStorageKey(session)
   const resumeKey = session.requestNamespace ? storageKey + ':resume' : undefined
-  const current = planFor(fields)
-  const allPages = planFor({ ...fields, omit: [] }).pages
+  const required = structure && requiredModules(structure, fields.omit)
+  const base = planFor(required?.length ? { ...fields, enabled: [...new Set([...fields.enabled, ...required])] } : fields)
+  const current = structure ? structurePlan(structure, base.site, fields.omit) : base
+  const previewPlan = structure && step === 3 ? structurePreview(current, structure) : current
+  const allPages = structure?.pages ?? planFor({ ...fields, omit: [] }).pages
+  const origin = structure ? { copyFrom: structure.copyFrom } : {}
+  const source = sources?.find(row => row.id === structure?.copyFrom.siteId)
   const warnings = issues.some(i => i.severity === 'warning')
   useLeaveWarning(!!fields.name && !result && !denied && !job)
   useLayoutEffect(() => {
@@ -95,6 +107,8 @@ function Wizard(props: WizardProps) {
       setJob({ id: saved, retry: false })
       setStep(5)
       setProblem('上次提交尚未核实。请先查询原任务。')
+    } else {
+      void loadSources(props.copySiteId)
     }
   }, [storageKey, resumeKey])
   useLayoutEffect(() => {
@@ -106,8 +120,41 @@ function Wizard(props: WizardProps) {
     setFields(old => ({ ...old, ...values }))
     setProblem(''); setInvalid(''); setIssues([]); setWarned(false)
   }
+  async function loadSources(direct?: string) {
+    setSourceProblem('')
+    const reply = await listing.run({ method: 'GET', path: api + '/sites/structure-sources' }, true, 20000)
+    if (!reply) return
+    const rows = isObject(reply.body) ? reply.body.sources : undefined
+    if (reply.status !== 200 || !Array.isArray(rows) ||
+        !rows.every((row): row is Source => isObject(row) && numericId(row.id) && typeof row.name === 'string')) {
+      setSourceProblem('未能读取可复制的网站。')
+      return
+    }
+    setSources(rows)
+    if (direct && rows.some(row => row.id === direct)) {
+      setShow('copy')
+      await readSource(direct)
+    } else {
+      setSourceId(rows[0]?.id ?? '')
+      if (direct) setSourceProblem('来源已不可用，请重新选择。')
+    }
+  }
+  async function readSource(siteId: string) {
+    if (!numericId(siteId)) return
+    setSourceProblem('')
+    const reply = await run({ method: 'GET', path: api + '/sites/' + siteId + '/structure' }, true, 20000)
+    if (!reply) return
+    if (reply.status !== 200 || !structureResponse(reply.body, siteId)) {
+      setSourceProblem(issuesOf(reply.body)?.[0]?.message ?? '未能读取这个网站的结构。请重试或另选来源。')
+      return
+    }
+    setStructure(reply.body)
+    patch({ starter: 'blank', theme: reply.body.theme, omit: [] })
+    setPageKey('home'); setShow(undefined); setStep(1)
+  }
   function changeStarter(starter: Starter) {
-    if (starter !== fields.starter) patch({ starter, omit: [], compare: false,
+    setStructure(undefined)
+    if (structure || starter !== fields.starter) patch({ starter, omit: [], compare: false,
       ...(starter === 'services' ? { theme: 'editorial-gallery' } : {}) })
     if (starter !== 'blank') setTemplate(starter)
     setPageKey('home')
@@ -134,7 +181,7 @@ function Wizard(props: WizardProps) {
   async function validate() {
     const parsed = parseSitePlan(JSON.stringify(current))
     if (!parsed.ok) { setIssues(parsed.issues); return }
-    const reply = await run({ method: 'POST', path: api + '/plans/validate', body: { plan: current, ...ownership } }, false, 20000)
+    const reply = await run({ method: 'POST', path: api + '/plans/validate', body: { plan: current, ...ownership, ...origin } }, false, 20000)
     if (!reply) return
     const found = issuesOf(reply.body)
     setIssues(found ?? [])
@@ -170,6 +217,7 @@ function Wizard(props: WizardProps) {
       return run({ method: 'POST', path: api + '/sites', body: { requestId: task.id } }, true, 30000)
     }
     const body = { requestId: task.id, plan: task.plan,
+      ...(task.copyFrom ? { copyFrom: task.copyFrom } : {}),
       ...(task.enterpriseId ? { enterpriseId: task.enterpriseId } : {}),
       ...(task.enterpriseName ? { enterpriseName: task.enterpriseName } : {}) }
     const prepared = await run({ method: 'POST', path: api + '/sites/prepare', body }, false, 30000)
@@ -182,12 +230,12 @@ function Wizard(props: WizardProps) {
   async function submit(mode: 'start' | 'retry' | 'lookup') {
     if (busy || (mode === 'start' && (step !== 4 || job || (warnings && !warned))) ||
       (mode === 'retry' && !job?.retry)) return
-    const task: Task | undefined = mode === 'start' ? { id: requestKey(), plan: current, ...ownership, retry: false } : job
+    const task: Task | undefined = mode === 'start' ? { id: requestKey(), plan: current, ...ownership, ...origin, retry: false } : job
     if (!task) return
     setJob({ ...task, retry: false })
     try { sessionStorage.setItem(storageKey, task.id) } catch { setStorageError(true) }
     if (resumeKey && mode === 'start') {
-      try { localStorage.setItem(resumeKey, task.id + ':' + (Date.now() + 86_400_000)) } catch { setStorageError(true) }
+      try { localStorage.setItem(resumeKey, task.id + ':' + (task.copyFrom?.expiresAt ?? Date.now() + 86_400_000)) } catch { setStorageError(true) }
     }
     setStep(5); setProblem(''); setIssues([]); setOrphan(false)
     const lookup = mode === 'lookup'
@@ -206,6 +254,7 @@ function Wizard(props: WizardProps) {
       clearTracking(task.id); setJob(undefined)
       if (!task.plan) {
         setStep(0)
+        void loadSources()
         setProblem(body.code === 'PATH_TAKEN' ? '原路径已被占用，请选择建站方式并更换路径。' : '原方案已无法继续，请重新选择建站方式。')
         return
       }
@@ -227,7 +276,7 @@ function Wizard(props: WizardProps) {
     const absent = (lookup || !task.plan) && reply.status === 404
     setJob({ ...task, retry: !!task.plan && (absent || reply.status === 0 || reply.status >= 500 ||
       (body.retryable === true && body.code !== 'KEY_REUSED')) })
-    if ((!task.plan && absent) || (lookup && reply.status === 409) ||
+    if ((!task.plan && absent) || (lookup && (reply.status === 409 || reply.status === 422)) ||
       (lookup && reply.status === 200 && (body.state === 'ready' || (!task.plan && body.state === 'failed')))) {
       // No original content in storage. Never submit a newly entered plan under
       // an unverified key or replay a pending operation with a different key.
@@ -237,8 +286,23 @@ function Wizard(props: WizardProps) {
     }
     setProblem(absent ? '未查到原任务，可原样重试。' : failure(reply.status ? reply : undefined))
   }
-  if (denied) return <NoAccess />
+  if (denied || listing.denied) return <NoAccess />
   const previewKey = current.pages.some(page => page.key === pageKey) ? pageKey : 'home'
+  const selectionPending = busy || (!!props.copySiteId && listing.busy)
+  const selectedPages = structure?.pages.filter(page => !fields.omit.includes(page.key))
+  const selectedKeys = new Set(current.pages.map(page => page.key))
+  const selectedSlots = selectedPages?.flatMap(page => page.blocks) ?? []
+  const references = current.navigation.reduce((n, row) => n + 1 + (row.children?.length ?? 0), 0) +
+    selectedSlots.reduce((n, block) => n + (block.type === 'contentList'
+      ? block.items.filter(item => selectedKeys.has(item.to)).length : block.type === 'intro'
+        ? [block.target, block.left, block.right].filter(key => key && selectedKeys.has(key)).length : 0), 0)
+  const scopeNote = <p>只保留页面布局、区段空位和可复用模板，站内目标重新关联。原站名称、标志、图文、联系方式、域名、备案、人员、授权、业务资料、表单、来件、凭据和统计全部清空。</p>
+  const copySummary = structure && <Notice>
+    <strong>复制结构 · {source?.name} · 来源版本 {structure.revision}</strong>
+    <p>保留 {current.pages.length} 页、{selectedSlots.length} 个区段空位，重连 {references} 个站内目标。
+      {structure.excluded > 0 && '已排除 ' + structure.excluded + ' 项专属页面、区段或菜单。'}</p>
+    {scopeNote}
+  </Notice>
   const example = planFor({ ...defaultIntent, starter: template, name: starterNames[template], slug: 'example' })
   const preview = template === 'services' ? <figure className={q.sample} aria-label="砾川空间虚构示例">
     <div className={q.nav}><strong>砾川空间 <small>LICHUAN STUDIO</small></strong><span>首页　　 项目档案　　 联系</span></div>
@@ -269,6 +333,10 @@ function Wizard(props: WizardProps) {
       {storageError && <Notice tone="warning">本次无法在刷新后自动找回请求编号。提交中请保留此页。</Notice>}
       {problem && <Notice tone={step === 5 ? 'warning' : 'danger'}>{problem}</Notice>}
       <IssueList issues={issues} />
+      {structure && step > 0 && step < 5 && issues.some(issue => issue.path === '/copyFrom') &&
+        <button type="button" disabled={busy} onClick={() => {
+          setStep(0); setShow('copy'); setProblem(''); setIssues([])
+        }}>重新选择来源</button>}
       {!step && <div className={q.grid}>
         <section className={q.methods}>
           <h2>从哪里开始？</h2>
@@ -276,33 +344,48 @@ function Wizard(props: WizardProps) {
             {methods.map(([key, Icon, title, summary]) => {
               const start = key === 'blank' || key === 'template' ? () => {
                 changeStarter(key === 'blank' ? 'blank' : template); setStep(1)
-              } : onStart?.[key]
-              return <button type="button" key={key} disabled={!start} data-method={key} onClick={start}>
+              } : key === 'copy' ? sources?.length ? () => { setSourceProblem(''); setShow('copy') } : undefined : onStart?.[key]
+              const reason = key !== 'copy' ? '未启用' : listing.busy ? '读取中' : !sources ? '读取失败' : '暂无可复制的网站'
+              return <button type="button" key={key} disabled={selectionPending || !start} data-method={key} onClick={start}>
                 <span><Icon size={22} /></span>
-                <span><strong>{title}</strong><small>{summary}{!start && ' · 未启用'}</small></span>
+                <span><strong>{title}</strong><small>{summary}{!start && ' · ' + reason}</small></span>
                 {key === 'template' && <CircleCheck size={20} />}
               </button>
             })}
           </div>
+          {sourceProblem && show !== 'copy' && <Notice tone="warning">{sourceProblem}
+            <button type="button" disabled={listing.busy} onClick={() => void loadSources()}>重新读取</button>
+          </Notice>}
           <p><LockKeyhole size={15} />新站先保存为草稿，仅团队可见。</p>
         </section>
         <section className={q.templates}>
           <div className={s.split}><h2>挑选模板</h2>
-            <button type="button" className={s.action} onClick={() => setShow('templates')}>全部模板</button>
+            <button type="button" className={s.action} disabled={selectionPending} onClick={() => setShow('templates')}>全部模板</button>
           </div>
           <div className={s.split}>
             <div className={q.tabs}>{templates.map(([key, label]) =>
               <button type="button" key={key} aria-pressed={key === template} onClick={() => setTemplate(key)}>{label}</button>)}</div>
-            <button type="button" className={s.action} onClick={() => setShow('preview')}><Maximize size={15} />放大预览</button>
+            <button type="button" className={s.action} disabled={selectionPending} onClick={() => setShow('preview')}><Maximize size={15} />放大预览</button>
           </div>
           {preview}
           <div className={s.split}>
             <div><h3>{template === 'services' ? '空间画册' : starterNames[template]} <span>虚构示例</span></h3>
               <small>{labelOf(example)}，共 {example.pages.length} 页{template === 'catalog' && '及产品模块'}</small></div>
-            <button type="button" className={s.primary} onClick={() => { changeStarter(template); setStep(1) }}>使用模板</button>
+            <button type="button" className={s.primary} disabled={selectionPending} onClick={() => { changeStarter(template); setStep(1) }}>使用模板</button>
           </div>
         </section>
-        {show && <Dialog title={show === 'preview' ? '模板预览' : '全部模板'} close={() => setShow(undefined)} size="wide">
+        {show === 'copy' && <Dialog title="复制网站结构" busy={busy} close={() => { setShow(undefined); setSourceProblem('') }}>
+          <label>来源网站<select value={sourceId} disabled={busy} onChange={event => {
+            setSourceId(event.target.value); setSourceProblem('')
+          }}>
+            {sources?.map(row => <option key={row.id} value={row.id}>{row.name} · 站点 {row.id}</option>)}
+          </select></label>
+          {scopeNote}
+          {sourceProblem && <Notice tone="danger">{sourceProblem}</Notice>}
+          <button type="button" className={s.primary} disabled={busy || !sourceId} onClick={() => void readSource(sourceId)}>
+            {busy ? '正在读取结构…' : '使用此结构'}</button>
+        </Dialog>}
+        {show && show !== 'copy' && <Dialog title={show === 'preview' ? '模板预览' : '全部模板'} close={() => setShow(undefined)} size="wide">
           {show === 'preview' ? preview : <div className={s.choices}>{templates.map(([key, label]) =>
             <button type="button" className={s.choice} key={key} onClick={() => { setTemplate(key); setShow(undefined) }}>
               <strong>{label}</strong>{starterOptions.find(row => row[0] === key)?.[1]}
@@ -312,6 +395,7 @@ function Wizard(props: WizardProps) {
       </div>}
       {step === 1 && <form className={s.panel} onSubmit={e => { e.preventDefault(); next() }}>
         <h2>基本资料</h2>
+        {copySummary}
         <p>填写名称和路径即可开始。图片、域名和正式内容可以后补。</p>
         <fieldset className={s.two} disabled={busy}>
           <label>网站名称<input id={prefix + 'name'} aria-invalid={invalid === 'name'} value={fields.name}
@@ -344,9 +428,10 @@ function Wizard(props: WizardProps) {
       {step === 2 && <div className={s.withAside}>
         <div className={s.panel}>
           <fieldset><legend>网站用途</legend>
+            {structure && <p>已选择 {source?.name} 的网站结构。选用下列起步方式可更换结构。</p>}
             <div className={s.choices}>{starterOptions.map(([key, label]) =>
-              <button type="button" key={key} className={s.choice} aria-pressed={fields.starter === key}
-                onClick={() => { if (key !== fields.starter) setPendingTemplate(key) }}>
+              <button type="button" key={key} className={s.choice} aria-pressed={!structure && fields.starter === key}
+                onClick={() => { if (structure || key !== fields.starter) setPendingTemplate(key) }}>
                 <strong>{starterNames[key]}</strong><span>{label}</span>
               </button>)}</div>
           </fieldset>
@@ -360,8 +445,9 @@ function Wizard(props: WizardProps) {
           <fieldset><legend>启用业务模块</legend>
             <div className={s.checks}>{moduleKeys.map(key => <label key={key} className={s.check}>
               <input type="checkbox" checked={current.site.modules.includes(key)}
-                disabled={fields.starter === 'catalog' && key === 'products'} onChange={() => toggle(key)} />{moduleNames[key]}
+                disabled={required?.includes(key) || (fields.starter === 'catalog' && key === 'products')} onChange={() => toggle(key)} />{moduleNames[key]}
             </label>)}</div>
+            {!!required?.length && <p>所选页面的开篇或内容列表需要{required.map(key => moduleNames[key]).join('、')}模块，仅关联新站内容。</p>}
             {fields.starter === 'catalog' && <p>目录起步依赖产品模块。要关闭它，请先更换起步结构。</p>}
             {current.site.modules.includes('products') && <label className={s.check}>
               <input type="checkbox" checked={fields.compare} onChange={e => patch({ compare: e.target.checked })} />启用产品对比
@@ -387,7 +473,7 @@ function Wizard(props: WizardProps) {
         <div className={s.two}>
           {themeKeys.map(theme => <div key={theme} className={s.theme} data-theme={theme}>
             {renderPlan ? <Viewport width={device} height={device === 390 ? 700 : 520} actual={false} label={themeNames[theme]}>
-              {renderPlan({ plan: current, theme, pageKey: previewKey })}
+              {renderPlan({ plan: previewPlan, theme, pageKey: previewKey })}
             </Viewport> : <div className={s.sample} data-device={device}>
               <small>{current.site.shortName}</small>
               <strong>{current.pages.find(p => p.key === previewKey)?.title}</strong>
@@ -401,18 +487,19 @@ function Wizard(props: WizardProps) {
       </fieldset>}
       {step === 4 && <section className={s.panel}>
         <h2>{current.site.name}</h2>
+        {copySummary}
         <dl className={s.summary}>
           <dt>简称</dt><dd>{current.site.shortName}</dd>
           <dt>路径</dt><dd>/sites/{fields.slug}</dd>
           <dt>所属企业</dt><dd>{owner ? enterpriseLabel(owner) : (enterpriseName.trim() || current.site.name) + ' · 新建独立企业'}</dd>
           <dt>语言</dt><dd>{current.site.locales.map(language).join('、')}</dd>
-          <dt>页面</dt><dd>{labelOf(current)}</dd>
+          <dt>页面</dt><dd>{structure ? current.pages.map(page => page.title).join('、') : labelOf(current)}</dd>
           <dt>外观</dt><dd>{themeNames[fields.theme]} · v1</dd>
           <dt>模块</dt><dd>{current.site.modules.map(k => moduleNames[k]).join('、') || '未启用业务模块'}</dd>
           <dt>待补资料</dt><dd>页面正文{fields.english && '、各页英文翻译'}，不提供默认企业资料</dd>
         </dl>
         <Notice>新站只保存为草稿，不加入公开目录。你将担任本站首位管理员，获得本站编辑、发布和素材上传权限。收件需单独授权。</Notice>
-        <p>确认后，服务器会暂存方案，24 小时内可用同一账号查询原任务并续建。暂存不占用路径，建站成功即清除方案。</p>
+        <p>确认后，服务器会暂存方案，{structure ? '来源版本有效期内' : '24 小时内'}可用同一账号查询原任务并续建。暂存不占用路径，建站成功即清除方案。</p>
         {warnings && <label className={s.check}><input type="checkbox" checked={warned}
           onChange={e => setWarned(e.target.checked)} />我已核对以上提示</label>}
       </section>}

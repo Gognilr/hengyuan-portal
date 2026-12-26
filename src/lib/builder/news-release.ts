@@ -13,7 +13,7 @@ import { hasOriginal } from '../trust/records'
 import { fail, record } from './command-utils'
 import { publicImages } from './footage-public'
 import { validPhotoText } from './editorial-image'
-import { newsCategories, newsDay, rankNews, type NewsCheck, type NewsCommand,
+import { newsCategories, rankNews, type NewsCheck, type NewsCommand,
   type NewsLocale, type NewsRules, type NewsText } from './news-contract'
 import { newsDisplay } from './news-display-store'
 import { completeText } from './news-input'
@@ -104,7 +104,8 @@ function postFields(row:Story,locales:NewsLocale[],withdraw:boolean,keepEnglish:
   const {live,liveEn,draft,work,post} = row
   const field = (path:string,label:string,before:string,after:string,locale:Field['locale']='shared') =>
     fields.push({path,label,before,after,locale})
-  field('/_status','公开状态',live ? '已发布' : '未公开',withdraw ? '撤回' : '已发布')
+  const ended = live?.publicUntil!=null && !(Date.parse(live.publicUntil)>Date.now())
+  field('/_status','公开状态',ended ? '已到期' : live ? '已发布' : '未公开',withdraw ? '撤回' : '已发布')
   const labels = {title:'标题',summary:'摘要',content:'正文',source:'来源'}
   for (const locale of locales) {
     const before = textOf(locale==='zh' ? live : liveEn)
@@ -113,7 +114,7 @@ function postFields(row:Story,locales:NewsLocale[],withdraw:boolean,keepEnglish:
       field('/'+locale+'/'+key,labels[key],before[key],withdraw ? '' : after[key],locale)
   }
   if (!withdraw && liveEn && !keepEnglish && !locales.includes('en'))
-    field('/englishReady','英文入口','已发布','停止展示，等待重新校对','en')
+    field('/englishReady','英文入口',ended ? '已到期' : '已发布','停止展示，等待重新校对','en')
   if (locales.includes('zh')) {
     const category = live?.category
     field('/category','栏目',category==='company_news' || category==='industry_news' ? newsCategories[category] : '',
@@ -176,7 +177,7 @@ export async function reviewNews(req:PayloadRequest,ctx:NewsContext,cmd:ReleaseI
       if (work.returned && locales.some(l=>work.returned?.path.startsWith('/'+l+'/')))
         fail('PUBLISH_BLOCKED',work.returned.path,'请先处理退回的字段。')
       completeText(draft,'zh')
-      if (!draft.publishedAt || draft.publishedAt>newsDay()) fail('PUBLISH_BLOCKED','/publishedAt','请填写不晚于今天的刊发日期。')
+      if (!draft.publishedAt) fail('PUBLISH_BLOCKED','/publishedAt','请填写刊发日期。')
       if (!locales.includes('zh') && !row.sameSource)
         fail('PUBLISH_BLOCKED','/locales','中文稿尚未公开或有更改，请先核对中文。')
       if (locales.includes('en')) {
@@ -213,6 +214,7 @@ export async function reviewNews(req:PayloadRequest,ctx:NewsContext,cmd:ReleaseI
     ...(row && {post:row.post,live:row.live,liveEn:row.liveEn,currentEn:row.currentEn,source:row.work.source,
       ...(locales.includes('en') && {proof:row.work.proof,terms:row.work.terms})})})
   const submission = row?.work.submission
+  const proof = row?.work.proof
   if (!withdraw && submission && (submission.basis!==basis ||
       !await stillAssigned(req,siteId,submission,target.id,submission.right)))
     fail('STALE','/revisionSet','送核后的授权、稿件或依赖已变化，请退回重新提交。')
@@ -225,6 +227,13 @@ export async function reviewNews(req:PayloadRequest,ctx:NewsContext,cmd:ReleaseI
     'revisionSet' in cmd ? cmd.revisionSet : undefined)
   const check:NewsCheck = {fields,before:titles(prior),after:titles(after),visitorPath:path,
     expiresAt:new Date(confirmation.expiresAt).toISOString(),revisionSet:{...revisionSet,[confirmation.key]:1}}
-  return {check,candidate,basis,keepEnglish,display,after:after.map(p=>p.id),lang,limit:limit(row ? display.live : display.draft),
+  return {check,candidate,basis,keepEnglish,display,confirmation,revisionSet,expiry,
+    after:after.map(p=>p.id),lang,limit:limit(row ? display.live : display.draft),
+    async checkSigners() {
+      if (op!=='publish') return
+      if (submission && !await stillAssigned(req,siteId,submission,target.id,submission.right) ||
+          locales.includes('en') && (!proof || !await stillAssigned(req,siteId,proof,target.id,'translate')))
+        fail('STALE','/revisionSet','送核人或译校人授权已变化，请重新检查。')
+    },
     assertFresh:()=>{confirmation.assertFresh();if (Date.now()>=expiry) fail('STALE','/cover','素材许可已到期。')}}
 }

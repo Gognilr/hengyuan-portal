@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
 import { can } from '../../access/policy'
 import { fail, id, key, positive, record, signature, type Obj, type Reply } from './command-utils'
-import { emptyNewsText, rankNews, type NewsCommand, type NewsReceipt, type NewsText } from './news-contract'
+import { emptyNewsText, newsDay, rankNews, type NewsCommand, type NewsReceipt, type NewsText } from './news-contract'
 import { newsDisplay, storeNewsRecord } from './news-display-store'
 import { parseNews } from './news-input'
 import { releasePost, restorePost, saveNewsDraft } from './news-post'
@@ -121,6 +121,7 @@ async function confirmIndex(req:PayloadRequest,ctx:NewsContext,review:Review,sto
       if ((await newsIndex(req,siteId,other)).some(p=>p.id===story.post.id)!==expected) fail('RETRY_LATER')
     }
   } else if (!isDeepStrictEqual(display.live,review.display.draft)) fail('RETRY_LATER')
+  await review.checkSigners()
   review.assertFresh()
 }
 
@@ -192,6 +193,8 @@ export async function writeNews(req:PayloadRequest,siteId:string,input:Obj):Prom
   }
   if (cmd.siteRevision!==ctx.siteRevision || row && cmd.baseRevision!==row.revision) return stale()
   const right = authorize(req,ctx,cmd,row)
+  if (cmd.action==='publish' && row && row.draft.publishedAt>newsDay())
+    fail('PUBLISH_BLOCKED','/publishedAt','刊发日期尚未到，请安排定时发布。')
   const review = 'locales' in cmd ? await reviewNews(req,ctx,cmd,row) : undefined
   if (!requestId) {
     if (!review) fail('FORMAT')
@@ -202,4 +205,28 @@ export async function writeNews(req:PayloadRequest,siteId:string,input:Obj):Prom
   await completeRequest(req,{actorId,requestId,siteId,result:{kind:'news',siteId,stamp:grantStamp(req.user,siteId),
     right,receipt:{postId,revision,eventId}}})
   return {status:200,body:receipt}
+}
+
+export async function planNews(req:PayloadRequest,siteId:string,input:Obj,runAt:number,expiresAt?:string) {
+  const cmd = parseNews(input)
+  if (cmd.action!=='publish' && cmd.action!=='publishRules' || 'requestId' in input) fail('FORMAT')
+  const ctx = await newsContext(req,siteId)
+  if (!ctx) fail('NOT_FOUND')
+  const row = cmd.postId ? storyById(ctx,cmd.postId) : undefined
+  if (cmd.siteRevision!==ctx.siteRevision || row && cmd.baseRevision!==row.revision) return stale()
+  authorize(req,ctx,cmd,row)
+  if (expiresAt) {
+    if (!row || !cmd.locales.includes('zh')) fail('SCOPE_VIOLATION','/expiresLocal','截止时间作用于整稿，请核对中文原稿。')
+    requireRight(req.user,siteId,cmd.postId,'withdraw')
+  }
+  if (row && row.draft.publishedAt>newsDay(runAt)) fail('INVALID_PLAN','/localTime','排期不能早于刊发日期。')
+  const deadline = row?.live?.publicUntil ?? row?.post.publicUntil
+  if (deadline && !expiresAt && (cmd.locales.includes('zh') || !(Date.parse(deadline)>runAt)))
+    fail('INVALID_PLAN','/expiresLocal','原稿已有公开期限，请核对中文原稿并明确新的截止时间。')
+  const review = await reviewNews(req,ctx,cmd,row)
+  if (!(review.expiry>runAt)) fail('PUBLISH_BLOCKED','/localTime','计划时间超出素材许可，请重新核对。')
+  const {siteRevision,postId,baseRevision,locales} = cmd
+  const action:'publish'|'publishRules' = cmd.action
+  return {target:{action,siteRevision,postId,baseRevision,locales,revisionSet:review.revisionSet},
+    confirmation:review.confirmation}
 }

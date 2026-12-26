@@ -9,6 +9,7 @@ import { THEMES, type ThemeKey } from '../../lib/themes'
 import { moduleEnabled } from '../../access/publicSite'
 import { isLegacySite } from '../../lib/builder/legacy'
 import { BuilderWorkspace } from './builder/BuilderWorkspace'
+import type { LandingAction } from './builder/workbench-actions'
 import { getBuilderAccess } from './builderAccess'
 import { currentAccount, type Actor } from '../../access/current'
 import { inquiryQueue, needsHandler, ordinaryQueues } from '../../access/inbox'
@@ -83,10 +84,15 @@ export async function PlatformDashboard(props: DashboardProps) {
   const selected = props.searchParams?.inboxSite
   const workspace = builderAccess?.kind === 'ready'
   if (workspace && props.searchParams?.native !== '1' && selected === undefined) {
+    const siteId = props.searchParams?.studioSite
+    const action = props.searchParams?.studioAction
+    const landing = typeof siteId === 'string' && siteIds(user).some(id => String(id) === siteId) &&
+      (action === 'edit' || action === 'newPage' || action === 'appearance' || action === 'settings' || action === 'news')
+      ? { siteId, action } as const : undefined
     return <div className="qy-workspace" id="website-studio">
       <BuilderWorkspace actorId={builderAccess.actorId} role={builderAccess.role}
-        startOverview={props.searchParams?.overview === '1'}
-        startCreate={canCreateSite && props.searchParams?.newSite === '1'}
+        landing={landing} startOverview={props.searchParams?.overview === '1' || siteId !== undefined}
+        startCreate={!siteId && canCreateSite && props.searchParams?.newSite === '1'}
         assistEnabled={process.env.PORTAL_OFFLINE_ASSIST === '1'} />
     </div>
   }
@@ -161,6 +167,7 @@ export async function PlatformDashboard(props: DashboardProps) {
   }
   const pagesBySite = countsBySite(pages)
   const productsBySite = countsBySite(products)
+  const legacyOnly = selected === undefined && sites.every(isLegacySite)
 
   return (
     <div className="hy-dashboard">
@@ -182,15 +189,15 @@ export async function PlatformDashboard(props: DashboardProps) {
 
         <div className="hy-dash-actions">
           {workspace && <a className="hy-btn hy-btn-outline" href="/admin?overview=1">返回千屿工作室</a>}
-          {canCreateSite && (workspace || process.env.PORTAL_BUILDER_V1 !== '1') && (
-            <a href={workspace ? '/admin?newSite=1#website-studio' : '/admin/collections/sites/create'} className="hy-btn hy-btn-primary">
-              {workspace && !sites.length ? '创建第一个网站' : '新建网站'}
+          {canCreateSite && workspace && (
+            <a href="/admin?newSite=1#website-studio" className="hy-btn hy-btn-primary">
+              {!sites.length ? '创建第一个网站' : '新建网站'}
             </a>
           )}
-          {sites.some(site => (!workspace || isLegacySite(site)) && can(user, 'edit', site.id, 'pages')) && <a href="/admin/collections/pages/create" className="hy-btn hy-btn-outline">
+          {legacyOnly && sites.some(site => can(user, 'edit', site.id, 'pages')) && <a href="/admin/collections/pages/create" className="hy-btn hy-btn-outline">
             + 新建页面
           </a>}
-          {sites.some(site => (moduleEnabled(site, 'news') || moduleEnabled(site, 'procurement')) && can(user, 'edit', site.id, 'posts')) && <a href="/admin/collections/posts/create" className="hy-btn hy-btn-outline">
+          {legacyOnly && sites.some(site => (moduleEnabled(site, 'news') || moduleEnabled(site, 'procurement')) && can(user, 'edit', site.id, 'posts')) && <a href="/admin/collections/posts/create" className="hy-btn hy-btn-outline">
             + 新建新闻/招采
           </a>}
           <a href="/" target="_blank" rel="noreferrer" className="hy-btn hy-btn-ghost">
@@ -199,6 +206,11 @@ export async function PlatformDashboard(props: DashboardProps) {
         </div>
       </div>
 
+      {!workspace && <p role="status" className="hy-section-desc">
+        {process.env.PORTAL_BUILDER_V1 === '1' ? '千屿工作室暂时无法使用，请重新登录或联系平台管理员。' :
+          '千屿工作室尚未启用，请联系平台管理员。'}
+        新建网站和新版网站的页面、外观维护需使用工作室。旧版网站及已授权的原后台业务可继续维护。
+      </p>}
       <div id="account-access"><AccountAccess /></div>
 
       {sites.length > 0 && <div className="hy-kpi-grid">
@@ -266,8 +278,9 @@ export async function PlatformDashboard(props: DashboardProps) {
               {page < last && <a href={'/admin?native=1&sitePage=' + (page + 1)}>　下一页</a>}
             </p>
           </div>
-          {hasAction(user, 'configure', undefined, 'sites') && <a href="/admin/collections/sites" className="hy-link-more">
-            管理授权站点 →
+          {legacyOnly && sites.some(site => can(user, 'configure', site.id, 'sites', site.id)) &&
+          <a href="/admin/collections/sites" className="hy-link-more">
+            管理旧版站点
           </a>}
         </div>
 
@@ -279,6 +292,11 @@ export async function PlatformDashboard(props: DashboardProps) {
             const visible = (resource: string) => scopes(user, 'read', resource).some(s => s.site === site.id && (!s.locale || s.locale === 'zh'))
             const receives = (queue: string) => hasAction(user, 'receive', site.id, queue)
             const summaryAvailable = ordinaryQueues.some(receives) || receives('supplier')
+            const legacy = isLegacySite(site)
+            const studio = workspace && site.designVersion === 'v1'
+            const open = (action: LandingAction) => '/admin?studioSite=' + site.id + '&studioAction=' + action
+            const configure = can(user, 'configure', site.id, 'sites', site.id)
+            const content = (slug: string) => '/admin/collections/' + slug + '?where[site][equals]=' + site.id
 
             const activeMods = [
               moduleEnabled(site, 'products') && '产品矩阵',
@@ -345,18 +363,38 @@ export async function PlatformDashboard(props: DashboardProps) {
                     >
                       打开前台 ↗
                     </a>}
-                    {(!workspace || isLegacySite(site)) && can(user, 'configure', site.id, 'sites') && <a
+                    {legacy && configure && <a
                       href={`/admin/collections/sites/${site.id}`}
                       className="hy-site-btn"
                     >
                       换肤与配置
                     </a>}
-                    {(!workspace || isLegacySite(site)) && hasAction(user, 'edit', site.id, 'pages') && <a
+                    {legacy && hasAction(user, 'edit', site.id, 'pages') && <a
                       href={`/admin/collections/pages?where[site][equals]=${site.id}`}
                       className="hy-site-btn"
                     >
                       页面编排
                     </a>}
+                    {studio && configure && <>
+                      <a className="hy-site-btn" href={open('appearance')}>品牌与页眉页脚</a>
+                      <a className="hy-site-btn" href={open('settings')}>站点设置</a>
+                    </>}
+                    {studio && hasAction(user, 'edit', site.id, 'pages') &&
+                      <a className="hy-site-btn" href={open('edit')}>编辑页面</a>}
+                    {studio && site.siteStatus !== 'paused' && can(user, 'edit', site.id, 'pages') &&
+                      <a className="hy-site-btn" href={open('newPage')}>新建普通页</a>}
+                    {studio && moduleEnabled(site, 'news') && scopes(user,'read','posts').some(g => g.site === site.id && !g.locale) &&
+                      <a className="hy-site-btn" href={open('news')}>新闻与公告</a>}
+                    {legacy && scopes(user,'read','posts').some(g => g.site === site.id && !g.newsOnly && (!g.locale || g.locale === 'zh')) &&
+                      (moduleEnabled(site, 'news') || moduleEnabled(site, 'procurement')) &&
+                      <a className="hy-site-btn" href={content('posts')}>新闻与招采</a>}
+                    {!legacy && moduleEnabled(site, 'procurement') && scopes(user,'read','posts')
+                      .some(g => g.site === site.id && !g.newsOnly && !g.objectId && (!g.locale || g.locale === 'zh')) &&
+                      <a className="hy-site-btn" href={content('posts') + '&where[category][in][0]=procurement&where[category][in][1]=disclosure'}>招采与相关公示</a>}
+                    {visible('products') && moduleEnabled(site,'products') &&
+                      <a className="hy-site-btn" href={content('products')}>产品</a>}
+                    {visible('jobs') && moduleEnabled(site,'careers') &&
+                      <a className="hy-site-btn" href={content('jobs')}>岗位与招聘信息</a>}
                     {receives('supplier') && <a className="hy-site-btn" href={`/admin/collections/suppliers?where[site][equals]=${site.id}`}>历史供方申请</a>}
                     {receives('form') && <a className="hy-site-btn" href={`/admin/collections/form-submissions?where[site][equals]=${site.id}`}>表单来件</a>}
                     {receives('report') && <>

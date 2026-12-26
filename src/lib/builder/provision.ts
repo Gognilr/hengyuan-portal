@@ -7,8 +7,9 @@ import { CommandError, documentById, fail, positive, record, requireGrant, save,
 import { appendEvent, getRevision } from './store'
 import { editorialImage } from './editorial-image'
 import { assignNewSite, creationOwner } from './site-lifecycle'
+import { canCopyStructure, emptyLayout, resolveStructure } from './site-structure'
 
-export async function preflight(req: PayloadRequest, input: unknown, siteId?: string) {
+export async function preflight(req: PayloadRequest, input: unknown, siteId?: string, copyFrom?: unknown) {
   const raw = { ...record(input) }
   const site = record(raw.site)
   if (!Object.hasOwn(site, 'shortName') && typeof site.name === 'string') {
@@ -17,6 +18,13 @@ export async function preflight(req: PayloadRequest, input: unknown, siteId?: st
   // Resolve only numeric library keys into public, editorial image records. Never
   // import an existing tenant's media into a new site, even as a super admin.
   const media = new Map<string, number>()
+  if (copyFrom !== undefined) {
+    if (siteId) fail('FORMAT')
+    const result = parseSitePlan(JSON.stringify(raw))
+    if (!result.ok) throw new CommandError('INVALID_PLAN', result.issues)
+    const structure = await resolveStructure(req, copyFrom, result.plan)
+    return { ...result, media, structure }
+  }
   const keys = new Set<string>()
   if (Array.isArray(raw.pages)) for (const page of raw.pages) {
     if (Array.isArray(page?.blocks)) for (const block of page.blocks) {
@@ -37,13 +45,13 @@ export async function preflight(req: PayloadRequest, input: unknown, siteId?: st
   }
   const result = parseSitePlan(JSON.stringify(raw), new Set(media.keys()))
   if (!result.ok) throw new CommandError('INVALID_PLAN', result.issues)
-  return { ...result, media }
+  return { ...result, media, structure: undefined }
 }
 
 /** Caller owns the transaction. Never fall back to a series of standalone writes. */
 export async function provision(req: PayloadRequest, requestId: string, input: unknown, ownership: Obj = {}) {
   if (!req.user || !hasPlatform(req.user, 'site.create')) fail('DENIED')
-  const { plan, media } = await preflight(req, input)
+  const { plan, media, structure } = await preflight(req, input, undefined, ownership.copyFrom)
   const owner = await creationOwner(req, ownership, plan.site.name)
   // guardSite checks the global slug in this transaction, before the insert.
   const { id: created } = await req.payload.create({
@@ -61,8 +69,8 @@ export async function provision(req: PayloadRequest, requestId: string, input: u
     ids.set(page.key, positive(doc.id))
   }
   for (const page of plan.pages) {
-    if (!page.blocks.length) continue
-    const layout = compileLayout(page, ids, media)
+    const layout = structure ? emptyLayout(structure, page.key, ids) : compileLayout(page, ids, media)
+    if (!layout.length) continue
     await save(req, 'page', String(ids.get(page.key)), 1, { layout })
   }
   if (plan.navigation.length) {
@@ -85,6 +93,10 @@ export async function provision(req: PayloadRequest, requestId: string, input: u
     return !row || row.site !== created || row.slug !== page.slug || row._status !== 'draft' ||
       row.pageRole !== page.role || Boolean(row.isHome) !== (page.role === 'home')
   })) fail('RETRY_LATER')
+  if (structure) {
+    if (!canCopyStructure(req.user, structure.copyFrom.siteId)) fail('DENIED')
+    if (structure.copyFrom.expiresAt <= Date.now()) fail('STALE', '/copyFrom', '来源版本已过期，请重新核对。')
+  }
   const eventId = await appendEvent(req, { actorId: req.user.id, siteId, requestId, action: 'create',
     details: JSON.stringify({ enterpriseId, newEnterprise: !owner.id }),
     objectKind: 'site', objectId: siteId, fromRev: null, toRev: revision, outcome: 'success' })

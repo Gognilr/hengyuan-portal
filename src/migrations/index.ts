@@ -20,6 +20,7 @@ import * as intake from './20261226_181000_qy21_intake';
 import * as recruitment from './20261226_184000_qy22_recruitment';
 import * as publication from './20261226_193000_qy26_publication';
 import * as news from './20261226_201500_qy27_news';
+import * as schedules from './20261226_204000_qy28_schedules';
 
 export const migrations = [
   {
@@ -62,4 +63,5 @@ export const migrations = [
   { up: recruitment.up, down: recruitment.down, name: '20261226_184000_qy22_recruitment' },
   { up: publication.up, down: publication.down, name: '20261226_193000_qy26_publication' },
   { up: news.up, down: news.down, name: '20261226_201500_qy27_news' },
+  { up: schedules.up, down: schedules.down, name: '20261226_204000_qy28_schedules' },
 ];

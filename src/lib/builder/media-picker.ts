@@ -195,7 +195,9 @@ export async function readSiteImages(req: PayloadRequest, siteId: string, locale
     const number = /^#?[1-9]\d{0,15}$/.test(query) ? Number(query.replace(/^#/,'')) : undefined
     const or: Where[] = [{alt:{contains:query}},{source:{contains:query}}]
     if (positive(number)) or.push({id:{equals:number}})
-    search.push({or})
+    // An upload receipt uses #id. A busy library can have more than a
+    // page of newer files (or text matches) before the picker reopens.
+    search.push(positive(number) && query.startsWith('#') ? { id: { equals: number } } : { or })
   }
   const result = await req.payload.find({ ...scoped(req,locale), collection:'media', page, limit,
     sort:'-id', select:siteImageSelect, ...(manage && { context:photoManagement }),

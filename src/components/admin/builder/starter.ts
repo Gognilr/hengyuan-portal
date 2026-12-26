@@ -1,5 +1,6 @@
-import type { Enterprise, ModuleKey, Session, SitePlanV1, Starter, Theme } from './contracts'
-import { validSegment } from './transport'
+import type { SiteStructure, StructureBlock } from '../../../lib/builder/site-structure-contract'
+import { starterNames, themeNames, type Enterprise, type ModuleKey, type Session, type SitePlanV1, type Starter, type Theme } from './contracts'
+import { isObject, isRevision, validSegment } from './transport'
 
 export type Intent = {
   name: string
@@ -37,6 +38,45 @@ export function invalidField(fields: Intent) {
   }
   if (Array.from(fields.shortName.trim()).length > 32) return { key: 'shortName', text: '简称最多 32 字。' }
   if (!validSegment(fields.slug)) return { key: 'slug', text: '路径只用小写英文、数字和分隔短横线，限 1 至 48 位。' }
+}
+
+export function structureResponse(value: unknown, siteId: string): value is SiteStructure {
+  if (!isObject(value) || !isRevision(value.revision) || !isObject(value.copyFrom) ||
+      value.copyFrom.siteId !== siteId || !isRevision(value.copyFrom.expiresAt) ||
+      typeof value.copyFrom.basis !== 'string' || !/^[a-f0-9]{64}$/.test(value.copyFrom.basis) ||
+      typeof value.theme !== 'string' || !Object.hasOwn(themeNames, value.theme) ||
+      typeof value.starter !== 'string' || !Object.hasOwn(starterNames, value.starter) ||
+      !Array.isArray(value.pages) || !value.pages.length || value.pages.length > 24 ||
+      !Array.isArray(value.navigation) || value.navigation.length > 12) return false
+  const link = (v: unknown) => isObject(v) && validSegment(v.to) && typeof v.label === 'string'
+  return value.navigation.every(row => isObject(row) && link(row) && Array.isArray(row.children) && row.children.every(link)) &&
+    value.pages.every(page => isObject(page) && validSegment(page.key) && typeof page.title === 'string' &&
+      Array.isArray(page.blocks) && page.blocks.length <= 24 && page.blocks.every(block =>
+        isObject(block) && (block.type !== 'contentList' || Array.isArray(block.items) && block.items.every(link))))
+}
+
+// These empty labels are for the inert four-theme preview only. No preview
+// label or image key is ever included in the destination plan or proposal.
+export function structurePreview(plan: SitePlanV1, structure: SiteStructure): SitePlanV1 {
+  const selected = new Set(plan.pages.map(page => page.key))
+  function preview(block: StructureBlock, index: number): SitePlanV1['pages'][number]['blocks'][number] {
+    const key = 'slot-' + index
+    switch (block.type) {
+      case 'intro': return { key, type: block.type, variant: block.variant === 'locations' ? 'split' : block.variant,
+        title: block.variant === 'locations' ? '两地位置' : '导语' }
+      case 'richText': return { key, type: block.type, variant: block.variant, body: '正文' }
+      case 'mediaFigure': return { key, type: block.type, variant: block.variant, alt: '图片位置', mediaKey: key }
+      case 'contactInfo': return { key, type: block.type, variant: block.variant, title: '联系信息', body: '待填写' }
+      case 'contentList': {
+        const base = { key, type: block.type, variant: block.variant, title: '内容列表', limit: block.limit } as const
+        return block.source === 'manual' ? { ...base, source: 'manual', items: block.items.filter(item => selected.has(item.to)) }
+          : { ...base, source: block.source }
+      }
+    }
+  }
+  return { ...plan, pages: plan.pages.map(page => ({ ...page,
+    blocks: structure.pages.find(row => row.key === page.key)?.blocks.filter(block => !block.hidden).map(preview) ?? [],
+  })) }
 }
 
 /** No facts, media, boilerplate phone numbers or guessed customer data. */

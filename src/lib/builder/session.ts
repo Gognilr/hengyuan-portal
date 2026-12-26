@@ -1,5 +1,19 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import type { PayloadRequest } from 'payload'
 import { accountPolicy, active, siteIds } from '../../access/policy'
+import { scheduledExecution } from '../../access/scheduled'
+import { fail } from './command-utils'
+
+// A separate, one-way namespace for rendering proofs. It cannot authenticate
+// a browser request. Persist neither the session id nor the studio session tag.
+export function projectionScope(req:PayloadRequest) {
+  const job = scheduledExecution(req)
+  if (job) return job.projection
+  const actor = req.user
+  if (!actor || !('_sid' in actor) || typeof actor._sid !== 'string' || !actor._sid) fail('LOGIN')
+  return createHmac('sha256',req.payload.secret).update('qy/projection/v1\0')
+    .update(builderSessionScope(req.payload.secret,actor,actor._sid)).digest('hex')
+}
 
 /**
  * An anti-confusion binding, not a login credential or a grant. A stale tab must

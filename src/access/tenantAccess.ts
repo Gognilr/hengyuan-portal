@@ -184,6 +184,7 @@ export function tenantScopedRead(options?: {
       if (news.length)
         or.push({
           and: [{ site: { in: news } }, { category: { in: ['company_news', 'industry_news'] } },
+            {or:[{publicUntil:{exists:false}},{publicUntil:{greater_than:new Date().toISOString()}}]},
             ...(locale === 'en' ? [{or:[{englishReady:{equals:true}},{englishReady:{exists:false}}]},
               {title:{exists:true,not_equals:''}}] : [])],
         })

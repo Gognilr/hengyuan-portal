@@ -11,6 +11,7 @@ import { database, firstRow, readRequest } from './store'
 type Intent = { input_hash: string; grants_hash: string; proposal: string }
 const actorKey = (req: PayloadRequest, requestId: string) => req.user!.id + '/' + requestId
 const oneDay = 24 * 60 * 60 * 1000
+const creationFields = ['requestId','plan','enterpriseId','enterpriseName','copyFrom']
 
 function grantsHash(req: PayloadRequest) {
   const policy = accountPolicy(req.user)
@@ -29,7 +30,7 @@ async function savedIntent(req: PayloadRequest, requestId: string) {
   if (!row) return
   permission(req, null)
   if (row.grants_hash !== grantsHash(req)) fail('STALE', '/requestId', '授权已变化，请重新核对站点列表和建站方案。')
-  const body = fields(JSON.parse(row.proposal), ['requestId','plan','enterpriseId','enterpriseName'])
+  const body = fields(JSON.parse(row.proposal), creationFields)
   if (body.requestId !== requestId || signature('sites', body) !== row.input_hash) fail('STALE')
   checkOwnerAccess(req, body)
   return { body, hash: row.input_hash }
@@ -38,7 +39,9 @@ async function savedIntent(req: PayloadRequest, requestId: string) {
 // Only the opaque key may be retained in the browser. Never return the
 // temporary proposal through the request log or a cross-account lookup.
 export async function preparedStatus(req: PayloadRequest, requestId: string): Promise<Reply> {
-  if (!await savedIntent(req, requestId)) fail('NOT_FOUND')
+  const saved = await savedIntent(req, requestId)
+  if (!saved) fail('NOT_FOUND')
+  if (saved.body.copyFrom !== undefined) await preflight(req, saved.body.plan, undefined, saved.body.copyFrom)
   return { status: 200, body: { requestId, state: 'pending', step: 'prepared', retryable: true } }
 }
 
@@ -47,7 +50,7 @@ export async function preparedStatus(req: PayloadRequest, requestId: string): Pr
 // Direct clients may still POST the complete original plan in one transaction.
 export async function createSiteCommand(req: PayloadRequest, input: Obj, prepare: boolean): Promise<Reply> {
   permission(req, null)
-  const body = fields(input, ['requestId','plan','enterpriseId','enterpriseName'])
+  const body = fields(input, creationFields)
   const requestId = key(body.requestId)
   const resume = !('plan' in body)
   if (resume && (prepare || Object.keys(body).length !== 1)) fail('FORMAT')
@@ -69,13 +72,14 @@ export async function createSiteCommand(req: PayloadRequest, input: Obj, prepare
   if (resume && !saved) fail('NOT_FOUND')
   if (saved && !resume && saved.hash !== signature('sites', body)) fail('KEY_REUSED')
   if (prepare) {
+    if (saved && body.copyFrom !== undefined) await preflight(req, body.plan, undefined, body.copyFrom)
     if (!saved) {
-      const { plan } = await preflight(req, body.plan)
+      const { plan, structure } = await preflight(req, body.plan, undefined, body.copyFrom)
       await creationOwner(req, body, plan.site.name)
       await checkSitePath(req, plan.site.slug)
       await db.run(sql`INSERT INTO site_intents(actor_request,grants_hash,input_hash,expires_at,proposal)
         VALUES(${actorRequest},${grantsHash(req)},${signature('sites', body)},
-          ${new Date(now + oneDay).toISOString()},${JSON.stringify(body)})`)
+          ${new Date(structure?.copyFrom.expiresAt ?? now + oneDay).toISOString()},${JSON.stringify(body)})`)
     }
     return { status: 200, body: { requestId, state: 'prepared' } }
   }

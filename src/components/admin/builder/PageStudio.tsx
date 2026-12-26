@@ -38,7 +38,7 @@ export type StudioProps = BuilderAccess & {
   onNavigate: (next: Destination) => void
   renderBlock: BlockRenderer
   renderMotion?: React.ComponentProps<typeof BlockInspector>['renderMotion']
-  onUpload?: () => void
+  startNewPage?: boolean
   navigationEnabled?: boolean
   appearanceEnabled?: boolean
   assistEnabled?: boolean
@@ -126,7 +126,8 @@ function Editor(props: StudioProps) {
   const [leaving, setLeaving] = useState<Destination>()
   const intent = useRef<Destination | undefined>(undefined)
   const [placement, setPlacement] = useState('')
-  const [ordinary,setOrdinary] = useState<OrdinaryAction>()
+  const [ordinary,setOrdinary] = useState<OrdinaryAction | undefined>(() =>
+    props.startNewPage && site.permissions.createPage && page.locale === 'zh' && site.state !== 'paused' ? 'new' : undefined)
   const [merge, setMerge] = useState(false)
   const [review, setReview] = useState(false)
   const [announce, setAnnounce] = useState('')
@@ -491,7 +492,7 @@ function Editor(props: StudioProps) {
         copy={() => insert(cloneBlock(selected))} remove={remove}
         patch={(patch, key) => update({ layout: fields.layout.map(b => b.blockKey === selected.blockKey
           ? { ...b, ...patch } : b) }, key && selected.blockKey + '/' + key)}
-        upload={props.onUpload} renderMotion={props.renderMotion} /> : <>
+        renderMotion={props.renderMotion} /> : <>
         <label>标题 · {language(page.locale)}
           <input data-field="title" value={fields.title} maxLength={120}
             onChange={e => update({ title: e.target.value }, 'title')} />

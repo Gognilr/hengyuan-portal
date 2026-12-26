@@ -174,7 +174,7 @@ function SiteItem({ site, view }: { site: WorkbenchSite; view: WorkbenchView }) 
         {primary.label}<ArrowUpRight size={15} />
       </button>}
     </div>
-    <button type="button" className={s.more} onClick={() => view.more(site)}
+    <button type="button" className={s.more} data-workbench-site={site.id} onClick={() => view.more(site)}
       aria-label={name + '，更多操作'} aria-haspopup="dialog"><Ellipsis size={18} /></button>
   </article>
 }

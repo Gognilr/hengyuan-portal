@@ -49,7 +49,7 @@ function site(item: unknown): item is WorkbenchSite {
   }
   return ['edit', 'preview', 'configure', 'singlePage', 'publish', 'history', 'upload', 'copy']
     .every(key => typeof p[key] === 'boolean') &&
-    [p.links,p.accounts,p.footage,p.documents,p.qualifications,p.profiles,p.units,p.sharing,p.journal,p.tour,
+    [p.createPage,p.links,p.accounts,p.footage,p.documents,p.qualifications,p.profiles,p.units,p.sharing,p.journal,p.tour,
       p.application,p.delivery,p.supply,p.releaseRules,p.releaseAudit,p.historyAppearance,p.historyNavigation]
       .every(v => v === undefined || typeof v === 'boolean') &&
     (p.publishIds === undefined || Array.isArray(p.publishIds) && p.publishIds.every(numericId)) &&
@@ -65,12 +65,14 @@ export async function workbenchRequest(request: BuilderTransport, action: string
   return result.body
 }
 
-export async function searchSites(request: BuilderTransport, query: WorkbenchQuery, signal: AbortSignal): Promise<WorkbenchPage> {
-  const row = await workbenchRequest(request, 'search', query, signal)
+export async function searchSites(request: BuilderTransport, query: WorkbenchQuery, signal: AbortSignal, anchor?: string): Promise<WorkbenchPage> {
+  const row = await workbenchRequest(request, 'search', anchor ? { ...query, anchor } : query, signal)
   const { sites, enterprises, matched, total, page } = row
   if (!count(total) || !count(matched) || matched > total || !totals(row) ||
-      !isRevision(page) || page !== Math.min(query.page, Math.max(1, Math.ceil(matched / query.size))) ||
+      !isRevision(page) || page > Math.max(1, Math.ceil(matched / query.size)) ||
       !Array.isArray(sites) || !sites.every(site) || sites.length !== Math.min(query.size, matched - (page - 1) * query.size) ||
+      (page !== Math.min(query.page, Math.max(1, Math.ceil(matched / query.size))) &&
+        (!anchor || !sites.some(item => item.id === anchor))) ||
       new Set(sites.map(s => s.id)).size !== sites.length ||
       !Array.isArray(enterprises) || !enterprises.every((x): x is { id: string; name: string } =>
         isObject(x) && numericId(x.id) && typeof x.name === 'string')) throw new Error('Invalid workbench')

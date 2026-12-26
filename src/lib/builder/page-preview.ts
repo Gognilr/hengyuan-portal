@@ -13,7 +13,7 @@ import { publicFiling, previewFiling } from './filing'
 import { readImageRevisions, type SiteImageChoice } from './media-picker'
 import { addressKey, addresses, placementsOf } from './image-slots'
 import { imageIds, placementKey } from './page-images'
-import { builderSessionScope } from './session'
+import { projectionScope } from './session'
 import { firstPageLanguageIssues, hasVisiblePublicationText, siteLanguageIssues } from './publication-language'
 import { needsTranslationReview } from './offline/assist-command'
 import { getRevision, withPreviewRead } from './store'
@@ -104,12 +104,10 @@ export async function pageCandidate(req: PayloadRequest, siteId: string, pageId:
   const path = '/sites/' + site.slug + (page.isHome ? '' : '/' + encodeRouteSlug(page.slug))
   // Device and ticket expiry do not change a candidate. The active authorization
   // generation does. Redacted references stay inside the keyed commitment.
-  const actor = req.user
-  if (!actor || !('_sid' in actor) || typeof actor._sid !== 'string' || !actor._sid) fail('LOGIN')
   const input = JSON.parse(JSON.stringify({ locale, revisionSet, site, page, props, issues, dependencies,
     published:comparable ? published : null, clocks:[...clocks].sort(order), media:[...media].sort(order) }))
   const candidateId = createHmac('sha256',req.payload.secret).update('qy/page-candidate/v1\0')
-    .update(builderSessionScope(req.payload.secret,actor,actor._sid)).update('\0').update(canonical(input)).digest('hex')
+    .update(projectionScope(req)).update('\0').update(canonical(input)).digest('hex')
   // Only the server compares this projection across a submitter and a reviewer.
   // All preview tickets and client comparisons still use the session-bound ID.
   const contentStamp = createHmac('sha256',req.payload.secret).update('qy/release-page/v1\0')

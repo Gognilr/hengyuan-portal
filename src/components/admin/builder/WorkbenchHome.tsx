@@ -215,7 +215,7 @@ function SiteCard({ site, view, current, actions }: {
       {site.studio && drafts !== undefined && <span className={s.light} data-draft={drafts}>
         {drafts ? '有草稿' : '无新变更'}
       </span>}
-      <button className={s.more} type="button" aria-label={site.name + '更多操作'} aria-haspopup="dialog"
+      <button className={s.more} type="button" data-workbench-site={site.id} aria-label={site.name + '更多操作'} aria-haspopup="dialog"
         onClick={() => view.more(site)}><Ellipsis size={18} /></button>
     </div>
     <SiteCover key={site.cover} site={site} />

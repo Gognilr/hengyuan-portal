@@ -40,6 +40,7 @@ import { checkPublication, publicationScope, publish, reviewChange } from './pub
 import { changeRule } from './publication-access'
 import { changeLock, withdrawChange } from './publication-changes'
 import { readReleaseDesk } from './publication-desk'
+import { readSchedules, writeSchedule } from './schedule-command'
 import { withVersionAuthors } from './publication-authors'
 import { restoreFooter } from './footer-release'
 import { createOrdinaryPage, withdrawOrdinaryPage } from './ordinary-page'
@@ -163,6 +164,10 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     return uploadDocument(req,id(objectId),input)
   }
   if (resource === 'sites' && parts.length === 3) {
+    if (action === 'schedules') {
+      if (method === 'GET') return {status:200,body:await readSchedules(req,id(objectId))}
+      if (post) return writeSchedule(req,id(objectId),record(input))
+    }
     if (action === 'news') {
       if (method === 'GET') return {status:200,body:await readNews(req,id(objectId))}
       if (post) return writeNews(req,id(objectId),record(input))
@@ -219,7 +224,8 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     if (row.state !== 'ready' && (row.siteId == null || !studioSites(req.user).includes(Number(row.siteId)))) fail('NOT_FOUND')
     const result = row.state === 'ready' ? replay(req, row.siteId, row.result) : {}
     const decision = row.state === 'ready' && /^sites\/[1-9]\d*\/(changes|release-rule)$/.test(row.operation)
-      ? {releaseState:record(result).state} : {}
+      ? {releaseState:record(result).state} : row.state === 'ready' && /^sites\/[1-9]\d*\/schedules$/.test(row.operation)
+        ? {scheduleState:record(result).state} : {}
     return { status: 200, body: { ...result, ...decision, state: row.state, step: row.state === 'ready' ? 'complete' : row.step, retryable: row.state === 'failed' } }
   }
   if (method === 'GET' && resource === 'sites' && action === 'changes' && (parts.length === 3 || parts.length === 4)) {
@@ -251,12 +257,12 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     return runAssistCommand(req, objectId, body)
   }
   if (post && parts.length === 2 && resource === 'plans' && objectId === 'validate') {
-    fields(body, ['siteId','plan','enterpriseId','enterpriseName'])
+    fields(body, ['siteId','plan','enterpriseId','enterpriseName','copyFrom'])
     const siteId = body.siteId === undefined ? undefined : id(body.siteId)
-    if (siteId && ('enterpriseId' in body || 'enterpriseName' in body)) fail('FORMAT')
+    if (siteId && ('enterpriseId' in body || 'enterpriseName' in body || 'copyFrom' in body)) fail('FORMAT')
     permission(req, siteId ? { siteId, kind: 'page' } : null)
     if (siteId) await documentById(req, 'site', siteId)
-    const { summary, issues, plan } = await preflight(req, body.plan, siteId)
+    const { summary, issues, plan } = await preflight(req, body.plan, siteId, body.copyFrom)
     if (!siteId) {
       await creationOwner(req, body, plan.site.name)
       await checkSitePath(req, plan.site.slug)

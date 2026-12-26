@@ -127,7 +127,8 @@ export async function newsContext(req:PayloadRequest,siteId:string):Promise<News
       source:1,translation:textOf(currentEn),terms:[],...(currentEn?.title && {original:textOf(live ?? post),basedOn:1}),
     }
     if (!positiveId(work.source) || !Array.isArray(work.terms) || !work.translation) fail('RETRY_LATER')
-    const sameSource = !!live && (work.liveSource ?? 1)===work.source &&
+    const sameSource = !!live && (live.publicUntil==null || Date.parse(live.publicUntil)>Date.now()) &&
+      (work.liveSource ?? 1)===work.source &&
       isDeepStrictEqual(draft,draftOf(live)) && (live.coverImageUrl ?? '') === (post.coverImageUrl ?? '') &&
       isDeepStrictEqual(live.attachments ?? [],post.attachments ?? []) && isDeepStrictEqual(live.seo,post.seo)
     const proof = work.proof
@@ -159,8 +160,11 @@ export function newsEntry(req:PayloadRequest,ctx:NewsContext,row:Story):NewsEntr
     ...(liveEn && {liveTranslation:textOf(liveEn)})}
   return {id:String(post.id),revision:row.revision,draft, ...en,terms:bilingual ? work.terms : [],
     ...(live && {live:{id:String(post.id),...textOf(live),category:live.category,publishedAt:live.publishedAt ?? '',
-      eventDate:live.eventDate?.slice(0,10),recommended:live.recommended},
-      ...(active && readableSegment(live.slug) && {visitorPath:visitorPath(ctx,row)})}),
+      eventDate:live.eventDate?.slice(0,10),recommended:live.recommended,publicUntil:live.publicUntil ?? undefined},
+      ...(active && (!live.publicUntil || Date.parse(live.publicUntil)>Date.now()) &&
+        readableSegment(live.slug) && {visitorPath:visitorPath(ctx,row)})}),
+    canExpire:active && can(req.user,'withdraw',siteId,'posts',post.id),
+    publicUntil:live?.publicUntil ?? post.publicUntil ?? undefined,
     canPublishEnglish:bilingual && row.sameSource,submitted:work.submission?.locales ?? [],published:row.published,
     withdrawn:!!work.withdrawn,pending:!work.withdrawn && (post._status==='draft' || !!work.submission ||
       bilingual && !!work.basedOn && !isDeepStrictEqual(work.translation,textOf(liveEn))),

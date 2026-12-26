@@ -50,6 +50,14 @@ export const BuilderRecords = [
     key('digest'), text('binding'), text('siteId'), text('actorId'), revision('expiresAt'),
   ]),
   record('release-authors', [key('versionKey'), text('siteId'), text('objectId'), text('actorId'), text('stamp')]),
+  {
+    ...record('release-schedules', [
+      text('siteId'), text('actorId'), text('scope'), text('objectId'), text('state'), text('runAt'),
+      text('expiresAt',false), text('source'), text('seal'), text('eventId'), text('publicationEventId',false),
+      text('message',false), text('changedAt'), {name:'version',type:'number',required:true,min:1},
+    ]),
+    indexes:[{fields:['siteId','scope','objectId']},{fields:['state','runAt']},{fields:['state','expiresAt']}],
+  },
   record('news-records', [key('recordKey'), text('siteId'), text('content'),
     { name:'version',type:'number',required:true,min:1 }]),
   record('workbench-marks', [

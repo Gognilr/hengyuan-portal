@@ -17,6 +17,7 @@ async function controlled(req:PayloadRequest,postId:unknown) {
 // Once claimed, the exact news draft can only advance alongside its workflow.
 export const protectNewsChange:CollectionBeforeChangeHook = async ({req,data,originalDoc}) => {
   if (await isBuilderTransaction(req)) return data
+  if ('publicUntil' in data && (data.publicUntil ?? null) !== (originalDoc?.publicUntil ?? null)) denied()
   if (await controlled(req,originalDoc?.id)) denied()
   const category = data.category ?? originalDoc?.category ?? 'company_news'
   if (!isNews(category) && !isNews(originalDoc?.category)) return data

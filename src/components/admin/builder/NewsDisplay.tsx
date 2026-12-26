@@ -6,7 +6,7 @@ import {
   newsCategories, rankNews, type NewsEntry, type NewsLibrary, type NewsPreview, type NewsRules,
 } from '../../../lib/builder/news-contract'
 import { newsDate, newsLabel } from '../../../lib/site/news'
-import { statusOf, translationOf } from './news-reader'
+import { newsExpired, statusOf, translationOf } from './news-reader'
 import { Notice } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
@@ -25,7 +25,7 @@ export function newsRows(library:NewsLibrary,rules:NewsRules,mode:Mode) {
   for (const entry of library.entries) {
     if (entry.withdrawn) continue
     if (mode === 'live') {
-      if (entry.live && entry.published.includes('zh')) rows.push(entry.live)
+      if (entry.live && !newsExpired(entry) && entry.published.includes('zh')) rows.push(entry.live)
     } else if (entry.draft.title.trim()) {
       const {title,summary,publishedAt,category,recommended} = entry.draft
       rows.push({id:entry.id,title,summary,publishedAt,category,recommended,coverUrl:entry.coverUrl})

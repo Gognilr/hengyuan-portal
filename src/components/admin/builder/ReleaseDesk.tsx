@@ -2,9 +2,10 @@
 
 import React, { useState } from 'react'
 import type { ReleaseChange, ReleaseDesk, ReleaseEvent, ReleaseField, ReleaseRule } from '../../../lib/builder/publication-contract'
-import { canCheckRelease, canOpenReleases, language, type BuilderAccess, type Locale, type PageSummary, type PublishScope, type SiteContext } from './contracts'
+import { canCheckRelease, canOpenReleases, canPublish, language, type BuilderAccess, type Locale, type PageSummary, type PublishScope, type SiteContext } from './contracts'
 import { changeStates, fieldName, reviewReceipt, scopeLabels, validReleaseDesk } from './release-view'
 import { useReleaseRequest } from './ReleaseRequest'
+import { ScheduleDesk } from './ReleaseSchedule'
 import { api, isRevision, numericId } from './transport'
 import { Dialog, NoAccess, Notice, useOperation } from './ui'
 import s from './studio.module.css'
@@ -15,6 +16,7 @@ export type ReleaseSection = keyof typeof sections
 type Props = BuilderAccess & {
   site:SiteContext; pages:PageSummary[]; desk:ReleaseDesk; section:ReleaseSection
   open:(scope:PublishScope,pageId?:string,changeId?:string) => void
+  openNews?:(kind:'news'|'newsDisplay',focusId?:string) => void
   locate:(field:ReleaseField) => void
   back:() => void
   reload:(section:ReleaseSection) => void
@@ -36,6 +38,7 @@ function RecordedFields({fields,path}:{fields:ReleaseField[];path?:string}) {
 export function ReleaseDeskPanel(props:Props) {
   const {site,desk,section,pages,open,back,reload} = props
   const [pending,setPending] = useState<ReleaseChange>()
+  const [plans,setPlans] = useState(false)
   const [receipt,setReceipt] = useState('')
   const [filter,setFilter] = useState('')
   const operation = useReleaseRequest(props)
@@ -48,6 +51,7 @@ export function ReleaseDeskPanel(props:Props) {
   const other = (['first','appearance','navigation','footer'] as const).filter(key =>
     (key !== 'first' || pages.length > 0) && canCheckRelease(site,key,pages))
   const visible = desk.changes.filter(change => !filter || change.state === filter)
+  const canPlan = !!(site.permissions.first || site.permissions.publish || site.permissions.singlePage)
   const locked = operation.locked || !!receipt
   async function withdraw(change:ReleaseChange) {
     if (locked || !change.canWithdraw) return
@@ -126,6 +130,7 @@ export function ReleaseDeskPanel(props:Props) {
           <header className={a.head}><h2>发布中心</h2></header>
           <div className={a.body}>
             <p>逐项对照公开版和草稿。核对通过后仍需确认发布。</p>
+            {canPlan && <button type="button" disabled={locked} onClick={() => setPlans(true)}>计划与到期</button>}
             {other.map(key => <button key={key} type="button" disabled={locked} onClick={() => open(key)}>{scopeLabels[key]}</button>)}
             {!!choices.length && <label>单独核对页面
               <select value="" disabled={locked} onChange={e => { if (e.target.value) open('page',e.target.value) }}>
@@ -146,6 +151,17 @@ export function ReleaseDeskPanel(props:Props) {
           <Notice tone="warning">未取得本站可设置的规则，请重新读取。</Notice>}
       </section>}
       {section === 'releaseAudit' && <Audit {...props} />}
+      {section === 'releases' && canPlan && plans && <ScheduleDesk {...props} close={() => setPlans(false)}
+        check={({scope,objectId}) => {
+          if (scope === 'news' || scope === 'newsDisplay') {
+            if (!props.openNews || !site.news || scope === 'newsDisplay' && !site.news.design) return
+            return () => props.openNews?.(scope,scope === 'news' ? objectId : undefined)
+          }
+          const pageId = scope === 'page' ? objectId : undefined
+          if (!canPublish(site,scope,pageId) || !canCheckRelease(site,scope,pages,pageId) ||
+              scope === 'page' && !pages.some(p => p.id === pageId) || scope === 'first' && !pages.length) return
+          return () => open(scope,pageId)
+        }}/>}
       {pending && <Dialog title="撤回这次送审？" busy={operation.busy} close={() => setPending(undefined)}>
         <p>{site.name} · 变更单 {pending.changeId} · 第 {pending.version} 版。草稿和当前公开版保持不变。</p>
         <div className={s.row}><button type="button" disabled={operation.busy} onClick={() => setPending(undefined)}>取消</button>

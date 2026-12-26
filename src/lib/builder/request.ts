@@ -9,6 +9,8 @@ import { replayEnterprise } from './enterprise-command'
 import { replayDelivery } from './delivery-command'
 import { replaySupply } from './supply-command'
 import { replayNews } from './news-command'
+import { replaySchedule } from './schedule-records'
+import { canCopyStructure } from './site-structure'
 import { replaySharing } from './sharing-command'
 import { replayDocument } from './document-command'
 import { replayDocumentUpload } from './document-upload'
@@ -65,10 +67,12 @@ function safeReceipt(scope: LockScope | null, result: Obj, body: Obj) {
     ...(Array.isArray(diff) ? { diff: diff.map(d => ({ path: d.path })), reloadDiff: true } : {}) }
   const assigned = !scope && ('enterpriseId' in body || 'enterpriseName' in body)
   return { kind: scope?.lifecycle ? 'lifecycle' : scope?.directory ? 'directory' : scope?.kind ?? 'create',
-    scope, receipt: safe, ...(assigned ? { requiresLifecycle: true } : {}) }
+    scope, receipt: safe, ...(assigned ? { requiresLifecycle: true } : {}),
+    ...(!scope && body.copyFrom !== undefined ? {copySourceId:id(record(body.copyFrom).siteId)} : {}) }
 }
 export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   const stored = record(input)
+  if (stored.kind === 'schedule') return replaySchedule(req,siteId,stored)
   if (stored.kind === 'news') return replayNews(req,siteId,stored)
   if (stored.kind === 'image') return replayImage(req, siteId, stored)
   if (stored.kind === 'footage') return replayFootage(req, siteId, stored)
@@ -95,6 +99,7 @@ export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   const receipt = record(stored.receipt)
   if (stored.kind === 'create') {
     permission(req, null)
+    if (stored.copySourceId !== undefined && !canCopyStructure(req.user,id(stored.copySourceId))) fail('DENIED')
     if (stored.requiresLifecycle && !hasPlatform(req.user, 'site.lifecycle')) fail('DENIED')
     const created = id(receipt.siteId)
     if (siteId != null && created !== String(siteId)) fail('NOT_FOUND')

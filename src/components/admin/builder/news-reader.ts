@@ -24,6 +24,7 @@ const string = (v:unknown):v is string => typeof v === 'string'
 const bool = (v:unknown) => typeof v === 'boolean'
 const strings = (v:unknown):v is string[] => Array.isArray(v) && v.every(string)
 const optional = (v:unknown) => v === undefined || string(v)
+const optionalDeadline = (v:unknown) => v === undefined || string(v) && v.endsWith('Z') && Number.isFinite(Date.parse(v))
 const revision = (value:unknown) => value === 0 || isRevision(value)
 const category = (value:unknown) => string(value) && Object.hasOwn(newsCategories,value)
 function locales(v:unknown) {
@@ -61,8 +62,10 @@ function entry(value:unknown):value is NewsEntry {
       !(draft.cover === null || isObject(draft.cover) && isRevision(draft.cover.id) && revision(draft.cover.revision))) return false
   if (live !== undefined && (!isObject(live) || live.id !== value.id || !category(live.category) ||
       !newsText(live) || !string(live.publishedAt) || !optional(live.eventDate) ||
+      !optionalDeadline(live.publicUntil) ||
       live.coverUrl !== undefined && !photo(live.coverUrl))) return false
   if (task !== undefined && !taskFields(task)) return false
+  if (!optionalDeadline(value.publicUntil) || value.canExpire !== undefined && !bool(value.canExpire)) return false
   return [value.withdrawn,value.pending,value.edit,value.translate,value.publish,value.withdraw,value.restore,value.canPublishEnglish].every(bool) &&
     (value.liveTranslation === undefined || newsText(value.liveTranslation)) &&
     (value.coverUrl === undefined || photo(value.coverUrl)) && optional(value.visitorPath) &&
@@ -98,8 +101,13 @@ export function readNewsReceipt(body:unknown,command:NewsWrite):body is NewsRece
   if (command.action === 'rules' || command.action === 'publishRules') return body.postId === null
   return numericId(body.postId) && (!command.postId || command.postId === body.postId)
 }
+export const newsDeadline = (entry?:NewsEntry) => entry?.live?.publicUntil ?? entry?.publicUntil
+export function newsExpired(entry?:NewsEntry) {
+  const deadline = newsDeadline(entry)
+  return !!deadline && Date.parse(deadline) <= Date.now()
+}
 export function articleLink(siteSlug:string,entry:NewsEntry,locale:NewsLocale) {
-  if (!entry.published.includes(locale) || !readableSegment(siteSlug) || !readableSegment(entry.draft.slug)) return
+  if (newsExpired(entry) || !entry.published.includes(locale) || !readableSegment(siteSlug) || !readableSegment(entry.draft.slug)) return
   const path = '/sites/' + encodeURIComponent(siteSlug) + '/news/' + encodeURIComponent(entry.draft.slug)
   if (entry.visitorPath !== path) return
   return path + (locale === 'en' ? '?lang=en' : '')
@@ -107,6 +115,7 @@ export function articleLink(siteSlug:string,entry:NewsEntry,locale:NewsLocale) {
 export const coverFor = (library:NewsLibrary,cover:NewsEntry['draft']['cover']) =>
   cover && library.covers.find(row => row.id === cover.id && row.revision === cover.revision)
 export function statusOf(row:NewsEntry) {
+  if (row.live && newsExpired(row)) return '已到期'
   if (row.withdrawn) return '已撤回'
   if (row.submitted.length) return '待核对'
   if (row.returned) return '已退回'

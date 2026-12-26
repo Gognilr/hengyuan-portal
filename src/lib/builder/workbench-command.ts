@@ -11,7 +11,7 @@ import type { WorkbenchQuery } from './workbench-contract'
 
 function query(input: unknown): WorkbenchQuery {
   const { page, size, search, enterprise, locale, state, favorite, draft, sort } = fields(input,
-    ['page', 'size', 'search', 'enterprise', 'locale', 'state', 'favorite', 'draft', 'sort'])
+    ['page', 'size', 'search', 'enterprise', 'locale', 'state', 'favorite', 'draft', 'sort', 'anchor'])
   if ((size !== 3 && size !== 5) || typeof search !== 'string' || search.length > 160 ||
       (locale !== '' && locale !== 'zh' && locale !== 'en') ||
       (state !== '' && state !== 'active' && state !== 'paused' && state !== 'staging') ||
@@ -34,7 +34,9 @@ export async function workbenchCommand(req: PayloadRequest, method: string, part
   if (parts.length !== 2) fail('NOT_FOUND')
   if (method === 'GET' && action === 'management') return platformSites(req)
   const body = record(input)
-  if (method === 'POST' && action === 'search') return readWorkbench(req, query(body))
+  if (method === 'POST' && action === 'search') {
+    return readWorkbench(req, query(body), body.anchor === undefined ? undefined : id(body.anchor))
+  }
   if (method === 'POST' && action === 'records') return workRecords(req, body)
   if (method === 'POST' && action === 'receipts') {
     // A browser receipt is only a lookup key. Re-authorize each site before

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
 import { withStudioAction } from '../../access/tenantAccess'
+import { scheduledExecution } from '../../access/scheduled'
 import { fail, scoped, type Obj } from './command-utils'
 import { readSiteImage } from './media-picker'
 import { emptyNewsText, type NewsDraft, type NewsLocale, type NewsText } from './news-contract'
@@ -66,6 +67,9 @@ export async function releasePost(req:PayloadRequest,ctx:NewsContext,row:Story,l
     work.withdrawn = true
     delete work.proof
   } else {
+    const publicUntil = scheduledExecution(req)?.expiresAt ?? row.live?.publicUntil ?? post.publicUntil ?? null
+    if (publicUntil!=null && !(Date.parse(publicUntil)>Date.now()))
+      fail('PUBLISH_BLOCKED','/expiresLocal','公开期限已过，请重新核对中文原稿与截止时间。')
     await withStudioAction(req,'publish',async()=>{
       // A Payload status change publishes all localized columns. Unapproved
       // translation work stays only in the private record, never in this write.
@@ -76,11 +80,11 @@ export async function releasePost(req:PayloadRequest,ctx:NewsContext,row:Story,l
         }
       }
       await req.payload.update({...base,locale:english?'en':'zh',draft:false,data:{
-        ...(english && localized(work.translation)),englishReady:english || keepEnglish,_status:'published',
+        ...(english && localized(work.translation)),englishReady:english || keepEnglish,publicUntil,_status:'published',
       }})
     })
     const zh = await getPost(req,siteId,post.id,'zh',false)
-    if (zh._status!=='published' || !isDeepStrictEqual(draftOf(zh),row.draft) ||
+    if (zh._status!=='published' || (zh.publicUntil ?? null)!==publicUntil || !isDeepStrictEqual(draftOf(zh),row.draft) ||
         zh.englishReady!==(english || keepEnglish) || !isDeepStrictEqual(zh.attachments ?? [],post.attachments ?? []))
       fail('STALE','/draft','发布后的中文或共享字段与核对内容不一致。')
     if (locales.includes('zh')) work.liveSource = work.source

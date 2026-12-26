@@ -315,6 +315,17 @@ export async function reviewChange(req:PayloadRequest,siteId:string,body:Obj,req
   return actOnChange(req,decision,body,requestId)
 }
 
+export async function planPublication(req:PayloadRequest,siteId:string,body:Obj,runAt:number) {
+  fields(body,['scope','targets','locales','revisionSet'])
+  const {decision,photos,checked,candidate} = await confirmed(req,siteId,body)
+  if (!decision.release.canConfirm) fail('PUBLISH_BLOCKED','/changeId','请先完成本次发布核对。')
+  if ([...photos.values()].some(photo=>photo.expiry!=null && !(photo.expiry>runAt))) {
+    fail('PUBLISH_BLOCKED','/localTime','计划时间超出素材许可，请更换时间或核对授权。')
+  }
+  const {scope,targets,locales} = candidate
+  return {target:{scope,targets,locales,revisionSet:checked.revisionSet},confirmation:decision.confirmation}
+}
+
 export async function publish(req: PayloadRequest, siteId: string, body: Obj, requestId: string) {
   fields(body, ['scope','targets','locales','requestId','revisionSet'])
   const { obj, scope, visitorPath, required, checked, photos, applications, imageCheck, projection,

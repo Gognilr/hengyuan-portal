@@ -98,6 +98,7 @@ export interface Config {
     'release-changes': ReleaseChange;
     'release-checks': ReleaseCheck;
     'release-authors': ReleaseAuthor;
+    'release-schedules': ReleaseSchedule;
     'news-records': NewsRecord;
     'workbench-marks': WorkbenchMark;
     'site-channels': SiteChannel;
@@ -150,6 +151,7 @@ export interface Config {
     'release-changes': ReleaseChangesSelect<false> | ReleaseChangesSelect<true>;
     'release-checks': ReleaseChecksSelect<false> | ReleaseChecksSelect<true>;
     'release-authors': ReleaseAuthorsSelect<false> | ReleaseAuthorsSelect<true>;
+    'release-schedules': ReleaseSchedulesSelect<false> | ReleaseSchedulesSelect<true>;
     'news-records': NewsRecordsSelect<false> | NewsRecordsSelect<true>;
     'workbench-marks': WorkbenchMarksSelect<false> | WorkbenchMarksSelect<true>;
     'site-channels': SiteChannelsSelect<false> | SiteChannelsSelect<true>;
@@ -1135,6 +1137,7 @@ export interface Post {
   eventDate?: string | null;
   recommended?: boolean | null;
   englishReady?: boolean | null;
+  publicUntil?: string | null;
   coverRevision?: number | null;
   summary: string;
   content: string;
@@ -1570,6 +1573,27 @@ export interface ReleaseAuthor {
   objectId: string;
   actorId: string;
   stamp: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "release-schedules".
+ */
+export interface ReleaseSchedule {
+  id: number;
+  siteId: string;
+  actorId: string;
+  scope: string;
+  objectId: string;
+  state: string;
+  runAt: string;
+  expiresAt?: string | null;
+  source: string;
+  seal: string;
+  eventId: string;
+  publicationEventId?: string | null;
+  message?: string | null;
+  changedAt: string;
+  version: number;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -2618,6 +2642,7 @@ export interface PostsSelect<T extends boolean = true> {
   eventDate?: T;
   recommended?: T;
   englishReady?: T;
+  publicUntil?: T;
   coverRevision?: T;
   summary?: T;
   content?: T;
@@ -3070,6 +3095,26 @@ export interface ReleaseAuthorsSelect<T extends boolean = true> {
   objectId?: T;
   actorId?: T;
   stamp?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "release-schedules_select".
+ */
+export interface ReleaseSchedulesSelect<T extends boolean = true> {
+  siteId?: T;
+  actorId?: T;
+  scope?: T;
+  objectId?: T;
+  state?: T;
+  runAt?: T;
+  expiresAt?: T;
+  source?: T;
+  seal?: T;
+  eventId?: T;
+  publicationEventId?: T;
+  message?: T;
+  changedAt?: T;
+  version?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

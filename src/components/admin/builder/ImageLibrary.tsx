@@ -19,6 +19,7 @@ type ImageProps = BuilderAccess & {
   site: SiteContext
   locale: Locale
   pageTitle: string
+  backLabel?: string
   position: 'insert' | 'default' | 'desk' | 'tablet' | 'phone' | 'manage'
   positionLabel?: string
   targets?: Target[]
@@ -113,19 +114,26 @@ export function ImageLibrary(props: ImageProps) {
   return <Picker key={JSON.stringify(scope)} {...props} selection={selection} />
 }
 
-type Location = { page: number; select?: number; query?: string }
+type Location = { page: number; select?: number; query?: string; uploadedRevision?: number }
 function imageListRequest(siteId:string, locale:Locale, {page,query}:Location):BuilderRequest {
   const root = api + '/sites/' + siteId + '/images/'
   return query ? {method:'POST',path:root+'search',body:{locale,page:String(page),query}} :
     {method:'GET',path:root+locale+'/'+page}
 }
 function Picker(props: ImageProps & { selection: string }) {
-  const { site, session, request, locale, position, close, current } = props
+  const { site, session, request, locale, position, current } = props
   const [location, setLocation] = useState<Location>({ page: 1, select: current ?? undefined })
   const [notice, setNotice] = useState('')
   const [data, setData] = useState<LibraryPage>()
   const [failed, setFailed] = useState(false)
   const [checking, setChecking] = useState(false)
+  const [pending, setPending] = useState(0)
+  const [leaving, setLeaving] = useState<() => void>()
+  function leave(go: () => void) {
+    if (pending) setLeaving(() => go)
+    else go()
+  }
+  const close = () => leave(props.close)
   const manage = position === 'manage'
   const siteId = site.id
   const { onAccessLost } = session
@@ -141,6 +149,10 @@ function Picker(props: ImageProps & { selection: string }) {
         if (accessLost(reply.status)) { onAccessLost(); return }
         const list = reply.status === 200 && readImagePage(reply.body, siteId, locale, location.page)
         if (!list) { setFailed(true); return }
+        if (location.uploadedRevision && !list.images.some(item => item.id === location.select &&
+            item.revision === location.uploadedRevision && currentAt(item, Date.now()))) {
+          setNotice('上传的图片或授权已变化，未自动选用。请重新核对，原稿未变。')
+        }
         setData(list)
       } catch {
         if (!controller.signal.aborted) setFailed(true)
@@ -150,35 +162,50 @@ function Picker(props: ImageProps & { selection: string }) {
     return () => { clearTimeout(timer); controller.abort() }
   }, [location, locale, onAccessLost, request, siteId])
 
-  function reset(page: number, select?: number, message = '', query = location.query) {
+  function reset(page: number, select?: number, message = '', query = location.query, uploadedRevision?: number) {
     setChecking(false)
     setData(undefined)
     setFailed(false)
     setNotice(message)
-    setLocation({ page, select, query })
+    setLocation({ page, select, query, uploadedRevision })
   }
+  const selected = location.uploadedRevision && !data?.images.some(image =>
+    image.id === location.select && image.revision === location.uploadedRevision) ? undefined : location.select
   const content = <div className={css.inner}>
     <div className={css.heading}>
       {manage ? <div>
         <div className={css.crumb}>
-          <button type="button" className={s.action} onClick={close}>工作台</button><ChevronRight size={13} />
-          <b>{site.name}</b><ChevronRight size={13} />业务与内容
+          <button type="button" className={s.action} onClick={close}>{props.backLabel ?? '工作台'}</button><ChevronRight size={13} />
+          <b>{site.name}</b>
         </div>
         <h1>媒体素材中心</h1>
       </div> : <div>
         <strong>{site.name} / {props.pageTitle} · {language(locale)} · {label}</strong>
         <small>当前图片 {numberOf(current)}</small>
       </div>}
-      {site.permissions.upload && <ImageUploads {...{ site, session, request, locale }} disabled={checking}
-        reload={id => reset(1, id, id ? '已上传 #' + id + '，请核对后再选用。' : '', '')} />}
+      {site.permissions.upload && <ImageUploads {...{ site, session, request, locale }} disabled={checking} onPending={setPending}
+        destination={manage ? undefined : props.pageTitle + ' · ' + label}
+        reload={(id, revision) => reset(1, id, id ? '已上传 #' + id + '，请核对后再选用。' : '',
+          id ? '#' + id : '', revision)} />}
     </div>
     {notice && <Notice>{notice}</Notice>}
     {failed ? <Notice tone="danger">
-      图片列表读取或授权核对未完成，原稿未变。<button type="button" onClick={() => reset(location.page)}>重新读取</button>
+      图片列表读取或授权核对未完成，原稿未变。<button type="button" onClick={() =>
+        reset(location.page, location.select, notice, location.query, location.uploadedRevision)}>重新读取</button>
     </Notice> : !data ? <p role="status" aria-busy="true">正在读取本站图片…</p> :
       <Gallery key={props.selection} {...props} data={data} query={location.query ?? ''}
-        select={location.select} reset={reset} setChecking={setChecking} />}
+        onLocale={props.onLocale && (lang => leave(() => props.onLocale?.(lang)))}
+        locate={props.locate && ((...args: Parameters<LocateImage>) => leave(() => props.locate?.(...args)))}
+        pending={pending}
+        select={selected} reset={reset} setChecking={setChecking} />}
     {!manage && <button type="button" className={css.cancel} onClick={close}>取消，保留原稿</button>}
+    {leaving && <Dialog title="还有未完成的上传" close={() => setLeaving(undefined)}>
+      <p>{site.name}有 {pending} 张图片尚未确认上传结果。离开会清除本次待上传文件，已上传的图片仍保留在本站。</p>
+      <div className={s.row}>
+        <button type="button" onClick={() => setLeaving(undefined)}>留在本站</button>
+        <button type="button" onClick={leaving}>放弃未完成的上传并离开</button>
+      </div>
+    </Dialog>}
   </div>
   return manage ? <section className={s.studio + ' ' + css.library} aria-label="媒体素材中心">{content}</section> :
     <Dialog title="选择本站图片" close={close} size="wide">
@@ -187,7 +214,7 @@ function Picker(props: ImageProps & { selection: string }) {
 }
 
 type GalleryProps = ImageProps & {
-  data: LibraryPage; query:string; select?: number
+  data: LibraryPage; query:string; select?: number; pending:number
   reset: (page: number, select?: number, message?: string, query?:string) => void; setChecking: (busy: boolean) => void
 }
 type Item = { info: ManagedSiteImage; image?: MediaChoice }
@@ -341,7 +368,7 @@ function Details(props: GalleryProps & {
   const [error, setError] = useState('')
   const { run, busy } = useOperation(props)
   const needsAlt = !props.shared
-  const valid = ready && !broken && image && confirmed && (!props.shared || validPhotoText(image.alt, 160)) &&
+  const valid = !props.pending && ready && !broken && image && confirmed && (!props.shared || validPhotoText(image.alt, 160)) &&
     (!needsAlt || validPhotoText(alt, 160))
   const destination = props.positionLabel || positionNames[position]
   const targetCount = extra.length + 1
@@ -429,6 +456,7 @@ function Details(props: GalleryProps & {
       <label className={s.check}><input type="checkbox" checked={confirmed} disabled={busy || !ready || broken}
         onChange={e => setConfirmed(e.target.checked)} />已核对 {targetCount} 处位置、许可和图片说明</label>
       {error && <Notice tone="danger">{error}</Notice>}
+      {!!props.pending && <Notice>请先在上传记录中继续或移除待上传的图片。</Notice>}
       <button type="button" className={s.primary} disabled={!valid || busy} onClick={() => void accept()}>
         <Check size={16} />{busy ? '正在核对…' : extra.length ? '确认替换 ' + targetCount + ' 处' : '用于当前图位'}
       </button>

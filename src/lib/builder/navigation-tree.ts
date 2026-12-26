@@ -8,7 +8,7 @@ import { destinationKey, destinationKeys, type NavigationChoice, type Navigation
 import { navigationOptions } from './navigation-destinations'
 import { omitFields } from './omit-fields'
 import { hasVisiblePublicationText } from './publication-language'
-import { builderSessionScope } from './session'
+import { projectionScope } from './session'
 import { getRevision } from './store'
 
 type Options = Awaited<ReturnType<typeof navigationOptions>>
@@ -91,10 +91,8 @@ export function navigationBasis(req:PayloadRequest,site:Obj,navigation:Obj[],rev
   const dependencies = Object.fromEntries(Object.entries(revisionSet).filter(([key]) =>
     /^(?:site|page|links|destination)\/[1-9]\d*$/.test(key)))
   const basis = JSON.parse(JSON.stringify({id:site.id,updatedAt:site.updatedAt,navigation,dependencies}))
-  const actor = req.user
-  if (!actor || !('_sid' in actor) || typeof actor._sid !== 'string' || !actor._sid) fail('LOGIN')
   return createHmac('sha256',req.payload.secret).update('qy/navigation/v1\0')
-    .update(builderSessionScope(req.payload.secret,actor,actor._sid)).update('\0').update(canonical(basis)).digest('hex')
+    .update(projectionScope(req)).update('\0').update(canonical(basis)).digest('hex')
 }
 
 function issue(path:string,code:string,message:string,warning = false):Issue {

@@ -5,7 +5,8 @@ import { deskQueues, deskTitles, type IntakeView, type WorkPosition } from '../.
 import { canOpenReleases, canPublish, type Locale } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
 
-export type WorkAction = 'edit' | 'preview' | 'history' | 'appearance' | 'navigation' | 'settings' | 'images' |
+export type LandingAction = 'edit' | 'newPage' | 'appearance' | 'settings' | 'news'
+export type WorkAction = LandingAction | 'preview' | 'history' | 'navigation' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'supply' |
   'releases' | 'releaseRules' | 'releaseAudit' | NewsView | { kind: 'newsTasks'; focusId: string }
@@ -13,7 +14,9 @@ export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, pos
   thumbnail?:WorkbenchSite['thumbnail']) => void
 
 export type OpenIntake = (site: WorkbenchSite, view: IntakeView) => void
-export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: OpenIntake) {
+export type OpenNative = (path: string, siteId?: string) => void
+export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: OpenIntake,
+  openNative: OpenNative = path => window.location.assign(path)) {
   const { id, studio, native, permissions: p, position, published, state } = site
   const actions = new Map<string, SiteAction>()
   function add(key: string, label: string, run: () => void) {
@@ -21,11 +24,14 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   }
   function collection(key: string, label: string, slug: string, filter = '') {
     const path = '/admin/collections/' + slug + '?where[site][equals]=' + id + filter
-    add(key, label, () => window.location.assign(path))
+    add(key, label, () => openNative(path, id))
   }
   if (studio && site.readLocale && site.pageCount) {
     add('edit', p.edit ? '编辑页面' : '查看页面', () => open(id, 'edit', site.readLocale, undefined, site.thumbnail))
     if (position && p.edit) add('resume', '继续编辑', () => open(id, 'edit', position.locale, position, site.thumbnail))
+    if (p.createPage && p.edit && state !== 'paused' && site.readLocale === 'zh') {
+      add('newPage', '新建普通页', () => open(id, 'newPage', 'zh'))
+    }
   }
   if (studio && p.preview && site.previewLocale && site.pageCount) {
     add('preview', '预览草稿', () => open(id, 'preview', site.previewLocale, position, site.thumbnail))
@@ -46,7 +52,9 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   } else if (native.media) collection('images', '素材库', 'media')
   if (studio && p.footage) add('footage','相册与视频',() => open(id,'footage'))
   if (studio && p.documents) add('documents','资料与文件版本',() => open(id,'documents'))
+  else if (!studio && native.documents) collection('documents', '查看本站资料', 'documents')
   if (studio && p.qualifications) add('qualifications','资质与荣誉',() => open(id,'qualifications'))
+  else if (!studio && native.certificates) collection('qualifications', '查看本站资质', 'certificates')
   if (studio && p.profiles) add('profiles','企业资料与文化',() => open(id,'profiles'))
   if (studio && p.units) add('units','成员与业务单位',() => open(id,'units'))
   if (studio && p.journal) add('journal','期刊',() => open(id,'journal'))
@@ -86,14 +94,14 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
     }
     if (p.publish) add('publishAppearance', '核对外观发布', () => open(id, 'publishAppearance'))
   }
-  if (native.pages) collection('pages', '原后台页面', 'pages')
-  if (native.site) add('site', '原后台站点', () => window.location.assign('/admin/collections/sites/' + id))
-  if (native.posts) collection('posts', native.writePost ? '写新闻' : '新闻与招采', 'posts')
+  if (!studio && native.pages) collection('pages', '原后台页面', 'pages')
+  if (!studio && native.site) add('site', '原后台站点', () => openNative('/admin/collections/sites/' + id, id))
+  if (!studio && native.posts) collection('posts', native.writePost ? '管理新闻' : '新闻与招采', 'posts')
   if (native.procurement) collection('procurement','招采与相关公示','posts','&where[category][in][0]=procurement&where[category][in][1]=disclosure')
   if (native.jobs) collection('jobs', '岗位与招聘信息', 'jobs')
   if (native.products) collection('products', native.editProduct ? '更新产品' : '产品', 'products')
   if (native.inbox) add('inbox', deskQueues.some(queue => site.intake?.[queue]) ? '其他业务收件' : '本站收件',
-    () => window.location.assign('/admin?inboxSite=' + id + '#inbox'))
+    () => openNative('/admin?inboxSite=' + id + '#inbox', id))
   if (native.forms) collection('forms', '表单来件', 'form-submissions')
   if (native.reports) {
     collection('anonymous', '匿名举报', 'inquiries', '&where[isAnonymous][equals]=true')

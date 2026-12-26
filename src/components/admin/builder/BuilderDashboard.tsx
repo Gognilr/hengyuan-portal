@@ -11,7 +11,7 @@ import { Dialog, Notice, useOperation } from './ui'
 import { SiteCenter } from './SiteCenter'
 import { WorkbenchHome } from './WorkbenchHome'
 import { WorkRecords } from './WorkRecords'
-import { actionsFor, type OpenIntake, type OpenWork } from './workbench-actions'
+import { actionsFor, type LandingAction, type OpenIntake, type OpenNative, type OpenWork } from './workbench-actions'
 import { searchSites } from './workbench-reader'
 import type { SiteAction, WorkbenchPage, WorkbenchQuery, WorkbenchSite, WorkbenchView } from './workbench-view'
 import s from './studio.module.css'
@@ -19,9 +19,12 @@ import s from './studio.module.css'
 export type DashboardProps = BuilderAccess & {
   initial?: WorkbenchQuery
   selectedId?: string
+  startAction?: LandingAction
   startOverview?: boolean
   remember: (query: WorkbenchQuery) => void
   onOpen: OpenWork
+  onNative?: OpenNative
+  onCopy?: (siteId: string) => void
   onIntake?: OpenIntake
   onCreate?: () => void
   onManage?: (addEnterprise?: boolean) => void
@@ -44,7 +47,7 @@ function Counts({ data }: { data: Pick<WorkbenchPage, 'pageCount' | 'productCoun
 }
 
 export function BuilderDashboard(props: DashboardProps) {
-  const { session, request, onOpen, onIntake, onManage, onCreate, onExample } = props
+  const { session, request, onOpen, onIntake, onManage, onCreate, onExample, onNative, onCopy } = props
   const [query, setQuery] = useState(props.initial ?? initial)
   const [selected, setSelected] = useState(props.selectedId)
   const [result, setResult] = useState<{ query: WorkbenchQuery; data: WorkbenchPage }>()
@@ -56,13 +59,17 @@ export function BuilderDashboard(props: DashboardProps) {
   const { run, busy } = useOperation({ session, request })
   const previousSearch = useRef(query.search)
   const requestGeneration = useRef(0)
+  const anchor = useRef(props.selectedId)
+  const returning = useRef<string | undefined>(undefined)
   const loading = result?.query !== query && !error
   const page = result?.query === query ? result.data : { ...empty, total: result?.data.total ?? 0 }
   const current = query.size === 3 && page.sites.find(site => site.id === selected)
-  const data = current && current !== page.sites[0]
-    ? { ...page, sites: [current, ...page.sites.filter(site => site !== current)] } : page
+  const first = current || (query === initial && page.sites.filter(site => site.position && site.permissions.edit)
+    .sort((a, b) => (b.position?.time ?? '').localeCompare(a.position?.time ?? ''))[0])
+  const data = first && first !== page.sites[0]
+    ? { ...page, sites: [first, ...page.sites.filter(site => site !== first)] } : page
   const close = () => setModal(undefined)
-  const retry = () => { setError(undefined); setQuery(current => ({ ...current })) }
+  const retry = () => { setError(undefined); setQuery(current => ({ ...current, page: result?.data.page ?? current.page })) }
 
   useEffect(() => {
     if (!onCreate) return
@@ -79,16 +86,23 @@ export function BuilderDashboard(props: DashboardProps) {
     const wait = previousSearch.current !== query.search ? 220 : 0
     previousSearch.current = query.search
     const timer = setTimeout(() => {
-      searchSites(request, query, signal.signal).then(next => {
+      searchSites(request, query, signal.signal, anchor.current).then(next => {
         if (signal.signal.aborted || generation !== requestGeneration.current) return
         const current = { ...query, page: next.page }
         props.remember(current)
         setResult({ query, data: next })
+        const target = next.sites.find(site => site.id === anchor.current)
+        anchor.current = undefined
+        if (props.startAction && target?.studio) {
+          const action = actionsFor(target, onOpen, onIntake, onNative).actions.get(props.startAction)
+          if (action) return action.run()
+        }
+        if (props.initial && target) returning.current = target.id
         // Enter the sole editor once. A deliberate return must always reach D,
         // including when an account has a pending release or creation to resume.
-        if (!props.startOverview && !props.initial && query === initial && next.total === 1 && !props.receipts && !onCreate && !onManage) {
+        if (!props.startOverview && !props.startAction && !props.initial && query === initial && next.total === 1 && !props.receipts && !onCreate && !onManage) {
           const site = next.sites[0]
-          const { actions, primary } = actionsFor(site, onOpen, onIntake)
+          const { actions, primary } = actionsFor(site, onOpen, onIntake, onNative)
           const duties = [...actions.keys()].filter(key => key !== 'visit')
           if (primary && site.studio &&
               ['resume', 'edit', 'images', 'settings', 'newsTasks', 'translations', 'news'].includes(primary.key)) primary.run()
@@ -107,7 +121,17 @@ export function BuilderDashboard(props: DashboardProps) {
     return () => { clearTimeout(timer); signal.abort() }
   }, [query, request, session])
 
+  useLayoutEffect(() => {
+    const id = returning.current
+    if (!id || !result) return
+    returning.current = undefined
+    const row = document.querySelector<HTMLButtonElement>('[data-workbench-site="' + id + '"]')
+    row?.focus({ preventScroll: true })
+    row?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [result])
+
   function update(change: Partial<WorkbenchQuery>) {
+    anchor.current = undefined
     setModal(undefined)
     setError(undefined)
     setQuery(current => ({ ...current, ...change, page: change.page ?? 1 }))
@@ -119,7 +143,7 @@ export function BuilderDashboard(props: DashboardProps) {
       if (size === 3) { setSelected(undefined); update(initial) }
       return
     }
-    const offset = (data.page - 1) * query.size + Math.max(0, data.sites.findIndex(site => site.id === (target?.id ?? selected)))
+    const offset = (data.page - 1) * query.size + Math.max(0, page.sites.findIndex(site => site.id === (target?.id ?? selected)))
     update({ size, page: Math.floor(offset / size) + 1 })
     window.scrollTo(0, 0)
   }
@@ -142,8 +166,8 @@ export function BuilderDashboard(props: DashboardProps) {
     const hidden = tasks.hidden.includes(key) ? tasks.hidden.filter(k => k !== key) : [...tasks.hidden, key]
     if (await savePreference('tasks', tasks.version, { hidden })) setTasks({ hidden, version: tasks.version + 1 })
   }
-  const entries = new Map(data.sites.map(site => [site.id, actionsFor(site, onOpen, onIntake)]))
-  const actions = (site: WorkbenchSite) => entries.get(site.id) ?? actionsFor(site, onOpen, onIntake)
+  const entries = new Map(data.sites.map(site => [site.id, actionsFor(site, onOpen, onIntake, onNative)]))
+  const actions = (site: WorkbenchSite) => entries.get(site.id) ?? actionsFor(site, onOpen, onIntake, onNative)
   const queues = (site: WorkbenchSite) => [...actions(site).actions.values()]
     .filter(item => inboxKeys.has(item.key))
   function inbox(site: WorkbenchSite): SiteAction | undefined {
@@ -179,7 +203,9 @@ export function BuilderDashboard(props: DashboardProps) {
         : /翻译|校对|译校|补英文/.test(query.search) ? 'translations'
         : /待办|待核/.test(query.search) ? 'newsTasks'
         : /资讯|展示|调整新闻区/.test(query.search) ? 'newsDisplay'
-        : /新闻|公告|稿件|推荐/.test(query.search) ? 'news'
+        : /招采|公示|采购|招投标|招标/.test(query.search) ? (site.native.posts ? 'posts' : 'procurement')
+        : /新闻|公告|稿件|推荐/.test(query.search) ? (site.native.posts ? 'posts' : 'news')
+        : /产品|服务档案/.test(query.search) ? 'products'
         : /友链|友情链接|页脚链接/.test(query.search) ? 'links'
         : /相册|视频|影像|海报|字幕|文字稿/.test(query.search) ? 'footage'
         : /互链|资料许可|跨站|共享|撤销/.test(query.search) ? 'sharing'
@@ -223,7 +249,13 @@ export function BuilderDashboard(props: DashboardProps) {
           {onCreate && <button type="button" onClick={onCreate}>{resume ? '继续上次建站' : '新建网站'}</button>}
           {props.tools}
         </div>
-        <div className={s.row}><a href="/admin?native=1#account-access">账号与授权</a>
+        <div className={s.row} onClick={event => {
+          const link = event.target
+          if (!onNative || !(link instanceof HTMLAnchorElement) || !link.search.includes('native=1') ||
+              event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+          event.preventDefault()
+          onNative(link.pathname + link.search + link.hash, selected ?? data.sites[0]?.id)
+        }}><a href="/admin?native=1#account-access">账号与授权</a>
           <a href="/admin?native=1">原后台</a><a href="/admin/logout">退出登录</a></div>
       </Dialog> : modal === 'records' ? <WorkRecords session={session} request={request} open={onOpen} close={close} /> :
         'inbox' in modal ? <Dialog title={modal.inbox.name + ' · 业务收件'} close={close}>
@@ -240,6 +272,8 @@ export function BuilderDashboard(props: DashboardProps) {
               {modal.favorite ? '取消收藏' : '收藏网站'}</button>
             {[...actions(modal).actions.values()].map(action =>
               <button type="button" key={action.key} onClick={action.run}>{action.label}</button>)}
+            {modal.studio && modal.permissions.copy && session.platform?.create && onCopy &&
+              <button type="button" disabled={busy || resume} onClick={() => onCopy(modal.id)}>复制网站结构</button>}
             {modal.studio && session.platform?.directory && modal.permissions.configure && modal.published &&
               <DirectorySettings session={session} request={request} site={modal} refresh={() => { close(); retry() }} />}
           </div>

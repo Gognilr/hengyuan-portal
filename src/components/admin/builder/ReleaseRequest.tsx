@@ -17,6 +17,7 @@ type Attempt = {
 export function useReleaseRequest(access:BuilderAccess) {
   const {busy,denied,run} = useOperation(access)
   const [attempt,setAttempt] = useState<Attempt>()
+  const [lookedUp,setLookedUp] = useState(false)
   const [retryable,setRetryable] = useState(false)
   const [message,setMessage] = useState('')
   const [issues,setIssues] = useState<Issue[]>([])
@@ -47,7 +48,7 @@ export function useReleaseRequest(access:BuilderAccess) {
     setAttempt(operation); setRetryable(false); setMessage(''); setIssues([])
     const reply = await run(lookup ? {method:'GET',path:api + '/requests/' + operation.body.requestId} :
       {method:'POST',path:operation.path,body:operation.body},lookup,20000)
-    if (reply) receive(operation,reply,lookup)
+    if (reply) { setLookedUp(lookup);receive(operation,reply,lookup) }
   }
   function submit(path:string,body:Record<string,unknown>,accept:Attempt['accept']) {
     if (!attempt) return send({path,body:{...body,requestId:requestKey()},accept})
@@ -62,5 +63,6 @@ export function useReleaseRequest(access:BuilderAccess) {
     </div>}
   </>
   return {submit,denied,busy,locked:busy || !!attempt,status,
+    awaitingLookup:attempt?.body.action === 'schedule' || attempt?.body.action === 'cancel' ? !lookedUp : false,
     clear:() => { if (!attempt) { setMessage(''); setIssues([]) } }}
 }

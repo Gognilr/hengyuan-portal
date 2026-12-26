@@ -87,7 +87,6 @@ type InspectorProps = ImageControlsProps & {
   move: (offset: number) => void
   copy: () => void
   remove: () => void
-  upload?: () => void
   renderMotion?: (value: NonNullable<ReturnType<typeof resolveMotion>['motion']>) => React.ReactNode
 }
 

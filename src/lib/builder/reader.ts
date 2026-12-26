@@ -20,6 +20,7 @@ import { pageRouteSummaries } from './page-routes'
 import { projectSiteTranslation } from './site-english-draft'
 import { readPreferences } from './site-preferences'
 import { platformSites } from './site-lifecycle'
+import { canCopyStructure, readStructure, structureSources } from './site-structure'
 import { positionVersion } from './workbench-marks'
 import { brandEditor } from './brand-identity'
 import { channelFlags, type ChannelFlags } from './channel-access'
@@ -97,7 +98,8 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
       configure: manager, publish, singlePage: pagePublish.length > 0, withdraw,
       first: publish && can(req.user, 'publish', siteId, 'pages'), ...versions,
       ...(pagePublish.some(grant => !grant.objectId) ? {} : { publishIds: pagePublish.map(grant => String(grant.objectId)) }),
-      upload: can(req.user, 'upload', siteId, 'media'), copy: false,
+      upload: can(req.user, 'upload', siteId, 'media'),
+      copy: canCopyStructure(req.user, siteId) && resolveDesign(site).kind === 'v1',
     },
     revision: await getRevision(req, 'site', siteId), theme: site.theme,
     modules: moduleKeys.filter(k => k !== 'bilingual' && mods[k] === true),
@@ -106,6 +108,8 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
 
 /** Called after login/role refresh and within the same transaction as revision reads. */
 export async function readStudio(req: PayloadRequest, parts: string[]) {
+  if (parts[0] === 'sites' && parts.length === 2 && parts[1] === 'structure-sources') return structureSources(req)
+  if (parts[0] === 'sites' && parts.length === 3 && parts[2] === 'structure') return readStructure(req, id(parts[1]))
   if (parts.length === 1 && parts[0] === 'sites') {
     const platform = studioPlatform(req.user)
     const allowed = studioSites(req.user)

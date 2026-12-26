@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { History, Upload } from 'lucide-react'
 import type { ManagedSiteImage } from '../../../lib/builder/media-picker'
 import { photoFileType, validPhotoText } from '../../../lib/builder/editorial-image'
@@ -66,14 +66,18 @@ function RightsFields({ value, change, disabled }: {
 }
 
 /** Keep each unconfirmed file and its original request in this site/session only. */
-export function ImageUploads(props: Access & { disabled: boolean; reload: (id?: number) => void }) {
-  const { site, locale, disabled, reload } = props
+export function ImageUploads(props: Access & {
+  disabled: boolean; destination?: string; reload: (id?: number, revision?: number) => void
+  onPending?: (count: number) => void
+}) {
+  const { site, locale, disabled, reload, destination } = props
   const [rows, setRows] = useState<UploadRow[]>([])
   const [open, setOpen] = useState(false)
   const [current, setCurrent] = useState('')
   const row = rows.find(item => item.key === current)
   const { run, busy } = useOperation(props)
   const pending = rows.filter(item => !!item.file).length
+  useEffect(() => { props.onPending?.(pending) }, [props.onPending, pending])
   useLeaveWarning(pending > 0)
   const frozen = busy || row?.result?.kind === 'retry' || row?.result?.kind === 'reload'
   const modify = (patch: Partial<UploadRow>) => setRows(list => list.map(item =>
@@ -107,7 +111,8 @@ export function ImageUploads(props: Access & { disabled: boolean; reload: (id?: 
     const result = resultOf(reply, site.id)
     if (result.kind === 'done') {
       modify({ result, file: undefined, requestId: undefined })
-      reload(result.id)
+      reload(result.id, result.revision)
+      if (destination) setOpen(false)
     } else {
       modify({ result, requestId: result.kind === 'retry' ? requestId : undefined, confirmed: false })
     }
@@ -122,8 +127,9 @@ export function ImageUploads(props: Access & { disabled: boolean; reload: (id?: 
     </button>
     {open && <Dialog title="上传素材" close={() => setOpen(false)} busy={busy}>
       <strong>{site.name} · {locale === 'en' ? '英文' : '中文'} · 本站公开图片</strong>
+      {destination && <small>上传后返回{destination}，核对图片和许可后再选用。</small>}
       <label>添加图片
-        <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy}
+        <input type="file" accept="image/jpeg,image/png,image/webp" multiple={!destination} disabled={busy || !!destination && pending > 0}
           onChange={e => { add(e.target.files); e.target.value = '' }} />
         <small>每张不超过 10 MiB，支持静态 JPG、PNG 和 WebP。逐张核对后上传，原图不会被覆盖。</small>
       </label>
@@ -138,6 +144,11 @@ export function ImageUploads(props: Access & { disabled: boolean; reload: (id?: 
       </div>
       {row?.result?.kind === 'done' && <Notice tone="success">
         已上传 #{row.result.id} · 版本 {row.result.revision}。返回素材库后可核对使用位置。
+        {destination && <button type="button" onClick={() => {
+          if (row.result?.kind !== 'done') return
+          reload(row.result.id, row.result.revision)
+          setOpen(false)
+        }}>选用此图</button>}
       </Notice>}
       {row && file && <>
         <strong>{row.name}</strong>

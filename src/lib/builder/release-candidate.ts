@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
+import { scheduledExecution } from '../../access/scheduled'
 import { canonical, fail, record, type Language } from './command-utils'
 import { builderSessionScope } from './session'
 import { database, firstRow } from './store'
@@ -40,9 +41,24 @@ export type Decision = {changeId:string;version:number;state:string}
 export async function releaseConfirmation<T extends ObjectRef>(req:PayloadRequest,candidate:ReleaseCandidate<T>,
   revisionSet:Record<string,number>,decision:Decision|undefined,supplied?:unknown) {
   const actor = req.user
-  if (!actor || !('_sid' in actor) || typeof actor._sid !== 'string' || !actor._sid) fail('LOGIN')
+  if (!actor) fail('LOGIN')
   const actorId = String(actor.id)
   const {siteId,basis} = candidate
+  const commitment = releaseDigest(req,{purpose:'scheduled',actorId,candidate,revisionSet,decision})
+  const job = scheduledExecution(req)
+  if (job) {
+    // Scheduling consumed the interactive confirmation in its original session.
+    // Only the reconstructed candidate can match. Never extend a browser check.
+    if (job.siteId!==siteId || commitment!==job.commitment || supplied===undefined) stale()
+    const input = record(supplied)
+    if (Object.keys(input).length!==Object.keys(revisionSet).length ||
+        !Object.entries(revisionSet).every(([k,v])=>input[k]===v)) stale()
+    const expiresAt = Math.min(Date.now()+timeout,job.expiresAt ? Date.parse(job.expiresAt) : Infinity)
+    const assertFresh = () => {if (!(Date.now()<expiresAt) || scheduledExecution(req)!==job) stale()}
+    assertFresh()
+    return {key:'schedule/'+job.scheduleId,commitment,expiresAt,assertFresh}
+  }
+  if (!('_sid' in actor) || typeof actor._sid !== 'string' || !actor._sid) fail('LOGIN')
   const session = builderSessionScope(req.payload.secret,actor,actor._sid)
   const binding = releaseDigest(req,{session,siteId,basis,revisionSet,decision:decision ?
     [decision.changeId,decision.version,decision.state] : null})
@@ -63,5 +79,5 @@ export async function releaseConfirmation<T extends ObjectRef>(req:PayloadReques
     await db.run(sql`INSERT INTO release_checks(digest,binding,site_id,actor_id,expires_at)
       VALUES(${digest},${binding},${siteId},${actorId},${expiresAt})`)
   }
-  return {key,expiresAt,assertFresh:()=>{ if (Date.now() >= expiresAt) stale() }}
+  return {key,commitment,expiresAt,assertFresh:()=>{ if (Date.now() >= expiresAt) stale() }}
 }

@@ -183,8 +183,10 @@ function nativeActions(req: PayloadRequest, entry: Entry & { jobs: boolean }, ha
       can(req.user, 'publish', id, 'sites'))) native.site = true
   if (legacy && hasPages) native.pages = true
   if (procurement) native.procurement = true
-  if (site.designVersion !== 'v1' && posts.has(id) &&
+  if (legacy && posts.has(id) &&
       (moduleEnabled(site, 'news') || moduleEnabled(site, 'procurement'))) native.posts = true
+  if (legacy && moduleEnabled(site,'downloads') && hasAction(req.user,'read',id,'documents')) native.documents = true
+  if (legacy && moduleEnabled(site,'certificates') && hasAction(req.user,'read',id,'certificates')) native.certificates = true
   if (native.posts && moduleEnabled(site, 'news') && can(req.user, 'edit', id, 'posts')) native.writePost = true
   if (entry.jobs) native.jobs = true
   if (hasProducts && moduleEnabled(site, 'products')) native.products = true
@@ -200,7 +202,7 @@ function locale(value?: string): Language | undefined {
 }
 
 /** The command handler binds the actor, authorization generation and transaction. */
-export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery): Promise<WorkbenchPage> {
+export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, anchor?: string): Promise<WorkbenchPage> {
   if (!req.user || req.user.collection !== 'users') fail('LOGIN')
   const rows = await visibleSites(req)
   if (!rows.length) return { sites: [], enterprises: [], total: 0, matched: 0, page: 1 }
@@ -250,6 +252,11 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
     const libraries = site.designVersion === 'v1' && libraryPermissions(req.user,id)
     const articles = news.get(id)
     if (keyword && ![name, site.shortName, owner?.name, live.name, live.shortName, live.domain, '/sites/' + live.slug,
+      products.has(id) && moduleEnabled(site,'products') ? '产品与服务档案 更新产品 产品目录' : '',
+      posts.has(id) && moduleEnabled(site,'procurement') ? '招采与相关公示 采购 招投标 招标' : '',
+      isLegacySite(site) && posts.has(id) && moduleEnabled(site,'news') ? '新闻与公告 管理新闻' : '',
+      isLegacySite(site) && moduleEnabled(site,'downloads') && hasAction(req.user,'read',id,'documents') ? '资料与文件版本 下载' : '',
+      isLegacySite(site) && moduleEnabled(site,'certificates') && hasAction(req.user,'read',id,'certificates') ? '资质与证书' : '',
       articles ? newsKeywords.list : '', articles?.create ? newsKeywords.create : '',
       articles?.translate ? newsKeywords.translate : '', articles?.design ? newsKeywords.design : '',
       articles?.tasks.length ? newsKeywords.tasks : '',
@@ -302,7 +309,11 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
     }
     return b.updatedAt.localeCompare(a.updatedAt) || a.id - b.id
   })
-  const page = Math.min(query.page, Math.max(1, Math.ceil(matches.length / query.size)))
+  // After an edit the selected site may have moved to another page. Resolve
+  // the return point only inside the freshly authorized and filtered result.
+  const index = anchor ? matches.findIndex(row => String(row.id) === anchor) : -1
+  const page = index >= 0 ? Math.floor(index / query.size) + 1 :
+    Math.min(query.page, Math.max(1, Math.ceil(matches.length / query.size)))
   const visible = matches.slice((page - 1) * query.size, page * query.size)
   if (!filterNews) await includeNews(visible)
   if (!query.state) destinations = await publicDestinations(req, visible.map(row => row.live))

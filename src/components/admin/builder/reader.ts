@@ -13,6 +13,7 @@ import { pairLanguages, siteTranslation, type SiteLanguages, type SiteTranslatio
 import { validReview } from '../../../lib/builder/settings-contract'
 import { validFeatureProjection } from '../../../lib/builder/feature-contract'
 import { draftRedo } from './draft-redo'
+import { workbenchReturn } from './workbench-return'
 import { validImageBlock, validPlacement } from '../../../lib/builder/image-slots'
 
 export type Identity = { actorId: string; role: string }
@@ -128,7 +129,7 @@ export async function bootstrap(identity: Identity, signal: AbortSignal, prior?:
     publications?.close(true)
     publications = await openPublicationJournal(identity.actorId, access.role, sessionScope, sites, signal)
   }
-  return { ...access, sites, publications, draftRedo: draftRedo(sessionScope) }
+  return { ...access, sites, publications, draftRedo: draftRedo(sessionScope), returnPoint: workbenchReturn(sessionScope) }
 }
 
 // A lost response may hide a successful founder grant. Never replay a write

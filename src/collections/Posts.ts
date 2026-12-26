@@ -104,6 +104,7 @@ export const Posts: CollectionConfig = {
             { name:'eventDate',type:'date',label:'发生日' },
             { name:'recommended',type:'checkbox',label:'推荐' },
             { name:'englishReady',type:'checkbox',label:'英文已公开',admin:{readOnly:true} },
+            { name:'publicUntil',type:'date',label:'新闻公开截止时间',admin:{readOnly:true} },
             { name:'coverRevision',type:'number',label:'封面版本',min:1,admin:{readOnly:true} },
             {
               name: 'summary',

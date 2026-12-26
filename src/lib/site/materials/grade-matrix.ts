@@ -174,7 +174,14 @@ function checkedRows(matrix: RawMatrix, proof?: LegacyMatrixProof): Checked {
       const saved = legacy.rows.get(id)
       const old = row.gradeValues ?? []
       if (!saved || differs(old, saved.gradeValues ?? [])) return blocked('LEGACY_PROOF_MISMATCH', id)
-      if (old.length !== legacy.order.length) return blocked('INVALID_CELL', id)
+      // P07 permits an omitted tail only when the complete stored row and
+      // its proof agree on the shorter length and every original position.
+      // Never infer an order from the display headers or pad the saved row.
+      if (old.length > legacy.order.length) return blocked('INVALID_CELL', id)
+      if (old.length < legacy.order.length &&
+          (!Array.isArray(row.gradeValues) || !Array.isArray(saved.gradeValues))) {
+        return blocked('LEGACY_PROOF_MISMATCH', id)
+      }
       gradeEntries = []
       for (let i = 0; i < old.length; i++) {
         const read = legacyValue(old[i])

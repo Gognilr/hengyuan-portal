@@ -17,7 +17,22 @@ try{
  await product(late.id,'same');await product(early.id,'same');await product(late.id,'only-omega')
  await product(hidden.id,'hidden');await product(mute.id,'closed');await product(early.id,'awaiting','draft')
  const page=(id:number,slug:string)=>p.create({collection:'pages',data:{site:id,slug,title:'Synthetic page',_status:'published'}})
- await page(late.id,'guide/overview');await page(hidden.id,'hidden-page');await page(mute.id,'products/reserved')
+ await page(late.id,'guide/overview');await page(hidden.id,'hidden-page')
+ const reserved='products/reserved'
+ await assert.rejects(page(mute.id,reserved),{status:422})
+ // Only the isolated pre-upgrade fixture can contain a published ordinary
+ // page at a now-reserved address. Keep the current write guard in force.
+ await p.db.drizzle.$client.batch([
+   {sql:"INSERT INTO pages(site_id,slug,is_home,_status) VALUES(?,?,0,'published')",args:[mute.id,reserved]},
+   {sql:"INSERT INTO pages_locales(_parent_id,_locale,title) VALUES(last_insert_rowid(),'zh',?)",args:['Synthetic page']},
+ ],'write')
+ const legacy=await p.find({collection:'pages',depth:0,draft:false,locale:'zh',overrideAccess:false,
+   context:{publicSiteScope:mute.id},where:{and:[{site:{equals:mute.id}},{slug:{equals:reserved}},{_status:{equals:'published'}}]},
+   select:{slug:true,title:true,isHome:true}})
+ assert.equal(legacy.docs.length,1)
+ assert.equal(legacy.docs[0].slug,reserved)
+ assert.equal(legacy.docs[0].title,'Synthetic page')
+ assert.equal(legacy.docs[0].isHome,false)
  const post=(id:number,slug:string)=>p.create({collection:'posts',data:{site:id,slug,title:'Fixture',summary:'Fixture',content:'Fixture',category:'company_news',publishedAt:'2025-05-01',_status:'published'}})
  await post(early.id,'alpha-news');await post(late.id,'omega-news');await post(hidden.id,'retired-news')
  delete process.env.NEXT_PUBLIC_APP_URL;await assert.rejects(sitemap(),/ORIGIN_REQUIRED/)

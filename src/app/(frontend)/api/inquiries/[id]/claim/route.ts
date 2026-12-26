@@ -33,7 +33,7 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}) {
     const p=await getPayload({config}),{user}=await p.auth({headers:req.headers})
     if(!user || user.collection!=='users' || !('_sid' in user) || typeof user._sid!=='string' || !user._sid)
       return reply(401,{ok:false,code:'LOGIN_REQUIRED'})
-    const local=await createLocalReq({user,req:{headers:req.headers}},p)
+    const local=await createLocalReq({user,req:{headers:req.headers,signal:req.signal}},p)
     const result=await claimInquiry(local,Number(raw))
     return reply(result.http,result.body)
   } catch {return reply(503,{ok:false,code:'CLAIM_UNAVAILABLE'})}

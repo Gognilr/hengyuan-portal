@@ -1,6 +1,7 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
-import { database, firstRow, withBuilderTransaction } from '../lib/builder/store'
+import { BuilderStoreError, database, firstRow, withBuilderTransaction } from '../lib/builder/store'
 import { liveCase, moveCase } from '../lib/intake/desk-history'
 import { currentAccount } from './current'
 import { inquiryQueue, needsHandler } from './inbox'
@@ -32,7 +33,28 @@ const receipt = (row: Claim, replayed: boolean) => ({
 /** The session, current grants, queue and assignment belong to the same SQLite
  * write transaction. A repeat by the current assignee returns the original receipt. */
 export async function claimInquiry(req: PayloadRequest, id: number) {
-  return withBuilderTransaction(req, tx => claimInTransaction(tx,id))
+  const adapter = req.payload.db
+  const { drizzle, sessions } = adapter
+  const canRetry = () => !req.transactionID && !req.signal?.aborted && req.payload.db === adapter &&
+    !!drizzle && !!sessions && adapter.drizzle === drizzle && adapter.sessions === sessions
+  let entered = false
+  const attempt = () => withBuilderTransaction(req, tx => {
+    entered = true
+    return claimInTransaction(tx, id)
+  })
+
+  // Let a concurrent writer finish before opening a fresh transaction. Once
+  // the callback ran, even an unconfirmed commit must never replay the claim.
+  for (const ms of [10, 20, 40]) {
+    try {
+      return await attempt()
+    } catch (error) {
+      if (entered || !(error instanceof BuilderStoreError) || error.code !== 'RETRY_LATER' || !canRetry()) throw error
+      await delay(ms)
+      if (!canRetry()) throw error
+    }
+  }
+  return attempt()
 }
 
 export async function claimInTransaction(tx: PayloadRequest, id: number) {
@@ -58,7 +80,8 @@ export async function claimInTransaction(tx: PayloadRequest, id: number) {
       assigned_to AS assignedTo, claimed_at AS claimedAt`
     const now = sql`strftime('%Y-%m-%dT%H:%M:%fZ','now')`
     const previous = row.assignedTo ?? row.claimedBy
-    const reassign = row.status === 'processing' && ((previous == null && queue === 'inquiry') ||
+    // The desk adopts unassigned legacy records under a revision check before taking them over.
+    const reassign = row.status === 'processing' && ((previous == null && queue === 'inquiry' && row.caseId != null) ||
       await needsHandler(tx, previous, row.site, queue, id))
     const change = reassign
       ? sql`UPDATE inquiries SET assigned_to = ${actor.id}, updated_at = ${now}

@@ -38,6 +38,10 @@ export const BuilderRecords = [
   record('image-checks', [
     key('digest'), text('actorId'), text('siteId'), { name:'checkedAt', type:'number', required:true, min:1 },
   ]),
+  record('workbench-marks', [
+    key('markKey'), { name: 'actorId', type: 'text', required: true, index: true }, text('siteId'), text('value'),
+    text('changedAt'), text('requestId'), { name: 'version', type: 'number', required: true, min: 1 },
+  ]),
   record('builder-events', [
     text('actorId'), text('siteId'), text('action'), text('objectKind'), text('objectId'),
     revision('fromRev'), revision('toRev'), text('time'), text('details', false), text('outcome'), text('requestId'),

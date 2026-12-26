@@ -1,5 +1,28 @@
 /* 恒源多站门户总控台定制工业蓝视觉样式 */
 
+/* The native collections and their navigation remain intact outside this view. */
+body:has(.dashboard > .qy-workspace) {
+  .template-default__nav-toggler-wrapper,
+  .template-default > :not(.template-default__wrap),
+  .template-default__wrap > .app-header,
+  .dashboard > :not(.qy-workspace) { display: none; }
+  .template-default, .template-default__wrap, .dashboard:has(> .qy-workspace) {
+    display: block;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .qy-workspace {
+    min-height: 100dvh;
+    color-scheme: light;
+    background: #f4f7f7;
+  }
+  .qy-workspace > [role=region] { margin: 0; scroll-margin: 0; }
+}
+
 :root {
   --hy-navy: #0b2d5b;
   --hy-blue: #0052d9;

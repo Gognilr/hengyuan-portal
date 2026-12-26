@@ -6,6 +6,8 @@ import { MotionStage } from '../../blocks/motion/MotionStage'
 import { BlockPreview, SitePlanPreview } from '../../site/preview'
 import '../../site/portal.css'
 import { BuilderDashboard } from './BuilderDashboard'
+import { workPosition } from './work-position'
+import type { WorkbenchQuery, WorkPosition } from '../../../lib/builder/workbench-contract'
 import { LifecycleCenter } from './LifecycleCenter'
 import { CreateSiteWizard } from './CreateSiteWizard'
 import { AssistantPolicy } from './AssistantViews'
@@ -22,19 +24,19 @@ import { SiteSettings } from './SiteSettings'
 import { SiteManagement } from './SiteManagement'
 import type { SiteReview } from '../../../lib/builder/settings-contract'
 import {
-  canPublish, type BuilderAccess, type CreationReceipt, type DirectorySite, type HistoryVersion, type Issue, type Locale, type PageSnapshot,
+  canPublish, type BuilderAccess, type CreationReceipt, type HistoryVersion, type Issue, type Locale, type PageSnapshot,
   type PageSummary, type PublishScope, type SelectedTarget, type SiteContext,
 } from './contracts'
 import type { SiteLanguages } from './site-translation'
-import { AccessChanged, bootstrap, readHistory, readSettings, readSite, readSiteLanguages, readSnapshot, resumeCreation, type HistoryTarget, type Identity, type SiteBook } from './reader'
+import { AccessChanged, bootstrap, readHistory, readManagement, readSettings, readSite, readSiteLanguages, readSnapshot, resumeCreation, type HistoryTarget, type Identity, type SiteBook } from './reader'
 import { defaultIntent, planFor, type Intent } from './starter'
-import { requestKey } from './transport'
+import { accessLost, api, requestKey } from './transport'
 import { Dialog, Notice, Viewport, type IssueDestination } from './ui'
 import s from './studio.module.css'
 
-export type BuilderWorkspaceProps = Identity & { assistEnabled?: boolean; startCreate?: boolean }
+export type BuilderWorkspaceProps = Identity & { assistEnabled?: boolean; startCreate?: boolean; startOverview?: boolean }
 type Route =
-  | { kind: 'edit'; focusPath?: string }
+  | { kind: 'edit'; focusPath?: string; position?: WorkPosition }
   | { kind: 'assist'; blockKey?: string }
   | { kind: 'appearance' | 'navigation' | 'settings'; focusPath?: string }
   | { kind: 'preview' }
@@ -45,28 +47,33 @@ type Location = { siteId: string; pageId?: string; locale: Locale; route: Route 
 type Scene =
   | { kind: 'loading' | 'denied' }
   | { kind: 'failed'; retry: () => void }
-  | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[]; directorySites: DirectorySite[] }
+  | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[]; initial?: WorkbenchQuery }
   | { kind: 'wizard'; access: BuilderAccess; seed?: Intent; enterpriseId?: string }
-  | { kind: 'lifecycle'; access: BuilderAccess }
+  | { kind: 'lifecycle'; access: BuilderAccess; addEnterprise?: boolean }
   | { kind: 'example'; access: BuilderAccess }
   | { kind: 'generate'; access: BuilderAccess; mode: Purpose }
   | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
-      snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview }
+      snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview
+      resumeNotice?: string; writer?: ReturnType<typeof workPosition> }
 
 /** Only the server-projected identity is passed through the RSC boundary. The
  * transport is built here, and the session binding never goes into a URL,
  * component key, data attribute, persistent storage or error message. */
 export function BuilderWorkspace(props: BuilderWorkspaceProps) {
-  return <Workspace key={JSON.stringify([props.actorId, props.role, props.assistEnabled, props.startCreate])} {...props} />
+  return <Workspace key={JSON.stringify([props.actorId, props.role, props.assistEnabled, props.startCreate, props.startOverview])} {...props} />
 }
 
-function Workspace({ actorId, role, assistEnabled = false, startCreate = false }: BuilderWorkspaceProps) {
+function Workspace({ actorId, role, assistEnabled = false, startCreate = false, startOverview = false }: BuilderWorkspaceProps) {
   const [reversible, setReversible] = useState<UndoRecord>()
   const [screen, setScreen] = useState<Scene>({ kind: 'loading' })
   const root = useRef<HTMLDivElement>(null)
   const generation = useRef<AbortController | undefined>(undefined)
   const activeScope = useRef<string | undefined>(undefined)
   const journal = useRef<PublicationJournal | undefined>(undefined)
+  const returnTo = useRef<WorkbenchQuery | undefined>(undefined)
+  const selectedSite = useRef<string | undefined>(undefined)
+  const cursor = useRef<ReturnType<typeof workPosition> | undefined>(undefined)
+  const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const moveFocus = useRef(false)
   const load = useCallback(() => {
     generation.current?.abort()
@@ -77,6 +84,11 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
   }, [])
   const deny = useCallback(() => {
     generation.current?.abort()
+    clearTimeout(expiry.current)
+    cursor.current?.close()
+    cursor.current = undefined
+    returnTo.current = undefined
+    selectedSite.current = undefined
     activeScope.current = undefined
     journal.current?.close()
     journal.current = undefined
@@ -85,12 +97,23 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
     setReversible(undefined)
     setScreen({ kind: 'denied' })
   }, [])
-  const home = useCallback(async function refresh(created?: CreationReceipt | 'lifecycle' | 'wizard') {
+  const finishPosition = useCallback(async () => {
+    const previous = cursor.current
+    if (!previous) return
+    await previous.flush()
+    previous.close()
+    if (cursor.current === previous) cursor.current = undefined
+  }, [])
+  const home = useCallback(async function refresh(created?: CreationReceipt | 'lifecycle' | 'enterprise' | 'wizard') {
     const signal = load()
-    activeScope.current = undefined
     setReversible(undefined)
     try {
-      const start = await bootstrap({ actorId, role }, signal, journal.current)
+      await finishPosition()
+      if (signal.aborted) return
+      activeScope.current = undefined
+      clearTimeout(expiry.current)
+      const requestedAt = Date.now()
+      const start = await bootstrap({ actorId, role }, signal, journal.current, typeof created === 'object' ? created.siteId : undefined)
       if (signal.aborted) {
         if (start.publications !== journal.current) start.publications?.close()
         return
@@ -98,15 +121,31 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
       journal.current = start.publications
       const scopeKey = requestKey()
       activeScope.current = scopeKey
+      if (start.expiresIn != null) {
+        const end = requestedAt + start.expiresIn
+        const expire = () => {
+          if (activeScope.current !== scopeKey) return
+          if (Date.now() >= end) return deny()
+          expiry.current = setTimeout(expire, Math.min(end - Date.now(), 2_147_483_647))
+        }
+        expire()
+        if (signal.aborted) return
+      }
+      const management = start.platform.lifecycle && typeof created === 'string'
+        ? await readManagement(start.request, signal) : undefined
+      if (signal.aborted) return
       const access: BuilderAccess = {
         request: start.request,
         session: {
-          role: start.role, account: start.account, scopeKey, platform: start.platform, management: start.management,
+          role: start.role, account: start.account, scopeKey, platform: start.platform, management,
+          tasks: start.tasks, roleLabel: start.roleLabel, canRecord: start.canRecord,
           requestNamespace: actorId, publications: start.publications, draftRedo: start.draftRedo,
           onAccessLost: () => { if (activeScope.current === scopeKey) deny() },
         },
       }
-      if (created === 'lifecycle' && start.platform.lifecycle) return setScreen({ kind: 'lifecycle', access })
+      if ((created === 'lifecycle' || created === 'enterprise') && management) {
+        return setScreen({ kind: 'lifecycle', access, addEnterprise: created === 'enterprise' })
+      }
       if (created === 'wizard' && start.platform.create) return setScreen({ kind: 'wizard', access })
       if (typeof created === 'object') {
         // Founding a site changes the actor's grants inside the transaction.
@@ -114,13 +153,13 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
         if (!start.sites.some(site => site.id === created.siteId && site.permissions.edit)) return deny()
         return open(access, { siteId: created.siteId, pageId: created.pageIds.home, locale: 'zh', route: { kind: 'edit' } })
       }
-      setScreen({ kind: 'dashboard', access, sites: start.sites, directorySites: start.directorySites })
+      setScreen({ kind: 'dashboard', access, sites: start.sites, initial: returnTo.current })
     } catch (error) {
       if (signal.aborted) return
       if (error instanceof AccessChanged) deny()
       else setScreen({ kind: 'failed', retry: () => void refresh(created) })
     }
-  }, [actorId, role, load, deny])
+  }, [actorId, role, load, deny, finishPosition])
   useEffect(() => {
     function onLogout(event: Event) {
       const node = event.target
@@ -140,13 +179,38 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
       document.removeEventListener('submit', onLogout, true)
       window.removeEventListener('pageshow', onRestore)
       generation.current?.abort(); activeScope.current = undefined
+      clearTimeout(expiry.current)
+      cursor.current?.close(); cursor.current = undefined
       journal.current?.close(); journal.current = undefined
     }
   }, [home, deny, startCreate])
+  const currentAccess = 'access' in screen ? screen.access : undefined
+  useEffect(() => {
+    if (!currentAccess) return
+    let pending: AbortController | undefined
+    function check() {
+      if (!currentAccess || document.hidden) return
+      pending?.abort()
+      const read = new AbortController()
+      pending = read
+      void currentAccess.request({ method: 'GET', path: api + '/workbench' }, read.signal).then(reply => {
+        if (!read.signal.aborted && accessLost(reply.status)) currentAccess.session.onAccessLost()
+      }).catch(() => { /* A transient network failure must not discard an open draft. */ })
+    }
+    const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('qianyu-account-access')
+    if (channel) channel.onmessage = check
+    window.addEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      pending?.abort()
+      channel?.close()
+      window.removeEventListener('focus', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [currentAccess])
   useLayoutEffect(() => {
     if (screen.kind === 'loading') return
-    // On first disclosure, retain focus on its trigger. On subsequent route
-    // changes, don't steal focus from a field-level issue or a native dialog.
+    // Preserve focus on field-level issues and native dialogs.
     if (moveFocus.current && !root.current?.contains(document.activeElement)) root.current?.focus()
     moveFocus.current = true
   }, [screen])
@@ -156,6 +220,8 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
     const { siteId, pageId, locale, route } = location
     const signal = load()
     try {
+      await finishPosition()
+      if (signal.aborted) return
       const book = await readSite(access.request, siteId, locale, signal)
       if (signal.aborted) return
       const { site, pages } = book
@@ -177,6 +243,22 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
         if (snapshot === 'denied') return deny()
         if (snapshot.revision !== current.revision) throw new Error('Changed during read')
         scene.snapshot = snapshot
+        if (route.kind === 'edit' && route.position) {
+          const { position } = route
+          if (position.pageId !== current.id || position.locale !== locale || !current.permissions?.edit) return deny()
+          if (position.blockKey) {
+            if (snapshot.fields.layout.some(block => block.blockKey === position.blockKey)) {
+              scene.location = { ...location, route: { kind: 'edit', focusPath: '/blocks/' + position.blockKey + '/title' } }
+            } else scene.resumeNotice = '上次编辑的区块已移除或当前无法编辑，已回到原页面。'
+          }
+          if (!scene.resumeNotice && position.revision !== snapshot.revision) {
+            scene.resumeNotice = '上次编辑的是 v' + position.revision + '，已打开当前版本 v' + snapshot.revision + '。'
+          }
+        }
+        if (route.kind === 'edit' && current.permissions?.edit && snapshot.positionVersion !== undefined) {
+          scene.writer = workPosition(access, snapshot)
+          cursor.current = scene.writer
+        }
         if (route.kind === 'assist' && locale === 'en') {
           const original = await readSnapshot(access.request)({ siteId, pageId: current.id, locale: 'zh' }, signal)
           if (signal.aborted) return
@@ -197,7 +279,10 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
         scene.location = { ...location, route: { kind: 'history', filter: target } }
         scene.versions = await readHistory(access.request, siteId, target, signal)
       }
-      if (!signal.aborted) setScreen(scene)
+      if (!signal.aborted) {
+        selectedSite.current = siteId
+        setScreen(scene)
+      }
     } catch (error) {
       if (signal.aborted) return
       if (error instanceof AccessChanged) deny()
@@ -216,6 +301,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
     if (screen.kind === 'denied' || !('access' in screen)) return <div className={s.studio}><div className={s.panel}>
       <Notice tone="warning">账号或可管理范围发生变化。已关闭编辑，请重新核对登录状态。</Notice>
       <button type="button" onClick={() => void home()}>重新读取授权站点</button>
+      <a href="/admin/login">重新登录</a>
     </div></div>
     const { access } = screen
     const wizard = () => setScreen({ kind: 'wizard', access })
@@ -230,33 +316,33 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
       renderBlock: (input: Parameters<typeof BlockPreview>[0]) => <BlockPreview {...input} />,
       created: (result: CreationReceipt) => void home(result),
     }
-    if (screen.kind === 'lifecycle') return <LifecycleCenter {...access} onBack={dashboard}
+    if (screen.kind === 'lifecycle') return <LifecycleCenter {...access} onBack={dashboard} addEnterprise={screen.addEnterprise}
       onRefresh={() => void home('lifecycle')}
       onCreate={create ? enterpriseId => setScreen({ kind: 'wizard', access, enterpriseId }) : undefined} />
-    if (screen.kind === 'dashboard') return <BuilderDashboard session={access.session} state="ready" sites={screen.sites}
-      onManage={access.session.platform?.lifecycle ? () => setScreen({ kind: 'lifecycle', access }) : undefined}
-      directorySites={screen.directorySites} directoryRequest={access.session.platform?.directory ? access.request : undefined}
+    if (screen.kind === 'dashboard') return <BuilderDashboard {...access} initial={screen.initial}
+      startOverview={startOverview} selectedId={selectedSite.current}
+      remember={query => { returnTo.current = query }}
+      onManage={access.session.platform?.lifecycle ? add => void home(add ? 'enterprise' : 'lifecycle') : undefined}
       tools={access.session.platform?.assistant && <AssistantPolicy enabled={assistEnabled} />}
-      receipts={<PublicationInbox {...access} sites={screen.sites} refresh={dashboard}
+      receipts={!!access.session.publications?.list().length && <PublicationInbox {...access} sites={screen.sites} refresh={dashboard}
         open={entry => launch(entry.siteId, { kind: 'publish', scope: entry.scope },
           entry.scope === 'page' ? entry.objects[0].id : undefined)} />}
-      onRetry={dashboard} onCreate={create ? wizard : undefined}
+      onCreate={create ? () => void home('wizard') : undefined}
       onExample={create ? () => setScreen({ kind: 'example', access }) : undefined}
-      onOpen={(siteId, action) => {
-        if (action === 'images') return launch(siteId,{kind:'images'},undefined,screen.sites.find(s => s.id === siteId)?.readLocale)
-        if (action === 'preview') launch(siteId, { kind: 'preview' }, undefined, screen.sites.find(s => s.id === siteId)?.previewLocale)
-        else if (action === 'appearance' || action === 'navigation' || action === 'settings') launch(siteId, { kind: action })
-        else if (action === 'publishAppearance') launch(siteId, { kind: 'publish', scope: 'appearance' })
-        else launch(siteId, { kind: 'edit' }, undefined, screen.sites.find(s => s.id === siteId)?.readLocale)
-      }}
-      onHistory={id => launch(id, { kind: 'history' })} />
+      onOpen={(siteId, action, locale, position) => {
+        if (action === 'edit') return launch(siteId, { kind: 'edit', position }, position?.pageId, locale)
+        if (action === 'page' || action === 'first' || action === 'publishAppearance') {
+          return launch(siteId, { kind: 'publish', scope: action === 'publishAppearance' ? 'appearance' : action }, position?.pageId)
+        }
+        launch(siteId, { kind: action }, undefined, locale)
+      }} />
     if (screen.kind === 'example') {
       const plan = planFor({ ...defaultIntent, name: '示例网站', slug: 'example', starter: 'services' })
       return <div className={s.studio}><Dialog title="项目服务网站示例" size="wide" close={dashboard}>
         <Notice>只展示页面结构，不会创建网站或将示例内容写入草稿。</Notice>
         <Viewport width={1280} actual={false} label="首页示例"><SitePlanPreview plan={plan} /></Viewport>
         <div className={s.row}><button type="button" onClick={dashboard}>返回</button>
-          <button type="button" className={s.primary} onClick={wizard}>创建我的网站</button></div>
+          <button type="button" className={s.primary} onClick={() => void home('wizard')}>创建我的网站</button></div>
       </Dialog></div>
     }
     if (screen.kind === 'wizard') return <CreateSiteWizard {...access} seed={screen.seed} onExit={dashboard}
@@ -385,6 +471,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
         ? () => enter({ kind: 'publish', scope: 'appearance' }) : undefined}
       onRestoreAppearance={site.permissions.restoreAppearance ? () => history({ scope: 'appearance', objectId: site.id }) : undefined} />
     if (route.kind === 'edit' && snapshot) return <PageStudio {...access} page={snapshot} site={site} pages={pages}
+      rememberPosition={screen.writer?.remember} resumeNotice={screen.resumeNotice}
       readLatest={readSnapshot(access.request)} onNavigate={navigate} focusPath={route.focusPath} imagePickerEnabled
       appearanceEnabled={!!book.appearance} navigationEnabled={!!book.navigation || site.locales.includes('en')} assistEnabled={assistEnabled}
       renderBlock={input => <BlockPreview {...input} />}

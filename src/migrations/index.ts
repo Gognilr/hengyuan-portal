@@ -8,6 +8,7 @@ import * as accountAccess from './20261226_121900_qy06_account_access';
 import * as siteOwnership from './20261226_124400_qy07_site_ownership';
 import * as sitePreferences from './20261226_130300_qy08_site_preferences';
 import * as siteImages from './20261226_134000_qy10_site_images';
+import * as workbench from './20261226_141500_qy12_workbench';
 
 export const migrations = [
   {
@@ -39,4 +40,5 @@ export const migrations = [
   { up: siteOwnership.up, down: siteOwnership.down, name: '20261226_124400_qy07_site_ownership' },
   { up: sitePreferences.up, down: sitePreferences.down, name: '20261226_130300_qy08_site_preferences' },
   { up: siteImages.up, down: siteImages.down, name: '20261226_134000_qy10_site_images' },
+  { up: workbench.up, down: workbench.down, name: '20261226_141500_qy12_workbench' },
 ];

@@ -15,7 +15,7 @@ export const requestKey = () => Array.from(crypto.getRandomValues(new Uint8Array
 /** Optional browser adapter. The host explicitly opts in; no request on import. */
 export function makeTransport(binding?: { sessionScope: string; actorId: string; role: string }): BuilderTransport {
   return async ({ method, path, body }, signal) => {
-  if (!binding && (path !== api + '/sites' || method !== 'GET')) throw new Error('Session required')
+  if (!binding && (method !== 'GET' || ![api + '/sites', api + '/workbench'].includes(path))) throw new Error('Session required')
   if (!path.startsWith(api + '/') || !/^[/a-zA-Z0-9_-]+$/.test(path)) throw new Error('Unsupported builder path')
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData
   const response = await fetch(path, {

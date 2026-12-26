@@ -6,6 +6,7 @@ import { studioPlatform, studioSites } from '../site/context'
 import { runAssistCommand } from './offline/assist-command'
 import { permission, replay, write, type LockScope, type Mutation } from './request'
 import { readStudio } from './reader'
+import { workbenchCommand } from './workbench-command'
 import { writeImage } from './image-command'
 import { mediaPickerPage, readSiteImages } from './media-picker'
 import { projectPageImages, retainRemovedPositions } from './page-images'
@@ -36,13 +37,13 @@ import {
   type Obj, type Reply,
 } from './command-utils'
 
-async function currentActor(req: PayloadRequest) {
+async function currentActor(req: PayloadRequest, workbench: boolean) {
   if (!req.user || req.user.collection !== 'users') fail('LOGIN')
   const sid = '_sid' in req.user ? req.user._sid : undefined
   if (typeof sid !== 'string' || !sid) fail('LOGIN')
   const actor = await currentAccount(req)
   if (!actor || actor.id !== req.user.id || actor._sid !== sid) fail('LOGIN')
-  if (!Object.values(studioPlatform(actor)).some(Boolean) && !studioSites(actor).length) fail('DENIED')
+  if (!workbench && !Object.values(studioPlatform(actor)).some(Boolean) && !studioSites(actor).length) fail('DENIED')
   req.user = actor
   const binding = () => builderSessionScope(req.payload.secret, actor, sid)
   return { binding, sessionScope: binding() }
@@ -137,6 +138,7 @@ async function changeDraft(
 
 async function dispatch(req: PayloadRequest, method: string, parts: string[], input: unknown): Promise<Reply> {
   const [resource, objectId, action] = parts
+  if (resource === 'workbench') return { status: 200, body: await workbenchCommand(req, method, parts, input) }
   const post = method === 'POST'
   if (method === 'GET' && parts.length === 2 && resource === 'requests') {
     const row = await readRequest(req, { actorId: req.user!.id, requestId: key(objectId) })
@@ -279,8 +281,9 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
   clientScope: string | null,
 ) {
   return withBuilderTransaction(req, async tx => {
-    const { sessionScope, binding } = await currentActor(tx)
-    const bootstrap = method === 'GET' && parts.length === 1 && parts[0] === 'sites'
+    const workbench = parts[0] === 'workbench'
+    const { sessionScope, binding } = await currentActor(tx, workbench)
+    const bootstrap = method === 'GET' && parts.length === 1 && (workbench || parts[0] === 'sites')
     if (!sessionMatches(sessionScope, clientScope, bootstrap)) fail('DENIED')
     if (tx.signal?.aborted) fail('RETRY_LATER')
     const { status, body } = await dispatch(tx, method, parts, input)

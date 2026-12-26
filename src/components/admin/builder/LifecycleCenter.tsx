@@ -10,6 +10,7 @@ import s from './studio.module.css'
 import q from './provision.module.css'
 
 type Props = BuilderAccess & {
+  addEnterprise?: boolean
   onBack: () => void
   onRefresh: () => void
   onCreate?: (enterpriseId?: string) => void
@@ -27,7 +28,7 @@ export function LifecycleCenter(props: Props) {
   const [enterprise, setEnterprise] = useState('')
   const [state, setState] = useState('')
   const [page, setPage] = useState(1)
-  const [change, setChange] = useState<Change>()
+  const [change, setChange] = useState<Change | undefined>(props.addEnterprise ? { action: 'enterprise' } : undefined)
   if (!session.platform?.lifecycle || !session.management) return <NoAccess />
   const { enterprises, managedSites } = session.management
   const labels = new Map(enterprises.map(row => [row.id, enterpriseLabel(row)]))

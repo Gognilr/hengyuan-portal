@@ -41,6 +41,8 @@ export type StudioProps = BuilderAccess & {
   appearanceEnabled?: boolean
   assistEnabled?: boolean
   focusPath?: string
+  resumeNotice?: string
+  rememberPosition?: (revision: number, blockKey?: string) => Promise<boolean>
 }
 const statuses = {
   clean: '已保存', dirty: '待保存', saving: '保存中…', retry: '待重试', rejected: '保存未完成',
@@ -90,6 +92,7 @@ function Editor(props: StudioProps) {
   const [merge, setMerge] = useState(false)
   const [review, setReview] = useState(false)
   const [announce, setAnnounce] = useState('')
+  const [positionWarning, setPositionWarning] = useState(false)
   const [focus, setFocus] = useState<string>()
   const root = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
@@ -113,6 +116,15 @@ function Editor(props: StudioProps) {
     return () => { intent.current = undefined; deactivate() }
   }, [queue])
   useLeaveWarning(pending)
+  useEffect(() => {
+    const remember = props.rememberPosition
+    if (!remember || !editable || phase !== 'clean') return
+    let current = true
+    const timer = setTimeout(() => {
+      void remember(base.revision, selection).then(saved => { if (current) setPositionWarning(!saved) })
+    }, 450)
+    return () => { current = false; clearTimeout(timer) }
+  }, [props.rememberPosition, editable, phase, base.revision, selection])
   useEffect(() => { if (locked) { setPicker(false); setNewImage(undefined) } }, [locked])
   useLayoutEffect(() => {
     const el = root.current
@@ -153,6 +165,11 @@ function Editor(props: StudioProps) {
     const block = part && (part[1] === 'blocks' ? fields.layout.find(b => b.blockKey === part[2])
       : fields.layout[Number(part[2])])
     queue.select(block ? block.blockKey : undefined)
+    if (block) {
+      const nodes = canvas.current?.querySelectorAll<HTMLElement>('[data-block-key]')
+      Array.from(nodes ?? []).find(node => node.dataset.blockKey === block.blockKey)
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
     if (block && part?.[3]) setImageFocus({blockKey:block.blockKey,field:part[3]})
     if (root.current && root.current.clientWidth <= 1100) setDrawer('properties')
     setFocus(part?.[3] || path.slice(1) || 'title')
@@ -245,6 +262,11 @@ function Editor(props: StudioProps) {
     if (!edit({ ...fields, layout }, key)) return
     setFocus('title')
   }
+  function leave(destination: Destination) {
+    const saved = queue.current()
+    if (editable && saved.phase === 'clean') void props.rememberPosition?.(saved.base.revision, saved.selection)
+    onNavigate(destination)
+  }
   function navigate(destination: Destination) {
     if (intent.current || queue.current().phase === 'denied') return
     if (queue.current().phase !== 'clean') {
@@ -252,14 +274,14 @@ function Editor(props: StudioProps) {
       intent.current = destination
       setDrawer(undefined)
       setLeaving(destination)
-    } else onNavigate(destination)
+    } else leave(destination)
   }
   function stay() { intent.current = undefined; setLeaving(undefined); queue.pause(false) }
   function depart(target: Destination) {
     if (intent.current !== target) return
     intent.current = undefined
     setLeaving(undefined)
-    onNavigate(target)
+    leave(target)
   }
   async function saveAndLeave() {
     if (!leaving) return
@@ -444,6 +466,8 @@ function Editor(props: StudioProps) {
     </header>
     <div className={s.statusArea} aria-live="polite">
       <span className={s.sr}>{announce}</span>
+      {props.resumeNotice && <Notice>{props.resumeNotice}</Notice>}
+      {positionWarning && <Notice tone="warning">未能同步上次编辑位置，草稿保存状态请看顶栏。</Notice>}
       {placement && <Notice tone="warning">{placement}</Notice>}
       {state.message && <Notice tone={locked || phase === 'rejected' ? 'danger' : 'warning'}>
         {state.message}{phase === 'conflict' && <button type="button" onClick={async () => {

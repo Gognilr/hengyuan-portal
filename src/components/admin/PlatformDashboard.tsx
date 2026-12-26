@@ -4,7 +4,10 @@ import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
 import { AccountAccess } from './AccountAccess'
 import {ClaimInquiry} from './ClaimInquiry'
 import {pendingLink,pendingWork} from './pendingInquiries'
-import { BuilderEntry } from './BuilderEntry'
+import { themeLabel } from '../../lib/builder/workbench-contract'
+import { THEMES, type ThemeKey } from '../../lib/themes'
+import { moduleEnabled } from '../../access/publicSite'
+import { isLegacySite } from '../../lib/builder/legacy'
 import { BuilderWorkspace } from './builder/BuilderWorkspace'
 import { getBuilderAccess } from './builderAccess'
 import { currentAccount, type Actor } from '../../access/current'
@@ -19,30 +22,6 @@ interface DashboardProps {
   searchParams?: Record<string, string | string[] | undefined>
 }
 
-const THEME_META: Record<
-  string,
-  { label: string; accent: string; bg: string; text: string }
-> = {
-  'industrial-blue-dark': {
-    label: '极夜工业蓝黑',
-    accent: '#0052D9',
-    bg: '#080D17',
-    text: '#E2E8F0',
-  },
-  'enterprise-navy': {
-    label: '深海集团蓝金',
-    accent: '#B8893A',
-    bg: '#0B2D5B',
-    text: '#F8FAFC',
-  },
-  'modern-chemical': {
-    label: '洁净银白钴蓝',
-    accent: '#1D4ED8',
-    bg: '#1E3A8A',
-    text: '#F8FAFC',
-  },
-}
-
 const CATEGORY_LABELS: Record<string, { label: string; color: string; bg: string }> = {
   inquiry: { label: '商务询价', color: '#0052D9', bg: 'rgba(0, 82, 217, 0.1)' },
   complaint: { label: '合规投诉', color: '#B45309', bg: 'rgba(217, 119, 6, 0.12)' },
@@ -54,12 +33,6 @@ const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   processing: { label: '跟进中', color: '#0052D9' },
   resolved: { label: '已办结', color: '#334155' },
   archived: { label: '已归档', color: '#64748B' },
-}
-
-function NoStudioSite() {
-  return <section className="hy-section-block" aria-label="网站工作室">
-    <p>目前没有可编辑的网站。请联系平台管理员分配权限。</p>
-  </section>
 }
 
 async function dashboardRequest(payload: Payload, expected: TenantUser) {
@@ -105,25 +78,42 @@ export async function PlatformDashboard(props: DashboardProps) {
   const user = await currentAccount(req)
   if (!user) return null
   const grants = accountPolicy(user).grants.filter(grant => active(grant))
-  const allowedSiteIds = siteIds(user)
   const canCreateSite = hasPlatform(user, 'site.create')
-  const studioAccess = getBuilderAccess(payload, user)
-  const scoped = { overrideAccess: false, user, depth: 0, disableErrors: true } as const
-  const sites = allowedSiteIds.length ? (await payload.find({
-    ...scoped, collection: 'sites', where: { id: { in: allowedSiteIds } }, locale: 'zh',
-    sort: 'createdAt', limit: 0, pagination: false,
-    select: { name: true, shortName: true, theme: true, brandPrimary: true, logoMonogram: true,
-      domain: true, slug: true, enabledModules: true },
-  })).docs : []
+  const builderAccess = await getBuilderAccess(payload, user)
   const selected = props.searchParams?.inboxSite
+  const workspace = builderAccess?.kind === 'ready'
+  if (workspace && props.searchParams?.native !== '1' && selected === undefined) {
+    return <div className="qy-workspace" id="website-studio">
+      <BuilderWorkspace actorId={builderAccess.actorId} role={builderAccess.role}
+        startOverview={props.searchParams?.overview === '1'}
+        startCreate={canCreateSite && props.searchParams?.newSite === '1'}
+        assistEnabled={process.env.PORTAL_OFFLINE_ASSIST === '1'} />
+    </div>
+  }
+  const allowedSiteIds = siteIds(user).filter(id => selected === undefined || String(id) === selected)
+  const scoped = { overrideAccess: false, user, depth: 0, disableErrors: true } as const
+  const siteIndex = allowedSiteIds.length ? await payload.find({
+    ...scoped, collection: 'sites', where: { id: { in: allowedSiteIds } }, locale: 'zh',
+    sort: 'id', limit: 0, pagination: false,
+    select: { name: true, shortName: true, theme: true, brandPrimary: true, logoMonogram: true,
+      domain: true, slug: true, enabledModules: true, designVersion: true, _status: true, siteStatus: true },
+  }) : null
+  const sites = siteIndex?.docs ?? []
+  const siteTotal = siteIndex?.totalDocs ?? 0
+  const requested = Number(props.searchParams?.sitePage)
+  const last = Math.max(1, Math.ceil(siteTotal / 12))
+  const page = Number.isSafeInteger(requested) && requested > 0 ? Math.min(requested, last) : 1
+  const visibleSites = sites.slice((page - 1) * 12, page * 12)
   const inboxSite = selected === undefined && sites.length === 1 ? sites[0]
     : sites.find(site => String(site.id) === selected)
   const siteId = inboxSite?.id
-  const hasSupplier = siteId != null && hasAction(user, 'receive', siteId, 'supplier')
-  const readable = (resource: string) => scopes(user, 'read', resource).some(s => !s.locale || s.locale === 'zh')
-  const content = { ...scoped, where: { site: { in: allowedSiteIds } }, limit: 0, pagination: false } as const
+  const hasSupplier = siteId != null && moduleEnabled(inboxSite, 'suppliers') && hasAction(user, 'receive', siteId, 'supplier')
+  const visibleIds = new Set(sites.map(s => s.id))
+  const readable = (resource: string) => scopes(user, 'read', resource)
+    .some(s => visibleIds.has(s.site) && (!s.locale || s.locale === 'zh'))
+  const content = { ...scoped, where: { site: { in: sites.map(s => s.id) } }, limit: 0, pagination: false } as const
   const summary = { site: true, _status: true } as const
-  const [pagesRes, productsRes, postsRes, pricesRes, certsRes, suppliers, pending, builderAccess] = await Promise.all([
+  const [pagesRes, productsRes, postsRes, pricesRes, certsRes, suppliers, pending] = await Promise.all([
     readable('pages') ? payload.find({ ...content, collection: 'pages', select: summary }) : null,
     readable('products') ? payload.find({ ...content, collection: 'products', select: summary }) : null,
     readable('posts') ? payload.find({ ...content, collection: 'posts', select: summary }) : null,
@@ -136,7 +126,6 @@ export async function PlatformDashboard(props: DashboardProps) {
       } }),
     ]) : null,
     pendingWork(payload, user, siteId),
-    studioAccess,
   ])
   const fresh = await currentAccount(req)
   if (!fresh || policyVersion(fresh) !== policyVersion(user) || grants.some(grant => !active(grant))) return null
@@ -147,12 +136,6 @@ export async function PlatformDashboard(props: DashboardProps) {
   const certificates = certsRes?.docs ?? []
   const inquiries = pending.latest
   const canReadLeads = pending.total != null
-  const openWizard = canCreateSite && props.searchParams?.newSite === '1'
-  const workspace = builderAccess?.kind === 'ready' && (
-    <BuilderWorkspace actorId={builderAccess.actorId} role={builderAccess.role}
-      startCreate={openWizard} assistEnabled={process.env.PORTAL_OFFLINE_ASSIST === '1'} />
-  )
-
   const now = Date.now()
   const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000
   const expiringOrExpiredCerts = certificates.filter(
@@ -168,7 +151,16 @@ export async function PlatformDashboard(props: DashboardProps) {
     products.filter((d) => d._status === 'draft').length +
     posts.filter((d) => d._status === 'draft').length
 
-  const resolveSiteId = (rel: number | { id: number }) => typeof rel === 'object' ? rel.id : rel
+  function countsBySite(rows: { site?: number | { id: number } | null }[]) {
+    const counts = new Map<number, number>()
+    for (const row of rows) {
+      const id = typeof row.site === 'number' ? row.site : row.site?.id
+      if (id && visibleIds.has(id)) counts.set(id, (counts.get(id) ?? 0) + 1)
+    }
+    return counts
+  }
+  const pagesBySite = countsBySite(pages)
+  const productsBySite = countsBySite(products)
 
   return (
     <div className="hy-dashboard">
@@ -189,15 +181,16 @@ export async function PlatformDashboard(props: DashboardProps) {
         </div>
 
         <div className="hy-dash-actions">
+          {workspace && <a className="hy-btn hy-btn-outline" href="/admin?overview=1">返回千屿工作室</a>}
           {canCreateSite && (workspace || process.env.PORTAL_BUILDER_V1 !== '1') && (
             <a href={workspace ? '/admin?newSite=1#website-studio' : '/admin/collections/sites/create'} className="hy-btn hy-btn-primary">
               {workspace && !sites.length ? '创建第一个网站' : '新建网站'}
             </a>
           )}
-          {sites.some(site => can(user, 'edit', site.id, 'pages')) && <a href="/admin/collections/pages/create" className="hy-btn hy-btn-outline">
+          {sites.some(site => (!workspace || isLegacySite(site)) && can(user, 'edit', site.id, 'pages')) && <a href="/admin/collections/pages/create" className="hy-btn hy-btn-outline">
             + 新建页面
           </a>}
-          {sites.some(site => can(user, 'edit', site.id, 'posts')) && <a href="/admin/collections/posts/create" className="hy-btn hy-btn-outline">
+          {sites.some(site => (moduleEnabled(site, 'news') || moduleEnabled(site, 'procurement')) && can(user, 'edit', site.id, 'posts')) && <a href="/admin/collections/posts/create" className="hy-btn hy-btn-outline">
             + 新建新闻/招采
           </a>}
           <a href="/" target="_blank" rel="noreferrer" className="hy-btn hy-btn-ghost">
@@ -206,19 +199,12 @@ export async function PlatformDashboard(props: DashboardProps) {
         </div>
       </div>
 
-      {workspace && (openWizard || canCreateSite && !sites.length) &&
-        <div id="website-studio">{workspace}</div>}
-      <AccountAccess />
-      {builderAccess?.kind === 'unassigned' && <NoStudioSite />}
-      {builderAccess?.kind === 'ready' && !openWizard && (!canCreateSite || sites.length > 0) &&
-        <BuilderEntry key={builderAccess.actorId + ':' + builderAccess.role}>
-        {workspace}
-      </BuilderEntry>}
+      <div id="account-access"><AccountAccess /></div>
 
       {sites.length > 0 && <div className="hy-kpi-grid">
         <div className="hy-kpi-card">
           <div className="hy-kpi-label">已托管公司官网</div>
-          <div className="hy-kpi-value">{sites.length}</div>
+          <div className="hy-kpi-value">{siteTotal}</div>
           <div className="hy-kpi-meta">在授权范围内管理公司、双语内容与发布状态</div>
         </div>
         {(pagesRes || productsRes || postsRes) && <div className="hy-kpi-card">
@@ -227,8 +213,8 @@ export async function PlatformDashboard(props: DashboardProps) {
             {draftCount}
           </div>
           <div className="hy-kpi-meta">
-            {[pagesRes && '总页面 ' + pages.length, productsRes && '产品 ' + products.length,
-              postsRes && '资讯公告 ' + posts.length].filter(Boolean).join(' · ')}
+            {[pagesRes && '总页面 ' + pagesRes.totalDocs, productsRes && '产品 ' + productsRes.totalDocs,
+              postsRes && '资讯公告 ' + postsRes.totalDocs].filter(Boolean).join(' · ')}
           </div>
         </div>}
         {canReadLeads && <div className="hy-kpi-card">
@@ -242,9 +228,9 @@ export async function PlatformDashboard(props: DashboardProps) {
           </div>
         </div>}
         {(productsRes || pricesRes) && <div className="hy-kpi-card">
-          <div className="hy-kpi-label">在售产品 / 当期有效报价</div>
+          <div className="hy-kpi-label">产品总数 / 当期有效报价</div>
           <div className="hy-kpi-value">
-            {productsRes ? products.length : '—'}
+            {productsRes ? productsRes.totalDocs : '—'}
             <span className="hy-kpi-sep">/</span>
             {pricesRes ? activePricesCount : '—'}
           </div>
@@ -275,7 +261,9 @@ export async function PlatformDashboard(props: DashboardProps) {
           <div>
             <h2 className="hy-section-title">下属公司官网矩阵</h2>
             <p className="hy-section-desc">
-              打开公司官网，查看当前站点的页面、产品及授权待办。
+              共 {siteTotal} 个网站 · 第 {page} / {last} 页
+              {page > 1 && <a href={'/admin?native=1&sitePage=' + (page - 1)}>　上一页</a>}
+              {page < last && <a href={'/admin?native=1&sitePage=' + (page + 1)}>　下一页</a>}
             </p>
           </div>
           {hasAction(user, 'configure', undefined, 'sites') && <a href="/admin/collections/sites" className="hy-link-more">
@@ -284,24 +272,23 @@ export async function PlatformDashboard(props: DashboardProps) {
         </div>
 
         <div className="hy-sites-grid">
-          {sites.map((site) => {
-            const themeInfo = THEME_META[site.theme] || THEME_META['industrial-blue-dark']
-            const sitePages = pages.filter((p) => resolveSiteId(p.site) === site.id).length
-            const siteProducts = products.filter((p) => resolveSiteId(p.site) === site.id).length
+          {visibleSites.map((site) => {
+            const themeInfo = Object.hasOwn(THEMES, site.theme) ? THEMES[site.theme as ThemeKey] : undefined
+            const sitePages = pagesBySite.get(site.id) ?? 0
+            const siteProducts = productsBySite.get(site.id) ?? 0
             const visible = (resource: string) => scopes(user, 'read', resource).some(s => s.site === site.id && (!s.locale || s.locale === 'zh'))
             const receives = (queue: string) => hasAction(user, 'receive', site.id, queue)
             const summaryAvailable = ordinaryQueues.some(receives) || receives('supplier')
 
-            const mods = site.enabledModules || {}
             const activeMods = [
-              mods.products !== false && '产品矩阵',
-              mods.prices !== false && '参考报价',
-              mods.downloads !== false && '下载中心',
-              mods.certificates !== false && '资质专利库',
-              mods.suppliers !== false && '阳光供应链',
-              mods.selfService !== false && '自助查询/FAQ',
-              mods.customForms !== false && '零代码表单',
-              mods.investorRelations === true && '投资者关系',
+              moduleEnabled(site, 'products') && '产品矩阵',
+              moduleEnabled(site, 'prices') && '参考报价',
+              moduleEnabled(site, 'downloads') && '下载中心',
+              moduleEnabled(site, 'certificates') && '资质专利库',
+              moduleEnabled(site, 'suppliers') && '阳光供应链',
+              moduleEnabled(site, 'selfService') && '自助查询/FAQ',
+              moduleEnabled(site, 'customForms') && '零代码表单',
+              moduleEnabled(site, 'investorRelations') && '投资者关系',
             ].filter(Boolean) as string[]
 
             return (
@@ -309,12 +296,12 @@ export async function PlatformDashboard(props: DashboardProps) {
                 <div
                   className="hy-site-banner"
                   style={{
-                    background: `linear-gradient(120deg, ${themeInfo.bg} 0%, ${site.brandPrimary || themeInfo.accent} 100%)`,
+                    background: `linear-gradient(120deg, ${themeInfo?.pageBg ?? (site.theme === 'editorial-gallery' ? '#72291D' : '#334155')} 0%, ${site.brandPrimary || themeInfo?.primary || '#334155'} 100%)`,
                   }}
                 >
                   <div className="hy-site-banner-top">
-                    <span className="hy-site-monogram">{site.logoMonogram || 'HY'}</span>
-                    <span className="hy-theme-badge">{themeInfo.label}</span>
+                    <span className="hy-site-monogram">{site.logoMonogram || site.shortName?.slice(0, 1)}</span>
+                    <span className="hy-theme-badge">{themeLabel(site.theme)}</span>
                   </div>
                   <div className="hy-site-name">{site.name}</div>
                   <div className="hy-site-domain">
@@ -350,21 +337,21 @@ export async function PlatformDashboard(props: DashboardProps) {
                   </div>
 
                   <div className="hy-site-actions">
-                    <a
-                      href={`/sites/${site.slug}`}
+                    {site.siteStatus === 'active' && site._status === 'published' && <a
+                      href={`/sites/${encodeURIComponent(site.slug)}`}
                       target="_blank"
                       rel="noreferrer"
                       className="hy-site-btn hy-site-btn-primary"
                     >
                       打开前台 ↗
-                    </a>
-                    {can(user, 'configure', site.id, 'sites') && <a
+                    </a>}
+                    {(!workspace || isLegacySite(site)) && can(user, 'configure', site.id, 'sites') && <a
                       href={`/admin/collections/sites/${site.id}`}
                       className="hy-site-btn"
                     >
                       换肤与配置
                     </a>}
-                    {hasAction(user, 'edit', site.id, 'pages') && <a
+                    {(!workspace || isLegacySite(site)) && hasAction(user, 'edit', site.id, 'pages') && <a
                       href={`/admin/collections/pages?where[site][equals]=${site.id}`}
                       className="hy-site-btn"
                     >
@@ -385,7 +372,7 @@ export async function PlatformDashboard(props: DashboardProps) {
       </div>}
 
       {/* 最新待处理线索快览 */}
-      {canReadLeads && <div className="hy-section-block">
+      {canReadLeads && <div className="hy-section-block" id="inbox">
         <div className="hy-section-head">
           <div>
             <h2 className="hy-section-title">{inboxSite?.shortName} · 未闭环线索 · 最早待办优先</h2>

@@ -1,0 +1,249 @@
+import { sql } from '@payloadcms/db-sqlite'
+import type { PayloadRequest, Where } from 'payload'
+import { dutyLabels } from '../../access/account-contract'
+import { ordinaryQueues } from '../../access/inbox'
+import { accountPolicy, active, can, hasAction, scopes, siteIds } from '../../access/policy'
+import { moduleEnabled } from '../../access/publicSite'
+import { resolveDesign } from '../design/resolve'
+import { words } from '../design/text'
+import { validSlug } from '../site/routes'
+import { fail, scoped, type Language } from './command-utils'
+import { directoryVisible, isLegacySite } from './legacy'
+import { studioContext } from './reader'
+import { database } from './store'
+import { themeLabel, type WorkbenchPage, type WorkbenchQuery, type WorkbenchSite } from './workbench-contract'
+import { publicDestinations, workbenchCovers } from './workbench-cover'
+import { readMarks } from './workbench-marks'
+
+const siteFields = {
+  name: true, shortName: true, slug: true, domain: true, designVersion: true, theme: true,
+  themeVersion: true, siteStatus: true, _status: true, updatedAt: true, directoryGroup: true,
+  listed: true, enabledModules: true,
+} as const
+
+async function visibleSites(req: PayloadRequest) {
+  const ids = new Set(siteIds(req.user))
+  if (!ids.size) return []
+  const base = { ...scoped(req), collection: 'sites', limit: 0, pagination: false, disableErrors: true } as const
+  // Queue-only grants may see an active public row but not its pending edits.
+  // The collection ACL also excludes paused sites from those grants.
+  const current = await req.payload.find({ ...base, draft: false, where: { id: { in: [...ids] } },
+    select: { ...siteFields, coverImageUrl: true } })
+  const live = current.docs.filter(row => ids.has(row.id))
+  if (!live.length) return []
+  const latest = await req.payload.find({ ...base, draft: true, select: siteFields,
+    where: { id: { in: live.map(row => row.id) } } })
+  const drafts = new Map(latest.docs.filter(row => row._status === 'draft').map(row => [row.id, row]))
+  return live.map(row => {
+    const draft = drafts.get(row.id)
+    const site = draft ?? row
+    const bilingual = moduleEnabled(site, 'bilingual')
+    const name = words(site.name) || words(site.shortName) || words(row.name) || words(row.slug) || '网站 ' + row.id
+    const locales: Language[] = bilingual ? ['zh', 'en'] : ['zh']
+    return { id: row.id, live: row, site, name, locales, draft: site._status === 'draft' }
+  })
+}
+
+type Entry = Awaited<ReturnType<typeof visibleSites>>[number]
+type Enterprise = WorkbenchPage['enterprises'][number]
+
+async function owners(req: PayloadRequest, sites: Entry[]) {
+  const db = await database(req)
+  const rows = await db.all<{ site: string; company: number; name: string }>(sql`
+    SELECT o.site_key AS site, e.id AS company, e.name AS name
+    FROM site_ownerships o JOIN site_enterprises e ON o.enterprise_key = CAST(e.id AS TEXT)
+    WHERE o.site_key IN (${sql.join(sites.map(site => sql`${String(site.id)}`), sql`,`)})
+    ORDER BY e.id`)
+  const bySite = new Map<number, Enterprise>()
+  const companies = new Map<number, Enterprise>()
+  for (const row of rows) {
+    const company = { id: String(row.company), name: row.name }
+    bySite.set(Number(row.site), company)
+    companies.set(row.company, company)
+  }
+  return { bySite, enterprises: [...companies.values()] }
+}
+
+type Resource = 'pages' | 'products' | 'posts'
+type ReadGroup = { whole?: Language; objects: Map<number, Language> }
+type Coverage = Map<number, ReadGroup>
+
+// The builder transaction lets configurators read navigation titles. These
+// are not page grants. Intersect the collection ACL with actual content scopes
+// and assign each object to just one permitted locale for counting.
+function coverage(req: PayloadRequest, entries: Map<number, Entry>, resource: Resource) {
+  const allowed: Coverage = new Map()
+  for (const grant of scopes(req.user, 'read', resource)) {
+    const entry = entries.get(grant.site)
+    const locale = grant.locale ?? 'zh'
+    if (!entry?.locales.includes(locale)) continue
+    const group: ReadGroup = allowed.get(grant.site) ?? { objects: new Map() }
+    if (grant.objectId == null) group.whole = locale
+    else group.objects.set(grant.objectId, locale)
+    allowed.set(grant.site, group)
+  }
+  return allowed
+}
+
+function slices(allowed: Coverage, subset?: Set<number>) {
+  const result: { locale: Language; where: Where }[] = []
+  for (const locale of ['zh', 'en'] as const) {
+    const whole: number[] = []
+    const or: Where[] = []
+    for (const [site, group] of allowed) {
+      if (subset && !subset.has(site)) continue
+      if (group.whole) {
+        if (group.whole === locale) whole.push(site)
+      } else {
+        const ids = [...group.objects].filter(([, lang]) => lang === locale).map(([id]) => id)
+        if (ids.length) or.push({ and: [{ site: { equals: site } }, { id: { in: ids } }] })
+      }
+    }
+    if (whole.length) or.push({ site: { in: whole } })
+    if (or.length) result.push({ locale, where: or.length === 1 ? or[0] : { or } })
+  }
+  return result
+}
+
+async function countContent(req: PayloadRequest, collection: 'pages' | 'products', allowed: Coverage, site?: number) {
+  const parts = slices(allowed, site === undefined ? undefined : new Set([site]))
+  if (!parts.length) return
+  let total = 0
+  for (const { locale, where } of parts) {
+    const result = await req.payload.count({ ...scoped(req, locale), locale, collection, where })
+    total += result.totalDocs
+  }
+  // A removed object grant does not amount to a zero-document site grant.
+  if (total || (site === undefined ? [...allowed.values()].some(group => group.whole) : allowed.get(site)?.whole)) {
+    return total
+  }
+}
+
+async function addDrafts(req: PayloadRequest, collection: Resource, allowed: Coverage,
+  targets: Set<number>, flags: Set<number>) {
+  const remaining = new Set([...targets].filter(id => !flags.has(id)))
+  for (const { locale, where } of slices(allowed, remaining)) {
+    const result = await req.payload.find({ ...scoped(req, locale), collection,
+      draft: true, select: { site: true, _status: true }, limit: 0, pagination: false,
+      where: { and: [where, { _status: { equals: 'draft' } }] } })
+    for (const doc of result.docs) {
+      if (typeof doc.site !== 'number' || !remaining.has(doc.site) || doc._status !== 'draft') continue
+      const group = allowed.get(doc.site)
+      if (group?.whole === locale || group?.objects.get(doc.id) === locale) flags.add(doc.site)
+    }
+  }
+}
+
+function nativeActions(req: PayloadRequest, entry: Entry, hasPages: boolean, hasProducts: boolean, posts: Coverage) {
+  const { live, site, id } = entry
+  const legacy = isLegacySite(live)
+  const receives = (resource: string) => hasAction(req.user, 'receive', id, resource)
+  const native: WorkbenchSite['native'] = {}
+  if (legacy && (hasAction(req.user, 'read', id, 'sites') || can(req.user, 'configure', id, 'sites') ||
+      can(req.user, 'publish', id, 'sites'))) native.site = true
+  if (legacy && hasPages) native.pages = true
+  if (posts.has(id) && (moduleEnabled(site, 'news') || moduleEnabled(site, 'procurement'))) native.posts = true
+  if (native.posts && moduleEnabled(site, 'news') && can(req.user, 'edit', id, 'posts')) native.writePost = true
+  if (hasProducts && moduleEnabled(site, 'products')) native.products = true
+  if (native.products && can(req.user, 'edit', id, 'products')) native.editProduct = true
+  if (hasAction(req.user, 'read', id, 'media') || legacy && hasAction(req.user, 'upload', id, 'media')) native.media = true
+  if (ordinaryQueues.some(queue => receives(queue) &&
+      moduleEnabled(live, queue === 'career' ? 'careers' : 'inquiries'))) native.inbox = true
+  if (receives('supplier') && moduleEnabled(live, 'suppliers')) native.suppliers = true
+  if (receives('form') && moduleEnabled(live, 'customForms')) native.forms = true
+  if (receives('report') && moduleEnabled(live, 'suppliers')) native.reports = true
+  return native
+}
+
+function locale(value?: string): Language | undefined {
+  return value === 'zh' || value === 'en' ? value : undefined
+}
+
+/** The command handler binds the actor, authorization generation and transaction. */
+export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery): Promise<WorkbenchPage> {
+  if (!req.user || req.user.collection !== 'users') fail('LOGIN')
+  const rows = await visibleSites(req)
+  if (!rows.length) return { sites: [], enterprises: [], total: 0, matched: 0, page: 1 }
+  const entries = new Map(rows.map(row => [row.id, row]))
+  const { bySite, enterprises } = await owners(req, rows)
+  const marks = await readMarks(req)
+  const pages = coverage(req, entries, 'pages')
+  const products = coverage(req, entries, 'products')
+  const posts = coverage(req, entries, 'posts')
+  const drafts = new Set(rows.filter(row => row.draft).map(row => row.id))
+  const keyword = query.search.trim().normalize('NFKC').toLowerCase()
+  const candidates = rows.flatMap(entry => {
+    const { id, live, site, name, locales } = entry
+    const owner = bySite.get(id)
+    const mark = marks.get(String(id))
+    if ((query.enterprise && owner?.id !== query.enterprise) || (query.locale && !locales.includes(query.locale)) ||
+        (query.favorite && !mark?.favorite)) return []
+    if (keyword && ![name, site.shortName, owner?.name, live.name, live.shortName, live.domain, '/sites/' + live.slug]
+      .some(text => words(text).normalize('NFKC').toLowerCase().includes(keyword))) return []
+    const position = site.designVersion === 'v1' && mark?.position && locales.includes(mark.position.locale)
+      ? mark.position : undefined
+    const updatedAt = site.updatedAt || live.updatedAt
+    return [{ ...entry, owner, mark, position, updatedAt }]
+  })
+  // A public-state filter needs eligibility before paging. Otherwise resolve
+  // landing pages and originals only for the rows that will leave the server.
+  let destinations = query.state ? await publicDestinations(req, candidates.map(row => row.live)) : new Set<number>()
+  async function includeContentDrafts(ids: Set<number>) {
+    await addDrafts(req, 'pages', pages, ids, drafts)
+    await addDrafts(req, 'products', products, ids, drafts)
+    await addDrafts(req, 'posts', posts, ids, drafts)
+  }
+  const state = (entry: Entry): WorkbenchSite['state'] => entry.live.siteStatus === 'paused'
+    ? 'paused' : destinations.has(entry.id) ? 'active' : 'staging'
+  const eligible = candidates.filter(row => !query.state || state(row) === query.state)
+  if (query.draft) await includeContentDrafts(new Set(eligible.map(row => row.id)))
+  const matches = eligible.filter(row => !query.draft || drafts.has(row.id))
+  matches.sort((a, b) => {
+    if (query.sort === 'name') return a.name.localeCompare(b.name, 'zh-CN') || a.id - b.id
+    if (query.sort === 'recent') {
+      const recent = (b.position?.time ?? '').localeCompare(a.position?.time ?? '')
+      if (recent) return recent
+    }
+    return b.updatedAt.localeCompare(a.updatedAt) || a.id - b.id
+  })
+  const page = Math.min(query.page, Math.max(1, Math.ceil(matches.length / query.size)))
+  const visible = matches.slice((page - 1) * query.size, page * query.size)
+  if (!query.state) destinations = await publicDestinations(req, visible.map(row => row.live))
+  if (!query.draft) await includeContentDrafts(new Set(visible.map(row => row.id)))
+  const covers = await workbenchCovers(req, visible.filter(row => destinations.has(row.id)).map(row => row.live))
+  const sites: WorkbenchSite[] = []
+  const grants = accountPolicy(req.user).grants.filter(g => active(g))
+  for (const entry of visible) {
+    const { id, live, site, name, locales, owner, position, mark, updatedAt } = entry
+    const pageCount = await countContent(req, 'pages', pages, id)
+    const productCount = await countContent(req, 'products', products, id)
+    const studio = resolveDesign(site).kind === 'v1' && validSlug(site.slug) &&
+      (pageCount !== undefined || can(req.user, 'upload', id, 'media') || can(req.user, 'configure', id, 'sites') ||
+        can(req.user, 'publish', id, 'sites') || can(req.user, 'restore', id, 'sites'))
+    const context = studio ? await studioContext(req, { ...site }, { ...live }) : undefined
+    const published = destinations.has(id)
+    const duties = new Set(grants.filter(g => g.site === id).map(g => dutyLabels[g.duty]))
+    sites.push({
+      id: String(id), name, shortName: words(site.shortName) || undefined, slug: words(live.slug),
+      enterpriseId: owner?.id, enterpriseName: owner?.name, themeLabel: themeLabel(site.theme),
+      state: state(entry), published, listed: published && directoryVisible(live), locales, updatedAt,
+      favorite: mark?.favorite ?? false, favoriteVersion: mark?.favoriteVersion ?? 0,
+      position: studio ? position : undefined, cover: covers.get(id), hasDrafts: drafts.has(id),
+      pageCount, productCount,
+      studio, revision: context?.revision, draftListed: context?.draftListed,
+      directoryGroupChange: context?.directoryGroupChange, readLocale: locale(context?.readLocale),
+      previewLocale: locale(context?.previewLocale), permissionLabel: [...duties].join(' · ') || '只读',
+      permissions: context ? {
+        ...context.permissions,
+        first: context.permissions.first && live.siteStatus === 'staging' &&
+          site.siteStatus === 'staging' && live._status !== 'published',
+      } : {
+        edit: false, preview: false, configure: false, publish: false, singlePage: false, history: false,
+        upload: false, copy: false,
+      },
+      native: nativeActions(req, entry, pageCount !== undefined, productCount !== undefined, posts),
+    })
+  }
+  return { sites, enterprises, total: rows.length, matched: matches.length, page,
+    pageCount: await countContent(req, 'pages', pages), productCount: await countContent(req, 'products', products) }
+}

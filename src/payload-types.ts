@@ -94,6 +94,7 @@ export interface Config {
     'site-preferences': SitePreference;
     'site-intents': SiteIntent;
     'image-checks': ImageCheck;
+    'workbench-marks': WorkbenchMark;
     'builder-events': BuilderEvent;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -129,6 +130,7 @@ export interface Config {
     'site-preferences': SitePreferencesSelect<false> | SitePreferencesSelect<true>;
     'site-intents': SiteIntentsSelect<false> | SiteIntentsSelect<true>;
     'image-checks': ImageChecksSelect<false> | ImageChecksSelect<true>;
+    'workbench-marks': WorkbenchMarksSelect<false> | WorkbenchMarksSelect<true>;
     'builder-events': BuilderEventsSelect<false> | BuilderEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -2625,4 +2627,17 @@ export interface ImageChecksSelect<T extends boolean = true> {
   actorId?: T;
   siteId?: T;
   checkedAt?: T;
+}
+export interface WorkbenchMark {
+  id: number;
+  markKey: string;
+  actorId: string;
+  siteId: string;
+  value: string;
+  changedAt: string;
+  requestId: string;
+  version: number;
+}
+export type WorkbenchMarksSelect<T extends boolean = true> = {
+  [K in Exclude<keyof WorkbenchMark, 'id'>]?: T;
 }

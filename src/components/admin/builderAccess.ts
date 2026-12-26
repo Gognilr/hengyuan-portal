@@ -2,10 +2,8 @@ import { headers } from 'next/headers'
 import { createLocalReq, type Payload } from 'payload'
 import type { TenantUser } from '../../access/tenantAccess'
 import { currentAccount } from '../../access/current'
-import { can } from '../../access/policy'
-import { studioPlatform, studioSites } from '../../lib/site/context'
 
-type StudioAccess = { kind: 'unassigned' } | {
+type StudioAccess = {
   kind: 'ready'
   actorId: string
   role: NonNullable<TenantUser['role']>
@@ -23,19 +21,8 @@ export async function getBuilderAccess(payload: Payload, dashboardUser: TenantUs
     const account = await currentAccount(req)
     if (!account || account.id !== user.id || account._sid !== sid) return null
     const { role } = account
-    if (!Object.values(studioPlatform(account)).some(Boolean)) {
-      const bound = studioSites(account)
-      if (!bound.length) return role === 'site_editor' || role === 'site_admin' ? { kind: 'unassigned' } : null
-      const eligible = await payload.find({
-        req,
-        collection: 'sites', where: { and: [{ id: { in: bound } }, { designVersion: { equals: 'v1' } }] },
-        draft: true, depth: 0, limit: 1, select: { slug: true }, overrideAccess: false,
-        user: account,
-      })
-      if (!eligible.docs.some(site => bound.includes(site.id)) && !bound.some(id => can(account, 'upload', id, 'media'))) {
-        return { kind: 'unassigned' }
-      }
-    }
+    // Everyone with a current account can open the shell. Its scoped search
+    // returns zero rows for an unassigned user and no platform-only tenants.
     return { kind: 'ready', actorId: String(account.id), role }
   } catch {
     // A request with expired auth or a checkout without the V2 schema must not

@@ -15,6 +15,7 @@ import { imageUsage, projectPageImages } from './page-images'
 import { projectSiteTranslation } from './site-english-draft'
 import { readPreferences } from './site-preferences'
 import { platformSites } from './site-lifecycle'
+import { positionVersion } from './workbench-marks'
 
 export { editableLayout, editableText } from './editable-layout'
 
@@ -23,10 +24,11 @@ function directoryGroupKey(value: unknown) {
   return value == null ? null : validSlug(value) ? value : undefined
 }
 
-async function context(req: PayloadRequest, site: Obj) {
+export async function studioContext(req: PayloadRequest, site: Obj, publishedSite?: Obj) {
   const siteId = id(String(site.id))
   const manager = canWriteSite(req.user, siteId, 'site')
-  const live = await documentById(req, 'site', siteId, 'zh', false)
+  const live = publishedSite ?? await documentById(req, 'site', siteId, 'zh', false)
+  if (String(live.id) !== siteId) fail('NOT_FOUND')
   const published = live._status === 'published' && live.siteStatus === 'active'
   const listed = live._status === 'published' && live.listed === true
   const directory = manager && hasPlatform(req.user, 'directory')
@@ -36,7 +38,7 @@ async function context(req: PayloadRequest, site: Obj) {
     currentGroup !== undefined && draftGroup !== undefined && currentGroup !== draftGroup
     ? { current: currentGroup, draft: draftGroup }
     : undefined
-  const mods = record(site.enabledModules)
+  const mods = record(site.enabledModules ?? {})
   const locales = mods.bilingual === true ? ['zh','en'] : ['zh']
   const edit = hasAction(req.user, 'edit', siteId, 'pages')
   const readScopes = scopes(req.user, 'read', 'pages').filter(s => s.site === +siteId)
@@ -51,7 +53,7 @@ async function context(req: PayloadRequest, site: Obj) {
   return {
     id: siteId, name: site.name, slug: site.slug,
     locales, previewLocale, readLocale,
-    liveEnglish: live._status === 'published' && record(live.enabledModules).bilingual === true,
+    liveEnglish: live._status === 'published' && record(live.enabledModules ?? {}).bilingual === true,
     state: live.siteStatus, published,
     // Directory draft values are not proof that the visitor directory changed.
     listed, hasDrafts: site._status === 'draft', updatedAt: site.updatedAt,
@@ -114,7 +116,7 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
     }
     const sites = []
     for (const site of docs.docs) {
-      const summary = await context(req, record(site))
+      const summary = await studioContext(req, record(site))
       sites.push({ ...summary, hasDrafts: summary.hasDrafts || withDrafts.has(summary.id) })
     }
     // The directory duty cannot enumerate additional tenants. All eligible
@@ -151,6 +153,8 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
     const revision = await getRevision(req, 'page', pageId)
     const englishReviewRequired = locale === 'en' && await needsTranslationReview(req, pageId, revision, locale)
     return { id: pageId, siteId, locale, revision, englishReviewRequired,
+      ...(can(req.user, 'edit', siteId, 'pages', pageId, locale) &&
+        { positionVersion: await positionVersion(req, siteId, pageId, locale) }),
       canArrange: canArrange(req.user, siteId, pageId), featureChoices: feature.featureChoices,
       ...photos,
       fields: { title: page.title ?? '', slug: page.slug, leadMode: page.leadMode, layout: editable,
@@ -190,7 +194,7 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
       revision: await getRevision(req, 'page', pageId), draft: page._status === 'draft',
       untranslated: !page.title, inNavigation: navIds.has(pageId) })
   }
-  const summary = await context(req, site)
+  const summary = await studioContext(req, site)
   const paths = new Map<number,string>()
   for (const page of pages) {
     if (readablePageSlug(page.slug, page.role === 'home')) {

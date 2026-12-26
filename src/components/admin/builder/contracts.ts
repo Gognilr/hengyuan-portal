@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { SitePlanV1 } from '../../../lib/builder/site-plan-contract'
 import type { TenantUser } from '../../../access/tenantAccess'
 import { businessKeys, moduleCatalog } from '../../../lib/site/module-catalog'
+import { themeNames } from '../../../lib/builder/workbench-contract'
 
 export type { SitePlanV1 }
 export type Locale = 'zh' | 'en'
@@ -27,6 +28,9 @@ export type LifecycleData = { enterprises: Enterprise[]; managedSites: ManagedSi
 // identity/access change. No client role or site claims are sent on the wire.
 export type Session = {
   scopeKey: string
+  roleLabel?: string
+  canRecord?: boolean
+  tasks?: { hidden: import('../../../lib/builder/workbench-contract').TaskKey[]; version: number }
   // Isolated namespace for the creation wizard. Never store user input.
   publications?: import('./publication-journal').PublicationJournal
   requestNamespace?: string
@@ -146,6 +150,7 @@ export type PageFields = {
   layout: EditableBlock[]
 }
 export type PageSnapshot = {
+  positionVersion?: number
   id: string
   siteId: string
   revision: number
@@ -207,12 +212,7 @@ export function canPublish(site: SiteRow, scope: PublishScope, pageId?: string) 
   return grant.singlePage && !!pageId && (!grant.publishIds || grant.publishIds.includes(pageId))
 }
 export const language = (locale: Locale) => locale === 'zh' ? '中文' : '英文'
-export const themeNames: Record<Theme, string> = {
-  'enterprise-navy': '深海蓝 · 全景',
-  'industrial-blue-dark': '石墨黑 · 工业',
-  'modern-chemical': '瓷白 · 分栏',
-  'editorial-gallery': '米白 · 画册',
-}
+export { themeNames }
 export const starterNames: Record<Starter, string> = {
   blank: '空白', brand: '品牌展示', catalog: '产品目录', services: '项目服务',
 }

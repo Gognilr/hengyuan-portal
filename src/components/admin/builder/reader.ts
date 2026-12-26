@@ -1,8 +1,9 @@
-import type { BuilderTransport, DirectorySite, Enterprise, HistoryVersion, LifecycleData, Locale, ManagedSite, PageSnapshot, PageSummary, ReadPage, Role, SiteContext } from './contracts'
+import type { BuilderTransport, Enterprise, HistoryVersion, LifecycleData, Locale, ManagedSite, PageSnapshot, PageSummary, ReadPage, Role, SiteContext } from './contracts'
 import { moduleNames, themeNames } from './contracts'
 import { accessLost, api, isObject, isRevision, makeTransport, numericId, validSegment } from './transport'
 import { readablePageSlug, readableSegment } from '../../../lib/site/routes'
-import { openPublicationJournal, type PublicationJournal } from './publication-journal'
+import { openPublicationJournal, publicationSiteIds, type PublicationJournal } from './publication-journal'
+import { taskKeys, type TaskKey } from '../../../lib/builder/workbench-contract'
 import type { Appearance, NavItem } from './SiteSettings'
 import { pairLanguages, siteTranslation, type SiteLanguages, type SiteTranslation } from './site-translation'
 import { validReview } from '../../../lib/builder/settings-contract'
@@ -57,46 +58,57 @@ function isSite(s: unknown): s is SiteContext {
 
 async function studioAccess({ actorId, role }: Identity, signal: AbortSignal) {
   if (!numericId(actorId) || !builderRole(role)) return unauthorized()
-  const body = await get(makeTransport(), '/sites', signal)
+  const body = await get(makeTransport(), '/workbench', signal)
   if (body.actorId !== actorId || body.role !== role || !text(body.sessionScope) ||
       !/^[A-Za-z0-9_-]{43}$/.test(body.sessionScope)) return unauthorized()
-  const { sites, directorySites, platform } = body
-  if (!Array.isArray(sites) || !sites.every(isSite) || !uniqueIds(sites) || signal.aborted) return malformed()
+  const { platform, roleLabel, tasks, expiresIn, canRecord } = body
   if (!isObject(platform) || typeof platform.create !== 'boolean' || typeof platform.directory !== 'boolean' ||
-      typeof platform.assistant !== 'boolean' || !Array.isArray(directorySites) ||
-      (!platform.directory && directorySites.length) ||
-      !directorySites.every((site): site is DirectorySite => isObject(site) && numericId(site.id) &&
-        text(site.name) && readableSegment(site.slug) && site.published === true &&
-        typeof site.listed === 'boolean') || !uniqueIds(directorySites)) return malformed()
-  let management: LifecycleData | undefined
-  const { enterprises, managedSites } = body
-  if (platform.lifecycle === true) {
-    if (!Array.isArray(enterprises) || !enterprises.every((row): row is Enterprise =>
-      isObject(row) && numericId(row.id) && text(row.name) && !!row.name.trim()) || !uniqueIds(enterprises)) return malformed()
-    const ids = new Set(enterprises.map(row => row.id))
-    if (!Array.isArray(managedSites) || !managedSites.every((row): row is ManagedSite =>
-      isObject(row) && numericId(row.id) && text(row.name) && text(row.slug) &&
-      (row.enterpriseId === null || numericId(row.enterpriseId) && ids.has(row.enterpriseId)) &&
-      isRevision(row.revision) && oneOf(row.state, 'staging', 'active', 'paused')) || !uniqueIds(managedSites)) return malformed()
-    management = { enterprises, managedSites }
-  } else if (platform.lifecycle !== false && platform.lifecycle !== undefined ||
-    enterprises !== undefined || managedSites !== undefined) return malformed()
+      typeof platform.assistant !== 'boolean' || typeof platform.lifecycle !== 'boolean' || !text(roleLabel) ||
+      typeof canRecord !== 'boolean' || !(expiresIn === null || expiresIn === 0 || isRevision(expiresIn)) ||
+      !isObject(tasks) || !(tasks.version === 0 || isRevision(tasks.version)) || !Array.isArray(tasks.hidden) ||
+      !tasks.hidden.every((k): k is TaskKey => taskKeys.includes(k)) || signal.aborted) return malformed()
   return {
-    sites, role, management, directorySites, sessionScope: body.sessionScope,
+    role, roleLabel, canRecord, tasks: { version: tasks.version, hidden: tasks.hidden }, expiresIn, sessionScope: body.sessionScope,
     platform: { create: platform.create, directory: platform.directory, assistant: platform.assistant, lifecycle: platform.lifecycle === true },
     account: text(body.account) && body.account.trim() ? body.account : '账号 ' + actorId,
     request: makeTransport({ actorId, role, sessionScope: body.sessionScope }),
   }
 }
 
-export async function bootstrap(identity: Identity, signal: AbortSignal, prior?: PublicationJournal) {
+export async function readManagement(request: BuilderTransport, signal: AbortSignal): Promise<LifecycleData> {
+  const { enterprises, managedSites } = await get(request, '/workbench/management', signal)
+  if (!Array.isArray(enterprises) || !enterprises.every((row): row is Enterprise =>
+    isObject(row) && numericId(row.id) && text(row.name) && !!row.name.trim()) || !uniqueIds(enterprises)) return malformed()
+  const ids = new Set(enterprises.map(row => row.id))
+  if (!Array.isArray(managedSites) || !managedSites.every((row): row is ManagedSite =>
+    isObject(row) && numericId(row.id) && text(row.name) && text(row.slug) &&
+    (row.enterpriseId === null || numericId(row.enterpriseId) && ids.has(row.enterpriseId)) &&
+    isRevision(row.revision) && oneOf(row.state, 'staging', 'active', 'paused')) || !uniqueIds(managedSites)) return malformed()
+  return { enterprises, managedSites }
+}
+
+export async function bootstrap(identity: Identity, signal: AbortSignal, prior?: PublicationJournal, created?: string) {
   const { sessionScope, ...access } = await studioAccess(identity, signal)
-  let publications = prior
-  if (!publications?.reconnect(identity.actorId, access.role, sessionScope, access.sites)) {
-    publications?.close(true)
-    publications = await openPublicationJournal(identity.actorId, access.role, sessionScope, access.sites, signal)
+  const candidates = new Set(publicationSiteIds(prior))
+  if (created) candidates.add(created)
+  const sites: SiteContext[] = []
+  const requested = [...candidates]
+  for (let offset = 0; offset < requested.length; offset += 25) {
+    const ids = requested.slice(offset, offset + 25)
+    const reply = await access.request({ method: 'POST', path: api + '/workbench/receipts', body: { ids } }, signal)
+    if (accessLost(reply.status)) return unauthorized()
+    if (reply.status !== 200 || !isObject(reply.body) || !Array.isArray(reply.body.sites) ||
+        !reply.body.sites.every(isSite) || !uniqueIds(reply.body.sites) ||
+        reply.body.sites.some(site => !ids.includes(site.id)) || signal.aborted) return malformed()
+    sites.push(...reply.body.sites)
   }
-  return { ...access, publications, draftRedo: draftRedo(sessionScope) }
+  if (signal.aborted) return malformed()
+  let publications = prior
+  if (!publications?.reconnect(identity.actorId, access.role, sessionScope, sites)) {
+    publications?.close(true)
+    publications = await openPublicationJournal(identity.actorId, access.role, sessionScope, sites, signal)
+  }
+  return { ...access, sites, publications, draftRedo: draftRedo(sessionScope) }
 }
 
 // A lost response may hide a successful founder grant. Never replay a write
@@ -186,6 +198,7 @@ function safeItems(block: Record<string, unknown>) {
 
 function isSnapshot(value: unknown): value is PageSnapshot {
   if (!isObject(value) || !isObject(value.fields) || !isRevision(value.revision) ||
+      !(value.positionVersion === undefined || value.positionVersion === 0 || isRevision(value.positionVersion)) ||
       typeof value.editableLayout !== 'boolean' ||
       !(value.englishReviewRequired == null || typeof value.englishReviewRequired === 'boolean')) return false
   const { title, slug, leadMode, layout, pageHero } = value.fields

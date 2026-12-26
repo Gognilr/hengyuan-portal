@@ -1,0 +1,64 @@
+import { readableSegment } from '../../../lib/site/routes'
+import type { WorkPosition } from '../../../lib/builder/workbench-contract'
+import { canPublish, type Locale } from './contracts'
+import type { SiteAction, WorkbenchSite } from './workbench-view'
+
+export type WorkAction = 'edit' | 'preview' | 'history' | 'appearance' | 'navigation' | 'settings' | 'images' |
+  'first' | 'page' | 'publishAppearance'
+export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition) => void
+
+export function actionsFor(site: WorkbenchSite, open: OpenWork) {
+  const { id, studio, native, permissions: p, position, published, state } = site
+  const actions = new Map<string, SiteAction>()
+  function add(key: string, label: string, run: () => void) {
+    actions.set(key, { key, label, run })
+  }
+  function collection(key: string, label: string, slug: string, filter = '') {
+    const path = '/admin/collections/' + slug + '?where[site][equals]=' + id + filter
+    add(key, label, () => window.location.assign(path))
+  }
+  if (studio && site.readLocale && site.pageCount) {
+    add('edit', p.edit ? '编辑页面' : '查看页面', () => open(id, 'edit', site.readLocale))
+    if (position && p.edit) add('resume', '继续编辑', () => open(id, 'edit', position.locale, position))
+  }
+  if (studio && p.preview && site.previewLocale && site.pageCount) {
+    add('preview', '预览草稿', () => open(id, 'preview', site.previewLocale))
+  }
+  if (published && readableSegment(site.slug)) {
+    add('visit', '打开网站', () => window.open('/sites/' + encodeURIComponent(site.slug), '_blank', 'noopener,noreferrer'))
+  }
+  if (studio && p.configure) {
+    add('settings', '站点设置', () => open(id, 'settings'))
+    add('appearance', '主题与品牌', () => open(id, 'appearance'))
+    add('navigation', '站名与导航', () => open(id, 'navigation'))
+  }
+  if (studio && (p.upload || p.edit)) {
+    add('images', p.upload ? '上传素材' : '素材与使用位置', () => open(id, 'images', site.readLocale))
+  } else if (native.media) collection('images', '素材库', 'media')
+  if (studio && p.history) add('history', '查看版本', () => open(id, 'history', site.readLocale))
+  if (studio && state === 'staging' && !published && canPublish(site, 'first') && site.pageCount) {
+    add('first', '核对首次发布', () => open(id, 'first'))
+  }
+  if (studio && published && state === 'active') {
+    if (position?.draft && canPublish(site, 'page', position.pageId)) {
+      add('page', '去发布中心', () => open(id, 'page', position.locale, position))
+    }
+    if (p.publish) add('publishAppearance', '核对外观发布', () => open(id, 'publishAppearance'))
+  }
+  if (native.pages) collection('pages', '原后台页面', 'pages')
+  if (native.site) add('site', '原后台站点', () => window.location.assign('/admin/collections/sites/' + id))
+  if (native.posts) collection('posts', native.writePost ? '写新闻' : '新闻与招采', 'posts')
+  if (native.products) collection('products', native.editProduct ? '更新产品' : '产品', 'products')
+  if (native.inbox) add('inbox', '本站收件', () => window.location.assign('/admin?inboxSite=' + id + '#inbox'))
+  if (native.suppliers) collection('suppliers', '供方入库', 'suppliers')
+  if (native.forms) collection('forms', '表单来件', 'form-submissions')
+  if (native.reports) {
+    collection('anonymous', '匿名举报', 'inquiries', '&where[isAnonymous][equals]=true')
+    collection('reports', '实名举报', 'inquiries', '&where[sourcePage][like]=%2Fsuppliers&where[isAnonymous][equals]=false')
+  }
+  const first = (...keys: string[]) => keys.map(key => actions.get(key)).find(Boolean)
+  const fallback = first('resume', 'edit', 'settings', 'images', 'pages', 'site', 'inbox', 'suppliers', 'forms',
+    'anonymous', 'posts', 'products', 'history', 'publishAppearance', 'visit')
+  const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
+  return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page') }
+}

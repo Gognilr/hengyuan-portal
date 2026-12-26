@@ -78,6 +78,17 @@ export function clearPublicationJournal() {
   catch { /* Private browsing may not expose storage at all. */ }
 }
 
+export function publicationSiteIds(prior?: PublicationJournal) {
+  const sites = new Set(prior?.list().map(entry => entry.siteId))
+  try {
+    for (const key of recordKeys()) {
+      const site = key.slice(prefix.length)
+      if (numericId(site)) sites.add(site)
+    }
+  } catch { /* Memory-only attempts can still be reconciled. */ }
+  return [...sites]
+}
+
 /** Single-tab, one uncertain publication per site. Only the replay id, object
  * ids, base revisions, locale/scope and bounded expiry are stored. No actor
  * details, draft data, slug, URLs, server binding or credentials are persisted.

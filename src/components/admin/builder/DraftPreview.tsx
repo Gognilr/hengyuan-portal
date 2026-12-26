@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { Maximize2, Minimize2, RefreshCw } from 'lucide-react'
-import { canEdit, language, type BuilderAccess, type Locale, type PageSummary, type SiteContext } from './contracts'
+import { language, type BuilderAccess, type Locale, type PageSummary, type SiteContext } from './contracts'
 import { accessLost, api, isObject, numericId, validSegment, validSlug } from './transport'
 import { DeviceSize, Dialog, NoAccess, Notice, Viewport } from './ui'
 import s from './studio.module.css'
@@ -34,7 +34,7 @@ function parsePreview(body: unknown, slug: string, page: string, locale: Locale)
 
 export function DraftPreview(props: PreviewProps) {
   const { session, site, page, initialLocale } = props
-  if (!canEdit(session.role) || !site.permissions.preview || page.siteId !== site.id ||
+  if (!page.permissions?.previewLocales.includes(initialLocale) || !site.permissions.preview || page.siteId !== site.id ||
     !numericId(page.id) || !validSegment(site.slug) || !validSlug(page.slug) ||
     !site.locales.includes(initialLocale)) return <NoAccess />
   return <Frame key={JSON.stringify([session.scopeKey, site.id, page.id, page.slug, page.revision, initialLocale])} {...props} />
@@ -76,7 +76,7 @@ function Frame({ session, site, page, initialWidth, initialLocale, onClose, requ
         <select value={locale} aria-label="预览语言" onChange={e => {
           setPreview('waiting'); setLocale(e.target.value as Locale)
         }}>
-          {site.locales.map(lang => <option value={lang} key={lang}>{language(lang)}</option>)}
+          {page.permissions?.previewLocales.map(lang => <option value={lang} key={lang}>{language(lang)}</option>)}
         </select>
         <button type="button" aria-pressed={actual} onClick={() => setActual(!actual)}>原尺寸 100%</button>
         <button type="button" onClick={() => setFull(!full)}>

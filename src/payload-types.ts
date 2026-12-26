@@ -88,6 +88,7 @@ export interface Config {
     'builder-requests': BuilderRequest;
     'route-claims': RouteClaim;
     'builder-revisions': BuilderRevision;
+    'account-policies': AccountPolicy;
     'builder-events': BuilderEvent;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -117,6 +118,7 @@ export interface Config {
     'builder-requests': BuilderRequestsSelect<false> | BuilderRequestsSelect<true>;
     'route-claims': RouteClaimsSelect<false> | RouteClaimsSelect<true>;
     'builder-revisions': BuilderRevisionsSelect<false> | BuilderRevisionsSelect<true>;
+    'account-policies': AccountPoliciesSelect<false> | AccountPoliciesSelect<true>;
     'builder-events': BuilderEventsSelect<false> | BuilderEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -1050,6 +1052,7 @@ export interface Inquiry {
   productInterest?: string | null;
   quantityOrBudget?: string | null;
   sourcePage?: string | null;
+  assignedTo?: number | null;
   claimedBy?: number | null;
   claimedByName?: string | null;
   claimedAt?: string | null;
@@ -1215,9 +1218,10 @@ export interface User {
   displayName: string;
   role: 'super_admin' | 'site_admin' | 'business' | 'hr' | 'compliance' | 'procurement' | 'site_editor';
   /**
-   * 子公司管理员和内容编辑登录后仅可见、仅可维护此处绑定的公司站点数据；平台超级管理员默认拥有全站权限。
+   * 原站点关系仅用于尚未转换的账号。
    */
   sites?: (number | Site)[] | null;
+  accessPolicy?: unknown;
   department?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -1294,6 +1298,7 @@ export interface BuilderEvent {
   fromRev?: number | null;
   toRev?: number | null;
   time: string;
+  details?: string | null;
   outcome: string;
   requestId: string;
 }
@@ -2190,6 +2195,7 @@ export interface InquiriesSelect<T extends boolean = true> {
   productInterest?: T;
   quantityOrBudget?: T;
   sourcePage?: T;
+  assignedTo?: T;
   claimedBy?: T;
   claimedByName?: T;
   claimedAt?: T;
@@ -2389,6 +2395,7 @@ export interface UsersSelect<T extends boolean = true> {
   displayName?: T;
   role?: T;
   sites?: T;
+  accessPolicy?: T;
   department?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2459,6 +2466,7 @@ export interface BuilderEventsSelect<T extends boolean = true> {
   fromRev?: T;
   toRev?: T;
   time?: T;
+  details?: T;
   outcome?: T;
   requestId?: T;
 }
@@ -2523,4 +2531,13 @@ export interface Auth {
 
 declare module 'payload' {
   export interface GeneratedTypes extends Config {}
+}
+export interface AccountPolicy {
+  id: number;
+  userKey: string;
+  policy: string;
+}
+export interface AccountPoliciesSelect<T extends boolean = true> {
+  userKey?: T;
+  policy?: T;
 }

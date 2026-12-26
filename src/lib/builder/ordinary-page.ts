@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
 import { validPageSlug, validSlug } from '../site/routes'
+import { canReadPage } from '../site/context'
 import { documentById, fail, fields, id, needsBilingualGuard, positive, record, requireGrant, scoped, type Obj } from './command-utils'
 import { appendEvent, expectRevision, getRevision } from './store'
 import { editableText } from './reader'
@@ -136,6 +137,7 @@ export function hasPageReference(value:unknown, pageId:string, slug:string, site
 }
 
 async function checkIncoming(req:PayloadRequest, siteId:string, pageId:string, slug:string) {
+  requireGrant(req, siteId, 'page', 'withdraw', pageId)
   for (const draft of [true,false]) {
     const site = await documentById(req,'site',siteId,'all',draft)
     const siteSlug = site.slug
@@ -144,19 +146,21 @@ async function checkIncoming(req:PayloadRequest, siteId:string, pageId:string, s
     if (hasPageReference(site.navigation,pageId,slug,siteSlug)) {
       fail('PUBLISH_BLOCKED','/navigation',mode + '导航仍引用此页，请先调整并核对公开导航')
     }
-    // Never rely on the path-change preview's bounded first 48 rows.
-    const pages = await req.payload.find({ ...scoped(req,'all'),collection:'pages',draft,
+    // A single-page grant must not turn other in-site links into false negatives.
+    // This check returns no rows to the caller, including for hidden references.
+    const pages = await req.payload.find({ ...scoped(req,'all'),overrideAccess:true,collection:'pages',draft,
       where:{and:[{site:{equals:+siteId}},...(draft ? [] : [{_status:{equals:'published'}}])]},
       select:{site:true,layout:true,slug:true,isHome:true},pagination:false,limit:0,sort:'id' })
     if (pages.docs.length !== pages.totalDocs) fail('PUBLISH_BLOCKED','/pages','页面引用范围不完整')
     for (const row of pages.docs) {
       if (String(row.site) !== siteId) fail('NOT_FOUND')
       if (String(row.id) !== pageId && hasPageReference(row.layout,pageId,slug,siteSlug,row.isHome ? 'home' : row.slug)) {
+        if (!canReadPage(req.user, siteId, row.id)) fail('PUBLISH_BLOCKED','/references','请联系站点管理员核对本站引用')
         fail('PUBLISH_BLOCKED','/pages/' + row.id + '/layout',mode + '页面 #' + row.id + ' 仍引用此页，请先处理引用')
       }
     }
     if (!draft) {
-      const redirects = await req.payload.find({ ...scoped(req),collection:'redirects',pagination:false,limit:0,
+      const redirects = await req.payload.find({ ...scoped(req),overrideAccess:true,collection:'redirects',pagination:false,limit:0,
         where:{and:[{site:{equals:+siteId}},{active:{equals:true}}]},select:{from:true,to:true} })
       if (redirects.docs.length !== redirects.totalDocs || hasPageReference(redirects.docs,pageId,slug,siteSlug)) {
         fail('PUBLISH_BLOCKED','/redirects','请先核对指向此页的有效重定向')
@@ -168,7 +172,7 @@ async function checkIncoming(req:PayloadRequest, siteId:string, pageId:string, s
 function content({updatedAt:_updated,createdAt:_created,_status,_version,...fields}:Obj) { return fields }
 
 export async function withdrawOrdinaryPage(req:PayloadRequest,siteId:string,pageId:string,input:Obj,requestId:string):Promise<Mutation> {
-  requireGrant(req,siteId,'site')
+  requireGrant(req,siteId,'page','withdraw',pageId)
   const body = fields(input,['requestId','siteId','siteRevision','baseRevision','confirmSlug'])
   if (id(body.siteId) !== siteId) fail('NOT_FOUND')
   const base = positive(body.baseRevision)

@@ -17,7 +17,7 @@ import { PublicationInbox } from './PublicationRecovery'
 import { PublishPanel, RestorePanel } from './PublishPanel'
 import { SiteSettings } from './SiteSettings'
 import {
-  canManage, type BuilderAccess, type HistoryVersion, type Issue, type Locale, type PageSnapshot,
+  canPublish, type BuilderAccess, type CreationReceipt, type DirectorySite, type HistoryVersion, type Issue, type Locale, type PageSnapshot,
   type PageSummary, type PublishScope, type SelectedTarget, type SiteContext,
 } from './contracts'
 import type { SiteLanguages } from './site-translation'
@@ -39,11 +39,11 @@ type Location = { siteId: string; pageId?: string; locale: Locale; route: Route 
 type Scene =
   | { kind: 'loading' | 'denied' }
   | { kind: 'failed'; retry: () => void }
-  | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[] }
+  | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[]; directorySites: DirectorySite[] }
   | { kind: 'wizard'; access: BuilderAccess; seed?: Intent }
   | { kind: 'example'; access: BuilderAccess }
   | { kind: 'generate'; access: BuilderAccess; mode: Purpose }
-  | { kind: 'site'; access: BuilderAccess; book: SiteBook; current: PageSummary; location: Location
+  | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
       snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages }
 
 /** Only the server-projected identity is passed through the RSC boundary. The
@@ -77,7 +77,7 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
     setReversible(undefined)
     setScreen({ kind: 'denied' })
   }, [])
-  const home = useCallback(async function refresh() {
+  const home = useCallback(async function refresh(created?: CreationReceipt) {
     const signal = load()
     activeScope.current = undefined
     setReversible(undefined)
@@ -93,16 +93,22 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
       const access: BuilderAccess = {
         request: start.request,
         session: {
-          role: start.role, account: start.account, scopeKey,
+          role: start.role, account: start.account, scopeKey, platform: start.platform,
           requestNamespace: actorId, publications: start.publications,
           onAccessLost: () => { if (activeScope.current === scopeKey) deny() },
         },
       }
-      setScreen({ kind: 'dashboard', access, sites: start.sites })
+      if (created) {
+        // Founding a site changes the actor's grants inside the transaction.
+        // Enter its editor only through a fresh, server-issued session scope.
+        if (!start.sites.some(site => site.id === created.siteId && site.permissions.edit)) return deny()
+        return open(access, { siteId: created.siteId, pageId: created.pageIds.home, locale: 'zh', route: { kind: 'edit' } })
+      }
+      setScreen({ kind: 'dashboard', access, sites: start.sites, directorySites: start.directorySites })
     } catch (error) {
       if (signal.aborted) return
       if (error instanceof AccessChanged) deny()
-      else setScreen({ kind: 'failed', retry: refresh })
+      else setScreen({ kind: 'failed', retry: () => void refresh(created) })
     }
   }, [actorId, role, load, deny])
   useEffect(() => {
@@ -143,16 +149,18 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
       const book = await readSite(access.request, siteId, locale, signal)
       if (signal.aborted) return
       const { site, pages } = book
-      const current = pageId ? pages.find(p => p.id === pageId) : pages.find(p => p.role === 'home' && p.slug === 'home')
-      if (!current || (!pageId && pages.filter(p => p.role === 'home').length !== 1)) throw new Error('Page unavailable')
       const grant = site.permissions
-      if (!grant.edit || (route.kind === 'preview' && !grant.preview) ||
-          ((route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'history') &&
-            (!canManage(access.session.role) || !grant.configure)) ||
-          (route.kind === 'publish' && (route.scope === 'page' ? !grant.singlePage :
-            !grant.publish || !canManage(access.session.role)))) return deny()
+      const candidates = pages.filter(p => route.kind === 'preview' ? p.permissions?.previewLocales.includes(locale) :
+        route.kind === 'history' ? p.permissions?.restore : p.permissions?.readable)
+      const first = (list: PageSummary[]) => list.find(p => p.role === 'home' && p.slug === 'home') ?? list[0]
+      const current = pageId ? candidates.find(p => p.id === pageId) :
+        (route.kind === 'edit' && first(candidates.filter(p => p.permissions?.edit))) || first(candidates)
+      if ((route.kind === 'preview' && (!grant.preview || !current)) ||
+          ((route.kind === 'appearance' || route.kind === 'navigation') && !grant.configure) ||
+          (route.kind === 'publish' && !canPublish(site, route.scope, current?.id))) return deny()
       const scene: Scene = { kind: 'site', access, location, current, book }
       if (route.kind === 'edit' || route.kind === 'assist') {
+        if (!current || (route.kind === 'assist' && !current.permissions?.edit)) return deny()
         const snapshot = await readSnapshot(access.request)({ siteId, pageId: current.id, locale }, signal)
         if (signal.aborted) return
         if (snapshot === 'denied') return deny()
@@ -169,8 +177,11 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
         scene.languages = await readSiteLanguages(access.request, site.id, signal, { book, locale })
       } else if (route.kind === 'history') {
         if (!grant.history) return deny()
-        const target = route.filter ?? { scope: 'page', objectId: current.id }
-        if (target.scope === 'appearance' ? target.objectId !== siteId : !pages.some(p => p.id === target.objectId)) return deny()
+        const target: HistoryTarget = route.filter ?? (current
+          ? { scope: 'page', objectId: current.id } : { scope: 'appearance', objectId: siteId })
+        if (target.scope === 'appearance' ? target.objectId !== siteId || !grant.restoreAppearance :
+            !candidates.some(p => p.id === target.objectId)) return deny()
+        scene.location = { ...location, route: { kind: 'history', filter: target } }
         scene.versions = await readHistory(access.request, siteId, target, signal)
       }
       if (!signal.aborted) setScreen(scene)
@@ -198,24 +209,29 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
     const dashboard = () => void home()
     const launch = (siteId: string, route: Route, pageId?: string, locale: Locale = 'zh') =>
       void open(access, { siteId, route, pageId, locale })
-    const superuser = access.session.role === 'super_admin'
+    const create = access.session.platform?.create
     const createAssist = (mode: Purpose) => setScreen({ kind: 'generate', mode, access })
     const assist = {
       ...access, dashboard,
       renderPlan: (input: Parameters<typeof SitePlanPreview>[0]) => <SitePlanPreview {...input} />,
       renderBlock: (input: Parameters<typeof BlockPreview>[0]) => <BlockPreview {...input} />,
-      created: (result: import('./contracts').CreationReceipt) => launch(result.siteId, { kind: 'edit' }, result.pageIds.home),
+      created: (result: CreationReceipt) => void home(result),
     }
     if (screen.kind === 'dashboard') return <BuilderDashboard session={access.session} state="ready" sites={screen.sites}
-      directoryRequest={superuser ? access.request : undefined}
-      tools={<AssistantPolicy role={access.session.role} enabled={assistEnabled} />}
+      directorySites={screen.directorySites} directoryRequest={access.session.platform?.directory ? access.request : undefined}
+      tools={access.session.platform?.assistant && <AssistantPolicy enabled={assistEnabled} />}
       receipts={<PublicationInbox {...access} sites={screen.sites} refresh={dashboard}
         open={entry => launch(entry.siteId, { kind: 'publish', scope: entry.scope },
           entry.scope === 'page' ? entry.objects[0].id : undefined)} />}
-      onRetry={dashboard} onCreate={superuser ? wizard : undefined}
-      onExample={superuser ? () => setScreen({ kind: 'example', access }) : undefined}
-      onOpen={(siteId, action) => launch(siteId, { kind: action === 'preview' ? 'preview' : 'edit' })}
-      onHistory={canManage(access.session.role) ? id => launch(id, { kind: 'history' }) : undefined} />
+      onRetry={dashboard} onCreate={create ? wizard : undefined}
+      onExample={create ? () => setScreen({ kind: 'example', access }) : undefined}
+      onOpen={(siteId, action) => {
+        if (action === 'preview') launch(siteId, { kind: 'preview' }, undefined, screen.sites.find(s => s.id === siteId)?.previewLocale)
+        else if (action === 'appearance' || action === 'navigation') launch(siteId, { kind: action })
+        else if (action === 'publishAppearance') launch(siteId, { kind: 'publish', scope: 'appearance' })
+        else launch(siteId, { kind: 'edit' }, undefined, screen.sites.find(s => s.id === siteId)?.readLocale)
+      }}
+      onHistory={id => launch(id, { kind: 'history' })} />
     if (screen.kind === 'example') {
       const plan = planFor({ ...defaultIntent, name: '示例网站', slug: 'example', starter: 'services' })
       return <div className={s.studio}><Dialog title="项目服务网站示例" size="wide" close={dashboard}>
@@ -226,28 +242,28 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
       </Dialog></div>
     }
     if (screen.kind === 'wizard') return <CreateSiteWizard {...access} seed={screen.seed} onExit={dashboard}
-      onStart={assistEnabled && superuser ? {
+      onStart={assistEnabled && create ? {
         assistant: () => createAssist('create'), reference: () => createAssist('reference'),
       } : undefined} onCreated={assist.created} renderPlan={assist.renderPlan} />
-    if (screen.kind === 'generate' && assistEnabled && superuser) return <OfflineAssistant {...assist}
+    if (screen.kind === 'generate' && assistEnabled && create) return <OfflineAssistant {...assist}
       goal={{ kind: 'new', mode: screen.mode }} back={wizard}
       manual={seed => setScreen({ kind: 'wizard', access, seed })} />
     if (screen.kind !== 'site') return null
     const { book, current, location: { route, locale }, snapshot, versions } = screen
     const { site, pages } = book
-    const enter = (next: Route, pageId = current.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
-    const edit = (id = current.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
-    const back = () => edit()
+    const enter = (next: Route, pageId = current?.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
+    const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
+    const back = () => current?.permissions?.readable ? edit() : dashboard()
     const history = (filter: HistoryTarget) => enter({ kind: 'history', filter })
     function navigate(to: Destination) {
       if (to.kind === 'dashboard') dashboard()
       else if (to.kind === 'page') edit(to.id, to.locale)
       else if (to.kind === 'assist' && assistEnabled) enter({ kind: 'assist', blockKey: to.blockKey }, to.id, to.locale)
       else if (to.kind === 'publish') enter({ kind: 'publish', scope: to.scope }, to.id)
-      else if (to.kind === 'navigation') enter({ kind: 'navigation' }, current.id, locale)
+      else if (to.kind === 'navigation') enter({ kind: 'navigation' }, current?.id, locale)
       else if (to.kind === 'appearance') enter({ kind: 'appearance' })
     }
-    if (route.kind === 'assist' && assistEnabled && snapshot) {
+    if (route.kind === 'assist' && assistEnabled && snapshot && current) {
       const focusIndex = snapshot.fields.layout.findIndex(b => b.blockKey === route.blockKey)
       const resume = () => edit(current.id, locale, focusIndex >= 0 && locale === 'zh' ? '/layout/' + focusIndex + '/variant' : '/title')
       return <OfflineAssistant {...assist}
@@ -256,15 +272,16 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
         openPage={record => { setReversible(record); resume() }}
         undo={record => { setReversible(record); enter({ kind: 'assist', blockKey: 'projects' }, current.id, 'zh') }} />
     }
-    if (route.kind === 'preview') return <div className={s.studio}>
+    if (route.kind === 'preview' && current) return <div className={s.studio}>
       <DraftPreview {...access} site={site} page={current} initialLocale={locale} onClose={dashboard} />
     </div>
-    if (route.kind === 'history' && versions) return <HistoryList {...access} book={book}
-      versions={versions} filter={route.filter ?? { scope: 'page', objectId: current.id }} change={history}
-      done={filter => filter.scope === 'page' ? edit(filter.objectId, 'zh') : enter({ kind: 'appearance' })}
+    if (route.kind === 'history' && versions && route.filter) return <HistoryList {...access} book={book}
+      versions={versions} filter={route.filter} change={history}
+      done={filter => filter.scope === 'page' ? edit(filter.objectId, 'zh') :
+        site.permissions.configure ? enter({ kind: 'appearance' }) : dashboard()}
       back={dashboard} />
     if (route.kind === 'publish') {
-      const selected = route.scope === 'first' ? pages : route.scope === 'page' ? [current] : []
+      const selected = route.scope === 'first' ? pages : route.scope === 'page' && current ? [current] : []
       const targets: SelectedTarget[] = []
       if (route.scope !== 'page') targets.push({
         kind: 'site', id: site.id, siteId: site.id, revision: site.revision, name: site.name,
@@ -277,7 +294,7 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
       })
       function describeIssue(issue: Issue): IssueDestination {
         const { path } = issue
-        const manager = canManage(access.session.role) && site.permissions.configure
+        const manager = site.permissions.configure
         const translation = issue.code === 'UNVERIFIED_TRANSLATION'
         const english = translation || issue.message.startsWith('en · ')
         const lang = english ? '英文' : '中文'
@@ -292,6 +309,7 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
             block && '区块 ' + (Number(block[1]) + 1),
             block?.[2] && '手工链接 ' + (Number(block[2]) + 1)].filter(Boolean).join(' · ')
           if (english && !site.locales.includes('en')) return { hint: hint + ' · 请先核对启用语言' }
+          if (!page.permissions?.edit) return { hint: hint + ' · 请联系内容编辑' }
           return { hint, action: '定位到' + lang + (field === '/title' ? '标题' : '页面'),
             open: () => edit(page.id, english ? 'en' : 'zh', field) }
         }
@@ -303,7 +321,7 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
           if (site.locales.includes('en')) {
             if (!path.endsWith('/label')) return { hint: hint + ' · 双语站点的导航结构及目标已锁定' }
             return { hint, action: '核对' + lang + '导航', open: () =>
-              enter({ kind: 'navigation', focusPath: path }, current.id, english ? 'en' : 'zh') }
+              enter({ kind: 'navigation', focusPath: path }, current?.id, english ? 'en' : 'zh') }
           }
           if (english) return { hint: hint + ' · 请先核对启用语言' }
           if (!book.navigation) return { hint: hint + ' · 无法安全转换现有导航，已保留原稿' }
@@ -316,7 +334,7 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
             path.endsWith('/slug') ? '站点标识' : '目录设置'
           if (manager && site.locales.includes('en') && (path === '/site/name' || path === '/site/shortName')) {
             return { hint: lang + ' · ' + field, action: '核对' + lang + field,
-              open: () => enter({ kind: 'navigation', focusPath: path }, current.id, english ? 'en' : 'zh') }
+              open: () => enter({ kind: 'navigation', focusPath: path }, current?.id, english ? 'en' : 'zh') }
           }
           return { hint: lang + ' · ' + field + (manager ? ' · 工作室暂不支持修改此项' : ' · 请联系站点管理员') }
         }
@@ -327,15 +345,16 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
         return { hint: path }
       }
       return <PublishPanel {...access} scope={route.scope} targets={targets} dirty={false} site={site} describeIssue={describeIssue} onRefresh={dashboard}
-        onClose={route.scope === 'appearance' ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />
+        onClose={route.scope === 'appearance' && site.permissions.configure ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />
     }
     if (route.kind === 'appearance' || route.kind === 'navigation') return <SiteSettings {...access} {...book} mode={route.kind} focusPath={route.focusPath}
       initialLocale={locale} languages={screen.languages}
       onBack={back} onPublishAppearance={site.state === 'active' && site.published && site.permissions.publish
         ? () => enter({ kind: 'publish', scope: 'appearance' }) : undefined}
-      onRestoreAppearance={site.permissions.history ? () => history({ scope: 'appearance', objectId: site.id }) : undefined} />
+      onRestoreAppearance={site.permissions.restoreAppearance ? () => history({ scope: 'appearance', objectId: site.id }) : undefined} />
     if (route.kind === 'edit' && snapshot) return <PageStudio {...access} page={snapshot} site={site} pages={pages}
       readLatest={readSnapshot(access.request)} onNavigate={navigate} focusPath={route.focusPath} imagePickerEnabled
+      onUpload={site.permissions.upload ? () => { window.open('/admin/collections/media/create', '_blank', 'noopener,noreferrer') } : undefined}
       appearanceEnabled={!!book.appearance} navigationEnabled={!!book.navigation || site.locales.includes('en')} assistEnabled={assistEnabled}
       renderBlock={input => <BlockPreview {...input} />}
       renderMotion={motion => <MotionStage motion={motion} lang={locale} />} />
@@ -365,8 +384,8 @@ function HistoryList(props: BuilderAccess & {
           <select value={filter.scope === 'appearance' ? 'appearance' : filter.objectId}
             onChange={e => change(e.target.value === 'appearance'
               ? { scope: 'appearance', objectId: site.id } : { scope: 'page', objectId: e.target.value })}>
-            <option value="appearance">站点外观</option>
-            {pages.map(page => <option key={page.id} value={page.id}>{page.title || '/' + page.slug} · 页面</option>)}
+            {site.permissions.restoreAppearance && <option value="appearance">站点外观</option>}
+            {pages.filter(page => page.permissions?.restore).map(page => <option key={page.id} value={page.id}>{page.title || '/' + page.slug} · 页面</option>)}
           </select>
         </label>
       </div>

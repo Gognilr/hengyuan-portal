@@ -1,7 +1,7 @@
 import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
 import {
-  enforceTenantSiteHook,
+  enforceTenantSiteHook, tenantOperation,
   tenantScopedCreate,
   tenantScopedRead,
   tenantScopedWrite,
@@ -22,15 +22,16 @@ export const IrReports: CollectionConfig = {
   },
   access: {
     read: tenantScopedRead({ collection:'ir-reports' }),
-    create: tenantScopedCreate({ allowEditor: true }),
-    update: tenantScopedWrite({ allowEditor: true }),
-    delete: tenantScopedWrite({ allowEditor: false }),
+    create: tenantScopedCreate('ir-reports'),
+    update: tenantScopedWrite('ir-reports'),
+    delete: tenantScopedWrite('ir-reports', true),
   },
   hooks: {
+    beforeOperation: [tenantOperation],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
-    originalApproval,
+    originalApproval('ir-reports'),
     {
       type: 'row',
       fields: [

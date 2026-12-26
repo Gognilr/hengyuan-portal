@@ -1,4 +1,6 @@
 import type { PayloadRequest } from 'payload'
+import { hasPlatform } from '../../access/policy'
+import { bindFounder } from '../../access/accounts'
 import { parseSitePlan } from './site-plan-contract'
 import { compileSite, compilePage, compileLayout, compileNavigation } from './compile'
 import { CommandError, fail, positive, record, save, scoped, type Obj } from './command-utils'
@@ -39,16 +41,19 @@ export async function preflight(req: PayloadRequest, input: unknown, siteId?: st
 
 /** Caller owns the transaction. Never fall back to a series of standalone writes. */
 export async function provision(req: PayloadRequest, requestId: string, input: unknown) {
-  if (req.user?.role !== 'super_admin') fail('DENIED')
+  if (!req.user || !hasPlatform(req.user, 'site.create')) fail('DENIED')
   const { plan, media } = await preflight(req, input)
-  const existing = await req.payload.find({ ...scoped(req), collection: 'sites', draft: true,
-    where: { slug: { equals: plan.site.slug } }, limit: 1, select: { slug: true } })
-  if (existing.docs.length) fail('PATH_TAKEN', '/site/slug', '站点路径已占用')
+  // The path namespace is global. A creator needs only the collision result.
+  const existing = await req.payload.db.findOne({
+    req, collection: 'sites', where: { slug: { equals: plan.site.slug } }, select: { id: true },
+  })
+  if (existing) fail('PATH_TAKEN', '/site/slug', '站点路径已占用')
   const { id: created } = await req.payload.create({
     ...scoped(req), locale: 'zh', collection: 'sites', draft: true,
     data: compileSite(plan),
   })
   const siteId = String(positive(created))
+  await bindFounder(req, created)
   const ids = new Map<string, number>()
   for (const page of plan.pages) {
     const doc = await req.payload.create({

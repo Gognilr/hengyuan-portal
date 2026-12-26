@@ -4,7 +4,7 @@ import React, { useState } from 'react'
 import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Image as ImageIcon, Plus, Trash2 } from 'lucide-react'
 import { blockRegistry, type BlockType } from '../../../lib/design/registry'
 import { motionOptions, resolveMotion } from '../../../lib/motion/options'
-import { canManage, type BuilderTransport, type EditableBlock, type Locale, type Motion, type PageSummary, type Session, type SiteContext } from './contracts'
+import type { BuilderTransport, EditableBlock, Locale, Motion, PageSummary, Session, SiteContext } from './contracts'
 import { requestKey } from './transport'
 import { Dialog, Notice } from './ui'
 import { ImageLibrary } from './ImageLibrary'
@@ -145,7 +145,7 @@ export function BlockInspector(props: InspectorProps) {
       {props.imagePickerEnabled ? <button type="button" data-field="media" onClick={() => setPicker('media')}>
         <ImageIcon size={16} />选择本站图片
       </button> : <small>当前未启用选图入口，原引用保持不变。</small>}
-      {canManage(session.role) && site.permissions.upload && props.upload &&
+      {site.permissions.upload && props.upload &&
         <button type="button" onClick={props.upload}>前往素材库上传</button>}
       {type === 'mediaFigure' && <label>替代文字<input value={block.alt ?? ''} maxLength={160} data-field="alt"
         onChange={e => patch({ alt: e.target.value }, 'alt')} /></label>}

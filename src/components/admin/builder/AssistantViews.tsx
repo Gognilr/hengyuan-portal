@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Check, LockKeyhole, Settings2 } from 'lucide-react'
 import { localRules } from '../../../lib/builder/offline/policy'
 import {
-  moduleNames, starterNames, themeKeys, themeNames, type BlockRenderer, type PlanRenderer, type Role,
+  moduleNames, starterNames, themeKeys, themeNames, type BlockRenderer, type PlanRenderer,
   type SitePlanV1, type Starter,
 } from './contracts'
 import {
@@ -14,9 +14,8 @@ import s from './studio.module.css'
 
 /** A19 exposes the immutable offline limits, not provider credentials, raw
  * environment variables, server grants or an outbound call counter. */
-export function AssistantPolicy({ role, enabled }: { role: Role; enabled: boolean }) {
+export function AssistantPolicy({ enabled }: { enabled: boolean }) {
   const [open, setOpen] = useState(false)
-  if (role !== 'super_admin') return null
   return <>
     <button type="button" onClick={() => setOpen(true)}><Settings2 size={16} />模型与 API</button>
     {open && <Dialog title="模型与 API" close={() => setOpen(false)}>

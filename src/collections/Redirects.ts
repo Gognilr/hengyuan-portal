@@ -1,7 +1,7 @@
 import { indexRedirect, removeRedirect } from '../lib/builder/hooks'
 import type { CollectionConfig } from 'payload'
 import {
-  enforceTenantSiteHook,
+  enforceTenantSiteHook, tenantOperation,
   tenantScopedCreate,
   tenantScopedRead,
   tenantScopedWrite,
@@ -21,11 +21,12 @@ export const Redirects: CollectionConfig = {
   },
   access: {
     read: tenantScopedRead({ collection:'redirects', publicFilter:{active:{equals:true}} }),
-    create: tenantScopedCreate({ allowEditor: false }),
-    update: tenantScopedWrite({ allowEditor: false }),
-    delete: tenantScopedWrite({ allowEditor: false }),
+    create: tenantScopedCreate('redirects'),
+    update: tenantScopedWrite('redirects'),
+    delete: tenantScopedWrite('redirects', true),
   },
   hooks: {
+    beforeOperation: [tenantOperation],
     afterChange: [indexRedirect], afterDelete: [removeRedirect],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },

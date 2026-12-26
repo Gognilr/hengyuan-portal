@@ -1,7 +1,9 @@
 import { validateIndustryPage, claimIssue } from '../site/industry-guards'
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionBeforeDeleteHook, CollectionBeforeChangeHook, PayloadRequest } from 'payload'
 import { APIError } from 'payload'
-import { isSuperAdmin } from '../../access/tenantAccess'
+import { isDeepStrictEqual } from 'node:util'
+import { can, hasPlatform } from '../../access/policy'
+import { isDirectoryAction } from '../../access/tenantAccess'
 import { moduleKeys } from '../site/context'
 import { isDedicated, validPageSlug, validSlug } from '../site/routes'
 import { relId } from '../trust/records'
@@ -73,7 +75,7 @@ export const guardSite: CollectionBeforeChangeHook = async ({ req, data, origina
     if (!validSlug(site.slug) || site.themeVersion !== 1 || site.primaryLocale !== 'zh' ||
         moduleKeys.some(k => typeof site.enabledModules?.[k] !== 'boolean')) invalid()
     if (operation === 'create') {
-      if (!isSuperAdmin(req.user) || site.siteStatus !== 'staging' || site._status === 'published') refuse()
+      if (!hasPlatform(req.user, 'site.create') || site.siteStatus !== 'staging' || site._status === 'published') refuse()
       data.listed = false
       data.directoryGroup = null
     }
@@ -81,7 +83,20 @@ export const guardSite: CollectionBeforeChangeHook = async ({ req, data, origina
       s => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s))) invalid()
   } else if (site.designVersion != null && site.designVersion !== 'legacy') invalid()
   if (site.directoryGroup && !validSlug(site.directoryGroup)) invalid()
-  await checkRefs(req,originalDoc?.id,site.designVersion==='v1'?site:data)
+  // Directory commands compare every non-directory field before committing.
+  // Re-reading unchanged page relations would require unrelated content grants.
+  if (!isDirectoryAction(req)) {
+    let references = site.designVersion === 'v1' ? site : data
+    // A site-only appearance release/restore cannot edit the navigation or
+    // enumerate its page targets. Keep the existing navigation byte-for-byte.
+    if (site.designVersion === 'v1' && operation === 'update' &&
+        !can(req.user, 'configure', originalDoc?.id, 'sites') &&
+        !can(req.user, 'read', originalDoc?.id, 'pages')) {
+      if (!isDeepStrictEqual(originalDoc?.navigation, site.navigation)) refuse()
+      references = { ...site, navigation: undefined }
+    }
+    await checkRefs(req, originalDoc?.id, references)
+  }
   return data
 }
 

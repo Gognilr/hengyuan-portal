@@ -1,30 +1,48 @@
-import type { Access, AccessResult, FieldAccess, Where } from 'payload'
-
+import { APIError, type Access, type AccessResult, type CollectionBeforeOperationHook, type FieldAccess, type PayloadRequest, type Where } from 'payload'
+import { isBuilderTransaction } from '../lib/builder/store'
 import { liveSite, moduleEnabled, type Module } from './publicSite'
-export interface TenantUser {
-  id: string | number
-  role?: 'super_admin' | 'site_admin' | 'site_editor' | 'business' | 'hr' | 'compliance' | 'procurement'
-  sites?: Array<string | number | { id: string | number }>
+import { currentAccount } from './current'
+import { accountPolicy, active, can, hasPlatform, scopes, type Action } from './policy'
+
+export type { TenantUser } from './policy'
+export { siteIds as getUserSiteIds } from './policy'
+export const immutableUnlessSuper: FieldAccess = () => false
+export const platformAccess = (action: Action): Access => async ({ req }) => hasPlatform(await currentAccount(req), action)
+export const platformField = (action: Action): FieldAccess => async ({ req }) => hasPlatform(await currentAccount(req), action)
+
+type StudioAction = 'publish' | 'withdraw' | 'restore' | 'directory'
+const commands = new WeakMap<PayloadRequest, StudioAction>()
+export const isDirectoryAction = (req: PayloadRequest) => commands.get(req) === 'directory'
+export async function withStudioAction<T>(req: PayloadRequest, action: StudioAction, fn: () => Promise<T>): Promise<T> {
+  if (!await isBuilderTransaction(req) || commands.has(req)) return forbidden()
+  if (action === 'directory' && !hasPlatform(await currentAccount(req), 'directory')) return forbidden()
+  commands.set(req, action)
+  try { return await fn() } finally { commands.delete(req) }
 }
 
-export function isSuperAdmin(user: unknown): boolean {
-  return (user as TenantUser | null)?.role === 'super_admin'
+function forbidden(): never {
+  throw new APIError('当前授权不允许在此站点执行该操作。', 403)
+}
+function rel(value: unknown) {
+  return value && typeof value === 'object' && 'id' in value ? value.id : value
+}
+function filter(user: unknown, action: Action, slug: string, req: PayloadRequest, version = false): Where[] {
+  const result: Where[] = []
+  const unrestricted = new Set<number>()
+  const owner = slug === 'sites' ? (version ? 'parent' : 'id') : version ? 'version.site' : 'site'
+  for (const grant of scopes(user, action, slug)) {
+    if (grant.locale && (req.locale !== grant.locale || (req.fallbackLocale && req.fallbackLocale !== grant.locale))) continue
+    if (grant.objectId) {
+      result.push({ and: [{ [owner]: { equals: grant.site } }, { [version ? 'parent' : 'id']: { equals: grant.objectId } }] })
+    } else unrestricted.add(grant.site)
+  }
+  if (unrestricted.size) result.push({ [owner]: { in: [...unrestricted] } })
+  return result
+}
+function anyOf(or: Where[]): AccessResult {
+  return or.length === 0 ? false : or.length === 1 ? or[0] : { or }
 }
 
-export function getUserSiteIds(user: unknown): Array<string | number> {
-  const u = user as TenantUser | null
-  if (!u || !Array.isArray(u.sites)) return []
-  return u.sites
-    .map((item) => (typeof item === 'object' && item !== null ? item.id : item))
-    .filter((id): id is string | number => id !== undefined && id !== null)
-}
-
-/**
- * 公开内容读取权限：
- * - 平台超管：全部可见（含草稿）
- * - 子公司管理员/编辑：仅可见绑定公司的记录
- * - 未登录访客：仅可见已发布记录（对带草稿功能的集合）或全部公开记录
- */
 const modules: Record<string, Module | undefined> = {
   products: 'products',
   'product-categories': 'products',
@@ -44,14 +62,38 @@ export function tenantScopedRead(options?: {
   publicFilter?: Where | (() => Where)
 }): Access {
   return async ({ req }): Promise<AccessResult> => {
-    const user = req.user
-    if (isSuperAdmin(user)) return true
-    if (user && ['site_admin', 'site_editor'].includes(String(user.role))) {
-      const ids = getUserSiteIds(user)
-      return ids.length ? { [options?.isSiteCollection ? 'id' : 'site']: { in: ids } } : false
+    const slug = options?.collection || ''
+    if (req.user) {
+      const user = await currentAccount(req)
+      if (!user) return false
+      if (slug === 'sites' && isDirectoryAction(req) && hasPlatform(user, 'directory')) return true
+      if (slug === 'sites') {
+        const all = new Set<number>()
+        const live = new Set<number>()
+        for (const grant of accountPolicy(user).grants) {
+          if (!grant.site || !active(grant)) continue
+          // A queue assignment must not turn a previously public-only site
+          // relationship into access to staged site settings.
+          const drafts = ['site_admin', 'site_editor', 'publisher'].includes(grant.duty) &&
+            grant.actions.some(a => ['read','edit','configure','publish','restore','withdraw','preview'].includes(a))
+          if (drafts) all.add(grant.site)
+          else live.add(grant.site)
+        }
+        const or: Where[] = []
+        if (all.size) or.push({ id: { in: [...all] } })
+        if (live.size) or.push({ and: [liveSite, { id: { in: [...live] } }] })
+        return anyOf(or)
+      }
+      const where = filter(user, 'read', slug, req)
+      // Only the server-side navigation projection may consult titles of
+      // pages outside a configurator's content duties.
+      if (slug === 'pages' && await isBuilderTransaction(req)) {
+        const ids = scopes(user, 'configure', 'sites').map(g => g.site)
+        if (ids.length) where.push({ site: { in: ids } })
+      }
+      return anyOf(where)
     }
-    const own = user ? getUserSiteIds(user) : null
-    if (options?.isSiteCollection) return own ? { and: [liveSite, { id: { in: own } }] } : liveSite
+    if (options?.isSiteCollection) return liveSite
     // Keep the scope independent of the public collection API or nested request context.
     const sites = await req.payload.find({
       collection: 'sites',
@@ -63,12 +105,11 @@ export function tenantScopedRead(options?: {
       limit: 0,
       select: { enabledModules: true, designVersion: true },
     })
-    const slug = options?.collection || ''
+
     const ids = (key?: Module) =>
       sites.docs
         .filter(
           (s) =>
-            (!own || own.some((id) => String(id) === String(s.id))) &&
             (req.context.publicSiteScope == null ||
               String(s.id) === String(req.context.publicSiteScope)) &&
             moduleEnabled(s, key),
@@ -111,142 +152,154 @@ export function tenantScopedRead(options?: {
   }
 }
 
-/**
- * 多租户写入（创建/更新）权限：
- * - 平台超管：允许全部
- * - 子公司管理员/编辑：仅允许操作绑定公司下的内容
- */
-export function tenantScopedWrite(options?: {
-  allowEditor?: boolean
-  isSiteCollection?: boolean
-}): Access {
-  const allowEditor = options?.allowEditor ?? true
-  const isSiteCollection = options?.isSiteCollection ?? false
-
-  return ({ req: { user } }): AccessResult => {
+export function tenantVersionRead(slug: string): Access {
+  return async ({ req }) => {
+    const user = await currentAccount(req)
     if (!user) return false
-    if (isSuperAdmin(user)) return true
+    // Historical versions contain every locale. Require an unrestricted
+    // language grant and never grant site history through queue membership.
+    const actions: Action[] = slug === 'sites' ? ['configure', 'restore', 'publish'] : ['edit', 'restore', 'publish']
+    return anyOf(actions.flatMap(a => filter(user, a, slug, req, true)))
+  }
+}
 
-    const role = (user as TenantUser).role
-    if (role !== 'site_admin' && !(allowEditor && role === 'site_editor')) {
-      return false
+type Write = { slug: string; actions: Action[] }
+const writes = new WeakMap<PayloadRequest, Write>()
+const versioned = new Set(['pages', 'sites', 'posts', 'products'])
+const editAction = (slug: string): Action => slug === 'sites' || slug === 'redirects' ? 'configure' : 'edit'
+
+// Payload access.update sees only the document patch. Capture the actual
+// operation flags before dispatch: _status:draft alone can unpublish a live row.
+export const tenantOperation: CollectionBeforeOperationHook = async ({ req, collection, operation, args, overrideAccess }) => {
+  if (overrideAccess || !['create', 'update', 'restoreVersion'].includes(operation)) return
+  const slug = collection.slug
+  const data = ('data' in args ? args.data : undefined) as Record<string, unknown> | undefined
+  const command = commands.get(req)
+  const actions = new Set<Action>()
+  const draft = 'draft' in args && args.draft === true
+  if (operation === 'create' && 'duplicateFromID' in args && args.duplicateFromID != null) {
+    // Payload may merge fields from an existing document after access.create.
+    // A client cannot use this to copy a record out of its authorized scope.
+    const id = args.duplicateFromID
+    if (slug === 'sites') return forbidden()
+    const source = await req.payload.db.findOne<{ id: number; site: number }>({
+      req, collection: slug, where: { id: { equals: id } }, select: { id: true, site: true },
+    })
+    if (!source || !can(await currentAccount(req), 'edit', source.site, slug, source.id) ||
+        String(rel(data?.site)) !== String(source.site)) return forbidden()
+  }
+  if (command) {
+    if (command === 'directory' && slug !== 'sites') return forbidden()
+    actions.add(command)
+  } else if (operation === 'restoreVersion') {
+    if (!draft || slug === 'sites') return forbidden()
+    actions.add('restore')
+  } else {
+    const changed = Object.keys(data || {}).filter(k => !['_status', 'id', 'updatedAt', 'createdAt'].includes(k))
+    const approval = operation === 'update' && changed.length > 0 &&
+      changed.every(key => key === 'originalApproval' || (slug === 'prices' && key === 'publicationState'))
+    if (approval) {
+      actions.add(slug === 'prices' && data?.publicationState === 'pending' ? 'withdraw' : 'publish')
+    } else if (slug === 'sites' && operation === 'create') {
+      actions.add('site.create')
+    } else if (slug === 'sites' && changed.length && changed.every(k => ['domain', 'slug', 'siteStatus'].includes(k))) {
+      actions.add('site.lifecycle')
+    } else if (operation === 'create' || changed.length) {
+      actions.add(editAction(slug))
     }
+    if (slug === 'sites' && operation === 'update' &&
+        changed.some(k => ['domain', 'slug', 'siteStatus'].includes(k))) actions.add('site.lifecycle')
+    if (slug === 'sites' && changed.some(k => ['listed', 'directoryGroup'].includes(k)) && operation !== 'create') {
+      actions.add('directory')
+    }
+    if (versioned.has(slug)) {
+      if ('unpublishAllLocales' in args && args.unpublishAllLocales === true) actions.add('withdraw')
+      else if (!draft || data?._status === 'published' ||
+          ('publishAllLocales' in args && args.publishAllLocales) ||
+          ('publishSpecificLocale' in args && args.publishSpecificLocale)) actions.add('publish')
+      if (!actions.size) actions.add(editAction(slug))
+    } else if (!approval) {
+      // Collections without draft versions affect live content on every save.
+      actions.add(editAction(slug))
+      if (slug !== 'prices' || data?.publicationState === 'approved') actions.add('publish')
+    }
+    if (data && 'originalApproval' in data) actions.add('publish')
+  }
+  writes.set(req, { slug, actions: [...actions] })
+}
 
-    const siteIds = getUserSiteIds(user)
-    if (siteIds.length === 0) return false
+function writeActions(req: PayloadRequest, slug: string) {
+  const intent = writes.get(req)
+  return intent?.slug === slug ? intent.actions : undefined
+}
+function platformAction(action: Action) {
+  return action === 'site.create' || action === 'directory' || action === 'site.lifecycle'
+}
+function permits(user: unknown, actions: Action[], slug: string, site: number, id?: number) {
+  return actions.every(action => platformAction(action) ? hasPlatform(user, action) : can(user, action, site, slug, id))
+}
 
-    if (isSiteCollection) {
-      return {
-        id: {
-          in: siteIds,
-        },
+export function tenantScopedWrite(slug: string, remove = false): Access {
+  return async ({ req, data }) => {
+    const user = await currentAccount(req)
+    if (!user) return false
+    const actions = remove ? [editAction(slug), 'withdraw' as const] : writeActions(req, slug)
+    if (!actions) {
+      // The permissions panel probes with no mutation data.
+      if (data) return false
+      return anyOf(([editAction(slug), 'publish', 'withdraw', 'restore'] as Action[]).flatMap(a => filter(user, a, slug, req)))
+    }
+    const and: Where[] = []
+    if (remove) {
+      const owners = scopes(user, 'configure', 'sites').map(g => g.site)
+      if (!owners.length) return false
+      and.push({ site: { in: owners } })
+    }
+    for (const action of actions) {
+      if (platformAction(action)) {
+        if (slug !== 'sites' || !hasPlatform(user, action)) return false
+        continue
       }
+      const where = filter(user, action, slug, req)
+      if (!where.length) return false
+      and.push({ or: where })
     }
-
-    return {
-      site: {
-        in: siteIds,
-      },
-    }
+    return and.length ? { and } : true
   }
 }
 
-/**
- * 仅允许登录的管理员/编辑创建（创建时配合 beforeValidate 校验所属站点）
- */
-export function tenantScopedCreate(options?: { allowEditor?: boolean }): Access {
-  const allowEditor = options?.allowEditor ?? true
-  return ({ req: { user } }) => {
+export function tenantScopedCreate(slug: string): Access {
+  return async ({ req, data }) => {
+    const user = await currentAccount(req)
     if (!user) return false
-    if (isSuperAdmin(user)) return true
-    const role = (user as TenantUser).role
-    const siteIds = getUserSiteIds(user)
-    if (siteIds.length === 0) return false
-    return role === 'site_admin' || (allowEditor && role === 'site_editor')
+    const actions = writeActions(req, slug) ?? [editAction(slug)]
+    const ids = scopes(user, editAction(slug), slug).filter(s => !s.objectId && !s.locale)
+      .map(s => s.site).filter(site => permits(user, actions, slug, site))
+    if (!data) return ids.length > 0
+    const site = rel(data.site)
+    if (site == null && new Set(ids).size === 1) data.site = ids[0]
+    return ids.some(id => String(id) === String(rel(data.site)))
   }
 }
 
-/**
- * 仅平台超管可访问
- */
-export const superAdminOnly: Access = ({ req: { user } }) => isSuperAdmin(user)
-
-/**
- * 字段级仅超管可改
- */
-export const superAdminFieldAccess: FieldAccess = ({ req: { user } }) => isSuperAdmin(user)
-
-/**
- * 仅限登录用户（超管看全部，子公司看自己站点）
- */
-export function tenantVersionRead(isSite = false): Access {
-  return ({ req: { user } }): AccessResult => {
-    if (isSuperAdmin(user)) return true
-    if (!user || !['site_admin', 'site_editor'].includes(String(user.role))) return false
-    const ids = getUserSiteIds(user)
-    return ids.length ? { [isSite ? 'parent' : 'version.site']: { in: ids } } : false
-  }
-}
-export type Inbox = 'inquiries' | 'suppliers' | 'form-submissions'
-export function inboxAccess(kind: Inbox): Access {
-  return ({ req: { user } }): AccessResult => {
-    if (isSuperAdmin(user)) return true
-    const ids = getUserSiteIds(user)
-    if (!ids.length) return false
-    const role = (user as TenantUser).role
-    const scope: Where = { site: { in: ids } }
-    if (role === 'site_admin') return scope
-    if (kind === 'suppliers') return role === 'procurement' ? scope : false
-    if (kind === 'form-submissions') return role === 'business' ? scope : false
-    const category =
-      role === 'hr'
-        ? 'career'
-        : role === 'compliance'
-          ? 'complaint'
-          : role === 'business'
-            ? 'inquiry'
-            : null
-    return category ? { and: [scope, { category: { equals: category } }] } : false
-  }
-}
-export const immutableUnlessSuper: FieldAccess = ({ req: { user } }) => isSuperAdmin(user)
-
-/**
- * 创建或更新前强制校验并自动补全非超管用户的所属公司
- */
-export function enforceTenantSiteHook({
-  data,
-  req,
-  originalDoc,
-  operation,
-}: {
-  data?: Record<string, any>
-  req: any
-  originalDoc?: any
-  operation?: string
+export async function enforceTenantSiteHook({ data, req, originalDoc, operation }: {
+  data?: Record<string, any>; req: PayloadRequest; originalDoc?: Record<string, any>; operation?: string
 }) {
-  if (!data || !req?.user || isSuperAdmin(req.user)) {
+  if (!data || !req.user) return data
+  const intent = writes.get(req)
+  if (!intent) return forbidden()
+  const { slug, actions } = intent
+  const user = await currentAccount(req)
+  if (!user) return forbidden()
+  if (slug === 'sites' && operation === 'create') {
+    if (!hasPlatform(user, 'site.create') || data._status === 'published') return forbidden()
     return data
   }
-
-  const siteIds = getUserSiteIds(req.user)
-  if (siteIds.length === 0) {
-    throw new Error('当前账号尚未绑定任何公司站点，请联系平台超级管理员分配权限。')
-  }
-
-  const currentSite = typeof data.site === 'object' && data.site !== null ? data.site.id : data.site
-  if (operation === 'update' && originalDoc) {
-    const old =
-      typeof originalDoc.site === 'object' && originalDoc.site ? originalDoc.site.id : originalDoc.site
-    if (!siteIds.map(String).includes(String(old))) throw Error('无权修改未授权的公司站点')
-    if (data.site !== undefined && String(old) !== String(currentSite)) throw Error('不可修改所属站点')
-    return data
-  }
-  if (!currentSite) {
-    data.site = siteIds[0]
-  } else if (!siteIds.map(String).includes(String(currentSite))) {
-    throw new Error('无权向未授权的公司站点写入数据。')
-  }
-
+  const id = originalDoc?.id
+  const site = slug === 'sites' ? id : rel(operation === 'update' ? originalDoc?.site : data.site)
+  if (versioned.has(slug) && data._status === 'published' && !actions.includes('publish') &&
+      !isDirectoryAction(req)) return forbidden()
+  if (!site || (operation === 'update' && data.site !== undefined && String(rel(data.site)) !== String(site)) ||
+      !permits(user, actions, slug, Number(site), id)) return forbidden()
   return data
 }

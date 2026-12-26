@@ -3,7 +3,7 @@ import { gradeFields, supplyField } from '../fields/industry'
 import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
 import {
-  enforceTenantSiteHook,
+  enforceTenantSiteHook, tenantOperation,
   tenantScopedCreate,
   tenantScopedRead,
   tenantVersionRead,
@@ -29,18 +29,19 @@ export const Products: CollectionConfig = {
     maxPerDoc: 20,
   },
   access: {
-    readVersions:tenantVersionRead(false),
+    readVersions:tenantVersionRead('products'),
     read: tenantScopedRead({ collection:'products', hasDrafts: true }),
-    create: tenantScopedCreate({ allowEditor: true }),
-    update: tenantScopedWrite({ allowEditor: true }),
-    delete: tenantScopedWrite({ allowEditor: false }),
+    create: tenantScopedCreate('products'),
+    update: tenantScopedWrite('products'),
+    delete: tenantScopedWrite('products', true),
   },
   hooks: {
+    beforeOperation: [tenantOperation],
     beforeChange: [validateProductFacts],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
-    originalApproval,
+    originalApproval('products'),
     supplyField,
     {
       type: 'tabs',

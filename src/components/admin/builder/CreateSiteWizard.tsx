@@ -33,7 +33,7 @@ const labelOf = (plan: SitePlanV1) =>
   plan.navigation.map(link => link.label).concat(plan.site.modules.includes('products') ? ['产品专页'] : []).join('、')
 
 export function CreateSiteWizard(props: WizardProps) {
-  if (props.session.role !== 'super_admin') return <NoAccess />
+  if (!props.session.platform?.create) return <NoAccess />
   return <Wizard key={props.session.scopeKey} {...props} />
 }
 
@@ -285,7 +285,7 @@ function Wizard(props: WizardProps) {
           <dt>模块</dt><dd>{current.site.modules.map(k => moduleNames[k]).join('、') || '未启用业务模块'}</dd>
           <dt>待补资料</dt><dd>页面正文{fields.english && '、各页英文翻译'}，不提供默认企业资料</dd>
         </dl>
-        <Notice>只创建草稿，不加入公开目录，也不对访客开放。</Notice>
+        <Notice>新站只保存为草稿，不加入公开目录。你将担任本站首位管理员，获得本站编辑、发布和素材上传权限。收件需单独授权。</Notice>
         {warnings && <label className={s.check}><input type="checkbox" checked={warned}
           onChange={e => setWarned(e.target.checked)} />我已核对以上提示</label>}
       </section>}

@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { getUserSiteIds } from '../../access/tenantAccess'
+import { accountPolicy, active, siteIds } from '../../access/policy'
 
 /**
  * An anti-confusion binding, not a login credential or a grant. A stale tab must
@@ -10,8 +10,10 @@ export function builderSessionScope(secret: string, user: {
   id: string | number; role: string; sites?: unknown
 }, sid: string) {
   if (!secret || !sid || !user.id || !user.role) throw Error('Missing builder session')
-  return createHmac('sha256', secret).update('portal:builder:session:v1\0')
-    .update(JSON.stringify([String(user.id), sid, user.role, getUserSiteIds(user).map(String).sort()]))
+  const policy = accountPolicy(user)
+  const grants = policy.grants.filter(grant => active(grant)).map(grant => grant.id).sort()
+  return createHmac('sha256', secret).update('portal:builder:session:v2\0')
+    .update(JSON.stringify([String(user.id), sid, user.role, policy.version, siteIds(user).sort((a,b) => a-b), grants]))
     .digest('base64url')
 }
 

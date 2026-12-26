@@ -1,6 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import {
-  enforceTenantSiteHook,
+  enforceTenantSiteHook, tenantOperation,
   tenantScopedCreate,
   tenantScopedRead,
   tenantScopedWrite,
@@ -20,11 +20,12 @@ export const Faqs: CollectionConfig = {
   },
   access: {
     read: tenantScopedRead({ collection:'faqs' }),
-    create: tenantScopedCreate({ allowEditor: true }),
-    update: tenantScopedWrite({ allowEditor: true }),
-    delete: tenantScopedWrite({ allowEditor: false }),
+    create: tenantScopedCreate('faqs'),
+    update: tenantScopedWrite('faqs'),
+    delete: tenantScopedWrite('faqs', true),
   },
   hooks: {
+    beforeOperation: [tenantOperation],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [

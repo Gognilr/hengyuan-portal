@@ -2,10 +2,10 @@ import { industryPageFields } from '../fields/industry'
 import { guardPage, indexPage, guardRemoval, removeIndex } from '../lib/builder/hooks'
 import { builderBlocks } from '../fields/builderBlocks'
 import { pageSettings } from '../fields/builderSettings'
-import { issuePreview } from '../access/preview'
+import { issueNativePreview } from '../access/preview'
 import type { CollectionConfig } from 'payload'
 import {
-  enforceTenantSiteHook,
+  enforceTenantSiteHook, tenantOperation,
   tenantScopedCreate,
   tenantScopedRead,
   tenantVersionRead,
@@ -37,7 +37,7 @@ export const Pages: CollectionConfig = {
         const lang = locale?.code || 'zh'
         const isHome = Boolean(data?.isHome) || data?.slug === 'home'
         const pagePath = isHome ? '' : `/${data?.slug || ''}`
-        const token=issuePreview(req.payload.secret,req.user,{site:siteSlug,page:isHome?'home':data.slug,lang})
+        const token=await issueNativePreview(req, { site: siteSlug, page: isHome ? 'home' : data.slug, lang }, siteId, data?.id)
         return token ? `${appBaseUrl}/sites/${siteSlug}${pagePath}?preview=${token}&lang=${lang}` : ''
       },
     },
@@ -47,13 +47,14 @@ export const Pages: CollectionConfig = {
     maxPerDoc: 20,
   },
   access: {
-    readVersions:tenantVersionRead(false),
+    readVersions:tenantVersionRead('pages'),
     read: tenantScopedRead({ collection:'pages', hasDrafts: true }),
-    create: tenantScopedCreate({ allowEditor: true }),
-    update: tenantScopedWrite({ allowEditor: true }),
-    delete: tenantScopedWrite({ allowEditor: false }),
+    create: tenantScopedCreate('pages'),
+    update: tenantScopedWrite('pages'),
+    delete: tenantScopedWrite('pages', true),
   },
   hooks: {
+    beforeOperation: [tenantOperation],
     beforeChange: [guardPage],
     afterChange: [indexPage],
     beforeDelete: [guardRemoval('page')],

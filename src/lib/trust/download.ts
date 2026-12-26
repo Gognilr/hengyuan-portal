@@ -1,7 +1,8 @@
-import { getPayload } from 'payload'
+import { createLocalReq, getPayload } from 'payload'
 import config from '@payload-config'
 import {resolvePublicSite} from '@/access/publicSite'
 import {privateMediaDir} from '@/access/mediaStorage'
+import {editorialMediaFilter} from '@/access/inbox'
 import {hasOriginal,relId} from './records'
 import {serveOriginal,unavailable} from './original-response'
 
@@ -23,6 +24,7 @@ export async function downloadOriginal(req:Request, collection:'products'|'docum
   const relation=collection==='products'?row?.tdsFile:row?.file
   if(!hasOriginal(row?.originalApproval) || relId(relation)!==row.originalApproval.mediaId) return unavailable()
   // Private PDFs are not anonymously enumerable. Only the already approved owner's exact ID is resolved.
-  const media=await payload.find({collection:'media',where:{and:[{id:{equals:relId(relation)}},{site:{equals:site.id}}]},limit:1,depth:0,overrideAccess:true})
+  const editorial = await editorialMediaFilter(await createLocalReq({}, payload), row.originalApproval.mediaId)
+  const media=await payload.find({collection:'media',where:{and:[editorial,{id:{equals:relId(relation)}},{site:{equals:site.id}}]},limit:1,depth:0,overrideAccess:true})
   return serveOriginal(row,relation,media.docs[0],site.id,privateMediaDir())
 }

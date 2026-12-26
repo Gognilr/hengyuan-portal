@@ -1,27 +1,67 @@
-import type { Payload } from 'payload'
-import type { SQLiteAdapter } from '@payloadcms/db-sqlite'
+import { sql } from '@payloadcms/db-sqlite'
+import type { PayloadRequest } from 'payload'
+import { database, firstRow, withBuilderTransaction } from '../lib/builder/store'
+import { currentAccount } from './current'
+import { inquiryQueue, needsHandler } from './inbox'
+import { can, hasAction, policyVersion } from './policy'
 
-/** Both the current database role/site membership and claimability are tested by the SINGLE write.
- * Only an authenticated numeric ID is passed in. No caller-supplied name, timestamp, scope or role. */
-const scoped = `EXISTS (SELECT 1 FROM users u WHERE u.id=? AND (
-  u.role='super_admin' OR (
-    EXISTS(SELECT 1 FROM users_rels r WHERE r.parent_id=u.id AND r.path='sites' AND r.sites_id=inquiries.site_id)
-    AND (u.role='site_admin' OR (u.role='business' AND inquiries.category='inquiry')
-      OR (u.role='hr' AND inquiries.category='career') OR (u.role='compliance' AND inquiries.category='complaint'))
-  )))`
-function isExecutor(value:unknown): value is Pick<SQLiteAdapter['client'],'execute'> {
-  return value!==null && typeof value==='object' && 'execute' in value && typeof value.execute==='function'
+type Claim = {
+  status: string
+  claimedBy: number | null
+  assignedTo: number | null
+  claimedAt: string | null
 }
-export async function claimInquiry(payload: Payload, actorId: number, id: number) {
-  const client:unknown=payload.db.client
-  if(!isExecutor(client))throw Error('R1_SQLITE_REQUIRED')
-  const change=await client.execute({sql:`UPDATE inquiries SET status='processing',
-    claimed_by=?,claimed_by_name=(SELECT display_name FROM users WHERE id=?),
-    claimed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-    WHERE id=? AND status='new' AND claimed_by IS NULL AND claimed_at IS NULL AND ${scoped}
-    RETURNING claimed_by,claimed_at`,args:[actorId,actorId,id,actorId]})
-  if(change.rows.length===1) return {http:200,body:{ok:true,status:'processing',claimedBy:Number(change.rows[0].claimed_by),claimedAt:String(change.rows[0].claimed_at)}}
-  // Disclose a conflict only if this same actor is currently allowed to see that record.
-  const visible=await client.execute({sql:'SELECT 1 FROM inquiries WHERE id=? AND '+scoped+' LIMIT 1',args:[id,actorId]})
-  return visible.rows.length?{http:409,body:{ok:false,code:'NOT_CLAIMABLE'}}:{http:404,body:{ok:false,code:'NOT_FOUND'}}
+type RecordScope = Claim & {
+  site: number
+  category: string
+  isAnonymous: number | null
+  sourcePage: string | null
+}
+
+const denied = (http: number, code: string) => ({ http, body: { ok: false, code } })
+const receipt = (row: Claim, replayed: boolean) => ({
+  http: 200,
+  body: {
+    ok: true, status: row.status, claimedAt: row.claimedAt, claimedBy: row.claimedBy,
+    assignedTo: row.assignedTo ?? row.claimedBy, replayed,
+  },
+})
+
+/** The session, current grants, queue and assignment belong to the same SQLite
+ * write transaction. A repeat by the current assignee returns the original receipt. */
+export async function claimInquiry(req: PayloadRequest, id: number) {
+  return withBuilderTransaction(req, async tx => {
+    const actor = await currentAccount(tx)
+    if (!actor?._sid) return denied(401, 'LOGIN_REQUIRED')
+    const binding = tx.headers.get('x-portal-account')
+    if (binding !== null && binding !== `${actor.id}/${policyVersion(actor)}`) return denied(403, 'DENIED')
+    if (!hasAction(actor, 'claim')) return denied(403, 'DENIED')
+    const db = await database(tx)
+    const row = await firstRow<RecordScope>(db, sql`
+      SELECT site_id AS site, category, is_anonymous AS isAnonymous, source_page AS sourcePage,
+        status, claimed_by AS claimedBy, assigned_to AS assignedTo, claimed_at AS claimedAt
+      FROM inquiries WHERE id = ${id}`)
+    const queue = row && inquiryQueue(row)
+    if (!row || !queue || !can(actor, 'receive', row.site, queue, id)) return denied(404, 'NOT_FOUND')
+    if (!can(actor, 'claim', row.site, queue, id)) return denied(403, 'DENIED')
+    if (row.status === 'processing' && (row.assignedTo ?? row.claimedBy) === actor.id) {
+      return receipt(row, true)
+    }
+
+    const returning = sql`RETURNING status, claimed_by AS claimedBy,
+      assigned_to AS assignedTo, claimed_at AS claimedAt`
+    const now = sql`strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+    const previous = row.assignedTo ?? row.claimedBy
+    const reassign = row.status === 'processing' && await needsHandler(tx, previous, row.site, queue, id)
+    const change = reassign
+      ? sql`UPDATE inquiries SET assigned_to = ${actor.id}, updated_at = ${now}
+          WHERE id = ${id} AND status = 'processing' AND COALESCE(assigned_to, claimed_by) = ${previous} ${returning}`
+      : sql`UPDATE inquiries SET status = 'processing', claimed_by = ${actor.id},
+          claimed_by_name = ${actor.displayName}, assigned_to = ${actor.id},
+          claimed_at = ${now}, updated_at = ${now}
+          WHERE id = ${id} AND status = 'new' AND claimed_by IS NULL
+          AND assigned_to IS NULL AND claimed_at IS NULL ${returning}`
+    const updated = await firstRow<Claim>(db, change)
+    return updated ? receipt(updated, false) : denied(409, 'NOT_CLAIMABLE')
+  })
 }

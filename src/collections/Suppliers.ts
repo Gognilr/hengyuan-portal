@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { CollectionConfig } from 'payload'
-import { inboxAccess, immutableUnlessSuper, tenantScopedWrite } from '../access/tenantAccess'
+import { inboxAccess } from '../access/inbox'
+import { immutableUnlessSuper } from '../access/tenantAccess'
 
 function generateSupplierReceipt() {
   const now = new Date()
@@ -25,13 +26,13 @@ export const Suppliers: CollectionConfig = {
   access: {
     read: inboxAccess('suppliers'),
     create: () => false,
-    update: inboxAccess('suppliers'),
-    delete: tenantScopedWrite({ allowEditor: false }),
+    update: inboxAccess('suppliers', 'process'),
+    delete: () => false,
   },
   hooks: {
     beforeValidate: [
-      ({ data }) => {
-        if (data && !data.receiptNo) {
+      ({ data, operation }) => {
+        if (operation === 'create' && data && !data.receiptNo) {
           data.receiptNo = generateSupplierReceipt()
         }
         return data
@@ -78,21 +79,21 @@ export const Suppliers: CollectionConfig = {
       type: 'row',
       fields: [
         {
-          name: 'companyName',
+          name: 'companyName', access: { update: immutableUnlessSuper },
           type: 'text',
           label: '供应商企业全称',
           required: true,
           admin: { width: '45%' },
         },
         {
-          name: 'creditCode',
+          name: 'creditCode', access: { update: immutableUnlessSuper },
           type: 'text',
           label: '统一社会信用代码',
           required: true,
           admin: { width: '30%' },
         },
         {
-          name: 'supplyCategory',
+          name: 'supplyCategory', access: { update: immutableUnlessSuper },
           type: 'select',
           label: '主营供货大类',
           required: true,
@@ -113,7 +114,7 @@ export const Suppliers: CollectionConfig = {
       type: 'row',
       fields: [
         {
-          name: 'contactName',
+          name: 'contactName', access: { update: immutableUnlessSuper },
           type: 'text',
           label: '业务联系人',
           required: true,
@@ -127,7 +128,7 @@ export const Suppliers: CollectionConfig = {
           admin: { width: '33%' },
         },
         {
-          name: 'email',
+          name: 'email', access: { update: immutableUnlessSuper },
           type: 'email',
           label: '企业邮箱',
           admin: { width: '34%' },
@@ -135,7 +136,7 @@ export const Suppliers: CollectionConfig = {
       ],
     },
     {
-      name: 'qualifications',
+      name: 'qualifications', access: { update: immutableUnlessSuper },
       type: 'textarea',
       label: '核心资质与体系认证（ISO/危化经营/特种设备/业绩概述）',
       required: true,

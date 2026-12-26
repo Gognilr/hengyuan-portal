@@ -1,7 +1,7 @@
 import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
 import {
-  enforceTenantSiteHook,
+  enforceTenantSiteHook, tenantOperation,
   tenantScopedCreate,
   tenantScopedRead,
   tenantVersionRead,
@@ -26,13 +26,14 @@ export const Posts: CollectionConfig = {
     maxPerDoc: 20,
   },
   access: {
-    readVersions:tenantVersionRead(false),
+    readVersions:tenantVersionRead('posts'),
     read: tenantScopedRead({ collection:'posts', hasDrafts: true }),
-    create: tenantScopedCreate({ allowEditor: true }),
-    update: tenantScopedWrite({ allowEditor: true }),
-    delete: tenantScopedWrite({ allowEditor: false }),
+    create: tenantScopedCreate('posts'),
+    update: tenantScopedWrite('posts'),
+    delete: tenantScopedWrite('posts', true),
   },
   hooks: {
+    beforeOperation: [tenantOperation],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
@@ -179,7 +180,7 @@ export const Posts: CollectionConfig = {
               type: 'array',
               label: '正式文件附件下载',
               fields: [
-                originalApproval,
+                originalApproval('posts'),
                 {
                   type: 'row',
                   fields: [

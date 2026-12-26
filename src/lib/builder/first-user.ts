@@ -1,10 +1,15 @@
 import { APIError, createLocalReq, type CollectionBeforeValidateHook, type Payload, type PayloadRequest } from 'payload'
-import { isSuperAdmin } from '../../access/tenantAccess'
+import { currentAccount } from '../../access/current'
+import { hasPlatform } from '../../access/policy'
 import { reserveFirstUser, withBuilderTransaction } from './store'
 
 const localSetup = new WeakSet<PayloadRequest>()
-export const guardRegistration: CollectionBeforeValidateHook = ({ req, operation, data }) => {
-  if (operation !== 'create' || isSuperAdmin(req.user)) return data
+export const guardRegistration: CollectionBeforeValidateHook = async ({ req, operation, data }) => {
+  if (operation !== 'create') return data
+  if (req.user && hasPlatform(await currentAccount(req), 'accounts')) {
+    // Invitations never carry a legacy role or a preselected site.
+    return { ...data, role: 'site_editor', sites: [] }
+  }
   if (req.payloadAPI === 'local' && !req.user) {
     // Synthetic fixtures are explicit non-production local calls. Never waive this
     // check for an HTTP or GraphQL request, including Payload register-first-user.

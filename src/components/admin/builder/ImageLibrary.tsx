@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
-import { canEdit, language, type BuilderAccess, type Locale, type MediaChoice, type SiteContext } from './contracts'
+import { language, type BuilderAccess, type Locale, type MediaChoice, type SiteContext } from './contracts'
 import { accessLost, api, isObject, isRevision, numericId } from './transport'
 import { Dialog, NoAccess, Notice } from './ui'
 import s from './studio.module.css'
@@ -65,7 +65,7 @@ function dimensions(image: MediaChoice) {
 
 export function ImageLibrary(props: ImageProps) {
   const { session, site, locale, position } = props
-  if (!canEdit(session.role) || !numericId(site.id) || !site.permissions.edit || !site.locales.includes(locale)) return <NoAccess />
+  if (!numericId(site.id) || !site.permissions.edit || !site.locales.includes(locale)) return <NoAccess />
   return <Picker key={JSON.stringify([session.scopeKey, site.id, locale, position])} {...props} />
 }
 

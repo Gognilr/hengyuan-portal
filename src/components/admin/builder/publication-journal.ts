@@ -1,4 +1,4 @@
-import { canEdit, canManage, type Locale, type PageTarget, type PublishScope, type Role, type SiteContext } from './contracts'
+import { canPublish, type Locale, type PageTarget, type PublishScope, type Role, type SiteContext } from './contracts'
 import { isObject, isRevision, numericId, targetKey } from './transport'
 
 const prefix = 'builder:publication:v1:'
@@ -41,7 +41,7 @@ export function sameRelease(entry: PublicationAttempt, site: SiteContext, scope:
       targetKey(v) === targetKey(targets[i]) && v.revision === targets[i].revision)
 }
 
-function permitted(value: unknown, site: SiteContext, role: Role, now: number): value is PublicationAttempt {
+function permitted(value: unknown, site: SiteContext, now: number): value is PublicationAttempt {
   if (!isObject(value) || value.siteId !== site.id || !numericId(value.siteId) ||
       !isRevision(value.expires) || value.expires <= now || value.expires > now + lifetime ||
       typeof value.requestId !== 'string' || !/^[a-f0-9]{32}$/.test(value.requestId) ||
@@ -50,7 +50,7 @@ function permitted(value: unknown, site: SiteContext, role: Role, now: number): 
       !Array.isArray(value.objects) || !value.objects.length || value.objects.length > 25) return false
   const { scope, objects } = value
   if (scope !== 'first' && scope !== 'page' && scope !== 'appearance') return false
-  if (scope === 'page' ? !site.permissions.singlePage || !canEdit(role) : !site.permissions.publish || !canManage(role)) return false
+  if (!canPublish(site, scope, objects[0]?.id)) return false
   if (scope === 'first' ? objects.length < 2 : objects.length !== 1) return false
   const keys = new Set<string>()
   for (const [index, entry] of objects.entries()) {
@@ -108,7 +108,7 @@ export async function openPublicationJournal(
       try {
         if (site && raw && raw.length <= 8192) {
           const data: unknown = JSON.parse(raw)
-          if (isObject(data) && permitted(data.entry, site, role, Date.now()) &&
+          if (isObject(data) && permitted(data.entry, site, Date.now()) &&
               typeof data.proof === 'string' && data.proof === await sign(data.entry)) {
             if (signal.aborted) break
             entries.set(siteId, data.entry)
@@ -152,7 +152,7 @@ export async function openPublicationJournal(
       const grants = new Map(currentSites.map(site => [site.id, site]))
       for (const entry of entries.values()) {
         const site = grants.get(entry.siteId)
-        if (!site || !permitted(entry, site, role, Date.now())) forget(entry)
+        if (!site || !permitted(entry, site, Date.now())) forget(entry)
       }
       sweep()
       return true
@@ -167,7 +167,7 @@ export async function openPublicationJournal(
     async save(entry, active, site) {
       sweep()
       const prior = entries.get(entry.siteId)
-      if (closed || active.aborted || !permitted(entry, site, role, Date.now()) ||
+      if (closed || active.aborted || !permitted(entry, site, Date.now()) ||
           prior && JSON.stringify(entry) !== JSON.stringify(prior)) return 'blocked'
       let proof: string | undefined
       try { if (secret) proof = await sign(entry) } catch { /* Memory only. */ }

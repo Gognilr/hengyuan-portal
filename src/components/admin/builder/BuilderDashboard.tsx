@@ -3,15 +3,16 @@
 import React, { useState } from 'react'
 import { ArrowRight, Building2, Check, ChevronLeft, ChevronRight, Layers, Plus, Search } from 'lucide-react'
 import { DirectorySettings } from './DirectorySettings'
-import type { BuilderTransport, Locale, Session, SiteRow } from './contracts'
-import { canEdit, language } from './contracts'
+import type { BuilderTransport, DirectorySite, Locale, Session, SiteRow } from './contracts'
+import { language } from './contracts'
 import { Notice } from './ui'
 import s from './studio.module.css'
 
-export type DashboardAction = 'edit' | 'preview' | 'history' | 'copy' | 'content'
+export type DashboardAction = 'edit' | 'preview' | 'history' | 'copy' | 'content' | 'appearance' | 'navigation' | 'publishAppearance'
 export type DashboardProps = {
   session: Session
   directoryRequest?: BuilderTransport
+  directorySites?: DirectorySite[]
   /** The full, already authorized projection. Never use the old first-50 query. */
   sites: SiteRow[]
   state: 'loading' | 'ready' | 'failed' | 'denied'
@@ -32,7 +33,7 @@ export function BuilderDashboard(props: DashboardProps) {
   return <Dashboard key={props.session.scopeKey + ':' + props.session.role} {...props} />
 }
 
-function Dashboard({ session, directoryRequest, sites, state, onRetry, onOpen, onCreate, onExample, onContent, onCopy, onHistory, tools, receipts }: DashboardProps) {
+function Dashboard({ session, directoryRequest, directorySites = [], sites, state, onRetry, onOpen, onCreate, onExample, onContent, onCopy, onHistory, tools, receipts }: DashboardProps) {
   const [tab, setTab] = useState<'home' | 'list'>('home')
   const [query, setQuery] = useState('')
   const [locale, setLocale] = useState('')
@@ -40,11 +41,11 @@ function Dashboard({ session, directoryRequest, sites, state, onRetry, onOpen, o
   const [draft, setDraft] = useState(false)
   const [compact, setCompact] = useState(false)
   const [page, setPage] = useState(1)
-  const superAdmin = session.role === 'super_admin'
-  const editing = canEdit(session.role)
+  const create = session.platform?.create
+  const directory = session.platform?.directory
   const all = state === 'ready' ? sites : []
   const recent = [...all].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-  const current = editing ? recent.find(site => site.permissions.edit) : undefined
+  const current = recent.find(site => site.permissions.edit)
   const pending = recent.filter(site => site.hasDrafts || !!site.issueCount)
   const results = recent.filter(site =>
     (site.name + ' ' + site.slug).toLowerCase().includes(query.toLowerCase().trim()) &&
@@ -52,7 +53,7 @@ function Dashboard({ session, directoryRequest, sites, state, onRetry, onOpen, o
     (!draft || site.hasDrafts))
   const total = Math.max(1, Math.ceil(results.length / pageSize))
   const active = Math.min(total, page)
-  const empty = state === 'denied' || (!superAdmin && !all.length)
+  const empty = state === 'denied' || (!create && !all.length)
   function reset() { setQuery(''); setLocale(''); setStatus(''); setDraft(false); setPage(1) }
 
   function rows(entries: SiteRow[]) {
@@ -66,22 +67,28 @@ function Dashboard({ session, directoryRequest, sites, state, onRetry, onOpen, o
           <span className={s.status} data-state={site.state}>站点设置：{statuses[site.state]}</span>
           <small>当前公开访问：{site.published ? '开放' : '未开放'}</small>
           <small>当前公开目录：{site.published && site.listed ? '已列入' : '未列入'}</small>
-          {superAdmin && typeof site.draftListed === 'boolean' && site.draftListed !== site.listed &&
+          {directory && typeof site.draftListed === 'boolean' && site.draftListed !== site.listed &&
             <small>目录草稿：{site.draftListed ? '拟列入' : '拟移出'}（未生效）</small>}
-          {superAdmin && site.directoryGroupChange &&
+          {directory && site.directoryGroupChange &&
             <small>目录分组：已发布设置 {site.directoryGroupChange.current ?? '未分组'}；草稿设置 {site.directoryGroupChange.draft ?? '未分组'}（未生效）</small>}
           <small>{site.hasDrafts ? '有未发布修改' : '无待发修改'}
             {!!site.issueCount && ' · ' + site.issueCount + ' 项待处理'}</small>
         </div>
         <div><small>最近保存</small><time dateTime={site.updatedAt}>{formatDate(site.updatedAt)}</time></div>
         <div className={s.row}>
-          {editing && site.permissions.edit && <button type="button" className={s.action}
+          {site.readLocale && <button type="button" className={s.action}
             onClick={() => onOpen(site.id, 'edit')}>进入工作室 <ArrowRight size={16} /></button>}
-          {editing && site.permissions.preview && <button type="button" onClick={() => onOpen(site.id, 'preview')}>预览</button>}
-          {editing && site.permissions.history && onHistory && <button type="button" onClick={() => onHistory(site.id)}>查看版本</button>}
-          {superAdmin && directoryRequest && site.published && <DirectorySettings session={session}
+          {site.permissions.preview && <button type="button" onClick={() => onOpen(site.id, 'preview')}>预览</button>}
+          {site.permissions.configure && !site.permissions.edit && <>
+            <button type="button" onClick={() => onOpen(site.id, 'appearance')}>主题与品牌</button>
+            <button type="button" onClick={() => onOpen(site.id, 'navigation')}>站名与导航</button>
+          </>}
+          {site.permissions.publish && !site.permissions.configure && site.published &&
+            <button type="button" onClick={() => onOpen(site.id, 'publishAppearance')}>发布外观</button>}
+          {site.permissions.history && onHistory && <button type="button" onClick={() => onHistory(site.id)}>查看版本</button>}
+          {directory && directoryRequest && site.published && <DirectorySettings session={session}
             request={directoryRequest} site={site} refresh={onRetry} />}
-          {superAdmin && site.permissions.copy && onCopy && <button type="button" onClick={() => onCopy(site.id)}>复制结构</button>}
+          {create && site.permissions.copy && onCopy && <button type="button" onClick={() => onCopy(site.id)}>复制结构</button>}
           {onContent && <button type="button" onClick={() => onContent(site.id)}>业务与内容</button>}
         </div>
       </li>)}
@@ -104,26 +111,28 @@ function Dashboard({ session, directoryRequest, sites, state, onRetry, onOpen, o
         <div className={s.topbar}>
           <strong>{tab === 'home' ? '我的工作台' : '可管理的网站'}</strong>
           <span>全部授权站</span><span>中文</span>
-          <span className={s.grow}>{state === 'ready' && editing ? all.filter(site => site.hasDrafts).length + ' 站有草稿' : null}</span>
+          <span className={s.grow}>{state === 'ready' && all.length ? all.filter(site => site.hasDrafts).length + ' 站有草稿' : null}</span>
           <span>{session.account}</span>
         </div>
         <div className={s.content}>
           {state === 'loading' ? <div role="status" aria-busy>正在获取可管理的网站…</div> :
             state === 'failed' ? <Notice tone="danger">站点加载失败。<button type="button" onClick={onRetry}>重试</button></Notice> :
-              empty ? <Notice>尚未分配可管理的网站，请联系平台管理员。</Notice> :
+              empty ? (directory && directorySites.length ? null : <Notice>尚未分配可管理的网站，请联系平台管理员。</Notice>) :
                 !all.length ? <div className={s.empty}>
                   <Building2 size={42} aria-hidden="true" />
-                  <h1>从第一个网站开始</h1>
+                  <h1>{directorySites.length ? '新建网站' : '从第一个网站开始'}</h1>
                   <p>先建一个仅团队可见的草稿。没有图片和域名也可以开始。</p>
                   <div className={s.row}>
-                    <button type="button" className={s.primary} disabled={!onCreate} onClick={onCreate}>创建第一个网站</button>
+                    <button type="button" className={s.primary} disabled={!onCreate} onClick={onCreate}>
+                      {directorySites.length ? '创建网站' : '创建第一个网站'}
+                    </button>
                     {onExample && <button type="button" onClick={onExample}>查看示例</button>}
                   </div>
                   {!onCreate && <small>建站服务尚未启用。</small>}
                 </div> : <>
                   <div className={s.split}>
                     <h1>{tab === 'home' ? '工作台' : '站点中心'}</h1>
-                    {superAdmin && onCreate && <button type="button" className={s.primary} onClick={onCreate}>
+                    {create && onCreate && <button type="button" className={s.primary} onClick={onCreate}>
                       <Plus size={18} />新建网站
                     </button>}
                   </div>
@@ -134,9 +143,9 @@ function Dashboard({ session, directoryRequest, sites, state, onRetry, onOpen, o
                         <p>{current.locales.map(language).join(' / ')} · 最近保存 {formatDate(current.updatedAt)}</p></div>
                       <button type="button" className={s.primary} onClick={() => onOpen(current.id, 'edit')}>继续编辑 <ArrowRight size={16} /></button>
                     </section>}
-                    {editing && <section className={s.panel}><h2>待处理</h2>
+                    <section className={s.panel}><h2>待处理</h2>
                       {pending.length ? rows(pending.slice(0, 4)) : <p><Check size={16} /> 暂无待发草稿或待处理问题。</p>}
-                    </section>}
+                    </section>
                     <section className={s.panel}>
                       <div className={s.split}><h2>最近编辑</h2>
                         <button type="button" className={s.action} onClick={() => setTab('list')}>查看全部 {all.length} 站</button></div>
@@ -168,6 +177,14 @@ function Dashboard({ session, directoryRequest, sites, state, onRetry, onOpen, o
                     </footer>
                   </section>}
                 </>}
+          {state === 'ready' && directory && directoryRequest && directorySites.length > 0 &&
+            <section className={s.panel}><h2>公开目录</h2>
+              <ul className={s.siteList}>{directorySites.map(site => <li key={site.id}>
+                <div><h3>{site.name}</h3><small>/sites/{site.slug}</small></div>
+                <small>{site.listed ? '已列入' : '未列入'}</small>
+                <DirectorySettings session={session} request={directoryRequest} site={site} refresh={onRetry} />
+              </li>)}</ul>
+            </section>}
         </div>
       </div>
     </div>

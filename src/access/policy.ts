@@ -1,0 +1,151 @@
+import { grantTemplates, type Action, type Duty, type Grant, type GrantInput, type Resource } from './account-contract'
+
+export type { Action, Duty, Grant, GrantInput, Resource } from './account-contract'
+export type Policy = { version: number; frozen: boolean; grants: Grant[]; revokedAt?: number }
+export type TenantUser = {
+  id: number | string
+  role?: 'super_admin' | 'site_admin' | 'site_editor' | 'hr' | 'business' | 'compliance' | 'procurement'
+  sites?: (number | string | { id: number | string })[] | null
+  accessPolicy?: unknown
+}
+type Id = number | string
+type Scope = { site: number; objectId?: number; locale?: 'zh' | 'en' }
+
+export function positiveId(id: unknown): id is number {
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+}
+function idOf(value: unknown) {
+  if (typeof value === 'string' && /^[1-9]\d*$/.test(value)) value = Number(value)
+  return positiveId(value) ? value : undefined
+}
+export function validGrant(value: unknown): value is GrantInput {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const g = value as GrantInput
+  if (typeof g.duty !== 'string' || !Object.hasOwn(grantTemplates, g.duty)) return false
+  const template = grantTemplates[g.duty]
+  if (!Array.isArray(g.actions) || !g.actions.length || new Set(g.actions).size !== g.actions.length ||
+      !g.actions.every(a => template.actions.includes(a))) return false
+  if (g.expiresAt !== undefined && (typeof g.expiresAt !== 'string' || !/(Z|[+-]\d\d:\d\d)$/.test(g.expiresAt) ||
+      !Number.isFinite(Date.parse(g.expiresAt)) ||
+      g.duty === 'accounts' || g.duty === 'security' || g.duty === 'creator')) return false
+  if (template.platform) return g.site === undefined && g.resource === undefined && g.objectId === undefined && g.locale === undefined
+  if (!positiveId(g.site) || (g.resource !== undefined && !template.resources.includes(g.resource))) return false
+  if (g.objectId !== undefined && (!positiveId(g.objectId) || !g.resource || g.resource === 'sites')) return false
+  if (g.duty === 'forms' && (g.resource !== 'form' || !g.objectId)) return false
+  if (g.locale !== undefined && (!['zh', 'en'].includes(g.locale) ||
+      !['pages', 'posts', 'products'].includes(g.resource ?? '') ||
+      g.actions.some(action => action !== 'read' && action !== 'preview'))) return false
+  if (g.resource === 'redirects' && (g.actions.includes('people') || g.actions.includes('handover'))) return false
+  return true
+}
+
+export function fullGrant(id: string, duty: Duty, site?: number, resource?: Resource): Grant {
+  return { id, duty, actions: [...grantTemplates[duty].actions], ...(site && { site }), ...(resource && { resource }) }
+}
+
+// Compatibility is computed only when no policy exists. An explicit empty
+// list is a revocation. A corrupt record must never restore the old role.
+function legacyGrants(user: TenantUser): Grant[] {
+  const result: Grant[] = []
+  function add(duty: Duty, site?: number, resource?: Resource) {
+    const grant = fullGrant(['legacy', duty, site, resource].join('-'), duty, site, resource)
+    result.push(grant)
+    return grant
+  }
+  if (user.role === 'super_admin') {
+    for (const duty of ['creator', 'lifecycle', 'directory', 'accounts', 'security', 'assistant'] as const) add(duty)
+    return result
+  }
+  const sites = new Set((Array.isArray(user.sites) ? user.sites : []).map(s => idOf(typeof s === 'object' ? s?.id : s)))
+  for (const site of sites) {
+    if (!site) continue
+    switch (user.role) {
+      case 'site_admin':
+        add('site_admin', site).actions = ['read', 'configure']
+        add('site_editor', site)
+        add('publisher', site)
+        add('uploader', site)
+        break
+      case 'site_editor':
+        for (const resource of ['pages', 'posts', 'products'] as const) add('site_editor', site, resource)
+        break
+      case 'business': case 'hr': case 'procurement': case 'compliance':
+        add(user.role, site)
+        break
+    }
+  }
+  return result
+}
+export function isPolicy(value: unknown): value is Policy {
+  const p = value as Policy
+  return !!p && positiveId(p.version) && typeof p.frozen === 'boolean' &&
+    (p.revokedAt === undefined || positiveId(p.revokedAt)) && Array.isArray(p.grants) &&
+    p.grants.every(g => validGrant(g) && typeof g.id === 'string' && g.id.length > 0) &&
+    new Set(p.grants.map(g => g.id)).size === p.grants.length
+}
+export function accountPolicy(user: unknown): Policy {
+  const u = user as TenantUser | null
+  if (u && idOf(u.id)) {
+    if (u.accessPolicy == null) return { version: 0, frozen: false, grants: legacyGrants(u) }
+    if (isPolicy(u.accessPolicy)) return u.accessPolicy
+  }
+  return { version: -1, frozen: true, grants: [] }
+}
+export const policyVersion = (user: unknown) => accountPolicy(user).version
+export const active = (grant: GrantInput, now = Date.now()) => !grant.expiresAt || Date.parse(grant.expiresAt) > now
+function live(user: unknown) {
+  const { grants, frozen } = accountPolicy(user)
+  const now = Date.now()
+  return frozen ? [] : grants.filter(g => active(g, now))
+}
+export function siteIds(user: unknown): number[] {
+  return [...new Set(live(user).flatMap(g => g.site ? [g.site] : []))]
+}
+export function hasPlatform(user: unknown, action: Action) {
+  return live(user).some(g => grantTemplates[g.duty].platform && g.actions.includes(action))
+}
+export function hasAction(user: unknown, action: Action, site?: Id, resource?: string) {
+  return live(user).some(g => g.actions.includes(action) &&
+    (site === undefined || (g.site && g.site === idOf(site))) &&
+    (resource === undefined || matchesResource(g, resource)))
+}
+function matchesResource(g: Grant, resource: string) {
+  return g.resource ? g.resource === resource : grantTemplates[g.duty].resources.includes(resource as Resource)
+}
+export function scopes(user: unknown, action: Action, resource: string): Scope[] {
+  const result: Scope[] = []
+  for (const g of live(user)) {
+    if (!g.site) continue
+    // Site metadata is needed to locate the allowed document. This confers
+    // neither content access for a queue worker nor rights to another queue.
+    if (action === 'read' && resource === 'sites') {
+      result.push({ site: g.site })
+    } else if (action === 'read' && resource === 'media' &&
+        (g.duty === 'site_editor' || g.duty === 'publisher' || g.duty === 'site_admin') &&
+        g.actions.some(a => ['edit', 'publish', 'configure', 'preview', 'restore'].includes(a))) {
+      result.push({ site: g.site })
+    } else if (matchesResource(g, resource) && (g.actions.includes(action) ||
+        (action === 'read' && g.actions.some(a => ['edit', 'preview', 'publish', 'withdraw', 'restore', 'upload', 'configure'].includes(a))))) {
+      result.push({ site: g.site, objectId: g.objectId, locale: g.locale })
+    }
+  }
+  return result
+}
+export function can(user: unknown, action: Action, site?: Id, resource?: string, objectId?: Id, locale?: string) {
+  if (site === undefined) return resource === undefined && objectId === undefined && !locale && hasPlatform(user, action)
+  const id = idOf(site)
+  if (!id || (objectId !== undefined && !idOf(objectId))) return false
+  if (resource === undefined) return live(user).some(g => g.site === id && g.actions.includes(action) &&
+    !g.resource && !g.objectId && !g.locale)
+  return scopes(user, action, resource).some(s => s.site === id &&
+    (!s.objectId || s.objectId === idOf(objectId)) && (!s.locale || s.locale === locale))
+}
+export function covers(successor: Grant, source: Grant) {
+  return active(successor) && active(source) && successor.site === source.site && successor.duty === source.duty &&
+    (!successor.resource || successor.resource === source.resource ||
+      (!source.resource && grantTemplates[source.duty].resources.length === 1)) &&
+    (!successor.objectId || successor.objectId === source.objectId) &&
+    (!successor.locale || successor.locale === source.locale) &&
+    (!successor.expiresAt || (!!source.expiresAt && Date.parse(successor.expiresAt) >= Date.parse(source.expiresAt))) &&
+    source.actions.every(a => successor.actions.includes(a))
+}

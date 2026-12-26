@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { PayloadRequest } from 'payload'
-import { canWriteSite } from '../site/context'
+import { can, hasPlatform, siteIds } from '../../access/policy'
+import { canReadPage, studioSites } from '../site/context'
 import { expectRevision, getRevision } from './store'
 
 export type Obj = Record<string, unknown>
@@ -64,9 +65,12 @@ export function scoped(req: PayloadRequest, locale: Language | 'all' = 'zh') {
   if (!req.user) fail('LOGIN')
   return { req, user: req.user, depth: 0, locale, fallbackLocale: false, overrideAccess: false } as const
 }
-export function requireGrant(req: PayloadRequest, siteId: string, kind: Kind) {
-  if (!canWriteSite(req.user, siteId, 'page')) fail('NOT_FOUND')
-  if (!canWriteSite(req.user, siteId, kind)) fail('DENIED')
+export type StudioAction = 'configure' | 'edit' | 'publish' | 'restore' | 'withdraw' | 'preview'
+export function requireGrant(req: PayloadRequest, siteId: string, kind: Kind,
+  action: StudioAction = kind === 'page' ? 'edit' : 'configure', objectId?: string, locale?: Language) {
+  if (!siteIds(req.user).includes(Number(siteId))) fail('NOT_FOUND')
+  if (!can(req.user, action, siteId, kind === 'page' ? 'pages' : 'sites',
+    kind === 'page' ? objectId : siteId, locale)) fail('DENIED')
 }
 
 export async function documentById(
@@ -78,7 +82,10 @@ export async function documentById(
   })
   if (!doc || String(doc.id) !== objectId) fail('NOT_FOUND')
   const data = record(doc)
-  requireGrant(req, kind === 'site' ? objectId : id(String(data.site)), 'page')
+  if (kind === 'page' && !canReadPage(req.user, id(String(data.site)), objectId,
+      locale === 'all' ? undefined : locale)) fail('NOT_FOUND')
+  if (kind === 'site' && !studioSites(req.user).includes(+objectId) &&
+      !hasPlatform(req.user, 'directory')) fail('NOT_FOUND')
   if (kind === 'site' && data.designVersion !== 'v1') fail('DENIED')
   return data
 }

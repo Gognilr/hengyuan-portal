@@ -1,0 +1,83 @@
+// Browser-safe vocabulary. The server validates commands against these allow-lists.
+export const actionLabels = {
+  read: '查看', edit: '编辑', preview: '预览', upload: '上传', publish: '发布', withdraw: '撤回',
+  restore: '恢复为草稿', configure: '管理设置', people: '查看人员', handover: '交接',
+  receive: '查看来件', process: '处理来件', claim: '领取', attachment: '查看私件',
+  'site.create': '新建站点', 'site.lifecycle': '站点生命周期', directory: '公开目录',
+  accounts: '管理授权', security: '账号安全', assistant: '助手配置',
+}
+export type Action = keyof typeof actionLabels
+export const resourceLabels = {
+  sites: '站点', pages: '页面', posts: '新闻与公告', products: '产品', 'product-categories': '产品分类',
+  documents: '文档', certificates: '证书', prices: '报价', jobs: '岗位', faqs: '常见问题',
+  'ir-reports': '投资者报告', redirects: '重定向', 'custom-forms': '表单定义', media: '素材',
+  inquiry: '商务询价', career: '招聘投递', complaint: '投诉', report: '举报', supplier: '供方', form: '表单来件',
+}
+export type Resource = keyof typeof resourceLabels
+const content: Resource[] = ['pages', 'posts', 'products', 'product-categories', 'documents', 'certificates',
+  'prices', 'jobs', 'faqs', 'ir-reports', 'custom-forms']
+const template = (actions: Action[], resources: Resource[] = []) => ({ actions, resources, platform: !resources.length })
+const queue = (resource: Resource) => template(['receive', 'process', 'claim', 'attachment'], [resource])
+export const grantTemplates = {
+  site_admin: template(['read', 'configure', 'people', 'handover'], ['sites', 'redirects']),
+  site_editor: template(['read', 'edit', 'preview'], content),
+  publisher: template(['read', 'publish', 'withdraw', 'restore'], ['sites', ...content, 'redirects']),
+  uploader: template(['read', 'upload'], ['media']),
+  business: queue('inquiry'), hr: queue('career'), compliance: queue('complaint'),
+  procurement: template(['receive', 'process', 'attachment'], ['supplier']),
+  reporter: queue('report'), forms: template(['receive', 'process'], ['form']),
+  creator: template(['site.create']), lifecycle: template(['site.lifecycle']), directory: template(['directory']),
+  accounts: template(['accounts']), security: template(['security']), assistant: template(['assistant']),
+}
+export type Duty = keyof typeof grantTemplates
+export const dutyLabels: Record<Duty, string> = {
+  site_admin: '网站管理员', site_editor: '内容编辑', publisher: '发布负责人', uploader: '素材管理员',
+  business: '商务专员', hr: '招聘专员', compliance: '投诉专员', procurement: '供方专员',
+  reporter: '举报指定人员', forms: '表单经办人', creator: '建站人', lifecycle: '站点运维',
+  directory: '公开目录管理员', accounts: '平台授权人', security: '安全管理员', assistant: '助手配置管理员',
+}
+export type GrantInput = {
+  duty: Duty
+  actions: Action[]
+  site?: number
+  resource?: Resource
+  objectId?: number
+  locale?: 'zh' | 'en'
+  expiresAt?: string
+}
+export type Grant = GrantInput & { id: string }
+export type AccountRow = {
+  id: number
+  name: string
+  email?: string
+  version: number
+  frozen: boolean
+  legacyRole?: string
+  grants: Grant[]
+  sessions?: number
+  request?: string
+}
+export type AccountView = {
+  actorId: number
+  sessionScope: string
+  manage: boolean
+  security: boolean
+  strong: 'unconfigured' | 'available' | 'required' | 'unavailable'
+  sites: { id: number; name: string; shortName?: string; people: boolean; handover: boolean }[]
+  accounts: AccountRow[]
+  events: { time: string; actor: number; target: number; action: string; reason: string;
+    successor?: number; site?: number; duty?: Duty }[]
+}
+export type AccountCommand = {
+  sessionScope: string
+  action: 'bind' | 'revoke' | 'handover' | 'freeze' | 'unfreeze' | 'signOut' | 'request' | 'dismiss' | 'convert' | 'requireStrong'
+  requestId: string
+  target: number
+  version: number
+  reason: string
+  proof?: string
+  grant?: GrantInput
+  grantId?: string
+  successor?: number
+  successorVersion?: number
+}

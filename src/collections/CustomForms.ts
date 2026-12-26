@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import type { CollectionConfig } from 'payload'
 import {
-  enforceTenantSiteHook,
-  inboxAccess, immutableUnlessSuper,
+  enforceTenantSiteHook, tenantOperation,
+  immutableUnlessSuper,
   tenantScopedCreate,
   tenantScopedRead,
   tenantScopedWrite,
 } from '../access/tenantAccess'
+import { inboxAccess } from '../access/inbox'
 
 export const CustomForms: CollectionConfig = {
   slug: 'custom-forms',
@@ -23,11 +24,12 @@ export const CustomForms: CollectionConfig = {
   },
   access: {
     read: tenantScopedRead({ collection:'custom-forms', publicFilter:{active:{equals:true}} }),
-    create: tenantScopedCreate({ allowEditor: true }),
-    update: tenantScopedWrite({ allowEditor: true }),
-    delete: tenantScopedWrite({ allowEditor: false }),
+    create: tenantScopedCreate('custom-forms'),
+    update: tenantScopedWrite('custom-forms'),
+    delete: tenantScopedWrite('custom-forms', true),
   },
   hooks: {
+    beforeOperation: [tenantOperation],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
@@ -188,13 +190,13 @@ export const FormSubmissions: CollectionConfig = {
   access: {
     read: inboxAccess('form-submissions'),
     create: () => false,
-    update: inboxAccess('form-submissions'),
-    delete: tenantScopedWrite({ allowEditor: false }),
+    update: inboxAccess('form-submissions', 'process'),
+    delete: () => false,
   },
   hooks: {
     beforeValidate: [
-      ({ data }) => {
-        if (data && !data.receiptNo) {
+      ({ data, operation }) => {
+        if (operation === 'create' && data && !data.receiptNo) {
           data.receiptNo = generateFormReceipt()
         }
         return data
@@ -249,7 +251,7 @@ export const FormSubmissions: CollectionConfig = {
       label: '核验手机号（用于前台回执进度查询）',
     },
     {
-      name: 'submissionData',
+      name: 'submissionData', access: { update: immutableUnlessSuper },
       type: 'json',
       label: '结构化提交内容（JSON）',
       required: true,

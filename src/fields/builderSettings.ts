@@ -1,7 +1,7 @@
 import type { Field } from 'payload'
-import { superAdminFieldAccess } from '../access/tenantAccess'
+import { platformField } from '../access/tenantAccess'
 
-const groupOnly = { create: superAdminFieldAccess, update: superAdminFieldAccess }
+const groupOnly = { create: platformField('site.create'), update: platformField('directory') }
 function select(name: string, label: string, ...options: string[]): Field {
   return { type: 'select', name, label, options }
 }
@@ -12,7 +12,7 @@ export function navigationTarget(): Field[] {
   ]
 }
 export const siteSettings: Field[] = [
-  { type: 'select', name: 'designVersion', label: '设计版本', options: ['legacy', 'v1'], access: groupOnly },
+  { type: 'select', name: 'designVersion', label: '设计版本', options: ['legacy', 'v1'], access: { create: platformField('site.create'), update: () => false } },
   select('starterKey', '起步方案', 'blank', 'brand', 'catalog', 'services'),
   { type: 'number', name: 'starterVersion', label: '起步版本', min: 1 },
   { type: 'number', name: 'themeVersion', label: '主题版本', min: 1 },

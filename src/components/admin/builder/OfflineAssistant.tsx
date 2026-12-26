@@ -4,7 +4,7 @@ import { localRules } from '../../../lib/builder/offline/policy'
 import type {
   BlockRenderer, BuilderAccess, BuilderReply, CreationReceipt, Issue, PlanRenderer,
 } from './contracts'
-import { canEdit, language, themeNames } from './contracts'
+import { language, themeNames } from './contracts'
 import { api, creationReceipt, failure, isObject, issuesOf, requestKey, savedRevision } from './transport'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
 import { adoption, buildPrompt, emptyForm, manualSeed, readCandidates, type Candidate, type Form, type Goal, type Prompt, type UndoRecord } from './assistant-contract'
@@ -48,7 +48,7 @@ function explain(reply: BuilderReply, writing: boolean): Feedback {
 
 export function OfflineAssistant(props: AssistantProps) {
   const { session, goal } = props
-  if (goal.kind === 'new' ? session.role !== 'super_admin' : !canEdit(session.role) ||
+  if (goal.kind === 'new' ? !session.platform?.create : !goal.current.permissions?.edit ||
     !props.openPage || !props.undo || !goal.site.permissions.edit || goal.current.siteId !== goal.site.id || goal.current.id !== goal.snapshot.id) return <NoAccess />
   return <Assistant key={JSON.stringify([session.scopeKey, goal.kind === 'new' ? goal.mode :
     [goal.site.id, goal.snapshot.id, goal.snapshot.locale, goal.snapshot.revision, goal.blockKey]])} {...props} />

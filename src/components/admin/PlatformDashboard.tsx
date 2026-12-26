@@ -1,15 +1,22 @@
 import React from 'react'
-import type { Payload } from 'payload'
+import { headers } from 'next/headers'
+import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
+import { AccountAccess } from './AccountAccess'
 import {ClaimInquiry} from './ClaimInquiry'
 import {pendingLink,pendingWork} from './pendingInquiries'
 import { BuilderEntry } from './BuilderEntry'
 import { BuilderWorkspace } from './builder/BuilderWorkspace'
 import { getBuilderAccess } from './builderAccess'
-import { getUserSiteIds, isSuperAdmin, type TenantUser } from '../../access/tenantAccess'
+import { currentAccount, type Actor } from '../../access/current'
+import { inquiryQueue, needsHandler, ordinaryQueues } from '../../access/inbox'
+import { accountPolicy, active, can, hasAction, hasPlatform, policyVersion, scopes, siteIds, type TenantUser } from '../../access/policy'
+import { dutyLabels } from '../../access/account-contract'
+import type { Inquiry } from '../../payload-types'
 
 interface DashboardProps {
   payload?: Payload
   user?: TenantUser | null
+  searchParams?: Record<string, string | string[] | undefined>
 }
 
 const THEME_META: Record<
@@ -36,13 +43,6 @@ const THEME_META: Record<
   },
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  super_admin: '平台超级管理员',
-  site_admin: '子公司管理员',
-  site_editor: '子公司内容编辑',
-   business:'商务专员', hr:'招聘专员', compliance:'合规专员', procurement:'招采专员',
-}
-
 const CATEGORY_LABELS: Record<string, { label: string; color: string; bg: string }> = {
   inquiry: { label: '商务询价', color: '#0052D9', bg: 'rgba(0, 82, 217, 0.1)' },
   complaint: { label: '合规投诉', color: '#B45309', bg: 'rgba(217, 119, 6, 0.12)' },
@@ -62,111 +62,98 @@ function NoStudioSite() {
   </section>
 }
 
+async function dashboardRequest(payload: Payload, expected: TenantUser) {
+  const { user } = await payload.auth({ headers: await headers() })
+  if (!user || user.collection !== 'users' || user.id !== expected.id ||
+      !('_sid' in user) || typeof user._sid !== 'string' || !user._sid) return null
+  return createLocalReq({ user, fallbackLocale: false }, payload)
+}
+
+type ClaimRow = Pick<Inquiry, 'id' | 'site' | 'category' | 'status' | 'isAnonymous' | 'sourcePage' |
+  'claimedBy' | 'claimedAt' | 'claimedByName' | 'assignedTo'>
+async function claimControl(req: PayloadRequest, user: Actor, row: ClaimRow) {
+  const site = typeof row.site === 'object' ? row.site.id : row.site
+  const queue = inquiryQueue(row)
+  if (!queue || !can(user, 'receive', site, queue, row.id)) return null
+  const available = (row.status === 'new' && row.assignedTo == null && row.claimedBy == null && !row.claimedAt) ||
+    (row.status === 'processing' && await needsHandler(req, row.assignedTo ?? row.claimedBy, site, queue, row.id))
+  const binding = user.id + '/' + policyVersion(user)
+  return <ClaimInquiry key={binding + '/' + row.id} id={row.id} binding={binding}
+    claimable={available && can(user, 'claim', site, queue, row.id)}
+    byName={row.claimedByName} claimedAt={row.claimedAt} />
+}
+
+export async function ClaimInquiryControl(props: DashboardProps & { id?: string | number }) {
+  const { payload, user: expected, id } = props
+  if (!payload || !expected || !id) return null
+  const req = await dashboardRequest(payload, expected)
+  const user = req && await currentAccount(req)
+  if (!user) return null
+  const row = await payload.findByID({
+    collection: 'inquiries', id, user, overrideAccess: false, disableErrors: true, depth: 0,
+    select: { site: true, category: true, status: true, isAnonymous: true, sourcePage: true,
+      claimedBy: true, claimedAt: true, claimedByName: true, assignedTo: true },
+  })
+  return row && req ? claimControl(req, user, row) : null
+}
+
 export async function PlatformDashboard(props: DashboardProps) {
-  const payload = props.payload
-  const user = props.user
-
-  if (!payload || !user) {
-    return null
-  }
-
-  const superAdmin = isSuperAdmin(user)
-  const allowedSiteIds = getUserSiteIds(user)
-
+  const { payload, user: expected } = props
+  if (!payload || !expected) return null
+  const req = await dashboardRequest(payload, expected)
+  if (!req) return null
+  const user = await currentAccount(req)
+  if (!user) return null
+  const grants = accountPolicy(user).grants.filter(grant => active(grant))
+  const allowedSiteIds = siteIds(user)
+  const canCreateSite = hasPlatform(user, 'site.create')
   const studioAccess = getBuilderAccess(payload, user)
-  if (!superAdmin && allowedSiteIds.length === 0) {
-    return (await studioAccess)?.kind === 'unassigned' ? <NoStudioSite /> : null
-  }
-  const siteWhere: any = superAdmin
-    ? {}
-    : { id: { in: allowedSiteIds.length > 0 ? allowedSiteIds : [-1] } }
-
-  const tenantWhere: any = superAdmin
-    ? {}
-    : { site: { in: allowedSiteIds.length > 0 ? allowedSiteIds : [-1] } }
-
-  const [
-    sitesRes,
-    pagesRes,
-    productsRes,
-    postsRes,
-    pricesRes,
-    suppliersRes,
-    certsRes,
-    builderAccess,
-  ] = await Promise.all([
-    payload.find({
-      collection: 'sites',
-      where: siteWhere,
-      limit: 50,
-      locale: 'zh',
-      sort: 'createdAt',
-      overrideAccess: false, user:user as any,
-    }),
-    payload.find({
-      collection: 'pages',
-      where: tenantWhere,
-      limit: 200,
-      depth: 0,
-      overrideAccess: false, user:user as any,
-    }),
-    payload.find({
-      collection: 'products',
-      where: tenantWhere,
-      limit: 200,
-      depth: 0,
-      overrideAccess: false, user:user as any,
-    }),
-    payload.find({
-      collection: 'posts',
-      where: tenantWhere,
-      limit: 200,
-      depth: 0,
-      overrideAccess: false, user:user as any,
-    }),
-    payload.find({
-      collection: 'prices',
-      where: tenantWhere,
-      limit: 200,
-      depth: 0,
-      overrideAccess: false, user:user as any,
-    }),
-    (superAdmin || ['site_admin','procurement'].includes(user.role || '')) ? payload.find({
-      collection: 'suppliers',
-      where: tenantWhere,
-      limit: 100,
-      depth: 0,
-      overrideAccess: false, user:user as any,
-    }) : {docs:[],totalDocs:0},
-    payload.find({
-      collection: 'certificates',
-      where: tenantWhere,
-      limit: 100,
-      depth: 0,
-      overrideAccess: false, user:user as any,
-    }),
+  const scoped = { overrideAccess: false, user, depth: 0, disableErrors: true } as const
+  const sites = allowedSiteIds.length ? (await payload.find({
+    ...scoped, collection: 'sites', where: { id: { in: allowedSiteIds } }, locale: 'zh',
+    sort: 'createdAt', limit: 0, pagination: false,
+    select: { name: true, shortName: true, theme: true, brandPrimary: true, logoMonogram: true,
+      domain: true, slug: true, enabledModules: true },
+  })).docs : []
+  const selected = props.searchParams?.inboxSite
+  const inboxSite = selected === undefined && sites.length === 1 ? sites[0]
+    : sites.find(site => String(site.id) === selected)
+  const siteId = inboxSite?.id
+  const hasSupplier = siteId != null && hasAction(user, 'receive', siteId, 'supplier')
+  const readable = (resource: string) => scopes(user, 'read', resource).some(s => !s.locale || s.locale === 'zh')
+  const content = { ...scoped, where: { site: { in: allowedSiteIds } }, limit: 0, pagination: false } as const
+  const summary = { site: true, _status: true } as const
+  const [pagesRes, productsRes, postsRes, pricesRes, certsRes, suppliers, pending, builderAccess] = await Promise.all([
+    readable('pages') ? payload.find({ ...content, collection: 'pages', select: summary }) : null,
+    readable('products') ? payload.find({ ...content, collection: 'products', select: summary }) : null,
+    readable('posts') ? payload.find({ ...content, collection: 'posts', select: summary }) : null,
+    readable('prices') ? payload.find({ ...content, collection: 'prices', select: { archived: true, validUntil: true } }) : null,
+    readable('certificates') ? payload.find({ ...content, collection: 'certificates', select: { validUntil: true } }) : null,
+    hasSupplier ? Promise.all([
+      payload.count({ ...scoped, collection: 'suppliers', where: { site: { equals: siteId } } }),
+      payload.count({ ...scoped, collection: 'suppliers', where: {
+        site: { equals: siteId }, status: { in: ['pending', 'reviewing'] },
+      } }),
+    ]) : null,
+    pendingWork(payload, user, siteId),
     studioAccess,
   ])
-
-  const sites = sitesRes.docs as any[]
-  const pages = pagesRes.docs as any[]
-  const products = productsRes.docs as any[]
-  const posts = postsRes.docs as any[]
-  const prices = pricesRes.docs as any[]
-  const canReadLeads=superAdmin || ['site_admin','business','compliance','hr'].includes(user.role || '')
-  const pending=await pendingWork(payload,user,sites,canReadLeads)
-  const inquiries=pending.latest as any[]
-  const suppliers = suppliersRes.docs as any[]
-  const certificates = certsRes.docs as any[]
+  const fresh = await currentAccount(req)
+  if (!fresh || policyVersion(fresh) !== policyVersion(user) || grants.some(grant => !active(grant))) return null
+  const pages = pagesRes?.docs ?? []
+  const products = productsRes?.docs ?? []
+  const posts = postsRes?.docs ?? []
+  const prices = pricesRes?.docs ?? []
+  const certificates = certsRes?.docs ?? []
+  const inquiries = pending.latest
+  const canReadLeads = pending.total != null
 
   const now = Date.now()
   const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000
   const expiringOrExpiredCerts = certificates.filter(
     (c) => c.validUntil && new Date(c.validUntil).getTime() <= now + thirtyDaysMs,
   )
-  const pendingSuppliers = suppliers.filter(
-    (s) => s.status === 'pending' || s.status === 'reviewing',
-  )
+  const pendingSuppliers = suppliers?.[1].totalDocs
   const activePricesCount = prices.filter(
     (p) => !p.archived && p.validUntil && new Date(p.validUntil).getTime() >= now,
   ).length
@@ -176,10 +163,7 @@ export async function PlatformDashboard(props: DashboardProps) {
     products.filter((d) => d._status === 'draft').length +
     posts.filter((d) => d._status === 'draft').length
 
-  const [inquiryCount,complaintCount,careerCount]=pending.byCategory
-
-  const resolveSiteId = (rel: any) =>
-    typeof rel === 'object' && rel !== null ? String(rel.id) : String(rel ?? '')
+  const resolveSiteId = (rel: number | { id: number }) => typeof rel === 'object' ? rel.id : rel
 
   return (
     <div className="hy-dashboard">
@@ -189,9 +173,9 @@ export async function PlatformDashboard(props: DashboardProps) {
           <div className="hy-dash-eyebrow">HENGYUAN MULTI-SITE CONTROL CENTER</div>
           <h1 className="hy-dash-title">恒源多站门户总控仪表盘</h1>
           <p className="hy-dash-subtitle">
-            当前账号：<strong>{(user as any).displayName || (user as any).email}</strong>
-            <span className="hy-role-pill">{ROLE_LABELS[user.role || 'site_editor'] || '运营人员'}</span>
-            {!superAdmin && (
+            当前账号：<strong>{user.displayName || user.email}</strong>
+            <span className="hy-role-pill">{[...new Set(grants.map(g => dutyLabels[g.duty]))].join('、') || '未分配职责'}</span>
+            {sites.length > 0 && (
               <span style={{ marginLeft: '8px', opacity: 0.85 }}>
                 · 多租户隔离模式（仅展示与维护已授权公司数据）
               </span>
@@ -200,82 +184,86 @@ export async function PlatformDashboard(props: DashboardProps) {
         </div>
 
         <div className="hy-dash-actions">
-          {superAdmin && (
+          {canCreateSite && (
             <a href="/admin/collections/sites/create" className="hy-btn hy-btn-primary">
               + 新建公司官网
             </a>
           )}
-          <a href="/admin/collections/pages/create" className="hy-btn hy-btn-outline">
+          {sites.some(site => can(user, 'edit', site.id, 'pages')) && <a href="/admin/collections/pages/create" className="hy-btn hy-btn-outline">
             + 新建页面
-          </a>
-          <a href="/admin/collections/posts/create" className="hy-btn hy-btn-outline">
-            + 发布新闻/招采
-          </a>
+          </a>}
+          {sites.some(site => can(user, 'edit', site.id, 'posts')) && <a href="/admin/collections/posts/create" className="hy-btn hy-btn-outline">
+            + 新建新闻/招采
+          </a>}
           <a href="/" target="_blank" rel="noreferrer" className="hy-btn hy-btn-ghost">
             集团门户总览 ↗
           </a>
         </div>
       </div>
 
+      <AccountAccess />
       {builderAccess?.kind === 'unassigned' && <NoStudioSite />}
       {builderAccess?.kind === 'ready' && <BuilderEntry key={builderAccess.actorId + ':' + builderAccess.role}>
         <BuilderWorkspace actorId={builderAccess.actorId} role={builderAccess.role}
           assistEnabled={process.env.PORTAL_OFFLINE_ASSIST === '1'} />
       </BuilderEntry>}
 
-      {/* 四大核心运营指标 */}
-      <div className="hy-kpi-grid">
+      {sites.length > 0 && <div className="hy-kpi-grid">
         <div className="hy-kpi-card">
           <div className="hy-kpi-label">已托管公司官网</div>
           <div className="hy-kpi-value">{sites.length}</div>
           <div className="hy-kpi-meta">在授权范围内管理公司、双语内容与发布状态</div>
         </div>
-        <div className="hy-kpi-card">
+        {(pagesRes || productsRes || postsRes) && <div className="hy-kpi-card">
           <div className="hy-kpi-label">待审核 / 草稿内容</div>
           <div className="hy-kpi-value" style={{ color: draftCount > 0 ? '#D97706' : undefined }}>
             {draftCount}
           </div>
           <div className="hy-kpi-meta">
-            总页面 {pages.length} · 产品 {products.length} · 资讯公告 {posts.length}
+            {[pagesRes && '总页面 ' + pages.length, productsRes && '产品 ' + products.length,
+              postsRes && '资讯公告 ' + posts.length].filter(Boolean).join(' · ')}
           </div>
-        </div>
-        <div className="hy-kpi-card">
-          <div className="hy-kpi-label">未闭环线索总数</div>
-          <div className="hy-kpi-value" style={{ color: pending.total > 0 ? '#0052D9' : undefined }}>
-            {canReadLeads ? pending.total : '—'}
+        </div>}
+        {canReadLeads && <div className="hy-kpi-card">
+          <div className="hy-kpi-label">{inboxSite?.shortName} · 未闭环线索总数</div>
+          <div className="hy-kpi-value" style={{ color: pending.total ? '#0052D9' : undefined }}>
+            {pending.total}
           </div>
           <div className="hy-kpi-meta">
-            {canReadLeads ? <><a href={pendingLink()}>查看未闭环明细 →</a><br/>商务询价 {inquiryCount} · 合规投诉 {complaintCount} · 招聘投递 {careerCount}</> : '当前职责无权查看'}
+            <a href={pendingLink(siteId)}>查看未闭环明细 →</a><br/>
+            {pending.byCategory.map(({category,count}) => CATEGORY_LABELS[category].label + ' ' + count).join(' · ')}
           </div>
-        </div>
-        <div className="hy-kpi-card">
+        </div>}
+        {(productsRes || pricesRes) && <div className="hy-kpi-card">
           <div className="hy-kpi-label">在售产品 / 当期有效报价</div>
           <div className="hy-kpi-value">
-            {products.length}
+            {productsRes ? products.length : '—'}
             <span className="hy-kpi-sep">/</span>
-            {activePricesCount}
+            {pricesRes ? activePricesCount : '—'}
           </div>
           <div className="hy-kpi-meta">过期报价自动归档 · 支持多牌号矩阵与 TDS 下载</div>
-        </div>
-        <div className="hy-kpi-card">
-          <div className="hy-kpi-label">待审供方 / 资质到期预警</div>
+        </div>}
+        {(suppliers || certsRes) && <div className="hy-kpi-card">
+          <div className="hy-kpi-label">{suppliers && inboxSite?.shortName + ' · '}待审供方 / 资质到期预警</div>
           <div className="hy-kpi-value">
-            <span style={{ color: pendingSuppliers.length > 0 ? '#0052D9' : undefined }}>
-              {pendingSuppliers.length}
+            <span style={{ color: pendingSuppliers ? '#0052D9' : undefined }}>
+              {pendingSuppliers ?? '—'}
             </span>
             <span className="hy-kpi-sep">/</span>
             <span style={{ color: expiringOrExpiredCerts.length > 0 ? '#D97706' : undefined }}>
-              {expiringOrExpiredCerts.length}
+              {certsRes ? expiringOrExpiredCerts.length : '—'}
             </span>
           </div>
           <div className="hy-kpi-meta">
-            供方入库总数 {suppliers.length} · 30天内到期或已过期资质 {expiringOrExpiredCerts.length} 项
+            {suppliers && <>供方入库总数 {suppliers[0].totalDocs}</>}
+            {suppliers && certsRes && ' · '}
+            {certsRes && <>30天内到期或已过期资质 {expiringOrExpiredCerts.length} 项</>}
           </div>
-        </div>
-      </div>
+        </div>}
+      </div>}
 
       {/* 公司站点矩阵 */}
-      <div className="hy-section-block">
+      {sites.length > 0 && <div className="hy-section-block">
         <div className="hy-section-head">
           <div>
             <h2 className="hy-section-title">下属公司官网矩阵</h2>
@@ -283,18 +271,19 @@ export async function PlatformDashboard(props: DashboardProps) {
               打开公司官网，查看当前站点的页面、产品及授权待办。
             </p>
           </div>
-          <a href="/admin/collections/sites" className="hy-link-more">
-            管理全部站点 →
-          </a>
+          {hasAction(user, 'configure', undefined, 'sites') && <a href="/admin/collections/sites" className="hy-link-more">
+            管理授权站点 →
+          </a>}
         </div>
 
         <div className="hy-sites-grid">
           {sites.map((site) => {
             const themeInfo = THEME_META[site.theme] || THEME_META['industrial-blue-dark']
-            const siteIdStr = String(site.id)
-            const sitePages = pages.filter((p) => resolveSiteId(p.site) === siteIdStr).length
-            const siteProducts = products.filter((p) => resolveSiteId(p.site) === siteIdStr).length
-            const sitePendingLeads=pending.bySite.get(siteIdStr)??0
+            const sitePages = pages.filter((p) => resolveSiteId(p.site) === site.id).length
+            const siteProducts = products.filter((p) => resolveSiteId(p.site) === site.id).length
+            const visible = (resource: string) => scopes(user, 'read', resource).some(s => s.site === site.id && (!s.locale || s.locale === 'zh'))
+            const receives = (queue: string) => hasAction(user, 'receive', site.id, queue)
+            const summaryAvailable = ordinaryQueues.some(receives) || receives('supplier')
 
             const mods = site.enabledModules || {}
             const activeMods = [
@@ -330,18 +319,19 @@ export async function PlatformDashboard(props: DashboardProps) {
                   <div className="hy-site-metrics">
                     <div>
                       <span>页面数</span>
-                      <strong>{sitePages}</strong>
+                      <strong>{visible('pages') ? sitePages : '—'}</strong>
                     </div>
                     <div>
                       <span>产品数</span>
-                      <strong>{siteProducts}</strong>
+                      <strong>{visible('products') ? siteProducts : '—'}</strong>
                     </div>
-                    <div>
+                    {summaryAvailable && <div>
                       <span>待办线索</span>
-                      <strong style={{ color: sitePendingLeads > 0 ? '#0052D9' : undefined }}>
-                        {canReadLeads ? <a href={pendingLink(site.id)}>{sitePendingLeads}</a> : '—'}
+                      <strong>
+                        <a href={siteId === site.id && canReadLeads ? pendingLink(site.id) :
+                          `/admin?inboxSite=${site.id}`}>查看待办</a>
                       </strong>
-                    </div>
+                    </div>}
                   </div>
 
                   <div className="hy-mod-tags">
@@ -361,36 +351,42 @@ export async function PlatformDashboard(props: DashboardProps) {
                     >
                       打开前台 ↗
                     </a>
-                    <a
+                    {can(user, 'configure', site.id, 'sites') && <a
                       href={`/admin/collections/sites/${site.id}`}
                       className="hy-site-btn"
                     >
                       换肤与配置
-                    </a>
-                    <a
+                    </a>}
+                    {hasAction(user, 'edit', site.id, 'pages') && <a
                       href={`/admin/collections/pages?where[site][equals]=${site.id}`}
                       className="hy-site-btn"
                     >
                       页面编排
-                    </a>
+                    </a>}
+                    {receives('supplier') && <a className="hy-site-btn" href={`/admin/collections/suppliers?where[site][equals]=${site.id}`}>供方入库</a>}
+                    {receives('form') && <a className="hy-site-btn" href={`/admin/collections/form-submissions?where[site][equals]=${site.id}`}>表单来件</a>}
+                    {receives('report') && <>
+                      <a className="hy-site-btn" href={`/admin/collections/inquiries?where[site][equals]=${site.id}&where[isAnonymous][equals]=true`}>匿名举报</a>
+                      <a className="hy-site-btn" href={`/admin/collections/inquiries?where[site][equals]=${site.id}&where[sourcePage][like]=%2Fsuppliers&where[isAnonymous][equals]=false`}>实名举报</a>
+                    </>}
                   </div>
                 </div>
               </div>
             )
           })}
         </div>
-      </div>
+      </div>}
 
       {/* 最新待处理线索快览 */}
-      <div className="hy-section-block">
+      {canReadLeads && <div className="hy-section-block">
         <div className="hy-section-head">
           <div>
-            <h2 className="hy-section-title">未闭环线索 · 最早待办优先</h2>
+            <h2 className="hy-section-title">{inboxSite?.shortName} · 未闭环线索 · 最早待办优先</h2>
             <p className="hy-section-desc">
               仅显示当前职责可查看的未闭环线索，按创建时间从早到晚排列。
             </p>
           </div>
-          <a href={pendingLink()} className="hy-link-more">
+          <a href={pendingLink(siteId)} className="hy-link-more">
             查看全部未闭环线索 →
           </a>
         </div>
@@ -412,10 +408,7 @@ export async function PlatformDashboard(props: DashboardProps) {
               {inquiries.slice(0, 6).map((item) => {
                 const cat = CATEGORY_LABELS[item.category] || CATEGORY_LABELS.inquiry
                 const st = STATUS_LABELS[item.status] || STATUS_LABELS.new
-                const siteName =
-                  typeof item.site === 'object' && item.site !== null
-                    ? item.site.shortName || item.site.name
-                    : '—'
+                const siteName = inboxSite?.shortName || inboxSite?.name
                 return (
                   <tr key={item.id}>
                     <td className="hy-mono">#{item.id}</td>
@@ -440,7 +433,7 @@ export async function PlatformDashboard(props: DashboardProps) {
                       <a href={`/admin/collections/inquiries/${item.id}`} className="hy-row-link">
                         查看工单
                       </a>
-                      {canReadLeads && <ClaimInquiry id={item.id} currentlyNew={item.status==='new'} byName={item.claimedByName} claimedAt={item.claimedAt}/>}
+                      {claimControl(req, user, item)}
                     </td>
                   </tr>
                 )
@@ -448,14 +441,14 @@ export async function PlatformDashboard(props: DashboardProps) {
               {inquiries.length === 0 && (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', padding: '24px', opacity: 0.65 }}>
-                    {canReadLeads ? '当前没有未闭环线索' : '当前职责无权查看线索'}
+                    当前没有未闭环线索
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
-      </div>
+      </div>}
     </div>
   )
 }

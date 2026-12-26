@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
 import { record as entry } from '../design/text'
 import { validPageSlug, validSlug } from '../site/routes'
+import { can } from '../../access/policy'
 import { documentById, fail, scoped, type Issue, type Language, type Obj } from './command-utils'
 
 const list = (v: unknown): readonly unknown[] => Array.isArray(v) ? v : []
@@ -99,6 +100,11 @@ export async function readDraftPathEffect(req: PayloadRequest, input: {
   const published = await documentById(req,'page',pageId,'zh',false)
   if (String(published.site) !== siteId) fail('NOT_FOUND')
   const live = livePath(published)
+  if (!can(req.user, 'read', siteId, 'pages')) {
+    const issues: Issue[] = [{ path: '/slug', code: 'DRAFT_PATH_SCAN_SCOPE', severity: 'warning',
+      message: '仅修改草稿路径。当前授权无法核对整站引用，请联系站点管理员核对后再发布。' }]
+    return { next, live, issues }
+  }
   const liveSite = await documentById(req,'site',siteId,'zh',false)
 
   // A bounded source-derived impact summary, not a sitewide link crawler. Scan

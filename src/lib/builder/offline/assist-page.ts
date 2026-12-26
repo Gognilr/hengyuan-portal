@@ -10,10 +10,9 @@ import { previewProjectGallery } from './revision'
 type PageIntent = Extract<Ticket['intent'], { mode: 'translate' | 'revise' }>
 export type PageTarget = Omit<PageIntent, 'siteRevision'>
 
-export async function needsTranslationReview(req: PayloadRequest, pageId: string, revision: number) {
-  const page = await documentById(req, 'page', pageId)
+export async function needsTranslationReview(req: PayloadRequest, pageId: string, revision: number, locale: 'zh' | 'en' = 'zh') {
+  const page = await documentById(req, 'page', pageId, locale)
   const siteId = String(page.site)
-  requireGrant(req, siteId, 'page')
   if (await getRevision(req, 'page', pageId) !== revision) fail('STALE')
   const db = await database(req)
   const last = await firstRow<{action: string}>(db, sql`SELECT action FROM builder_events
@@ -40,7 +39,7 @@ async function previousChange(req: PayloadRequest, intent: PageTarget, revision:
  * The request never supplies replacement content or a generic patch object. */
 export async function pageOption(req: PayloadRequest, target: PageTarget, base: number) {
   const { mode, siteId, pageId, undoRequestId } = target
-  requireGrant(req, siteId, 'page')
+  requireGrant(req, siteId, 'page', 'edit', pageId, mode === 'translate' ? 'en' : undefined)
   const site = await documentById(req, 'site', siteId)
   const page = await documentById(req, 'page', pageId)
   if (String(page.site) !== siteId) fail('NOT_FOUND')

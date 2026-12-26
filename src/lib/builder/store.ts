@@ -136,6 +136,9 @@ export async function withBuilderTransaction<T>(req: PayloadRequest, fn: (tx: Pa
 export async function isBuilderTransaction(req: PayloadRequest) {
   return !!req.transactionID && sessions.has(await database(req))
 }
+export async function isNewBuilderSite(req: PayloadRequest, id: number) {
+  return sessions.get(await database(req))?.created.has(objectKey('site', id)) === true
+}
 function actorKey(req: PayloadRequest, key: Key) {
   if (!req.user || String(req.user.id) !== String(key.actorId) ||
       !/^[a-zA-Z0-9_-]{8,64}$/.test(key.requestId)) deny()

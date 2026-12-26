@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
+import { hasPlatform } from '../../access/policy'
 import { validSlug } from '../site/routes'
 import { documentById, fail, fields, key, positive, save, type Obj } from './command-utils'
 import type { Mutation } from './request'
@@ -7,7 +8,7 @@ import { appendEvent } from './store'
 
 export function requireDirectoryOperator(req: Pick<PayloadRequest, 'user'>) {
   if (!req.user) fail('LOGIN')
-  if (req.user.collection !== 'users' || req.user.role !== 'super_admin') fail('DENIED')
+  if (req.user.collection !== 'users' || !hasPlatform(req.user, 'directory')) fail('DENIED')
 }
 
 export function directoryChanges(input: unknown) {
@@ -33,8 +34,9 @@ export async function directoryDraft(
   if (key(bodyKey) !== requestId) fail('FORMAT')
   const revision = positive(baseRevision)
   const next = directoryChanges(changes)
-  const before = await documentById(req, 'site', siteId, 'all')
   const live = await documentById(req, 'site', siteId, 'all', false)
+  if (live._status !== 'published' || live.siteStatus !== 'active') fail('NOT_FOUND')
+  const before = await documentById(req, 'site', siteId, 'all')
   const updated = await save(req, 'site', siteId, revision, next)
   if (updated !== revision + 1) fail('RETRY_LATER')
   const actual = await documentById(req, 'site', siteId, 'all')

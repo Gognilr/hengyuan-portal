@@ -1,14 +1,22 @@
 import type { PayloadRequest } from 'payload'
+import { hasPlatform } from '../../access/policy'
 import { beginRequest, completeRequest } from './store'
 import { requireDirectoryOperator } from './directory-command'
-import { fail, id, key, record, requireGrant, signature, type Kind, type Obj, type Reply } from './command-utils'
+import { fail, id, key, record, requireGrant, signature, type Kind, type Language, type Obj, type Reply, type StudioAction } from './command-utils'
 
-export type LockScope = { siteId: string; kind: Kind; directory?: true }
+export type LockScope = {
+  siteId: string; kind: Kind; directory?: true; action?: StudioAction
+  objectId?: string; locale?: Language; first?: boolean
+}
 export type Mutation = { siteId: string; result: Obj }
 export function permission(req: PayloadRequest, scope: LockScope | null) {
-  if (scope?.directory) requireDirectoryOperator(req)
-  if (scope) requireGrant(req, scope.siteId, scope.kind)
-  else if (req.user?.role !== 'super_admin') fail('DENIED')
+  if (scope?.directory) return requireDirectoryOperator(req)
+  if (!scope) {
+    if (!hasPlatform(req.user, 'site.create')) fail('DENIED')
+    return
+  }
+  requireGrant(req, scope.siteId, scope.kind, scope.action, scope.objectId, scope.locale)
+  if (scope.first) requireGrant(req, scope.siteId, 'page', 'publish')
 }
 
 function safeReceipt(scope: LockScope | null, result: Obj) {
@@ -18,7 +26,7 @@ function safeReceipt(scope: LockScope | null, result: Obj) {
     ['siteId','state','revision','pageIds','editPath','eventId','visitorPath','objects'].includes(k)))
   const safe = { ...base, ...(Array.isArray(issues) ? { issues: issues.map(({ path, code, severity, message }) => ({ path, code, severity, message })) } : {}),
     ...(Array.isArray(diff) ? { diff: diff.map(d => ({ path: d.path })), reloadDiff: true } : {}) }
-  return { kind: scope?.directory ? 'directory' : scope?.kind ?? 'create', receipt: safe }
+  return { kind: scope?.directory ? 'directory' : scope?.kind ?? 'create', scope, receipt: safe }
 }
 export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   const stored = record(input)
@@ -26,9 +34,22 @@ export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
     permission(req, { kind: 'site', siteId: id(String(siteId)), directory: true })
     return record(stored.receipt)
   }
-  if (stored.kind !== 'create' && stored.kind !== 'site' && stored.kind !== 'page') fail('RETRY_LATER')
-  permission(req, stored.kind === 'create' ? null : { siteId: id(String(siteId)), kind: stored.kind })
-  return record(stored.receipt)
+  const receipt = record(stored.receipt)
+  if (stored.kind === 'create') {
+    permission(req, null)
+    const created = id(receipt.siteId)
+    if (siteId != null && created !== String(siteId)) fail('NOT_FOUND')
+    requireGrant(req, created, 'site')
+    requireGrant(req, created, 'page')
+    return receipt
+  }
+  // Older receipts did not distinguish publishing and restoring from editing.
+  // A generic role or site match cannot authorize those results.
+  if ((stored.kind !== 'site' && stored.kind !== 'page') || !stored.scope) fail('NOT_FOUND')
+  const scope = record(stored.scope)
+  if (scope.kind !== stored.kind || scope.siteId !== id(String(siteId)) || scope.directory) fail('NOT_FOUND')
+  permission(req, scope as LockScope)
+  return receipt
 }
 
 export async function write(
@@ -45,6 +66,7 @@ export async function write(
   if (claim.state !== 'claimed') fail('RETRY_LATER')
   const { siteId, result } = await run(requestId)
   if (scope && siteId !== scope.siteId) fail('NOT_FOUND')
+  permission(req, scope)
   await completeRequest(req, { actorId, requestId, siteId, result: safeReceipt(scope, result) })
   return { status: scope ? 200 : 201, body: result }
 }

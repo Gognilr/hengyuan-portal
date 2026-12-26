@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
 import { validSlug } from '../site/routes'
-import { documentById, fail, fields, key, positive, requireGrant, save, type Obj } from './command-utils'
+import { documentById, fail, fields, key, positive, save, type Obj } from './command-utils'
 import { directoryChanges, requireDirectoryOperator } from './directory-command'
 import { appearanceKeys } from './operation-scope'
 import type { Mutation } from './request'
@@ -66,8 +66,8 @@ export function assertDirectoryReadback(before: Obj, expected: Setting, live: Ob
 
 async function snapshots(req: PayloadRequest, siteId: string) {
   requireDirectoryOperator(req)
-  requireGrant(req, siteId, 'site')
   const live = await documentById(req, 'site', siteId, 'all', false)
+  if (live._status !== 'published' || live.siteStatus !== 'active') fail('NOT_FOUND')
   const latest = await documentById(req, 'site', siteId, 'all', true)
   return { live, latest, revision: await getRevision(req, 'site', siteId) }
 }

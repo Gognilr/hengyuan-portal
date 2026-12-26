@@ -3,7 +3,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ShieldCheck } from 'lucide-react'
 import {
-  canEdit, canManage, language, type BuilderAccess, type Issue, type PageTarget,
+  canPublish, language, type BuilderAccess, type Issue, type PageTarget,
   type PublicationReceipt, type PublishScope, type SelectedTarget, type SiteContext,
 } from './contracts'
 import { api, failure, isObject, isRevision, issuesOf, numericId, publicationReceipt, requestKey, targetKey } from './transport'
@@ -41,8 +41,7 @@ function matches(scope: PublishScope, site: SiteContext, targets: SelectedTarget
 
 export function PublishPanel(props: PublishProps) {
   const { site, scope, session, targets } = props
-  if (!(scope === 'page' ? canEdit(session.role) && site.permissions.singlePage :
-    canManage(session.role) && site.permissions.publish) || !matches(scope, site, targets)) return <NoAccess />
+  if (!canPublish(site, scope, targets[0]?.id) || !matches(scope, site, targets)) return <NoAccess />
   // Any data change must discard the previous check and its confirmation.
   return <Publication key={JSON.stringify([session.scopeKey, site.id, site.revision, site.locales, scope, targets, props.dirty])} {...props} />
 }
@@ -210,7 +209,7 @@ export type RestoreProps = BuilderAccess & {
 
 export function RestorePanel(props: RestoreProps) {
   const { site, version, session } = props
-  if (!site.permissions.history || !canManage(session.role) || !site.permissions.configure ||
+  if (!site.permissions.history || (version.scope === 'appearance' && !site.permissions.restoreAppearance) ||
     version.siteId !== site.id || !numericId(site.id) || !numericId(version.objectId) ||
     !isRevision(version.baseRevision) || (version.scope === 'appearance' && version.objectId !== site.id)) return <NoAccess />
   return <Restore key={JSON.stringify([session.scopeKey, version, props.dirty, site.revision])} {...props} />

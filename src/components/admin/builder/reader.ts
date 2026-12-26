@@ -1,4 +1,4 @@
-import type { BuilderTransport, HistoryVersion, Locale, PageSnapshot, PageSummary, ReadPage, Role, SiteContext } from './contracts'
+import type { BuilderTransport, DirectorySite, HistoryVersion, Locale, PageSnapshot, PageSummary, ReadPage, Role, SiteContext } from './contracts'
 import { moduleNames, themeNames } from './contracts'
 import { accessLost, api, isObject, isRevision, makeTransport, numericId, validSegment, validSlug } from './transport'
 import { openPublicationJournal, type PublicationJournal } from './publication-journal'
@@ -15,7 +15,8 @@ const unauthorized = (): never => { throw new AccessChanged() }
 const oneOf = (value: unknown, ...allowed: string[]) => typeof value === 'string' && allowed.includes(value)
 const text = (value: unknown): value is string => typeof value === 'string'
 const uniqueIds = (rows: { id: string }[]) => new Set(rows.map(row => row.id)).size === rows.length
-const builderRole = (role: string): role is Role => oneOf(role, 'super_admin', 'site_admin', 'site_editor')
+const builderRole = (role: string): role is Role =>
+  oneOf(role, 'super_admin', 'site_admin', 'site_editor', 'hr', 'business', 'compliance', 'procurement')
 
 async function get(request: BuilderTransport, path: string, signal: AbortSignal) {
   const reply = await request({ method: 'GET', path: api + path }, signal)
@@ -34,7 +35,10 @@ function isSite(s: unknown): s is SiteContext {
       ![s.published, s.listed, s.hasDrafts].every(x => typeof x === 'boolean') ||
       (s.issueCount !== undefined && !(typeof s.issueCount === 'number' && Number.isSafeInteger(s.issueCount) && s.issueCount >= 0))) return false
   const grants = s.permissions
-  return isObject(grants) && ['edit','preview','configure','singlePage','publish','history','upload','copy']
+  return (s.previewLocale === undefined || s.locales.includes(s.previewLocale)) &&
+    (s.readLocale === undefined || s.locales.includes(s.readLocale)) && isObject(grants) &&
+    (grants.publishIds === undefined || (Array.isArray(grants.publishIds) && grants.publishIds.every(numericId))) &&
+    ['edit','preview','configure','singlePage','publish','history','upload','copy','withdraw','first','createPage','restoreAppearance']
     .every(key => typeof grants[key] === 'boolean')
 }
 
@@ -43,20 +47,32 @@ export async function bootstrap({ actorId, role }: Identity, signal: AbortSignal
   const body = await get(makeTransport(), '/sites', signal)
   if (body.actorId !== actorId || body.role !== role || !text(body.sessionScope) ||
       !/^[A-Za-z0-9_-]{43}$/.test(body.sessionScope)) return unauthorized()
-  const { sites } = body
+  const { sites, directorySites, platform } = body
   if (!Array.isArray(sites) || !sites.every(isSite) || !uniqueIds(sites) || signal.aborted) return malformed()
+  if (!isObject(platform) || typeof platform.create !== 'boolean' || typeof platform.directory !== 'boolean' ||
+      typeof platform.assistant !== 'boolean' || !Array.isArray(directorySites) ||
+      (!platform.directory && directorySites.length) ||
+      !directorySites.every((site): site is DirectorySite => isObject(site) && numericId(site.id) &&
+        text(site.name) && text(site.slug) && validSegment(site.slug) && site.published === true &&
+        typeof site.listed === 'boolean') || !uniqueIds(directorySites)) return malformed()
   let publications = prior
   if (!publications?.reconnect(actorId, role, body.sessionScope, sites)) {
     publications?.close(true)
     publications = await openPublicationJournal(actorId, role, body.sessionScope, sites, signal)
   }
   return {
-    sites, role, publications, account: text(body.account) && body.account.trim() ? body.account : '账号 ' + actorId,
+    sites, role, publications, directorySites,
+    platform: { create: platform.create, directory: platform.directory, assistant: platform.assistant },
+    account: text(body.account) && body.account.trim() ? body.account : '账号 ' + actorId,
     request: makeTransport({ actorId, role, sessionScope: body.sessionScope }),
   }
 }
 
 function isPage(p: unknown): p is PageSummary {
+  if (!isObject(p) || !isObject(p.permissions)) return false
+  const g = p.permissions
+  if (![g.readable,g.edit,g.publish,g.withdraw,g.restore].every(v => typeof v === 'boolean') ||
+      ![g.previewLocales,g.readLocales].every(list => Array.isArray(list) && list.every(v => oneOf(v,'zh','en')))) return false
   return isObject(p) && numericId(p.id) && numericId(p.siteId) && text(p.slug) && text(p.title) &&
     isRevision(p.revision) && oneOf(p.role, 'home','standard','contact','feature') && typeof p.draft === 'boolean' &&
     typeof p.inNavigation === 'boolean' && (p.references === undefined || (Array.isArray(p.references) && p.references.every(text)))

@@ -80,8 +80,9 @@ function siteProblems(site: Obj, first: boolean, pageIds: Set<string>): Issue[] 
  * caller's revisionSet to choose the write set, or a draft site to validate a live page. */
 async function review(req: PayloadRequest, siteId: string, body: Obj) {
   const { scope, targets, locales } = publicationScope(body, siteId)
-  requireGrant(req, siteId, scope === 'page' ? 'page' : 'site')
+  requireGrant(req, siteId, scope === 'page' ? 'page' : 'site', 'publish', targets[0].id)
   const first = scope === 'first'
+  if (first) requireGrant(req, siteId, 'page', 'publish')
   const site = await documentById(req, 'site', siteId, 'zh', scope !== 'page')
   const live = await documentById(req, 'site', siteId, 'zh', false)
   if (first ? site.siteStatus !== 'staging' || live._status === 'published' :
@@ -119,6 +120,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
   }
   const revisionSet: Record<string,number> = {}
   for (const target of obj) {
+    requireGrant(req, siteId, target.kind, 'publish', target.id)
     if (target.kind === 'page') {
       const page = await documentById(req, 'page', target.id)
       if (String(page.site) !== siteId) fail('NOT_FOUND')

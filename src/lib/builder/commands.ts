@@ -1,5 +1,8 @@
 import type { PayloadRequest } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
+import { currentAccount } from '../../access/current'
+import { withStudioAction } from '../../access/tenantAccess'
+import { studioPlatform, studioSites } from '../site/context'
 import { runAssistCommand } from './offline/assist-command'
 import { permission, replay, write, type LockScope, type Mutation } from './request'
 import { readStudio } from './reader'
@@ -28,14 +31,12 @@ async function currentActor(req: PayloadRequest) {
   if (!req.user || req.user.collection !== 'users') fail('LOGIN')
   const sid = '_sid' in req.user ? req.user._sid : undefined
   if (typeof sid !== 'string' || !sid) fail('LOGIN')
-  const actor = await req.payload.findByID({
-    ...scoped(req), collection: 'users', id: req.user.id, disableErrors: true,
-  })
-  if (!actor || actor.id !== req.user.id) fail('LOGIN')
-  if (!actor.sessions?.some(s => s.id === sid && Date.parse(s.expiresAt) > Date.now())) fail('LOGIN')
-  if (!['super_admin','site_admin','site_editor'].includes(actor.role)) fail('DENIED')
-  req.user = { ...actor, collection: 'users' }
-  return builderSessionScope(req.payload.secret, actor, sid)
+  const actor = await currentAccount(req)
+  if (!actor || actor.id !== req.user.id || actor._sid !== sid) fail('LOGIN')
+  if (!Object.values(studioPlatform(actor)).some(Boolean) && !studioSites(actor).length) fail('DENIED')
+  req.user = actor
+  const binding = () => builderSessionScope(req.payload.secret, actor, sid)
+  return { binding, sessionScope: binding() }
 }
 
 async function changeDraft(
@@ -113,12 +114,13 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   if (method === 'GET' && parts.length === 2 && resource === 'requests') {
     const row = await readRequest(req, { actorId: req.user!.id, requestId: key(objectId) })
     if (!row) fail('NOT_FOUND')
-    if (row.siteId != null) requireGrant(req, id(String(row.siteId)), 'page')
+    if (row.state !== 'ready' && (row.siteId == null || !studioSites(req.user).includes(Number(row.siteId)))) fail('NOT_FOUND')
     const result = row.state === 'ready' ? replay(req, row.siteId, row.result) : {}
     return { status: 200, body: { ...result, state: row.state, step: row.state === 'ready' ? 'complete' : row.step, retryable: row.state === 'failed' } }
   }
   if (method === 'GET' && parts.length === 3 && resource === 'sites' && action === 'directory') {
-    return { status: 200, body: await readDirectory(req, id(objectId)) }
+    requireDirectoryOperator(req)
+    return { status: 200, body: await withStudioAction(req, 'directory', () => readDirectory(req, id(objectId))) }
   }
   if (method === 'GET') return { status: 200, body: await readStudio(req, parts) }
   const body = record(input)
@@ -144,20 +146,22 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     return write(req, operation, body, { siteId, kind: 'page' }, k => createOrdinaryPage(req,siteId,body,k))
   }
   if (resource === 'pages') {
-    const doc = await documentById(req, 'page', id(objectId))
+    const locale = action === 'preview' || action === 'draft' ? language(body.locale) : 'zh'
+    const doc = await documentById(req, 'page', id(objectId), locale)
     const siteId = id(String(doc.site))
-    const scope: LockScope = { kind: 'page', siteId }
+    const scope: LockScope = { kind: 'page', siteId, objectId, locale }
     if (post && action === 'unpublish') {
-      return write(req,operation,body,{siteId,kind:'site'},k => withdrawOrdinaryPage(req,siteId,objectId,body,k))
+      return write(req, operation, body, { siteId, kind: 'page', action: 'withdraw', objectId }, k =>
+        withStudioAction(req, 'withdraw', () => withdrawOrdinaryPage(req, siteId, objectId, body, k)))
     }
     if (post && action === 'preview') {
       fields(body, ['locale'])
-      const locale = language(body.locale)
+      requireGrant(req, siteId, 'page', 'preview', objectId, locale)
       const site = await documentById(req, 'site', siteId, locale)
       if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('DENIED')
       if (!validSlug(site.slug) || typeof doc.slug !== 'string' || !validPageSlug(doc.slug, !!doc.isHome)) fail('INVALID_PLAN')
       const now = Date.now()
-      const token = issuePreview(req.payload.secret, req.user, { site: site.slug, page: doc.slug, lang: locale }, now)
+      const token = issuePreview(req.payload.secret, req.user, { site: site.slug, page: doc.slug, lang: locale }, now, siteId, objectId)
       if (!token) fail('DENIED')
       const previewPath = '/sites/' + site.slug + (doc.isHome ? '' : '/' + doc.slug) +
         '?' + new URLSearchParams({ preview: token, lang: locale })
@@ -172,12 +176,12 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     const site: LockScope = { kind: 'site', siteId }
     if (post && action === 'directory-publish') {
       return write(req, operation, body, { ...site, directory: true },
-        k => publishDirectory(req, siteId, body, k))
+        k => withStudioAction(req, 'directory', () => publishDirectory(req, siteId, body, k)))
     }
     if (method === 'PATCH' && action === 'directory') {
       requireDirectoryOperator(req)
       return write(req, operation, body, { ...site, directory: true },
-        k => directoryDraft(req, siteId, body, k))
+        k => withStudioAction(req, 'directory', () => directoryDraft(req, siteId, body, k)))
     }
     if (method === 'PATCH' && action === 'draft') {
       fields(body, ['requestId','baseRevision','locale','changes'])
@@ -188,19 +192,21 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     }
     if (post && action === 'check') return { status: 200, body: await checkPublication(req, siteId, body) }
     if (post && action === 'publish') {
-      const { scope } = publicationScope(body, siteId)
-      return write(req, operation, body, { kind: scope === 'page' ? 'page' : 'site', siteId },
-        k => publish(req, siteId, body, k))
+      const { scope, targets } = publicationScope(body, siteId)
+      return write(req, operation, body,
+        { kind: scope === 'page' ? 'page' : 'site', siteId, action: 'publish', first: scope === 'first',
+          objectId: scope === 'page' ? targets[0].id : siteId },
+        k => withStudioAction(req, 'publish', () => publish(req, siteId, body, k)))
     }
     if (post && action === 'restore') {
       fields(body, ['requestId','baseRevision','objectId','scope','versionId'])
       if (body.scope !== 'page' && body.scope !== 'appearance') fail('FORMAT')
       const kind = body.scope === 'page' ? 'page' : 'site'
       if (kind === 'site' && body.objectId !== siteId) fail('NOT_FOUND')
-      const scope: LockScope = { kind, siteId }
-      // Recovery is a site-management action even for a page; a later downgrade
-      // to editor must also invalidate access to the saved request receipt.
-      return write(req, operation, body, site, k => changeDraft(req, scope, id(body.objectId), body, k, true))
+      const target = id(body.objectId)
+      const scope: LockScope = { kind, siteId, action: 'restore', objectId: target }
+      return write(req, operation, body, scope, k =>
+        withStudioAction(req, 'restore', () => changeDraft(req, scope, target, body, k, true)))
     }
   }
   fail('NOT_FOUND')
@@ -211,13 +217,16 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
   clientScope: string | null,
 ) {
   return withBuilderTransaction(req, async tx => {
-    const sessionScope = await currentActor(tx)
+    const { sessionScope, binding } = await currentActor(tx)
     const bootstrap = method === 'GET' && parts.length === 1 && parts[0] === 'sites'
     if (!sessionMatches(sessionScope, clientScope, bootstrap)) fail('DENIED')
     if (tx.signal?.aborted) fail('RETRY_LATER')
     const { status, body } = await dispatch(tx, method, parts, input)
     if (tx.signal?.aborted) fail('RETRY_LATER')
     if (!tx.user) fail('LOGIN')
+    // A temporary grant may expire during a long read, preflight or mutation.
+    // Compare the original actor so a newly bound founder can still receive the creation receipt.
+    if (binding() !== sessionScope) fail('DENIED')
     return { status, body: { ...body, sessionScope, actorId: String(tx.user.id), role: tx.user.role } }
   })
 }

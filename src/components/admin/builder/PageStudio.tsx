@@ -2,7 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, Eye, GripVertical, PanelLeft, Plus, Redo2, Save, SlidersHorizontal, Undo2 } from 'lucide-react'
-import { canEdit, canManage, language, type BlockRenderer, type BuilderAccess, type EditableBlock,
+import { language, type BlockRenderer, type BuilderAccess, type EditableBlock,
   type Locale, type PageFields, type PageSnapshot, type PageSummary, type ReadPage,
   type SiteContext } from './contracts'
 import { BlockInspector, BlockPicker, blockName, blockTitle, cloneBlock, supported } from './BlockInspector'
@@ -47,8 +47,8 @@ const modeNames: Record<PageFields['leadMode'], string> = {
 
 export function PageStudio(props: StudioProps) {
   const { page, site, session, pages } = props
-  if (!canEdit(session.role) || !site.permissions.edit || page.siteId !== site.id || !numericId(page.id) ||
-    !site.locales.includes(page.locale) || !pages.some(p => p.id === page.id) ||
+  if (page.siteId !== site.id || !numericId(page.id) ||
+    !site.locales.includes(page.locale) || !pages.some(p => p.id === page.id && p.permissions?.readable) ||
     pages.some(p => p.siteId !== site.id || !numericId(p.id))) return <NoAccess />
   return <Editor key={JSON.stringify([session.scopeKey, session.role, site.id, page.id, page.locale])} {...props} />
 }
@@ -79,10 +79,11 @@ function Editor(props: StudioProps) {
   const moving = useRef<string | undefined>(undefined)
   const current = fields.layout.findIndex(b => b.blockKey === selection)
   const selected = fields.layout[current]
-  const locked = ['conflict', 'reading', 'denied'].includes(phase)
+  const editable = details.permissions?.edit === true
+  const locked = !editable || ['conflict', 'reading', 'denied'].includes(phase)
   const pending = !['clean', 'denied'].includes(phase)
   const allowLayout = base.editableLayout && fields.layout.every(supported)
-  const manager = canManage(session.role) && site.permissions.configure
+  const manager = site.permissions.configure
   const visible = new Map(pages.map(p => [p.id, p]))
   visible.set(page.id, { ...details, title: fields.title, slug: fields.slug, revision: base.revision })
   const live = visible.get(page.id)!
@@ -183,8 +184,8 @@ function Editor(props: StudioProps) {
     canvas.current?.focus()
   }
   if (phase === 'denied') return <NoAccess />
-  const canPublish = site.state === 'staging' ? manager && site.permissions.publish :
-    site.state === 'active' && site.permissions.singlePage
+  const canPublish = site.state === 'staging' ? site.permissions.first :
+    site.state === 'active' && details.permissions?.publish
   function openOrdinary(mode:OrdinaryAction) {
     if (phase !== 'clean' || page.locale !== 'zh') return
     setDrawer(undefined)
@@ -197,15 +198,15 @@ function Editor(props: StudioProps) {
         onClick={() => navigate({ kind: 'navigation' })}>{site.locales.includes('en') ? '站名与导航' : '调整导航'}</button>}
     </div>
     {page.locale === 'zh' && site.state !== 'paused' && <div className={s.row}>
-      <button type="button" disabled={phase !== 'clean'} onClick={()=>openOrdinary('new')}>新建普通页</button>
-      {standard && <button type="button" disabled={phase !== 'clean'}
+      {site.permissions.createPage && <button type="button" disabled={phase !== 'clean'} onClick={()=>openOrdinary('new')}>新建普通页</button>}
+      {standard && site.permissions.createPage && <button type="button" disabled={phase !== 'clean'}
         onClick={()=>openOrdinary('copy')}>复制本页文字</button>}
-      {standard && manager && site.published && !site.locales.includes('en') && !details.draft &&
+      {standard && details.permissions?.withdraw && site.published && !site.locales.includes('en') && !details.draft &&
         details.revision === base.revision && <button type="button" disabled={phase !== 'clean'}
           className={s.danger} onClick={()=>openOrdinary('withdraw')}>下架本页</button>}
     </div>}
     <ul className={s.tree}>
-      {Array.from(visible.values()).map(p => <li key={p.id}>
+      {Array.from(visible.values()).filter(p => p.permissions?.readable).map(p => <li key={p.id}>
         <button type="button" aria-current={p.id === page.id ? 'page' : undefined}
           onClick={() => p.id === page.id ? select(undefined, true) : navigate({ kind: 'page', id: p.id, locale: page.locale })}>
           <strong>{p.title || '标题待填写'}</strong>
@@ -285,7 +286,7 @@ function Editor(props: StudioProps) {
         {site.locales.length > 1 && <Notice>路径、区块顺序和设备设置跨语言共用。标题与正文只修改当前语言。</Notice>}
       </>}
     </fieldset>
-    {props.assistEnabled && (page.locale === 'en' && fields.title === '' ||
+    {editable && props.assistEnabled && (page.locale === 'en' && fields.title === '' ||
       page.locale === 'zh' && details.role === 'home' && selected?.blockKey === 'projects' &&
       selected.blockType === 'contentList' && allowLayout) &&
       <button type="button" disabled={locked} onClick={() =>
@@ -300,17 +301,18 @@ function Editor(props: StudioProps) {
     onKeyDown={event => {
       if (event.nativeEvent.isComposing || event.defaultPrevented) return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault(); void queue.save()
+        event.preventDefault()
+        if (editable) void queue.save()
       } else if (event.key === 'Escape') { event.preventDefault(); escape() }
     }}>
     <header className={s.topbar}>
       <button type="button" title="返回工作台或切换站点" aria-label="返回工作台或切换站点" className={s.icon}
         onClick={() => navigate({ kind: 'dashboard' })}><ArrowLeft size={18} /></button>
       <div className={s.grow}><strong>{site.name} / {fields.title || '标题待填写'}</strong>
-        <small role="status">v{base.revision} · {statuses[phase]} · {session.account}</small></div>
+        <small role="status">v{base.revision} · {editable ? statuses[phase] : '只读'} · {session.account}</small></div>
       <select aria-label="编辑语言" value={page.locale}
         onChange={e => navigate({ kind: 'page', id: page.id, locale: e.target.value as Locale })}>
-        {site.locales.map(lang => <option key={lang} value={lang}>{language(lang)}</option>)}
+        {details.permissions?.readLocales.map(lang => <option key={lang} value={lang}>{language(lang)}</option>)}
       </select>
       <button type="button" className={s.icon} title="撤销" aria-label="撤销" disabled={locked || !state.canUndo}
         onClick={() => queue.history('undo')}><Undo2 size={18} /></button>
@@ -320,9 +322,9 @@ function Editor(props: StudioProps) {
       <button type="button" disabled={!pending || locked || phase === 'saving'} onClick={() => void queue.save()}>
         <Save size={16} />{phase === 'retry' ? '重试' : '保存'}
       </button>
-      {site.permissions.preview && <button type="button" onClick={() => void openPreview()} disabled={locked || phase === 'saving'}>
+      {details.permissions?.previewLocales.includes(page.locale) && <button type="button" onClick={() => void openPreview()} disabled={(editable && locked) || phase === 'saving'}>
         <Eye size={16} />预览</button>}
-      {canPublish && <button type="button" className={s.primary} disabled={locked}
+      {canPublish && <button type="button" className={s.primary} disabled={editable && locked}
         onClick={() => navigate({ kind: 'publish', id: page.id, scope: site.state === 'staging' ? 'first' : 'page' })}>发布检查</button>}
     </header>
     <div className={s.statusArea} aria-live="polite">
@@ -334,7 +336,7 @@ function Editor(props: StudioProps) {
         }}>查看差异</button>}
       </Notice>}
       <IssueList issues={state.issues} onLocate={issue => locate(issue.path)} />
-      {base.englishReviewRequired && page.locale === 'en' && <Notice tone="warning">
+      {editable && base.englishReviewRequired && page.locale === 'en' && <Notice tone="warning">
         英文标题待人工核对。<button type="button" disabled={pending || !fields.title.trim()}
           onClick={() => setReview(true)}>核对英文标题</button>
       </Notice>}
@@ -366,7 +368,7 @@ function Editor(props: StudioProps) {
         </Viewport>
         {allowLayout && <button type="button" className={s.add} disabled={locked || fields.layout.length >= 24}
           onClick={() => setPicker(true)}><Plus size={16} />添加区块</button>}
-        <small>{allowLayout ? '停输 2 秒后自动保存草稿，不会发布。' : '布局不可在此改写，签名预览可查看已存页面。'}</small>
+        <small>{!editable ? '当前页面只读。' : allowLayout ? '停输 2 秒后自动保存草稿，不会发布。' : '布局不可在此改写，签名预览可查看已存页面。'}</small>
       </div>
       {!narrow && <aside className={s.rightPane}>{inspector}</aside>}
     </div>

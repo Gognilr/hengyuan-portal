@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
-import { canManage, type BuilderAccess, type BuilderRequest, type PageSummary, type SiteContext } from './contracts'
+import type { BuilderAccess, BuilderRequest, PageSummary, SiteContext } from './contracts'
 import { api, creationReceipt, failure, isObject, issuesOf, numericId, requestKey, validSlug } from './transport'
 import { Dialog, Notice, useOperation } from './ui'
 import s from './studio.module.css'
@@ -12,7 +12,7 @@ const labels = { new:'新建普通页', copy:'复制文字到新页', withdraw:'
 export function OrdinaryPageDialog(props:BuilderAccess & {
   site:SiteContext; page:PageSummary; mode:OrdinaryAction; close:()=>void; done:(id:string)=>void
 }) {
-  const { mode, site, page, session, close, done } = props
+  const { mode, site, page, close, done } = props
   const [title,setTitle] = useState('')
   const [slug,setSlug] = useState('')
   const [message,setMessage] = useState('')
@@ -20,10 +20,10 @@ export function OrdinaryPageDialog(props:BuilderAccess & {
   const { run,busy,denied } = useOperation(props)
   const withdraw = mode === 'withdraw'
   const valid = withdraw ? slug === page.slug : !!title.trim() && validSlug(slug)
-  if (denied || !site.permissions.edit || site.id !== page.siteId || !numericId(site.id) ||
+  if (denied || (!withdraw && !site.permissions.createPage) || site.id !== page.siteId || !numericId(site.id) ||
       (mode !== 'new' && page.role !== 'standard') ||
       (withdraw && (page.draft || !site.published || site.locales.includes('en') ||
-        !site.permissions.configure || !canManage(session.role)))) return null
+        !page.permissions?.withdraw))) return null
 
   async function submit() {
     if (busy || !valid) return

@@ -66,7 +66,8 @@ async function apply(req: PayloadRequest, body: Obj, actor: string, started: num
   const { intent, base, path, digest, issued } = ticket
   if (body.baseRevision !== base) fail('STALE')
   only(body.selectedPaths, path)
-  const lock = 'siteId' in intent ? { kind: 'page' as const, siteId: intent.siteId } : null
+  const lock = 'siteId' in intent ? { kind: 'page' as const, siteId: intent.siteId, objectId: intent.pageId,
+    ...(intent.mode === 'translate' ? { locale: 'en' as const } : {}) } : null
   permission(req, lock)
   // Even replay must not reveal the receipt of a withdrawn reference.
   const creation = 'choice' in intent

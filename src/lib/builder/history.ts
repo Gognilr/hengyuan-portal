@@ -43,7 +43,7 @@ export async function history(req: PayloadRequest, siteId: string, scope: string
   if (scope !== 'page' && scope !== 'appearance') fail('NOT_FOUND')
   const page = scope === 'page'
   if (!page && siteId !== objectId) fail('NOT_FOUND')
-  requireGrant(req, siteId, 'site')
+  requireGrant(req, siteId, page ? 'page' : 'site', 'restore', objectId)
   const site = await documentById(req, 'site', siteId)
   const current = page ? await documentById(req, 'page', objectId) : await documentById(req, 'site', siteId, 'all')
   if (page && String(current.site) !== siteId) fail('NOT_FOUND')

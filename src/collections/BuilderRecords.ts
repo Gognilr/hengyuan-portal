@@ -25,8 +25,9 @@ export const BuilderRecords = [
     key('objectKey'), text('kind'), text('objectId'), { name: 'revision', type: 'number', required: true, min: 1 },
     text('stamp'),
   ]),
+  record('account-policies', [key('userKey'), text('policy')]),
   record('builder-events', [
     text('actorId'), text('siteId'), text('action'), text('objectKind'), text('objectId'),
-    revision('fromRev'), revision('toRev'), text('time'), text('outcome'), text('requestId'),
+    revision('fromRev'), revision('toRev'), text('time'), text('details', false), text('outcome'), text('requestId'),
   ]),
 ]

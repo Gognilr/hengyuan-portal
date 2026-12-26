@@ -26,6 +26,7 @@ export type Session = {
   requestNamespace?: string
   account: string
   role: Role
+  platform?: { create: boolean; directory: boolean; assistant: boolean }
   onAccessLost: () => void
 }
 export type BuilderAccess = {
@@ -37,6 +38,8 @@ export type SiteRow = {
   name: string
   slug: string
   locales: Locale[]
+  previewLocale?: Locale
+  readLocale?: Locale
   state: 'staging' | 'active' | 'paused'
   published: boolean
   listed: boolean
@@ -50,6 +53,11 @@ export type SiteRow = {
   // Server-projected capabilities for this exact account + site.
   permissions: {
     edit: boolean
+    createPage?: boolean
+    withdraw?: boolean
+    first?: boolean
+    restoreAppearance?: boolean
+    publishIds?: string[]
     preview: boolean
     configure: boolean
     singlePage: boolean
@@ -59,6 +67,7 @@ export type SiteRow = {
     copy: boolean
   }
 }
+export type DirectorySite = Pick<SiteRow, 'id' | 'name' | 'slug' | 'published' | 'listed'>
 export type SiteContext = SiteRow & {
   revision: number
   theme: Theme
@@ -75,6 +84,10 @@ export type PageSummary = {
   untranslated?: boolean
   references?: string[]
   inNavigation: boolean
+  permissions?: {
+    readable: boolean; edit: boolean; publish: boolean; withdraw: boolean; restore: boolean
+    previewLocales: Locale[]; readLocales: Locale[]
+  }
 }
 export type MediaChoice = import('../../../lib/builder/media-picker').SiteImageChoice
 export type Motion = {
@@ -160,8 +173,12 @@ export type HistoryVersion = {
   unavailable: string[]
 }
 
-export const canEdit = (role: Role) => role === 'super_admin' || role === 'site_admin' || role === 'site_editor'
-export const canManage = (role: Role) => role === 'super_admin' || role === 'site_admin'
+export function canPublish(site: SiteRow, scope: PublishScope, pageId?: string) {
+  const grant = site.permissions
+  if (scope === 'first') return grant.first === true
+  if (scope === 'appearance') return grant.publish
+  return grant.singlePage && !!pageId && (!grant.publishIds || grant.publishIds.includes(pageId))
+}
 export const language = (locale: Locale) => locale === 'zh' ? '中文' : '英文'
 export const themeNames: Record<Theme, string> = {
   'enterprise-navy': '深海蓝 · 全景',

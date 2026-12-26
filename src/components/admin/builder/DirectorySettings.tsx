@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
-import type { BuilderAccess, BuilderRequest, SiteRow } from './contracts'
+import type { BuilderAccess, BuilderRequest, DirectorySite } from './contracts'
 import { api, failure, isObject, isRevision, issuesOf, numericId, requestKey, savedRevision, validSegment } from './transport'
 import { Dialog, Notice, useOperation } from './ui'
 import s from './studio.module.css'
@@ -23,7 +23,7 @@ const summary = (value: Setting) =>
   (value.listed ? '列入总目录' : '不列入总目录') + ' · ' + (value.directoryGroup ?? '未分组')
 
 export function DirectorySettings({ site, refresh, ...access }: BuilderAccess & {
-  site: SiteRow; refresh: () => void
+  site: DirectorySite; refresh: () => void
 }) {
   const { busy, run } = useOperation(access)
   const [open, setOpen] = useState(false)
@@ -34,7 +34,7 @@ export function DirectorySettings({ site, refresh, ...access }: BuilderAccess & 
   const [pending, setPending] = useState<BuilderRequest>()
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  if (access.session.role !== 'super_admin' || !site.published || !site.permissions.configure || !numericId(site.id)) return null
+  if (!access.session.platform?.directory || !site.published || !numericId(site.id)) return null
   const path = api + '/sites/' + site.id + '/directory'
   const changed = pair && input && !same(input, pair.draft)
   const hasDraft = pair && !same(pair.current, pair.draft)

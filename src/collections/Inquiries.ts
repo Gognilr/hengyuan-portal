@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { APIError, type CollectionConfig } from 'payload'
-import { inboxAccess, immutableUnlessSuper, tenantScopedWrite } from '../access/tenantAccess'
+import { attachmentField, inboxAccess, separateReports } from '../access/inbox'
+import { immutableUnlessSuper } from '../access/tenantAccess'
 
 function generateReceiptNo(type: string) {
   const prefixMap: Record<string, string> = {
@@ -23,6 +24,7 @@ export const Inquiries: CollectionConfig = {
   },
   admin: {
     group: '线索中心',
+    components: { edit: { beforeDocumentControls: ['./components/admin/PlatformDashboard#ClaimInquiryControl'] } },
     useAsTitle: 'receiptNo',
     defaultColumns: ['receiptNo', 'category', 'site', 'contactName', 'companyName', 'status', 'createdAt'],
     description:
@@ -31,10 +33,11 @@ export const Inquiries: CollectionConfig = {
   access: {
     read: inboxAccess('inquiries'),
     create: () => false,
-    update: inboxAccess('inquiries'),
-    delete: tenantScopedWrite({ allowEditor: false }),
+    update: inboxAccess('inquiries', 'process'),
+    delete: () => false,
   },
   hooks: {
+    beforeOperation: [separateReports],
     beforeChange: [({operation,originalDoc,data})=>{
       // A status menu or normal API edit is not an assignment. Legacy in-progress rows
       // retain their historical status without inventing an employee or a first seen time.
@@ -43,8 +46,8 @@ export const Inquiries: CollectionConfig = {
       return data
     }],
     beforeValidate: [
-      ({ data }) => {
-        if (data && !data.receiptNo) {
+      ({ data, operation }) => {
+        if (operation === 'create' && data && !data.receiptNo) {
           data.receiptNo = generateReceiptNo(data.category || 'inquiry')
         }
         return data
@@ -107,14 +110,14 @@ export const Inquiries: CollectionConfig = {
       type: 'row',
       fields: [
         {
-          name: 'contactName',
+          name: 'contactName', access: { update: immutableUnlessSuper },
           type: 'text',
           label: '联系人 / 投递人姓名',
           required: true,
           admin: { width: '25%' },
         },
         {
-          name: 'companyName',
+          name: 'companyName', access: { update: immutableUnlessSuper },
           type: 'text',
           label: '客户公司 / 毕业院校',
           admin: { width: '25%' },
@@ -127,7 +130,7 @@ export const Inquiries: CollectionConfig = {
           admin: { width: '25%' },
         },
         {
-          name: 'email',
+          name: 'email', access: { update: immutableUnlessSuper },
           type: 'email',
           label: '电子邮箱',
           admin: { width: '25%' },
@@ -138,25 +141,27 @@ export const Inquiries: CollectionConfig = {
       type: 'row',
       fields: [
         {
-          name: 'productInterest',
+          name: 'productInterest', access: { update: immutableUnlessSuper },
           type: 'text',
           label: '意向产品 / 牌号 / 应聘岗位',
           admin: { width: '50%' },
         },
         {
-          name: 'quantityOrBudget',
+          name: 'quantityOrBudget', access: { update: immutableUnlessSuper },
           type: 'text',
           label: '预计采购量 / 批次信息',
           admin: { width: '25%', placeholder: '如 500 吨/月' },
         },
         {
-          name: 'sourcePage',
+          name: 'sourcePage', access: { update: immutableUnlessSuper },
           type: 'text',
           label: '来源页面路径',
           admin: { width: '25%' },
         },
       ],
     },
+    {name:'assignedTo',type:'number',label:'当前经办人编号（0 为待重新分配）',
+     admin:{readOnly:true},access:{create:()=>false,update:()=>false}},
     {name:'claimedBy',type:'number',label:'认领人编号（历史）',index:false,
      admin:{readOnly:true},access:{create:()=>false,update:()=>false}},
     {name:'claimedByName',type:'text',label:'认领时经办人',admin:{readOnly:true},access:{create:()=>false,update:()=>false}},
@@ -169,7 +174,7 @@ export const Inquiries: CollectionConfig = {
       access: { update: () => false },
     },
     {
-      name: 'message',
+      name: 'message', access: { update: immutableUnlessSuper },
       type: 'textarea',
       label: '需求说明 / 投诉详情 / 个人简介',
       required: true,
@@ -179,6 +184,7 @@ export const Inquiries: CollectionConfig = {
       fields: [
         {
           name: 'attachment',
+          access: { read: attachmentField, update: immutableUnlessSuper },
           type: 'upload',
           relationTo: 'media',
           label: '关联附件（简历/技术规格书/凭证）',
@@ -186,6 +192,7 @@ export const Inquiries: CollectionConfig = {
         },
         {
           name: 'attachmentNote',
+          access: { read: attachmentField, update: immutableUnlessSuper },
           type: 'text',
           label: '附件文件名 / 备注',
           admin: { width: '50%' },

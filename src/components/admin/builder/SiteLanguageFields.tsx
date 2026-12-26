@@ -2,7 +2,7 @@
 
 import React, { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, LockKeyhole, Save } from 'lucide-react'
-import { canManage, type BuilderAccess, type BuilderRequest, type Issue, type Locale, type SiteContext } from './contracts'
+import type { BuilderAccess, BuilderRequest, Issue, Locale, SiteContext } from './contracts'
 import { AccessChanged, readSiteLanguages, siteBookFrom } from './reader'
 import {
   changed, initialInputs, invalidInput, matchesEnglishReadback, reconcileLanguages, translationChanges, visibleText,
@@ -26,7 +26,7 @@ type Modal = 'save' | 'leave' | 'merge' | 'reload'
  * source, never the initial value of a missing English field. */
 export function SiteLanguageFields(props: Props) {
   const { site, session } = props
-  if (!canManage(session.role) || !site.permissions.configure || !site.locales.includes('en') ||
+  if (!site.permissions.configure || !site.locales.includes('en') ||
       props.languages.siteId !== site.id || props.languages.revision !== site.revision) return <NoAccess />
   return <LanguageEditor {...props} />
 }

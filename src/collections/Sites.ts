@@ -1,9 +1,9 @@
 import { guardSite, indexSite, guardRemoval, removeIndex } from '../lib/builder/hooks'
 import { siteSettings, navigationTarget } from '../fields/builderSettings'
-import { issuePreview } from '../access/preview'
+import { issueNativePreview } from '../access/preview'
 import type { CollectionConfig } from 'payload'
 import {
-  superAdminOnly,
+  enforceTenantSiteHook, platformAccess, tenantOperation,
   tenantScopedRead,
   tenantVersionRead,
   tenantScopedWrite,
@@ -25,10 +25,10 @@ export const Sites: CollectionConfig = {
     description:
       '零代码创建与管理集团及各子公司独立官网：配置主题皮肤、一级/二级下拉导航、启用模块、页脚备案与 SEO 元数据。',
     livePreview: {
-      url: ({ data, locale, req }) => {
+      url: async ({ data, locale, req }) => {
         const slug = data?.slug || ''
         const lang = locale?.code || 'zh'
-        const token=issuePreview(req.payload.secret,req.user,{site:slug,page:'home',lang})
+        const token=await issueNativePreview(req, { site: slug, page: 'home', lang }, data?.id)
         return token && slug ? `${appBaseUrl}/sites/${slug}?preview=${token}&lang=${lang}` : ''
       },
     },
@@ -38,13 +38,15 @@ export const Sites: CollectionConfig = {
     maxPerDoc: 20,
   },
   access: {
-    readVersions:tenantVersionRead(true),
+    readVersions:tenantVersionRead('sites'),
     read: tenantScopedRead({ collection:'sites', hasDrafts: true, isSiteCollection: true }),
-    create: superAdminOnly,
-    update: tenantScopedWrite({ allowEditor: false, isSiteCollection: true }),
-    delete: superAdminOnly,
+    create: platformAccess('site.create'),
+    update: tenantScopedWrite('sites'),
+    delete: platformAccess('site.lifecycle'),
   },
   hooks: {
+    beforeOperation: [tenantOperation],
+    beforeValidate: [enforceTenantSiteHook],
     beforeChange: [guardSite],
     afterChange: [indexSite],
     beforeDelete: [guardRemoval('site')],

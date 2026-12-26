@@ -3,7 +3,8 @@ import { access, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { PayloadRequest } from 'payload'
 import { privateMediaDir } from '../../access/mediaStorage'
-import { documentById, fail, record, requireGrant, scoped, type Language } from './command-utils'
+import { can, hasAction, siteIds } from '../../access/policy'
+import { documentById, fail, record, scoped, type Language } from './command-utils'
 import { editorialImage } from './editorial-image'
 
 const mimeTypes = ['image/jpeg','image/png','image/webp'] as const
@@ -94,7 +95,8 @@ export async function availableSiteImage(
 /** Caller already checked the live session and bound actor before dispatch.
  * Repeat normal site grant and Payload media permissions in the same txn. */
 export async function readSiteImages(req: PayloadRequest, siteId: string, locale: Language, page: number) {
-  requireGrant(req,siteId,'page')
+  if (!siteIds(req.user).includes(+siteId)) fail('NOT_FOUND')
+  if (!hasAction(req.user, 'edit', siteId, 'pages') || !can(req.user, 'read', siteId, 'media')) fail('DENIED')
   const site = await documentById(req,'site',siteId)
   if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('NOT_FOUND')
   const result = await req.payload.find({ ...scoped(req,locale), collection:'media', page, limit,

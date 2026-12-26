@@ -3,7 +3,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { resolveDesign } from '../../../lib/design/resolve'
-import { canManage, language, themeKeys, themeNames, type BuilderAccess, type Issue, type PageSummary, type SiteContext, type Theme } from './contracts'
+import { language, themeKeys, themeNames, type BuilderAccess, type Issue, type PageSummary, type SiteContext, type Theme } from './contracts'
 import { api, failure, issuesOf, requestKey, savedRevision } from './transport'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
 import { same } from './merge'
@@ -48,7 +48,7 @@ const fonts = { inherit: '跟随主题', sans: '黑体', editorial: '宋体标�
 
 export function SiteSettings(props: SiteSettingsProps) {
   const { mode, site, session, navigation, appearance, pages } = props
-  if (!canManage(session.role) || !site.permissions.configure || pages.some(page => page.siteId !== site.id)) return <NoAccess />
+  if (!site.permissions.configure || pages.some(page => page.siteId !== site.id)) return <NoAccess />
   if (mode === 'navigation' && site.locales.includes('en')) {
     if (!props.languages || props.languages.siteId !== site.id || props.languages.revision !== site.revision) {
       return <section className={s.studio}>

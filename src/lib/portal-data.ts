@@ -7,11 +7,18 @@ import { isDedicated, routeEnabled, validPageSlug } from './site/routes'
 import { liveSite, moduleEnabled } from '../access/publicSite'
 import { headers } from 'next/headers'
 import { permitsPreview } from '../access/preview'
-import { getPayload } from 'payload'
+import { currentAccount } from '../access/current'
+import { createLocalReq, getPayload, type Payload } from 'payload'
 import config from '@payload-config'
 import { formatDateStr, parseLocale, type LocaleCode } from './format'
 
 export { formatDateStr, parseLocale, type LocaleCode }
+
+async function previewAccount(payload: Payload) {
+  const { user } = await payload.auth({ headers: await headers() })
+  if (!user || user.collection !== 'users') return null
+  return currentAccount(await createLocalReq({ user, fallbackLocale: false }, payload))
+}
 
 export const getAllSites = cache(async function getAllSites(locale: LocaleCode = 'zh') {
   const payload = await getPayload({ config })
@@ -52,7 +59,7 @@ export function siteSwitches(site: any, sites: any[]) {
 export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, locale: LocaleCode = 'zh', preview?: string, page='home'): Promise<any> {
   const payload = await getPayload({ config })
   // A preview is a short-lived capability AND a live authenticated site membership.
-  const user=preview?(await payload.auth({headers:await headers()})).user:null
+  const user = preview ? await previewAccount(payload) : null
   if(preview && !user)return null
   const where: any = { slug: { equals: slug } }
   if (!preview) {
@@ -61,6 +68,7 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
   const res = await payload.find({
     collection: 'sites',
     locale,
+    ...(preview ? { fallbackLocale: false as const } : {}),
     draft: Boolean(preview),
     where,
     limit: 1,
@@ -101,7 +109,7 @@ export const getSitePage = cache(async function getSitePage(
   strict = false,
 ) {
   const payload = await getPayload({ config })
-  const user=preview?(await payload.auth({headers:await headers()})).user:null
+  const user = preview ? await previewAccount(payload) : null
   if(preview && (!siteSlug || !permitsPreview(payload.secret,user,preview,{site:siteSlug,page:pageSlug,lang:locale},siteId)))return null
   const where: any =
     pageSlug === 'home'
@@ -125,10 +133,15 @@ export const getSitePage = cache(async function getSitePage(
     draft: Boolean(preview), user,
     where,
     limit: 1,
-    ...(strict ? { fallbackLocale:false as const, depth:0 } : { depth:2 }),
+    ...(strict || preview ? { fallbackLocale:false as const } : {}),
+    depth: strict ? 0 : 2,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
-  return (res.docs[0] as any) || null
+  const page = res.docs[0]
+  if (preview && (!page || !siteSlug ||
+      !permitsPreview(payload.secret, user, preview, { site: siteSlug, page: pageSlug, lang: locale },
+        siteId, Date.now(), page.id))) return null
+  return (page as any) || null
 })
 
 export async function getSiteRedirect(siteId: string | number, fromPath: string, site?: any) {

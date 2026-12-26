@@ -1,7 +1,7 @@
 import {quoteFields, ensureQuoteApproval} from '../lib/trust/approval'
 import type { CollectionConfig, Where } from 'payload'
 import {
-  enforceTenantSiteHook,
+  enforceTenantSiteHook, tenantOperation,
   tenantScopedCreate,
   tenantScopedRead,
   tenantScopedWrite,
@@ -21,11 +21,12 @@ export const Prices: CollectionConfig = {
   },
   access: {
     read: tenantScopedRead({collection: 'prices', publicFilter: (): Where => ({and: [{publicationState: {equals:'approved'}},{sourceRef: {exists:true}},{quotedAt: {less_than_equal: new Date().toISOString()}}]})}),
-    create: tenantScopedCreate({ allowEditor: true }),
-    update: tenantScopedWrite({ allowEditor: true }),
-    delete: tenantScopedWrite({ allowEditor: false }),
+    create: tenantScopedCreate('prices'),
+    update: tenantScopedWrite('prices'),
+    delete: tenantScopedWrite('prices', true),
   },
   hooks: {
+    beforeOperation: [tenantOperation],
     beforeChange: [ensureQuoteApproval],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },

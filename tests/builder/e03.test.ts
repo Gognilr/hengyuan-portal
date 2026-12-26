@@ -55,7 +55,7 @@ test('T03-2 · 13 historical adapters, immutable nested IDs and diagnostic-only 
   }
   assert.equal(Object.keys(blocks).length, 13)
   assert.equal(Object.keys(blockRegistry).length, 18)
-  const enabledModules = { products: true, footprint: true, customForms: true }
+  const enabledModules = { products: true, certificates: true, footprint: true, customForms: true }
   const layout = Object.entries(blocks).map(([blockType, body]) =>
     ({ id: blockType, blockType, heading: blockType, ...body }))
   const snapshot = structuredClone(layout)

@@ -177,11 +177,22 @@ test('specialist records need their own visible locale fields, without changing 
   ] }), false)
 })
 
-test('supplier complaints require explicit V1 inquiries and preserve the legacy switch behavior', () => {
+test('supplier complaints require both V1 switches on and default to visible on legacy sites unless either switch is off', () => {
   assert.equal(supplierComplaintVisible({ designVersion: 'v1', enabledModules: { suppliers: true } }), false)
   assert.equal(supplierComplaintVisible({ designVersion: 'v1', enabledModules: { inquiries: 'true' } }), false)
-  assert.equal(supplierComplaintVisible({ designVersion: 'v1', enabledModules: { inquiries: true } }), true)
-  assert.equal(supplierComplaintVisible({ designVersion: 'legacy', enabledModules: { inquiries: false } }), true)
+  assert.equal(supplierComplaintVisible({ designVersion: 'v1', enabledModules: { inquiries: true } }), false)
+  const open = { suppliers: true, inquiries: true }
+  assert.equal(supplierComplaintVisible({ designVersion: 'v1', enabledModules: open }), true)
+  for (const off of [{ inquiries: 'true' }, { suppliers: 'true' }, { inquiries: false }, { suppliers: false }]) {
+    assert.equal(supplierComplaintVisible({ designVersion: 'v1', enabledModules: { ...open, ...off } }), false)
+  }
+  assert.equal(supplierComplaintVisible({ designVersion: 'legacy' }), true)
+  assert.equal(supplierComplaintVisible({ designVersion: 'legacy', enabledModules: {} }), true)
+  assert.equal(supplierComplaintVisible({ designVersion: 'legacy', enabledModules: open }), true)
+  for (const off of [{ inquiries: false }, { suppliers: false }]) {
+    assert.equal(supplierComplaintVisible({ designVersion: 'legacy', enabledModules: off }), false)
+    assert.equal(supplierComplaintVisible({ designVersion: 'legacy', enabledModules: { ...open, ...off } }), false)
+  }
 })
 
 test('Unicode and uppercase detail segments are encoded exactly once; path syntax is not a record identifier', () => {
@@ -193,10 +204,23 @@ test('Unicode and uppercase detail segments are encoded exactly once; path synta
     '/news/bad' + String.fromCharCode(0), '/news/bad' + String.fromCharCode(92)]) assert.equal(publicModulePath(path), null)
 })
 
-test('a bound shared editorial image keeps its eligibility, not any other site’s image', () => {
-  const image = { site: null, visibility: 'public', purpose: 'editorial', category: 'brand', mimeType: 'image/webp' }
+test('editorial and brand background photos require an active license for the current site', () => {
+  const image = {
+    site: 5, visibility: 'public', purpose: 'editorial', category: 'photo', mimeType: 'image/webp',
+    source: '示例站点 5 自摄照片', license: '仅限站点 5 编辑配图和品牌浅色背景',
+    authorized: true, revision: 1, expiresAt: null, fileDigest: 'b'.repeat(64),
+  }
   assert.equal(editorialImage(image, '5'), true)
-  assert.equal(editorialImage({ ...image, site: 5 }, '5'), true)
+  const background = { ...image, brandBackground: 'light' }
+  assert.equal(editorialImage(background, '5'), true)
+  assert.equal(editorialImage({ ...background, site: null, category: 'brand' }, '5'), false)
+  assert.equal(editorialImage({ ...background, category: 'brand' }, '5'), false)
+  assert.equal(editorialImage({ ...background, site: null }, '5'), false)
+  assert.equal(editorialImage(background, '7'), false)
+  for (const invalid of [{ source: '' }, { license: '' }, { authorized: false }, { revision: 0 },
+    { expiresAt: '2000-01-01T00:00:00.000Z' }, { fileDigest: undefined }]) {
+    assert.equal(editorialImage({ ...background, ...invalid }, '5'), false)
+  }
   assert.equal(editorialImage({ ...image, site: 7 }, '5'), false)
   assert.equal(editorialImage({ ...image, site: undefined }, '5'), false)
   assert.equal(editorialImage({ ...image, visibility: 'private' }, '5'), false)

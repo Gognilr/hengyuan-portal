@@ -32,7 +32,9 @@ test('explicit story and split override the same theme and block without moving 
   }
   assert.deepEqual(layout, source)
   assert.doesNotMatch(show('split', layout), /data-split=|<img/)
-  assert.match(show('none', layout), /<h1>Page title<\/h1>/)
+  const none = show('none', layout)
+  assert.equal(none.match(/<h1\b/g)?.length, 1)
+  assert.match(none, /<h1 data-page-field="title">Page title<\/h1>.*<h2>Main heading<\/h2>.*Original intro\..*Original following section\./)
 })
 
 test('gallery uses only the leading approved figures, preserving captions and following story', () => {

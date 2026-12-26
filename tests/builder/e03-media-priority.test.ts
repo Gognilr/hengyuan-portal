@@ -52,5 +52,7 @@ test('E3 gallery lead promotes a single leading approved image without changing 
   assert.equal(stills?.length, 2)
   assert.match(stills?.[0] ?? '', /loading="eager"/)
   assert.match(stills?.[1] ?? '', /loading="lazy"/)
-  assert.match(html, /<h1>Gallery<\/h1>.*Caption one.*Caption two/)
+  assert.equal(html.match(/<h1\b/g)?.length, 1)
+  assert.equal(html.match(/<figcaption\b/g)?.length, 2)
+  assert.match(html, /<h1 data-page-field="title">Gallery<\/h1>.*<figcaption\b[^>]*>Caption one<\/figcaption>.*<figcaption\b[^>]*>Caption two<\/figcaption>/)
 })

@@ -268,7 +268,15 @@ await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
       redirect:'//other.example.invalid',preview:'forbidden',signature:'forbidden'}
     assert.equal(listHref('alpha','products','en',filters),'/sites/alpha/products?lang=en&q=A%26B&category=c&use=u&app=a&page=12')
     assert.equal(listHref('alpha','products','zh',{grade:['A','A','bad\n','B','C']}),'/sites/alpha/products?grade=A&grade=B')
-    assert.equal(listHref('alpha','news','zh',filters),'/sites/alpha/news?tab=procurement&page=12')
+    assert.equal(listHref('alpha','news','zh',filters),'/sites/alpha/news?tab=procurement&q=A%26B&page=12')
+    assert.equal(listHref('alpha','news','zh',{tab:'procurement',page:'12'}),'/sites/alpha/news?tab=procurement&page=12')
+    assert.equal(listHref('alpha','news','zh',{}),'/sites/alpha/news')
+    assert.equal(listHref('alpha','news','en',{...filters,lang:'zh',tab:'news',year:'2026',q:'碳 + A&B#1',grade:'A'}),
+      '/sites/alpha/news?lang=en&tab=news&year=2026&q=%E7%A2%B3+%2B+A%26B%231&page=12')
+    assert.equal(listHref('alpha','news','zh',{...filters,year:['2025','2026'],q:'A\nB'}),
+      '/sites/alpha/news?tab=procurement&page=12')
+    assert.equal(listHref('alpha','news','zh',{...filters,lang:'en',tab:['news','procurement'],year:'2026\r',
+      q:'x'.repeat(129),page:['2','3']}),'/sites/alpha/news')
   })
 
   test('T02-3: writing a page never grants site maintenance or access to a different tenant', () => {

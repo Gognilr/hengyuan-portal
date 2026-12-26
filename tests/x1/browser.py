@@ -4,7 +4,7 @@ Prereqs: Playwright Python, Chromium (X1_CHROMIUM optional), running Next with t
 """
 import os,sys,json,hashlib,re
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs,urlsplit
 from playwright.sync_api import sync_playwright,expect
 expect.set_options(timeout=45000)
 base,fixture,out=sys.argv[1:4];parts=urlsplit(base)
@@ -20,6 +20,31 @@ def snap(p,name,mask=None):
  if os.getenv('X1_SCREENSHOTS')=='1': p.screenshot(path=str(out/(name+'.png')),full_page=True,animations='disabled',mask=mask or [],timeout=40000)
 def no_wide(p):
  assert p.evaluate('document.documentElement.scrollWidth <= innerWidth+1'),p.evaluate("""() => ({width:innerWidth,scroll:document.documentElement.scrollWidth,elements:[...document.body.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&!e.closest('nextjs-portal')).slice(0,16).map(e=>[e.tagName,e.className?.baseVal||String(e.className).slice(0,52),Math.round(e.getBoundingClientRect().right)])})""")
+def expect_grades(section,en,other_code,other_value):
+ table=section.locator('table[data-comparison="2"]')
+ expect(table).to_be_visible()
+ expect(table.locator('thead th[scope="col"]')).to_have_text(
+   ['Indicator','Unit','C-A',other_code,'Method'] if en else ['指标','单位','C-A',other_code,'方法'])
+ rows=table.locator('tbody tr[data-row-id]')
+ expect(rows).to_have_count(4)
+ expect(rows.locator('th[scope="row"]')).to_contain_text(
+   ['Test particle size','Undisclosed parameter','Particle size by grade','Undisclosed grade parameter'] if en
+   else ['测试粒径','未披露指标','分牌号粒径','未披露牌号指标'])
+ missing='Not provided' if en else '未提供'
+ # Historical columns span the selection and keep their own labels, even after switching grades.
+ original=rows.nth(0).locator('td[colspan="2"]')
+ expect(original).to_be_visible()
+ expect(original.locator('small')).to_have_text('Original order, grade mapping pending review' if en else '原列序，牌号对应关系待核实')
+ expect(original.locator('div')).to_have_text([
+   ('Column '+str(i) if en else f'原第 {i} 列')+' · '+value for i,value in enumerate(['≥ 5','0','≤ 8'],1)])
+ empty=rows.nth(1).locator('td[colspan="2"]')
+ expect(empty.locator('small')).to_have_text('Original values pending review' if en else '原值待核实')
+ expect(empty.locator('div')).to_have_text(missing)
+ # Only the two selected, coded cells can satisfy these assertions. The unit folds on mobile.
+ cells='td:not(.hyp-unit):not(.hyp-method):visible'
+ expect(rows.nth(2)).to_contain_text('μm',use_inner_text=True)
+ expect(rows.nth(2).locator(cells)).to_have_text(['≥ 5',other_value])
+ expect(rows.nth(3).locator(cells)).to_have_text([missing,missing])
 with sync_playwright() as pw:
  for lang,width,zoom in [('en',1440,100),('zh',390,100),('en',390,200),('zh',390,200)]:
   if os.getenv('X1_CASE') and os.getenv('X1_CASE')!=f'{lang}/{width}/{zoom}':continue
@@ -76,10 +101,17 @@ with sync_playwright() as pw:
   kw=p.get_by_label('Material or grade code' if en else '材料名称或牌号');kw.fill('not-a-grade');expect(p.get_by_role('status').first).to_contain_text('0')
   kw.fill('C-B');expect(p.get_by_role('status').first).to_contain_text('1');no_wide(p);snap(p,f'{lang}-{width}-{zoom}-finder')
   p.locator('main li h2 a').first.click()
-  first=p.get_by_label('First grade' if en else '第一牌号');second=p.get_by_label('Compare with (optional)' if en else '对照牌号（可不选）')
+  section=p.locator('#material-grades')
+  chooser=section.get_by_role('form',name='Grade selection' if en else '牌号选择',exact=True)
+  first=chooser.get_by_label('First grade' if en else '第一牌号');second=chooser.get_by_label('Compare with (optional)' if en else '对照牌号（可不选）')
   expect(first).to_have_value('C-A');expect(second).to_have_value('C-B')
-  table=p.get_by_role('table').first;expect(table).to_contain_text('μm');expect(table).to_contain_text('≥ 5');expect(table).to_contain_text('0');expect(table).to_contain_text('—')
-  second.select_option('C-C');expect(table).to_contain_text('≤ 8')
+  expect_grades(section,en,'C-B','0')
+  second.select_option('C-C');second.focus();p.keyboard.press('Tab')
+  submit=chooser.get_by_role('button',name='Show values' if en else '查看参数',exact=True)
+  expect(submit).to_be_focused();p.keyboard.press('Enter')
+  p.wait_for_url(lambda url:parse_qs(urlsplit(url).query).get('grade')==['C-A','C-C'])
+  expect(first).to_have_value('C-A');expect(second).to_have_value('C-C')
+  expect_grades(section,en,'C-C','≤ 8')
   td=p.get_by_role('link',name=re.compile('Download original PDF|下载核准 PDF 原件'))
   expect(td).to_contain_text('SYN-R1');blob=ctx.request.get(base+td.get_attribute('href'));assert blob.ok and hashlib.sha256(blob.body()).hexdigest()==secret['hash']
   expect(p.get_by_label('Product & Grade of Interest' if en else '意向产品与牌号')).to_have_value(re.compile('C-A.*C-C'));no_wide(p);snap(p,f'{lang}-{width}-{zoom}-detail')

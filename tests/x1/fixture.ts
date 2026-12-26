@@ -1,6 +1,7 @@
 /** Creates a brand-new loopback demo DB. Never accepts an existing DB or production profile. */
 import assert from 'node:assert/strict'
 import type { GrantInput } from '../../src/access/account-contract'
+import type { Product } from '../../src/payload-types'
 import {existsSync,readFileSync,writeFileSync,realpathSync} from 'node:fs'
 import {basename,dirname,join} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -79,14 +80,30 @@ try {
  const media=await db.create({collection:'media',...opts,filePath:join(dir,'source.pdf'),data:{site:site.id,alt:'合成核准资料',purpose:'editorial',visibility:'private'} as any})
  const hash=createHash('sha256').update(readFileSync(join(dir,'source.pdf'))).digest('hex')
  for(const [i,slug] of ['pilot-coke','pilot-graphite'].entries()) {
+   // Keep the historical rows as recorded, without assuming a grade order.
+   const specMatrix:NonNullable<Product['specMatrix']>=[
+     {indicator:'测试粒径',unit:'μm',method:'合成方法',gradeValues:i?[]:[{value:'≥ 5'},{value:'0'},{value:'≤ 8'}]},
+     {indicator:'未披露指标',gradeValues:[]},
+   ]
+   const indicators=['Test particle size','Undisclosed parameter']
+   if(!i){
+     // Independent coded rows deliberately store entries out of display order.
+     specMatrix.push(
+       {indicator:'分牌号粒径',unit:'μm',method:'合成方法',valueMode:'gradeEntries',gradeEntries:[
+         {gradeCode:'C-C',value:'≤ 8'},{gradeCode:'C-A',value:'≥ 5'},{gradeCode:'C-B',value:'0'},
+       ]},
+       {indicator:'未披露牌号指标',valueMode:'gradeEntries',gradeEntries:[]},
+     )
+     indicators.push('Particle size by grade','Undisclosed grade parameter')
+   }
    const product=await db.create({collection:'products',...opts,locale:'zh',data:{site:site.id,slug,name:i?'石墨样品（合成）':'针状焦（合成）',seriesCode:i?'GX':'CX',summary:'隔离测试样品，无商业效力。',_status:'published',
     applications:[{label:i?'储能':'石墨电极'}],grades:i?[{gradeCode:'G-X'}]:[{gradeCode:'C-A'},{gradeCode:'C-B'},{gradeCode:'C-C'}],
-    specMatrix:[{indicator:'测试粒径',unit:'μm',method:'合成方法',gradeValues:i?[]:[{value:'≥ 5'},{value:'0'},{value:'≤ 8'}]},{indicator:'未披露指标',gradeValues:[]}],
+    specMatrix,
     ...(!i?{tdsFile:media.id,originalApproval:{mediaId:media.id,issuedAt:'2025-01-01',revision:'SYN-R1',sha256:hash}}:{})
    } as any})
    await db.update({collection:'products',id:product.id,...opts,locale:'en',data:{name:i?'Graphite (fixture)':'Needle coke (fixture)',summary:'Synthetic specimen; not for commercial use.',_status:'published',
-    // Translation updates the localized label. Positional values, unit and method are shared.
-    applications:product.applications!.map(a=>({...a,label:i?'Energy storage':'Graphite electrodes'})),specMatrix:product.specMatrix!.map((r,k)=>({...r,indicator:k?'Undisclosed parameter':'Test particle size'}))}})
+    // Only labels are localized. Retain the saved row IDs and both sets of values.
+    applications:product.applications!.map(a=>({...a,label:i?'Energy storage':'Graphite electrodes'})),specMatrix:product.specMatrix!.map((r,k)=>({...r,indicator:indicators[k]}))}})
  }
  for(let i=0;i<51;i++)await db.create({collection:'inquiries',data:{site:site.id,category:'inquiry',status:i===0?'new':'resolved',receiptNo:randomBytes(20).toString('hex'),
    contactName:i===0?'最早一张待办':'已办结合成记录',phone:'00000000000',message:'Synthetic UI queue record'}})

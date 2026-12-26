@@ -5,7 +5,7 @@ Prereqs: Playwright Python, Chromium (X1_CHROMIUM optional), running Next with t
 import os,sys,json,hashlib,re,sqlite3,tempfile,uuid
 from contextlib import closing
 from pathlib import Path
-from urllib.parse import parse_qs,urlsplit
+from urllib.parse import parse_qs,urlencode,urlsplit
 from playwright.sync_api import sync_playwright,expect
 expect.set_options(timeout=45000)
 base,fixture,out=sys.argv[1:4];parts=urlsplit(base)
@@ -104,6 +104,27 @@ def verify_selection(browser,visitor,receipt,sel,use,meta):
  assert saved['productName']==fields['选材快照'] and saved['productUpdatedAt']==fields['产品版本']
  assert back.request.get(base+'/api/users/me').ok;back.close();record('authorized business desk received exact canonical product, grade order and application')
 
+def material_filters(p,en):
+ panel=p.locator('main .hyp-product-controls details')
+ expect(panel).to_have_count(1)
+ if not panel.evaluate('el=>el.open'):
+  toggle=panel.locator('summary')
+  expect(toggle).to_have_text('Filter results' if en else '筛选结果')
+  toggle.click()
+ form=panel.get_by_role('search',name='Filter materials' if en else '筛选材料',exact=True)
+ expect(form).to_be_visible()
+ return (form.get_by_label('Application' if en else '应用用途',exact=True),
+         form.get_by_label('Material or grade code' if en else '材料名称或牌号',exact=True))
+
+def expect_materials(p,en,application,kw,selected_use,term,count):
+ results=p.locator('main .hyp-results')
+ expect(results.get_by_role('status')).to_have_text(('Matching materials: ' if en else '符合条件的材料：')+str(count))
+ links=results.locator('.hyp-catalogue h2 a')
+ expect(links).to_have_count(count)
+ expect(application).to_have_value(selected_use)
+ expect(kw).to_have_value(term)
+ return links
+
 def expect_grades(section,en,other_code,other_value):
  table=section.locator('table[data-comparison="2"]')
  expect(table).to_be_visible()
@@ -180,11 +201,35 @@ with sync_playwright() as pw:
   expect(search).to_be_enabled(timeout=45000);search.focus();p.keyboard.press('Enter');expect(p.get_by_role('dialog')).to_be_visible();p.keyboard.press('Escape');expect(p.get_by_role('dialog')).to_have_count(0);expect(search).to_be_focused()
   primary.focus();p.keyboard.press('Enter');expect(p.get_by_role('heading',level=1)).to_have_text('Find a material' if en else '按用途选材')
   use='Graphite electrodes' if en else '石墨电极'
-  p.get_by_label('Application' if en else '应用用途',exact=True).select_option(label=use)
-  selected_use=p.get_by_label('Application' if en else '应用用途',exact=True).input_value();assert selected_use and selected_use!=use
-  kw=p.get_by_label('Material or grade code' if en else '材料名称或牌号');kw.fill('not-a-grade');expect(p.get_by_role('status').first).to_contain_text('0')
-  kw.fill('C-B');expect(p.get_by_role('status').first).to_contain_text('1');no_wide(p);snap(p,f'{lang}-{width}-{zoom}-finder')
-  p.locator('main li h2 a').first.click()
+  application,kw=material_filters(p,en)
+  selected_use=secret['applicationId']
+  selected=application.select_option(label=use)
+  assert selected_use and selected_use!=use and selected==[selected_use]
+  expect(application).to_have_value(selected_use)
+  catalogue='/sites/hytcl/products'
+  product=catalogue+'/pilot-coke'
+  locale={'lang':'en'} if en else {}
+  facet={**locale,'use':selected_use}
+  # A grade-only search can also return one product. Require the server to
+  # carry the selected facet and product application into the actual link.
+  expect(p).to_have_url(base+catalogue+'?'+urlencode(facet))
+  link=expect_materials(p,en,application,kw,selected_use,'',1)
+  expect(link).to_have_attribute('href',product+'?'+urlencode({**facet,'app':selected_use}))
+  kw.fill('not-a-grade')
+  expect(p).to_have_url(base+catalogue+'?'+urlencode({**facet,'q':'not-a-grade'}))
+  expect_materials(p,en,application,kw,selected_use,'not-a-grade',0)
+  kw.fill('C-B')
+  expect(p).to_have_url(base+catalogue+'?'+urlencode({**facet,'q':'C-B'}))
+  link=expect_materials(p,en,application,kw,selected_use,'C-B',1)
+  product_query={**facet,'app':selected_use,'q':'C-B'}
+  detail=product+'?'+urlencode(product_query)
+  expect(link).to_have_attribute('href',detail)
+  no_wide(p);snap(p,f'{lang}-{width}-{zoom}-finder')
+  link.click();expect(p).to_have_url(base+detail)
+  back=p.get_by_role('link',name='Back to filtered materials' if en else '返回当前选材结果',exact=True)
+  context={**locale,'q':'C-B','use':selected_use,'app':selected_use}
+  anchor='#product-'+secret['productId']
+  expect(back).to_have_attribute('href',catalogue+'?'+urlencode({**context,'grade':['C-A','C-B']},doseq=True)+anchor)
   section=p.locator('#material-grades')
   chooser=section.get_by_role('form',name='Grade selection' if en else '牌号选择',exact=True)
   first=chooser.get_by_label('First grade' if en else '第一牌号');second=chooser.get_by_label('Compare with (optional)' if en else '对照牌号（可不选）')
@@ -194,6 +239,10 @@ with sync_playwright() as pw:
   submit=chooser.get_by_role('button',name='Show values' if en else '查看参数',exact=True)
   expect(submit).to_be_focused();p.keyboard.press('Enter')
   p.wait_for_url(lambda url:parse_qs(urlsplit(url).query).get('grade')==['C-A','C-C'])
+  chosen=urlencode({**context,'grade':['C-A','C-C']},doseq=True)
+  expect(p).to_have_url(base+product+'?'+chosen+'#material-grades')
+  target=catalogue+'?'+chosen+anchor
+  expect(back).to_have_attribute('href',target)
   expect(first).to_have_value('C-A');expect(second).to_have_value('C-C')
   expect_grades(section,en,'C-C','≤ 8')
   td=p.get_by_role('link',name=re.compile('Download original PDF|下载核准 PDF 原件'))
@@ -244,8 +293,10 @@ with sync_playwright() as pw:
    record('required fields and consent enforced; one real visitor submission returned a trackable receipt')
    if os.getenv('X1_VERIFY_SELECTION')=='1':
     verify_selection(b,ctx,receipt,sel,use,meta)
-  p.get_by_role('link',name=re.compile('Back to filtered materials|返回当前选材结果')).click()
-  expect(p.get_by_label('Application' if en else '应用用途',exact=True)).to_have_value(selected_use);expect(kw).to_have_value('C-B')
+  back.click();expect(p).to_have_url(base+target)
+  application,kw=material_filters(p,en)
+  link=expect_materials(p,en,application,kw,selected_use,'C-B',1)
+  expect(link).to_have_attribute('href',product+'?'+urlencode({**product_query,'grade':['C-A','C-C']},doseq=True))
   p.goto(base+'/sites/hytcl/products/pilot-graphite'+q,wait_until='domcontentloaded')
   expect(p.get_by_text('Approved original unavailable' if en else '暂无核准原件',exact=True)).to_be_visible();expect(p.locator('main a[href*="/api/tds/"]')).to_have_count(0)
   record(f'{lang}/{width}/{zoom}: SSR language, search/Esc, catalogue, exact grades, original, inquiry context, filter return, missing original');ctx.close();b.close()

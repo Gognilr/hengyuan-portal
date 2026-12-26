@@ -141,10 +141,17 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
     if (String(page.site) !== siteId) fail('NOT_FOUND')
     const layout = editableLayout(page.layout)
     if (layout) await checkReferences(req, siteId, page)
+    const feature = await projectFeature(req, site, page, locale)
+    const hero = record(page.pageHero ?? {})
     const revision = await getRevision(req, 'page', pageId)
     const englishReviewRequired = locale === 'en' && await needsTranslationReview(req, pageId, revision, locale)
     return { id: pageId, siteId, locale, revision, englishReviewRequired,
-      fields: { title: page.title ?? '', slug: page.slug, leadMode: page.leadMode, layout: layout ?? [] },
+      canArrange: canArrange(req.user, siteId, pageId), featureChoices: feature.featureChoices,
+      fields: { title: page.title ?? '', slug: page.slug, leadMode: page.leadMode, layout: layout ?? [],
+        ...feature.fields, ...(!page.isHome && { pageHero: {
+          ...(typeof hero.eyebrow === 'string' && { eyebrow: hero.eyebrow }),
+          ...(typeof hero.summary === 'string' && { summary: hero.summary }),
+        } }) },
       editableLayout: !!layout }
   }
   const navIds = new Set<string>()

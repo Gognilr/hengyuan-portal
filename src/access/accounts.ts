@@ -56,7 +56,7 @@ export async function bindFounder(req: PayloadRequest, siteId: string | number) 
   const site = Number(siteId)
   if (!hasPlatform(actor, 'site.create') || !positiveId(site) || !await isNewBuilderSite(req, site)) return deny()
   const policy = accountPolicy(actor)
-  const grants = (['site_admin', 'site_editor', 'publisher', 'uploader'] as const)
+  const grants = (['site_admin', 'site_editor', 'designer', 'publisher', 'uploader'] as const)
     .map(duty => fullGrant(randomUUID(), duty, site))
   const next = { ...policy, grants: [...policy.grants, ...grants], version: policy.version + 1 }
   await savePolicy(req, actor, next, false)

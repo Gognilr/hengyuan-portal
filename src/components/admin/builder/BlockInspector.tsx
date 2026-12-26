@@ -20,7 +20,7 @@ export function blockName(block: EditableBlock) {
 }
 export const blockTitle = (block: EditableBlock) => block.title || block.alt || blockName(block)
 export function cloneBlock(block: EditableBlock): EditableBlock {
-  const { id: _id, ...rest } = block
+  const { id: _id, blockName: _name, ...rest }: EditableBlock & { blockName?: string | null } = block
   const copy = { ...rest, blockKey: 'b-' + requestKey() }
   if (block.items) copy.items = block.items.map(({ label, pageId }) => ({ label, pageId }))
   return copy
@@ -74,6 +74,7 @@ type InspectorProps = {
   session: Session
   site: SiteContext
   block: EditableBlock
+  canArrange: boolean
   index: number
   count: number
   page: PageSummary
@@ -90,11 +91,14 @@ type InspectorProps = {
 }
 
 export function BlockInspector(props: InspectorProps) {
-  const { block, patch, move, index, count, pages, copy, remove, site, session, request, locale } = props
+  const { block, canArrange, patch, move, index, count, copy, remove, site, session, request, locale } = props
   const [picker, setPicker] = useState<'media' | 'mobileMedia'>()
   const [confirmRemove, setConfirmRemove] = useState(false)
   React.useEffect(() => { if (!props.imagePickerEnabled) setPicker(undefined) }, [props.imagePickerEnabled])
+  React.useEffect(() => { if (!canArrange) setConfirmRemove(false) }, [canArrange])
   if (!supported(block)) return <Notice tone="warning">历史区块已保留，当前无法在这里编辑。</Notice>
+  const pages = props.pages.filter(page => page.siteId === site.id &&
+    page.permissions?.readable && page.permissions.readLocales.includes(locale))
   const type = block.blockType as Core
   const withMedia = type === 'intro' || type === 'mediaFigure'
   const titleLimit = type === 'contentList' || type === 'contactInfo' ? 80 : 120
@@ -102,14 +106,14 @@ export function BlockInspector(props: InspectorProps) {
   const motion: Motion = block.motion ?? { key: 'off', version: 1 }
   const config = resolveMotion(motion)
   return <>
-    <div className={s.row}>
+    {canArrange && <div className={s.row}>
       <button type="button" className={s.icon} title="上移" aria-label="上移" disabled={!index} onClick={() => move(-1)}><ArrowUp size={18} /></button>
       <button type="button" className={s.icon} title="下移" aria-label="下移" disabled={index === count - 1} onClick={() => move(1)}><ArrowDown size={18} /></button>
       <button type="button" className={s.icon} title="复制" aria-label="复制区块" disabled={count >= 24} onClick={copy}><Copy size={18} /></button>
       <button type="button" className={s.icon} aria-label={block.hidden ? '显示区块' : '隐藏区块'} title={block.hidden ? '显示' : '隐藏'}
         onClick={() => patch({ hidden: !block.hidden })}>{block.hidden ? <EyeOff size={18} /> : <Eye size={18} />}</button>
       <button type="button" className={s.icon} title="移除" aria-label="移除区块" onClick={() => setConfirmRemove(true)}><Trash2 size={18} /></button>
-    </div>
+    </div>}
     {block.hidden && <Notice tone="warning">已隐藏，内容保留但不在前台显示。</Notice>}
     <details open className={s.group}>
       <summary>内容</summary>
@@ -121,12 +125,12 @@ export function BlockInspector(props: InspectorProps) {
       {type === 'intro' && <label>站内目标
         <select data-field="targetPageId" value={block.targetPageId ?? ''} onChange={e => patch({ targetPageId: Number(e.target.value) || null })}>
           <option value="">不设置</option>
-          {pages.map(p => <option value={p.id} key={p.id}>{p.title} · /{p.slug}</option>)}
+          <PageOptions pages={pages} target={block.targetPageId} />
         </select>
       </label>}
-      {type === 'contentList' && <ListFields {...props} />}
+      {type === 'contentList' && <ListFields {...props} pages={pages} />}
     </details>
-    <details className={s.group}>
+    {canArrange && <details className={s.group}>
       <summary>排版</summary>
       <label>布局<select data-field="variant" value={block.variant} onChange={e => patch({ variant: e.target.value })}>
         {blockRegistry[type].variants.map(v => <option value={v} key={v}>{variants[v] ?? v}</option>)}
@@ -137,7 +141,7 @@ export function BlockInspector(props: InspectorProps) {
       <label>密度<select value={block.density ?? 'inherit'} onChange={e => patch({ density: e.target.value as EditableBlock['density'] })}>
         <option value="inherit">跟随主题</option><option value="airy">宽松</option><option value="normal">标准</option><option value="compact">紧凑</option>
       </select></label>
-    </details>
+    </details>}
     {withMedia && <details className={s.group}>
       <summary>图片</summary>
       <p>仅修改 {props.page.title} 的当前图位，不替换库文件。</p>
@@ -152,7 +156,7 @@ export function BlockInspector(props: InspectorProps) {
       {!!block.media && <>
         <Focal value={block.focalX ?? .5} label="桌面横向" change={focalX => patch({ focalX }, 'fx')} />
         <Focal value={block.focalY ?? .5} label="桌面纵向" change={focalY => patch({ focalY }, 'fy')} />
-        {type === 'intro' && <button type="button" onClick={() => patch({ variant: 'text', media: null, mobileMedia: null, mobileFocalX: null, mobileFocalY: null })}>
+        {canArrange && type === 'intro' && <button type="button" onClick={() => patch({ variant: 'text', media: null, mobileMedia: null, mobileFocalX: null, mobileFocalY: null })}>
           改为文字布局
         </button>}
       </>}
@@ -171,7 +175,7 @@ export function BlockInspector(props: InspectorProps) {
         </button>
       </>}
     </details>}
-    <details className={s.group}>
+    {canArrange && <details className={s.group}>
       <summary>动效</summary>
       <label>效果<select data-field="motion" value={motion.key} onChange={e => {
         const key = e.target.value as Motion['key']
@@ -195,7 +199,7 @@ export function BlockInspector(props: InspectorProps) {
         {config.issue && <Notice tone="danger">请检查动效参数，当前只显示静帧。</Notice>}
         {config.motion && props.renderMotion?.(config.motion)}
       </>}
-    </details>
+    </details>}
     {picker && props.imagePickerEnabled && <ImageLibrary {...{ request, session, site, locale }}
       pageTitle={props.page.title || '/' + props.page.slug} current={block[picker]} existingAlt={block.alt}
       position={picker === 'media' ? 'default' : 'phone'} figure={type === 'mediaFigure'}
@@ -204,7 +208,7 @@ export function BlockInspector(props: InspectorProps) {
         else patch({ mobileMedia: media.id })
         setPicker(undefined)
       }} />}
-    {confirmRemove && <Dialog title="移除这个区块？" close={() => setConfirmRemove(false)}>
+    {canArrange && confirmRemove && <Dialog title="移除这个区块？" close={() => setConfirmRemove(false)}>
       <p>仅从此页草稿移除“{blockTitle(block)}”，可撤销。引用的素材不会从库中删除。</p>
       <div className={s.row}>
         <button type="button" onClick={() => setConfirmRemove(false)}>取消</button>
@@ -220,39 +224,76 @@ function Focal({ label, value, change }: { label: string; value: number; change:
   </label>
 }
 
-function ListFields({ block, patch, site, pages }: InspectorProps) {
+function PageOptions({ pages, target }: { pages: PageSummary[]; target?: number | null }) {
+  return <>
+    {target != null && !pages.some(page => page.id === String(target)) &&
+      <option value={target} disabled>原目标不可用</option>}
+    {pages.map(page => <option key={page.id} value={page.id}>{page.title} · /{page.slug}</option>)}
+  </>
+}
+
+type ManualItem = NonNullable<EditableBlock['items']>[number]
+const itemKey = (item: ManualItem) => item.localKey ?? (item.id ? 'row:' + item.id : undefined)
+
+function ListFields({ block, patch, site, pages, canArrange }: InspectorProps) {
   const items = block.items ?? []
-  function replace(i: number, entry: Partial<typeof items[number]>, text?: boolean) {
-    patch({ items: items.map((item, index) => i === index ? { ...item, ...entry } : item) }, text ? 'item:' + i : undefined)
+  const firstPage = pages[0]
+  function replace(i: number, entry: Pick<ManualItem, 'label'> | Pick<ManualItem, 'pageId'>) {
+    const key = itemKey(items[i])
+    patch({ items: items.map((item, index) => i === index ? { ...item, ...entry } : item) },
+      key && 'label' in entry ? 'item:' + key : undefined)
+  }
+  function move(i: number, offset: -1 | 1) {
+    const to = i + offset
+    if (!canArrange || to < 0 || to >= items.length) return
+    const next = [...items]
+    next.splice(to, 0, ...next.splice(i, 1))
+    patch({ items: next })
   }
   return <>
-    <label>内容来源<select data-field="source" value={block.source ?? 'pages'} onChange={e => {
-      const source = e.target.value as EditableBlock['source']
-      patch({ source, ...(source === 'manual' ? { items: items.length ? items : [{ label: pages[0].title, pageId: Number(pages[0].id) }] }
-        : { items: [] }) })
-    }}>
-      <option value="pages">本站页面</option><option value="manual">手工链接</option>
-      <option value="products" disabled={!site.modules.includes('products')}>产品</option>
-      <option value="news" disabled={!site.modules.includes('news')}>新闻</option>
-      <option value="procurement" disabled={!site.modules.includes('procurement')}>采购与披露</option>
-    </select></label>
-    <small>灰色来源需由站点管理员先启用对应模块。变更来源会清空本块手工条目，可撤销。</small>
-    <label>最多展示<select data-field="limit" value={block.limit ?? 3} onChange={e => patch({ limit: Number(e.target.value) })}>
-      {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1} 条</option>)}
-    </select></label>
+    {canArrange && <>
+      <label>内容来源<select data-field="source" value={block.source ?? 'pages'} onChange={e => {
+        const source = e.target.value as EditableBlock['source']
+        if (source !== 'manual') return patch({ source, items: [] })
+        if (!firstPage) return
+        const label = firstPage.title.length <= 24 ? firstPage.title : ''
+        patch({ source, items: items.length ? items : [{ label, pageId: Number(firstPage.id) }] })
+      }}>
+        <option value="pages">本站页面</option><option value="manual" disabled={!firstPage}>手工链接</option>
+        <option value="products" disabled={!site.modules.includes('products')}>产品</option>
+        <option value="news" disabled={!site.modules.includes('news')}>新闻</option>
+        <option value="procurement" disabled={!site.modules.includes('procurement')}>采购与披露</option>
+      </select></label>
+      <small>产品、新闻、采购与披露需由站点管理员先启用对应模块。变更来源会清空本块手工条目，可撤销。</small>
+      {!firstPage && <small>当前语言暂无可选目标页面，无法添加手工链接。</small>}
+      <label>最多展示<select data-field="limit" value={block.limit ?? 3} onChange={e => patch({ limit: Number(e.target.value) })}>
+        {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1} 条</option>)}
+      </select></label>
+    </>}
     {block.source === 'manual' && <>
-      {items.map((item, i) => <fieldset key={item.id ?? i}>
+      {items.map((item, i) => <fieldset key={itemKey(item)} onKeyDown={e => {
+        if (!canArrange || !e.altKey || e.nativeEvent.isComposing || e.target instanceof HTMLSelectElement ||
+          !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+        e.preventDefault()
+        move(i, e.key === 'ArrowUp' ? -1 : 1)
+      }}>
         <legend>条目 {i + 1}</legend>
-        <label>链接文字<input data-field={'items/' + i + '/label'} value={item.label ?? ''} maxLength={24} onChange={e => replace(i, { label: e.target.value }, true)} /></label>
+        <label>链接文字<input data-field={'items/' + i + '/label'} value={item.label ?? ''} maxLength={24} onChange={e => replace(i, { label: e.target.value })} /></label>
         <label>目标页面<select data-field={'items/' + i + '/pageId'} value={item.pageId} onChange={e => replace(i, { pageId: Number(e.target.value) })}>
-          {pages.map(page => <option key={page.id} value={page.id}>{page.title} · /{page.slug}</option>)}
+          <PageOptions pages={pages} target={item.pageId} />
         </select></label>
-        <button type="button" disabled={items.length <= 1}
-          onClick={() => patch({ items: items.filter((_, index) => i !== index) })}>移除这条链接</button>
+        {canArrange && <div className={s.row}>
+          <button type="button" className={s.icon} title="上移" aria-label={'上移条目 ' + (i + 1)}
+            disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={18} /></button>
+          <button type="button" className={s.icon} title="下移" aria-label={'下移条目 ' + (i + 1)}
+            disabled={i === items.length - 1} onClick={() => move(i, 1)}><ArrowDown size={18} /></button>
+          <button type="button" disabled={items.length <= 1}
+            onClick={() => patch({ items: items.filter((_, index) => i !== index) })}>移除这条链接</button>
+        </div>}
       </fieldset>)}
-      <button type="button" disabled={items.length >= 12} onClick={() => patch({
-        items: [...items, { label: '', pageId: Number(pages[0].id) }],
-      })}><Plus size={16} />添加条目</button>
+      {canArrange && <button type="button" disabled={!firstPage || items.length >= 12} onClick={() => patch({
+        items: [...items, { label: '', pageId: Number(firstPage.id) }],
+      })}><Plus size={16} />添加条目</button>}
     </>}
   </>
 }

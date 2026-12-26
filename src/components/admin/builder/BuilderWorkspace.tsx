@@ -13,6 +13,7 @@ import { OfflineAssistant } from './OfflineAssistant'
 import type { Purpose, UndoRecord } from './assistant-contract'
 import { DraftPreview } from './DraftPreview'
 import { PageStudio, type Destination } from './PageStudio'
+import { clearDraftRedo } from './draft-redo'
 import { clearPublicationJournal, type PublicationJournal } from './publication-journal'
 import { PublicationInbox } from './PublicationRecovery'
 import { PublishPanel, RestorePanel } from './PublishPanel'
@@ -78,6 +79,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
     journal.current?.close()
     journal.current = undefined
     clearPublicationJournal()
+    clearDraftRedo()
     setReversible(undefined)
     setScreen({ kind: 'denied' })
   }, [])
@@ -98,7 +100,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
         request: start.request,
         session: {
           role: start.role, account: start.account, scopeKey, platform: start.platform, management: start.management,
-          requestNamespace: actorId, publications: start.publications,
+          requestNamespace: actorId, publications: start.publications, draftRedo: start.draftRedo,
           onAccessLost: () => { if (activeScope.current === scopeKey) deny() },
         },
       }
@@ -278,8 +280,8 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
       else if (to.kind === 'settings') enter({ kind: 'settings' })
     }
     if (route.kind === 'assist' && assistEnabled && snapshot && current) {
-      const focusIndex = snapshot.fields.layout.findIndex(b => b.blockKey === route.blockKey)
-      const resume = () => edit(current.id, locale, focusIndex >= 0 && locale === 'zh' ? '/layout/' + focusIndex + '/variant' : '/title')
+      const resume = () => edit(current.id, locale, route.blockKey && locale === 'zh'
+        ? '/blocks/' + route.blockKey + '/variant' : '/title')
       return <OfflineAssistant {...assist}
         goal={{ kind: 'page', site, current, snapshot, sourceTitle: screen.sourceTitle, blockKey: route.blockKey, undo: reversible }}
         manual={resume} back={resume}

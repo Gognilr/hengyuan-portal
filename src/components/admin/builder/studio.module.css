@@ -496,21 +496,28 @@
 /* A08. The centre retains its own width at 100%; the shell never scrolls horizontally. */
 .editor {
   display: grid;
-  grid-template-columns: 248px minmax(0,1fr) 320px;
+  grid-template-columns: 218px minmax(0,1fr) 295px;
+  gap: 16px;
   align-items: stretch;
-  min-block-size: 600px;
 }
 .editor[data-narrow="true"] { grid-template-columns: minmax(0,1fr); }
-.leftPane, .rightPane, .artboard { padding: 16px; }
-.leftPane, .rightPane {
-  max-block-size: max(640px,calc(100dvh - 168px));
+.editor > :is(.leftPane,.rightPane,.artboard) {
+  background: white;
+  border-radius: 14px;
+  border: 1px solid #dfe7e6;
+  box-shadow: 0 2px 3px #1b334004, 0 5px 15px #15312905;
   overflow: auto;
   overscroll-behavior: contain;
-  background: var(--studio-paper);
 }
-.leftPane { border-inline-end: 1px solid var(--studio-line); border-radius: 0 0 0 12px; }
-.rightPane { border-inline-start: 1px solid var(--studio-line); border-radius: 0 0 12px; }
-.leftPane h2, .rightPane h2, .dialogContent .stack h2 { font-size: 18px; }
+.editor[data-narrow="false"] > :is(.leftPane,.rightPane,.artboard) { block-size: 706px; }
+.leftPane { padding: 19px 12px; }
+.rightPane { padding: 19px 20px; }
+.artboard { padding: 16px 0; }
+.artboard > :not(.viewport) { margin-inline: 22px; }
+.leftPane, .rightPane {
+  scrollbar-width: thin;
+}
+.leftPane h2, .rightPane h2, .dialogContent .stack h2 { font-size: 17px; }
 .studio .tree { display: grid; gap: 4px; }
 .studio .tree button {
   inline-size: 100%;
@@ -523,15 +530,31 @@
   border-color: transparent;
 }
 .tree button span { display: inline-flex; align-items: center; gap: 4px; }
+.studio .editor .tree button[aria-pressed="true"] {
+  background: #e1f4ed;
+  color: #08765d;
+  font-weight: 640;
+}
 .artboard {
   display: grid;
   grid-template-columns: minmax(0,1fr);
+  grid-template-rows: auto auto minmax(0,1fr) auto auto;
   gap: 16px;
   align-content: start;
 }
 .artboard > .row { justify-content: center; }
 .artboard > .split { font-size: 14px; }
-.artboard .viewport { max-block-size: max(360px,calc(100dvh - 364px)); }
+.artboard .viewport {
+  min-block-size: 0;
+  border-radius: 0;
+  background: radial-gradient(#9bb4af52 .9px,transparent 1px) 0 0/14px 14px,#e8efee;
+}
+.artboard .viewportBox { box-shadow: 0 3px 17px #263c391c; border-radius: 6px; }
+.editor[data-narrow="true"] .artboard .viewport { block-size: 566px; }
+@container workspace (max-width:680px) {
+  .editor[data-narrow="true"] .artboard .viewport { block-size: 442px; }
+  .artboard > :not(.viewport) { margin-inline: 14px; }
+}
 .studio .add { border-style: dashed; background: transparent; color: var(--studio-brand); }
 .studio .group { border-block-start: 1px solid var(--studio-line); padding: 0; }
 .group > summary { min-block-size: 44px; padding-block: 10px; font-weight: 650; }
@@ -573,8 +596,7 @@
 }
 .canvas[data-outlines="true"] > button:is(.block,.canvasTitle)::after { border-color: #849d9b; border-style: dashed; }
 .studio .canvas > button:is(.block,.canvasTitle):is([aria-pressed="true"],:hover)::after {
-  border: 4px solid var(--studio-brand);
-  box-shadow: inset 0 0 0 2px white;
+  border: 2px solid #0f9878;
 }
 .studio .canvas button:focus-visible { outline-offset: -8px; }
 

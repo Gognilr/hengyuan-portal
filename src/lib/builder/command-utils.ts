@@ -99,14 +99,22 @@ export async function needsBilingualGuard(req: PayloadRequest, site: Obj) {
 
 export async function save(
   req: PayloadRequest, kind: Kind, objectId: string, base: number, changes: Obj,
-  locale: Language = 'zh', publish = false,
+  locale: Language | 'all' = 'zh', publish = false,
 ) {
   const collection = kind === 'site' ? 'sites' : 'pages'
   await expectRevision(req, kind, objectId, base)
-  const updated = await req.payload.update({
-    ...scoped(req), locale, collection, id: Number(id(objectId)), draft: !publish, overrideLock: false,
-    data: { ...changes, _status: publish ? 'published' : 'draft' },
-  })
-  if (String(updated.id) !== objectId || updated._status !== (publish ? 'published' : 'draft')) fail('RETRY_LATER')
+  const previous = req.locale
+  if (locale === 'all' && (publish || kind !== 'page')) fail('FORMAT')
+  try {
+    // The local API inherits the request locale when its single-language
+    // option is omitted. Only a server-built undo can provide locale maps.
+    const { locale: _default, ...options } = scoped(req)
+    if (locale === 'all') req.locale = locale
+    const updated = await req.payload.update({
+      ...options, ...(locale !== 'all' && { locale }), collection, id: Number(id(objectId)), draft: !publish, overrideLock: false,
+      data: { ...changes, _status: publish ? 'published' : 'draft' },
+    })
+    if (String(updated.id) !== objectId || updated._status !== (publish ? 'published' : 'draft')) fail('RETRY_LATER')
+  } finally { if (locale === 'all') req.locale = previous }
   return getRevision(req, kind, objectId)
 }

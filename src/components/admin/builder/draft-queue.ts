@@ -2,9 +2,11 @@ import type { BuilderAccess, BuilderRequest, Issue, PageFields, PageSnapshot, Re
 import { accessLost, api, failure, isObject, isRevision, issuesOf, savedRevision } from './transport'
 import { changesBetween, differences, same, type Selection } from './merge'
 import { validOrdinarySlug } from '../../../lib/site/routes'
+import { DraftRows, localRows } from './draft-rows'
+import { validFeatureProjection } from '../../../lib/builder/feature-contract'
 
 type Entry = { fields: PageFields; selection?: string }
-type Flight = { command: BuilderRequest; snapshot: PageFields; confirmEnglish?: boolean }
+type Flight = { command: BuilderRequest; snapshot: PageFields; confirmEnglish?: boolean; requestId: string; layout: boolean }
 type Phase = 'clean' | 'dirty' | 'saving' | 'retry' | 'rejected' | 'conflict' | 'reading' | 'denied'
 type Store = Entry & {
   base: PageSnapshot
@@ -17,6 +19,14 @@ type Store = Entry & {
 }
 
 function entry(state: Store): Entry { return { fields: state.fields, selection: state.selection } }
+async function withTimeout<T>(request: AbortController, operation: Promise<T>) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { reject(Error('Timed out')); request.abort() }, 30000)
+  })
+  try { return await Promise.race([operation, expired]) }
+  finally { clearTimeout(timer) }
+}
 
 /** One instance per login / site / page / locale. No transcript or token is persisted. */
 export class DraftQueue {
@@ -32,6 +42,7 @@ export class DraftQueue {
   private composing = false
   private live = false
   private paused = false
+  private rows = new DraftRows()
 
   constructor(
     page: PageSnapshot,
@@ -39,7 +50,8 @@ export class DraftQueue {
     private readonly readLatest: ReadPage,
     private readonly newKey: () => string,
   ) {
-    this.model = { base: page, fields: page.fields, phase: 'clean', message: '', issues: [], canUndo: false, canRedo: false }
+    const fields = localRows(page.fields)
+    this.model = { base: { ...page, fields }, fields, phase: 'clean', message: '', issues: [], canUndo: false, canRedo: false }
   }
 
   subscribe = (cb: () => void) => {
@@ -49,10 +61,22 @@ export class DraftQueue {
   current = () => this.model
   activate() {
     this.live = true
+    const original = this.model
+    let active = true
+    if (original.phase === 'clean' && !original.canUndo && !original.canRedo) {
+      void this.owner.session.draftRedo?.read(original.base).then(fields => {
+        if (!active || !this.live || !fields || !this.editable() || this.model.base !== original.base ||
+            this.model.phase !== 'clean' || this.undoList.length || this.redoList.length) return
+        this.redoList.push({ fields })
+        this.set({ message: '可以重做上次撤销的删除。' })
+      })
+    }
     return () => {
+      active = false
       this.live = false
       clearTimeout(this.timer)
       this.request?.abort()
+      this.request = undefined
     }
   }
   private set(values: Partial<Store>) {
@@ -60,6 +84,7 @@ export class DraftQueue {
     this.listeners.forEach(notify => notify())
   }
   private deny() {
+    this.owner.session.draftRedo?.forget()
     this.uncertain = undefined
     clearTimeout(this.timer)
     this.set({ phase: 'denied', latest: undefined, issues: [] })
@@ -75,6 +100,7 @@ export class DraftQueue {
   pause(active: boolean) { this.paused = active; this.schedule() }
   select(selection?: string) { this.set({ selection }) }
   private change(next: Entry) {
+    this.owner.session.draftRedo?.forget()
     const phase = this.model.phase
     const dirty = !same(next.fields, this.model.base.fields)
     const locked = phase === 'saving' || phase === 'retry'
@@ -90,7 +116,7 @@ export class DraftQueue {
     }
     this.last = coalesce ? { key: coalesce, at: now } : undefined
     this.redoList = []
-    this.change({ fields, selection })
+    this.change({ fields: localRows(fields, this.model.fields), selection })
   }
   history(direction: 'undo' | 'redo') {
     if (!this.editable()) return
@@ -127,7 +153,7 @@ export class DraftQueue {
         issues: [{ code: 'RESERVED_PATH', severity: 'error', path: '/slug', message: '请换用可用的普通页面路径。' }] })
       return false
     }
-    if (changes.layout && !base.editableLayout) {
+    if (!this.uncertain && changes.layout && !base.editableLayout) {
       this.set({ phase: 'rejected', message: '该页含不能无损改写的历史内容，本次未修改布局。' })
       return false
     }
@@ -136,7 +162,7 @@ export class DraftQueue {
     // the editor has actually filled every previously absent manual label.
     if (!this.uncertain && changes.layout) {
       const missing = fields.layout.flatMap((block, i) => block.blockType === 'contentList' && block.source === 'manual'
-        ? (block.items ?? []).flatMap((item, j) => item.label == null ? [{
+        ? (block.items ?? []).flatMap((item, j) => !item.label?.trim() ? [{
             code: 'MISSING_REQUIRED_TEXT', severity: 'error' as const, message: '请填写第 ' + (j + 1) + ' 条手工链接的文字。',
             path: '/layout/' + i + '/items/' + j + '/label',
           }] : []) : [])
@@ -145,10 +171,26 @@ export class DraftQueue {
         return false
       }
     }
+    if (!this.uncertain && !fields.title.trim()) {
+      this.set({ phase: 'rejected', message: '请填写当前语言的标题，输入已保留。',
+        issues: [{ code: 'MISSING_TRANSLATION', severity: 'error', path: '/title', message: '请填写页面标题。' }] })
+      return false
+    }
+    const wire: Record<string, unknown> = { ...changes }
+    if (!this.uncertain && changes.layout) wire.layout = this.rows.prepare(base.fields, changes.layout)
+    if (!this.uncertain && changes.pageHero) {
+      // Undo of the first edit is an explicit clear. An omitted group member
+      // means "keep the saved text" in the draft API.
+      wire.pageHero = Object.fromEntries((['eyebrow','summary'] as const)
+        .filter(k => base.fields.pageHero?.[k] !== fields.pageHero?.[k])
+        .map(k => [k, fields.pageHero?.[k] ?? null]))
+    }
+    const requestId = this.uncertain?.requestId ?? this.newKey()
     const task: Flight = this.uncertain ?? {
+      requestId, layout: !!changes.layout,
       snapshot: fields, confirmEnglish,
       command: { method: 'PATCH', path: api + '/pages/' + base.id + '/draft',
-        body: { locale: base.locale, requestId: this.newKey(), baseRevision: base.revision, changes, ...(confirmEnglish ? { confirmEnglishTitle: true } : {}) } },
+        body: { locale: base.locale, requestId, baseRevision: base.revision, changes: wire, ...(confirmEnglish ? { confirmEnglishTitle: true } : {}) } },
     }
     const sending = this.write(task)
     this.saving = sending
@@ -163,20 +205,29 @@ export class DraftQueue {
     this.request = request
     this.set({ phase: 'saving', message: '', issues: [] })
     try {
-      const reply = await this.owner.request(task.command, request.signal)
-      if (!this.live || request.signal.aborted) return false
+      const reply = await withTimeout(request, this.owner.request(task.command, request.signal))
+      if (!this.live || request.signal.aborted || this.request !== request || this.model.base !== base) return false
       if (accessLost(reply.status)) { this.deny(); return false }
       const version = savedRevision(reply, base.revision)
       const issues = issuesOf(reply.body) ?? []
-      if (version) {
+      if (version === base.revision + 1) {
+        const rebind = task.layout ? this.rows.accept(reply.body, task.requestId, base.fields, task.snapshot) : undefined
+        const committed = rebind ? rebind(task.snapshot) : task.snapshot
+        const current = rebind ? rebind(this.model.fields) : this.model.fields
+        if (rebind) {
+          const update = (row: Entry): Entry => ({ ...row, fields: rebind(row.fields) })
+          this.undoList = this.undoList.map(update)
+          this.redoList = this.redoList.map(update)
+        }
         this.uncertain = undefined
-        const newer = !same(this.model.fields, task.snapshot)
+        const newer = !same(current, committed)
         this.set({
-          base: { ...base, revision: version, fields: task.snapshot,
+          fields: current, base: { ...base, revision: version, fields: committed,
             englishReviewRequired: task.confirmEnglish ? false : base.englishReviewRequired },
           phase: newer ? 'dirty' : 'clean', issues: newer ? [] : issues,
           message: newer ? '上一版已保存，仍有新输入。' : '',
         })
+        if (!newer) void this.owner.session.draftRedo?.remember(this.model.base, this.redoList.at(-1)?.fields)
         this.schedule()
         return true
       }
@@ -187,13 +238,18 @@ export class DraftQueue {
       }
       if (reply.status >= 400 && reply.status < 500) {
         this.uncertain = undefined
+        if (!same(this.model.fields, task.snapshot)) {
+          this.set({ phase: same(this.model.fields, base.fields) ? 'clean' : 'dirty', issues: [], message: '' })
+          this.schedule()
+          return false
+        }
         this.set({ phase: 'rejected', message: failure(reply), issues })
         return false
       }
       this.uncertain = task
       this.set({ phase: 'retry', message: failure(reply), issues })
     } catch {
-      if (this.live && !request.signal.aborted) {
+      if (this.live && this.request === request && this.model.base === base) {
         this.uncertain = task
         this.set({ phase: 'retry', message: failure() })
       }
@@ -208,20 +264,23 @@ export class DraftQueue {
     this.request = request
     this.set({ phase: 'reading', message: '正在重新读取此页…' })
     try {
-      const page = await this.readLatest({ siteId: base.siteId, pageId: base.id, locale: base.locale }, request.signal)
-      if (!this.live || request.signal.aborted) return
+      const page = await withTimeout(request,
+        this.readLatest({ siteId: base.siteId, pageId: base.id, locale: base.locale }, request.signal))
+      if (!this.live || request.signal.aborted || this.request !== request || this.model.base !== base) return
       if (page === 'denied' || page.siteId !== base.siteId || page.id !== base.id || page.locale !== base.locale) {
         this.deny(); return
       }
       if (!isRevision(page.revision) || page.revision <= base.revision) throw new Error('Stale snapshot')
-      this.set({ phase: 'conflict', latest: page, message: '请选择各项要保留的内容。' })
+      this.set({ phase: 'conflict', latest: { ...page, fields: localRows(page.fields, base.fields) }, message: '请选择各项要保留的内容。' })
     } catch {
-      if (this.live && !request.signal.aborted) this.set({ phase: 'conflict', message: '最新版本读取失败，本地输入未丢失。请重试。' })
+      if (this.live && this.request === request && this.model.base === base) {
+        this.set({ phase: 'conflict', message: '最新版本读取失败，本地输入未丢失。请重试。' })
+      }
     }
   }
   resolve(picks: Record<string, Selection> | 'latest') {
     const { base, latest, fields } = this.model
-    if (!latest || this.model.phase !== 'conflict') return false
+    if (!this.live || !latest || this.model.phase !== 'conflict') return false
     const merged = structuredClone(latest.fields)
     if (picks !== 'latest') {
       for (const row of differences(base.fields, fields, latest.fields)) {
@@ -230,12 +289,17 @@ export class DraftQueue {
         row.write(merged, chosen)
       }
     }
-    if (!latest.editableLayout && !same(merged.layout, latest.fields.layout)) return false
+    if ((!base.editableLayout || !latest.editableLayout) && !same(merged.layout, latest.fields.layout)) return false
+    if (!validFeatureProjection(merged, latest.featureChoices)) return false
+    this.owner.session.draftRedo?.forget()
     this.last = undefined
     this.undoList = []
     this.redoList = []
-    this.set({ base: latest, latest: undefined, phase: 'clean', issues: [], message: '' })
-    this.change({ fields: merged, selection: merged.layout.find(b => b.blockKey === this.model.selection)?.blockKey })
+    const dirty = !same(merged, latest.fields)
+    if (dirty) this.undoList.push({ fields: latest.fields, selection: undefined })
+    this.set({ base: latest, latest: undefined, fields: merged, phase: dirty ? 'dirty' : 'clean',
+      issues: [], message: '', selection: merged.layout.find(b => b.blockKey === this.model.selection)?.blockKey })
+    this.schedule()
     return true
   }
 }

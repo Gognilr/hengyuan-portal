@@ -7,12 +7,15 @@ import { language, type BlockRenderer, type BuilderAccess, type EditableBlock,
   type SiteContext } from './contracts'
 import { BlockInspector, BlockPicker, blockName, blockTitle, cloneBlock, supported } from './BlockInspector'
 import { OrdinaryPageDialog, type OrdinaryAction } from './OrdinaryPageDialog'
+import { PageFeatureFields } from './PageFeatureFields'
+import { featureKinds, isFeatureKind } from '../../../lib/builder/feature-contract'
+import { planLayout } from '../../../lib/design/registry'
 import { DraftQueue } from './draft-queue'
 import { DraftPreview } from './DraftPreview'
 import { ImageLibrary } from './ImageLibrary'
 import { differences, type Selection } from './merge'
 import { numericId, requestKey } from './transport'
-import { validOrdinarySlug } from '../../../lib/site/routes'
+import { readableAliasSlug, validOrdinarySlug } from '../../../lib/site/routes'
 import { DeviceSize, Dialog, IssueList, NoAccess, Notice, useLeaveWarning, Viewport } from './ui'
 import s from './studio.module.css'
 
@@ -69,6 +72,8 @@ function Editor(props: StudioProps) {
   const [newImage, setNewImage] = useState<{ block: EditableBlock; before: boolean }>()
   const [preview, setPreview] = useState(false)
   const [leaving, setLeaving] = useState<Destination>()
+  const intent = useRef<Destination | undefined>(undefined)
+  const [placement, setPlacement] = useState('')
   const [ordinary,setOrdinary] = useState<OrdinaryAction>()
   const [merge, setMerge] = useState(false)
   const [review, setReview] = useState(false)
@@ -84,18 +89,24 @@ function Editor(props: StudioProps) {
   const locked = !editable || ['conflict', 'reading', 'denied'].includes(phase)
   const pending = !['clean', 'denied'].includes(phase)
   const allowLayout = base.editableLayout && fields.layout.every(supported)
+  const canArrange = editable && allowLayout && base.canArrange === true
   const manager = site.permissions.configure
   const visible = new Map(pages.map(p => [p.id, p]))
-  visible.set(page.id, { ...details, title: fields.title, slug: fields.slug, revision: base.revision })
+  visible.set(page.id, { ...details, role: fields.pageRole ?? details.role, title: fields.title,
+    slug: fields.slug, revision: base.revision, draft: details.draft || base.revision > details.revision,
+    untranslated: !fields.title.trim() })
   const live = visible.get(page.id)!
-  useLayoutEffect(() => queue.activate(), [queue])
+  useLayoutEffect(() => {
+    const deactivate = queue.activate()
+    return () => { intent.current = undefined; deactivate() }
+  }, [queue])
   useLeaveWarning(pending)
   useEffect(() => { if (locked) { setPicker(false); setNewImage(undefined) } }, [locked])
   useLayoutEffect(() => {
     const el = root.current
     if (!el) return
     function resize() {
-      const compact = el!.clientWidth < 1200
+      const compact = el!.clientWidth <= 1100
       setNarrow(compact)
       if (!compact) setDrawer(undefined)
     }
@@ -124,29 +135,64 @@ function Editor(props: StudioProps) {
     if (inspect) setFocus('title')
   }
   function locate(path: string) {
-    const part = /^\/layout\/([0-9]+)(?:\/([a-zA-Z]+))?/.exec(path)
-    queue.select(part ? fields.layout[Number(part[1])]?.blockKey : undefined)
-    if (root.current && root.current.clientWidth < 1200) setDrawer('properties')
-    const link = /^\/layout\/[0-9]+\/(items\/[0-9]+\/(?:label|pageId))$/.exec(path)
-    setFocus(link?.[1] || part?.[2] || path.split('/')[1] || 'title')
+    // Published issue paths use array positions. Editor links use the durable
+    // key, including keys consisting only of digits.
+    const part = /^\/(blocks|layout)\/([^/]+)(?:\/(.+))?$/.exec(path)
+    const block = part && (part[1] === 'blocks' ? fields.layout.find(b => b.blockKey === part[2])
+      : fields.layout[Number(part[2])])
+    queue.select(block ? block.blockKey : undefined)
+    if (root.current && root.current.clientWidth <= 1100) setDrawer('properties')
+    setFocus(part?.[3] || path.slice(1) || 'title')
+  }
+  function history(direction: 'undo' | 'redo') {
+    if (locked || !(direction === 'undo' ? state.canUndo : state.canRedo)) return
+    setPlacement('')
+    queue.history(direction)
+    const next = queue.current()
+    const restored = next.fields.layout.find(block => block.blockKey === next.selection)
+    setAnnounce((direction === 'undo' ? '已撤销' : '已重做') + (restored ? '，' + blockTitle(restored) : ''))
+    if (narrow) setDrawer('properties')
+    setFocus(restored?.blockType === 'mediaFigure' ? 'alt' : 'title')
+  }
+  function edit(next: PageFields, key?: string, coalesce?: string) {
+    if (locked) return false
+    if (next.layout !== fields.layout || next.leadMode !== fields.leadMode) {
+      const plan = planLayout({ layout: next.layout, pageRole: live.role, leadMode: next.leadMode,
+        enabledModules: Object.fromEntries(site.modules.map(name => [name, true])) })
+      const conflict = plan.issues.find(issue => issue.code === 'LEAD_CONFLICT')
+      if (conflict) {
+        setPlacement(conflict.message)
+        setPicker(false)
+        const block = next.layout[Number(conflict.path.split('/')[2])]
+        if (block && fields.layout.some(b => b.blockKey === block.blockKey)) {
+          queue.select(block.blockKey)
+          if (narrow) setDrawer('properties')
+          setFocus('variant')
+        } else locate('/leadMode')
+        return false
+      }
+    }
+    setPlacement('')
+    queue.edit(next, key, coalesce)
+    return true
   }
   function update(fieldsPatch: Partial<PageFields>, key?: string) {
-    queue.edit({ ...fields, ...fieldsPatch }, selection, key)
+    edit({ ...fields, ...fieldsPatch }, selection, key)
   }
   function move(key: string, to: number) {
     const layout = [...fields.layout]
     const from = layout.findIndex(b => b.blockKey === key)
-    if (!allowLayout || from < 0 || from === to || to < 0 || to >= layout.length || locked) return
+    if (!canArrange || from < 0 || from === to || to < 0 || to >= layout.length || locked) return
     const [moved] = layout.splice(from, 1)
     layout.splice(to, 0, moved)
-    queue.edit({ ...fields, layout }, key)
+    if (!edit({ ...fields, layout }, key)) return
     setAnnounce(blockTitle(moved) + ' 移至第 ' + (to + 1) + ' 位。')
   }
   function insert(block: EditableBlock, before = false) {
-    if (!allowLayout || fields.layout.length >= 24 || locked) return
+    if (!canArrange || fields.layout.length >= 24 || locked || fields.layout.some(b => b.blockKey === block.blockKey)) return
     const layout = [...fields.layout]
     layout.splice(current < 0 ? layout.length : current + (before ? 0 : 1), 0, block)
-    queue.edit({ ...fields, layout }, block.blockKey)
+    if (!edit({ ...fields, layout }, block.blockKey)) return
     setPicker(false); select(block.blockKey, true)
   }
   function prepareInsert(block: EditableBlock, before: boolean) {
@@ -157,27 +203,38 @@ function Editor(props: StudioProps) {
     setNewImage({ block, before })
   }
   function remove() {
+    if (!canArrange || current < 0) return
     const layout = fields.layout.filter(b => b.blockKey !== selection)
     const key = layout[current]?.blockKey ?? layout.at(-1)?.blockKey
-    queue.edit({ ...fields, layout }, key)
+    if (!edit({ ...fields, layout }, key)) return
     setFocus('title')
   }
   function navigate(destination: Destination) {
-    if (pending) {
+    if (intent.current || queue.current().phase === 'denied') return
+    if (queue.current().phase !== 'clean') {
       queue.pause(true)
+      intent.current = destination
       setDrawer(undefined)
       setLeaving(destination)
     } else onNavigate(destination)
   }
-  function stay() { setLeaving(undefined); queue.pause(false) }
+  function stay() { intent.current = undefined; setLeaving(undefined); queue.pause(false) }
+  function depart(target: Destination) {
+    if (intent.current !== target) return
+    intent.current = undefined
+    setLeaving(undefined)
+    onNavigate(target)
+  }
   async function saveAndLeave() {
     if (!leaving) return
-    if (await queue.save()) onNavigate(leaving)
+    const confirmed = await queue.save()
+    if (intent.current !== leaving) return
+    if (confirmed && queue.current().phase === 'clean') depart(leaving)
     else stay()
   }
   async function openPreview() {
     if (pending && !await queue.save()) return
-    setPreview(true)
+    if (!intent.current && queue.current().phase === 'clean') setPreview(true)
   }
   function escape() {
     if (drawer) { setDrawer(undefined); return }
@@ -219,14 +276,14 @@ function Editor(props: StudioProps) {
       </li>)}
     </ul>
     <small>移出导航只移除菜单入口，不等于下架页面。</small>
-    <div className={s.split}><h2>区块顺序</h2>
-      <button type="button" aria-label="添加区块" className={s.icon} disabled={!allowLayout || locked || fields.layout.length >= 24}
-        onClick={() => setPicker(true)}><Plus size={18} /></button></div>
+    <div className={s.split}><h2>{live.role === 'home' ? '首页楼层' : '页面章节'}</h2>
+      {canArrange && <button type="button" aria-label="添加区块" className={s.icon} disabled={locked || fields.layout.length >= 24}
+        onClick={() => setPicker(true)}><Plus size={18} /></button>}</div>
     {!allowLayout ? <Notice tone="warning">此页含无法安全转换的历史区块或富文本。布局已保留，只能编辑页面级字段。</Notice> :
       !fields.layout.length ? <p>本页还没有区块。</p> : <>
-        <small>拖动排序，或聚焦区块后按 Alt + ↑ / ↓。</small>
+        {canArrange && <small>拖动排序，或聚焦区块后按 Alt + ↑ / ↓。</small>}
         <ol className={s.tree}>
-          {fields.layout.map((block, i) => <li key={block.blockKey} draggable={!locked}
+          {fields.layout.map((block, i) => <li key={block.blockKey} draggable={canArrange && !locked}
             onDragStart={event => {
               moving.current = block.blockKey
               event.dataTransfer.effectAllowed = 'move'
@@ -242,10 +299,10 @@ function Editor(props: StudioProps) {
             <button type="button" aria-pressed={selection === block.blockKey}
               onClick={() => select(block.blockKey, true)}
               onKeyDown={e => {
-                if (!e.altKey || e.nativeEvent.isComposing || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+                if (!canArrange || !e.altKey || e.nativeEvent.isComposing || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
                 e.preventDefault(); move(block.blockKey, i + (e.key === 'ArrowDown' ? 1 : -1))
               }}>
-              <span><GripVertical size={15} aria-hidden="true" /> {i + 1}. {blockTitle(block)}</span>
+              <span>{canArrange && <GripVertical size={15} aria-hidden="true" />} {i + 1}. {blockTitle(block)}</span>
               <small>{blockName(block)}{block.hidden && ' · 已隐藏'}</small>
             </button>
           </li>)}
@@ -261,7 +318,7 @@ function Editor(props: StudioProps) {
     <div className={s.split}><h2>{selected ? blockName(selected) : '页面属性'}</h2>
       {selected && <button type="button" className={s.action} onClick={() => select(undefined, true)}>返回页面</button>}</div>
     <fieldset disabled={locked} className={s.stack}>
-      {selected && allowLayout ? <BlockInspector key={selected.blockKey} block={selected} page={live} pages={[...visible.values()]}
+      {selected && allowLayout ? <BlockInspector key={selected.blockKey} block={selected} canArrange={canArrange} page={live} pages={[...visible.values()]}
         site={site} session={session} index={current} count={fields.layout.length}
         request={request} locale={page.locale} imagePickerEnabled={props.imagePickerEnabled && !locked}
         move={delta => move(selected.blockKey, current + delta)}
@@ -273,27 +330,40 @@ function Editor(props: StudioProps) {
           <input data-field="title" value={fields.title} maxLength={120}
             onChange={e => update({ title: e.target.value }, 'title')} />
         </label>
+        {live.role !== 'home' && <>
+          <label>栏目眉标
+            <input data-field="pageHero/eyebrow" maxLength={120} value={fields.pageHero?.eyebrow ?? ''}
+              onChange={e => update({ pageHero: { ...fields.pageHero, eyebrow: e.target.value } }, 'pageHero/eyebrow')} />
+          </label>
+          <label>页面导语
+            <textarea data-field="pageHero/summary" maxLength={600} rows={4} value={fields.pageHero?.summary ?? ''}
+              onChange={e => update({ pageHero: { ...fields.pageHero, summary: e.target.value } }, 'pageHero/summary')} />
+          </label>
+        </>}
+        <PageFeatureFields fields={fields} choices={base.featureChoices} disabled={locked} onChange={update} />
         <label>页面路径
-          <input data-field="slug" readOnly={details.role === 'home'} value={fields.slug}
+          <input data-field="slug" readOnly={live.role === 'home' || !readableAliasSlug(base.fields.slug) || page.locale !== 'zh'} value={fields.slug}
             autoCapitalize="none" spellCheck={false} aria-invalid={invalidPath}
             onChange={e => update({ slug: e.target.value }, 'slug')} />
           {invalidPath && <small role="alert">请使用小写字母、数字和分隔短横线，最多四段。首页、业务入口及其子路径已保留。</small>}
         </label>
-        {details.role !== 'home' && <small>更改路径会影响所有语言。{details.references?.length
+        {live.role !== 'home' && <small>更改路径会影响所有语言。{details.references?.length
           ? '引用：' + details.references.join('、') : '请先检查导航和已有链接。'}</small>}
-        <label>首屏布局
+        {canArrange && <label>首屏布局
           <select data-field="leadMode" value={fields.leadMode} onChange={e => update({ leadMode: e.target.value as PageFields['leadMode'] })}>
             {Object.entries(modeNames).map(([key, name]) =>
               <option value={key} key={key} disabled={key === 'finder' && !site.modules.includes('products')}>{name}</option>)}
           </select>
-        </label>
-        {!site.modules.includes('products') && <small>选材布局需由管理员启用产品模块。</small>}
+        </label>}
+        {canArrange && !site.modules.includes('products') && <small>选材布局需由管理员启用产品模块。</small>}
+        {editable && allowLayout && !canArrange && <small>版式已锁定，选择章节可改文字、图片和链接。</small>}
+        {!allowLayout && <Notice tone="warning">此页含旧区块或复杂富文本，原布局只读。可在预览中核对已存内容。</Notice>}
         {site.locales.length > 1 && <Notice>路径、区块顺序和设备设置跨语言共用。标题与正文只修改当前语言。</Notice>}
       </>}
     </fieldset>
     {editable && props.assistEnabled && (page.locale === 'en' && fields.title === '' ||
       page.locale === 'zh' && details.role === 'home' && selected?.blockKey === 'projects' &&
-      selected.blockType === 'contentList' && allowLayout) &&
+      selected.blockType === 'contentList' && canArrange) &&
       <button type="button" disabled={locked} onClick={() =>
         navigate({ kind: 'assist', id: page.id, blockKey: selected?.blockKey, locale: page.locale })}>
         离线助手 · {page.locale === 'en' ? '英文标题' : '项目版式'}
@@ -308,6 +378,9 @@ function Editor(props: StudioProps) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
         event.preventDefault()
         if (editable) void queue.save()
+      } else if ((event.metaKey || event.ctrlKey) && !event.altKey && ['z','y'].includes(event.key.toLowerCase())) {
+        event.preventDefault()
+        history(event.shiftKey || event.key.toLowerCase() === 'y' ? 'redo' : 'undo')
       } else if (event.key === 'Escape') { event.preventDefault(); escape() }
     }}>
     <header className={s.topbar}>
@@ -320,12 +393,12 @@ function Editor(props: StudioProps) {
         {details.permissions?.readLocales.map(lang => <option key={lang} value={lang}>{language(lang)}</option>)}
       </select>
       <button type="button" className={s.icon} title="撤销" aria-label="撤销" disabled={locked || !state.canUndo}
-        onClick={() => queue.history('undo')}><Undo2 size={18} /></button>
+        onClick={() => history('undo')}><Undo2 size={18} /></button>
       <button type="button" className={s.icon} title="重做" aria-label="重做" disabled={locked || !state.canRedo}
-        onClick={() => queue.history('redo')}><Redo2 size={18} /></button>
+        onClick={() => history('redo')}><Redo2 size={18} /></button>
       <DeviceSize value={viewport} onChange={setViewport} label="编辑画布宽度" />
       <button type="button" disabled={!pending || locked || phase === 'saving'} onClick={() => void queue.save()}>
-        <Save size={16} />{phase === 'retry' ? '重试' : '保存'}
+        <Save size={16} />{phase === 'retry' ? '重试' : '保存草稿'}
       </button>
       {details.permissions?.previewLocales.includes(page.locale) && <button type="button" onClick={() => void openPreview()} disabled={(editable && locked) || phase === 'saving'}>
         <Eye size={16} />预览</button>}
@@ -334,6 +407,7 @@ function Editor(props: StudioProps) {
     </header>
     <div className={s.statusArea} aria-live="polite">
       <span className={s.sr}>{announce}</span>
+      {placement && <Notice tone="warning">{placement}</Notice>}
       {state.message && <Notice tone={locked || phase === 'rejected' ? 'danger' : 'warning'}>
         {state.message}{phase === 'conflict' && <button type="button" onClick={async () => {
           if (!state.latest) await queue.reloadConflict()
@@ -364,14 +438,14 @@ function Editor(props: StudioProps) {
             <button type="button" className={s.canvasTitle} aria-pressed={!selection} onClick={() => select(undefined, true)}>
               {fields.title || '填写页面标题'}
             </button>
-            {fields.layout.map(block => <button key={block.blockKey} type="button" className={s.block}
+            {fields.layout.map(block => <button key={block.blockKey} data-block-key={block.blockKey} type="button" className={s.block}
               aria-label={'编辑' + blockName(block) + '：' + blockTitle(block)}
               aria-pressed={selection === block.blockKey} onClick={() => select(block.blockKey, true)}>
               {renderBlock({ block, theme: site.theme })}
             </button>)}
           </div>
         </Viewport>
-        {allowLayout && <button type="button" className={s.add} disabled={locked || fields.layout.length >= 24}
+        {canArrange && <button type="button" className={s.add} disabled={locked || fields.layout.length >= 24}
           onClick={() => setPicker(true)}><Plus size={16} />添加区块</button>}
         <small>{!editable ? '当前页面只读。' : allowLayout ? '停输 2 秒后自动保存草稿，不会发布。' : '布局不可在此改写，签名预览可查看已存页面。'}</small>
       </div>
@@ -400,7 +474,7 @@ function Editor(props: StudioProps) {
         : '离开前可以先保存草稿。放弃只会清除本次未保存的输入。'}</p>
       <div className={s.row}>
         <button type="button" onClick={stay}>留在本站</button>
-        <button type="button" disabled={phase === 'saving'} onClick={() => onNavigate(leaving)}>放弃本次输入</button>
+        <button type="button" disabled={phase === 'saving' || phase === 'reading'} onClick={() => depart(leaving)}>放弃本次输入</button>
         <button type="button" className={s.primary} disabled={locked || phase === 'saving'}
           onClick={() => void saveAndLeave()}>保存后继续</button>
       </div>
@@ -433,15 +507,15 @@ function MergeDialog({ queue, close }: { queue: DraftQueue; close: () => void })
     <p>以服务器 v{latest.revision} 为新基础。仅一侧改动的字段已预选，双方都改过的字段请逐项选择。</p>
     {rows.map(row => <fieldset key={row.key} className={s.merge}>
       <legend>{row.label}</legend>
-      <div><strong>原稿 v{base.revision}</strong><pre>{displayValue(row.original)}</pre></div>
+      <div><strong>原稿 v{base.revision}</strong><pre>{displayValue(row.original, row.key, base)}</pre></div>
       {(['mine', 'latest'] as const).map(choice => <div key={choice}>
         <label className={s.check}><input type="radio" name={row.key} checked={(picks[row.key] ?? row.initial) === choice}
           onChange={() => setPicks(old => ({ ...old, [row.key]: choice }))} />
           {choice === 'mine' ? '我的输入' : '最新版本'}</label>
-        <pre>{displayValue(row[choice])}</pre>
+        <pre>{displayValue(row[choice], row.key, choice === 'mine' ? base : latest)}</pre>
       </div>)}
     </fieldset>)}
-    {failed && <Notice tone="danger">此布局包含无法安全合并的内容。请保留最新布局或取消合并。</Notice>}
+    {failed && <Notice tone="danger">原布局或关联无法安全合并。请保留对应的最新版本，或返回继续核对。</Notice>}
     <div className={s.row}>
       <button type="button" onClick={close}>返回</button>
       <button type="button" onClick={() => choose('latest')}>放弃本地输入并重载</button>
@@ -451,7 +525,21 @@ function MergeDialog({ queue, close }: { queue: DraftQueue; close: () => void })
   </Dialog>
 }
 
-function displayValue(value: unknown) {
+function displayValue(value: unknown, field: string, page: PageSnapshot): string {
+  if (field === 'relatedProducts' || field === 'relatedDocuments') {
+    const options = field === 'relatedProducts' ? page.featureChoices?.products : page.featureChoices?.documents
+    if (!Array.isArray(value) || !options) return '当前无法核对，保留原关联'
+    return value.map(id => options.find(item => item.id === id)?.label ?? '原记录不可用').join('、') || '未关联'
+  }
+  if (field === 'featureKind' && isFeatureKind(value)) return featureKinds[value]
+  if (field === 'pageRole') {
+    if (typeof value === 'string' && Object.hasOwn(roleNames, value)) return roleNames[value as keyof typeof roleNames]
+    if (value && typeof value === 'object' && 'pageRole' in value && 'featureKind' in value) {
+      return displayValue(value.pageRole, field, page) + (isFeatureKind(value.featureKind) ? ' · ' + featureKinds[value.featureKind] : '')
+    }
+  }
+  if (field === 'leadMode' && typeof value === 'string' && Object.hasOwn(modeNames, value)) return modeNames[value as keyof typeof modeNames]
+  if (typeof value === 'boolean') return value ? '是' : '否'
   if (value == null || value === '') return '（空）'
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2)
 }

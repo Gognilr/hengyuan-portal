@@ -1,6 +1,10 @@
 import type { EditableBlock, PageFields } from './contracts'
 
-export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+// Object field order can change on readback. Array order is part of the draft.
+const stable = (value: unknown) => JSON.stringify(value, (_, item: unknown) =>
+  item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : item)
+export const same = (a: unknown, b: unknown) => a === b || stable(a) === stable(b)
 export type Selection = 'mine' | 'latest'
 export type Difference = {
   key: string
@@ -12,12 +16,17 @@ export type Difference = {
   write: (fields: PageFields, choice: Selection) => void
 }
 
+const pageLabels = {
+  title: '页面标题', slug: '页面路径', leadMode: '首屏布局', pageRole: '页面类型', featureKind: '专题类型',
+  relatedProducts: '关联产品（整组选取）', relatedDocuments: '关联资料（整组选取）',
+}
+const pageKeys = Object.keys(pageLabels) as (keyof typeof pageLabels)[]
+
 export function changesBetween(before: PageFields, after: PageFields) {
   const next: Partial<PageFields> = {}
-  if (before.title !== after.title) next.title = after.title
-  if (before.slug !== after.slug) next.slug = after.slug
-  if (before.leadMode !== after.leadMode) next.leadMode = after.leadMode
-  if (!same(before.layout, after.layout)) next.layout = after.layout
+  for (const key of [...pageKeys, 'pageHero', 'layout'] as const) {
+    if (after[key] !== undefined && !same(before[key], after[key])) Object.assign(next, { [key]: after[key] })
+  }
   return next
 }
 
@@ -28,43 +37,153 @@ const blockLabels: Partial<Record<keyof EditableBlock, string>> = {
   mobileFocalX: '手机横向焦点', mobileFocalY: '手机纵向焦点', mobileMedia: '手机配图',
 }
 
-/** Match by stable identity. Never combine two reorders by array index, replace
- * a concurrent deletion, or recursively rewrite a proprietary rich-text shape. */
+type Versions<T> = { original: T; mine: T; latest: T }
+function project<T, U>(versions: Versions<T>, read: (value: T) => U): Versions<U> {
+  return { original: read(versions.original), mine: read(versions.mine), latest: read(versions.latest) }
+}
+
+function put<T extends object, K extends keyof T>(target: T, key: K, value: T[K]) {
+  if (value === undefined) delete target[key]
+  else target[key] = structuredClone(value)
+}
+
+type Item = NonNullable<EditableBlock['items']>[number]
+const itemKey = (item: Item) => item.localKey ?? (item.id ? 'row:' + item.id : '')
+
+// Group comparisons still need child identity (e.g. delete vs. replace). Only
+// the presentation projection omits it. Neither projection feeds the request.
+function groupValue(value: unknown, compare: boolean): unknown {
+  if (Array.isArray(value)) return value.map(entry => groupValue(entry, compare))
+  if (!value || typeof value !== 'object') return value
+  const content = Object.fromEntries(Object.entries(value)
+    .filter(([key]) => key !== 'id' && key !== 'localKey' && key !== 'blockKey')
+    .map(([key, entry]) => [key, groupValue(entry, compare)]))
+  if (compare && 'pageId' in value) return [itemKey(value as Item), content]
+  if (compare && 'blockKey' in value) return [value.blockKey, content]
+  return content
+}
+const comparable = (value: unknown) => groupValue(value, true)
+const visible = (value: unknown) => groupValue(value, false)
+
 export function differences(base: PageFields, mine: PageFields, latest: PageFields): Difference[] {
   const rows: Difference[] = []
-  function add(row: Difference) {
-    if (same(row.mine, row.latest)) return
-    if (same(row.original, row.mine)) row.initial = 'latest'
-    if (same(row.original, row.latest)) row.initial = 'mine'
-    rows.push(row)
+  const pages = { original: base, mine, latest }
+
+  function add<T>(key: string, label: string, values: Versions<T>, write: (target: PageFields, value: T) => void,
+    compare: (value: T) => unknown = value => value, display: (value: T) => unknown = visible) {
+    const compared = project(values, compare)
+    if (same(compared.mine, compared.latest)) return
+    const initial = same(compared.original, compared.mine) ? 'latest'
+      : same(compared.original, compared.latest) ? 'mine' : undefined
+    rows.push({ key, label, ...project(values, display), initial,
+      write: (target, choice) => write(target, values[choice]) })
   }
-  function field<K extends keyof PageFields>(key: K, label: string) {
-    add({ key, label, original: base[key], mine: mine[key], latest: latest[key],
-      write: (target, choice) => { target[key] = (choice === 'mine' ? mine : latest)[key] } })
-  }
-  field('title', '页面标题')
-  field('slug', '页面路径')
-  field('leadMode', '首屏布局')
-  const identity = (page: PageFields) => page.layout.map(b => [b.blockKey, b.blockType, b.version, b.id])
-  if (!same(identity(base), identity(mine)) || !same(identity(base), identity(latest))) {
-    field('layout', '区块顺序与完整内容（结构已改变，须整组选取）')
-    return rows
-  }
-  for (const [i, block] of base.layout.entries()) {
-    const local = mine.layout[i]
-    const fresh = latest.layout[i]
-    const keys = new Set([...Object.keys(block), ...Object.keys(local), ...Object.keys(fresh)]) as Set<keyof EditableBlock>
-    for (const key of keys) {
-      add({
-        key: 'layout/' + block.blockKey + '/' + key, label: (block.title || block.blockKey) + ' · ' + (blockLabels[key] ?? key),
-        original: block[key], mine: local[key], latest: fresh[key],
-        write: (target, choice) => {
-          const chosen = choice === 'mine' ? local : fresh
-          if (chosen[key] === undefined) delete target.layout[i][key]
-          else Object.assign(target.layout[i], { [key]: chosen[key] })
-        },
+
+  const roleAndKind = mine.pageRole !== latest.pageRole && mine.featureKind !== latest.featureKind
+  if (roleAndKind) {
+    add('pageRole', '页面类型与专题类型（整组选取）',
+      project(pages, ({ pageRole, featureKind }) => ({ pageRole, featureKind })), (target, value) => {
+        put(target, 'pageRole', value.pageRole)
+        put(target, 'featureKind', value.featureKind)
       })
+  }
+  for (const key of pageKeys) {
+    if (roleAndKind && (key === 'pageRole' || key === 'featureKind')) continue
+    add(key, pageLabels[key], project(pages, page => page[key]), (target, value) => put(target, key, value))
+  }
+  for (const key of ['eyebrow', 'summary'] as const) {
+    add('pageHero/' + key, key === 'eyebrow' ? '首屏引题' : '首屏摘要', project(pages, page => page.pageHero?.[key]),
+      (target, value) => {
+        if (value !== undefined) target.pageHero = { ...target.pageHero, [key]: value }
+        else if (target.pageHero) delete target.pageHero[key]
+      })
+  }
+
+  // Only shared rows can be merged field by field. Include the full values of
+  // the rest in the order choice so deleting a concurrently edited row always
+  // requires a decision. Reorder the target's current rows, never stale copies.
+  function collection<T>(
+    path: string, label: string, versions: Versions<T[]>, identity: (row: T) => string, title: (row: T) => string,
+    targetList: (target: PageFields) => T[],
+    visit: (values: Versions<T>, name: string, targetRow: (target: PageFields) => T) => void,
+  ) {
+    const maps = project(versions, list => new Map(list.map(row => [identity(row), row])))
+    const replace = (target: PageFields, list: T[]) => {
+      const current = targetList(target)
+      current.splice(0, current.length, ...list)
+    }
+    if ((['original', 'mine', 'latest'] as const).some(side =>
+      maps[side].has('') || maps[side].size !== versions[side].length)) {
+      add(path, label + '（无法逐条对应，须整组选取）', versions,
+        (target, list) => replace(target, structuredClone(list)), comparable)
+      return
+    }
+    const names = new Map<string, string>()
+    for (const [index, row] of versions.original.entries()) {
+      const key = identity(row)
+      if (maps.mine.has(key) && maps.latest.has(key)) {
+        names.set(key, '原第 ' + (index + 1) + ' 项' + (title(row) ? ' · ' + title(row) : ''))
+      }
+    }
+    const structural = Object.values(maps).some(map => map.size !== names.size)
+    const describe = (list: T[]) => list.map(row => names.get(identity(row)) ?? visible(row))
+    const compare = (list: T[]) => list.map(row => {
+      const key = identity(row)
+      return names.has(key) ? key : comparable(row)
+    })
+    add(path, label + (structural ? '增删和顺序（含增删项内容，须整组选取）' : '顺序'), versions, (target, list) => {
+      const current = new Map(targetList(target).map(row => [identity(row), row]))
+      replace(target, list.map(row => names.has(identity(row)) ? current.get(identity(row))! : structuredClone(row)))
+    }, compare, describe)
+    for (const [key, name] of names) {
+      visit(project(maps, map => map.get(key)!), name, target => targetList(target).find(row => identity(row) === key)!)
     }
   }
+
+  function mergeBlock(blocks: Versions<EditableBlock>, name: string, targetBlock: (target: PageFields) => EditableBlock) {
+    const { original, mine: local, latest: fresh } = blocks
+    const path = 'layout/' + original.blockKey
+    const label = '区段 · ' + name
+    if (Object.values(blocks).some(block => block.blockType !== original.blockType || block.version !== 1 ||
+      !['intro', 'richText', 'contentList', 'mediaFigure', 'contactInfo'].includes(block.blockType))) {
+      add(path, label + '（区段格式不同或无法识别，须整组选取）', blocks, (target, chosen) => {
+        const current = targetBlock(target)
+        target.layout = target.layout.map(block => block === current ? structuredClone(chosen) : block)
+      }, comparable)
+      return
+    }
+    const sourceChanged = local.source !== fresh.source
+    if (sourceChanged) {
+      add(path + '/source', label + ' · 来源与手工条目（整组选取）',
+        project(blocks, ({ source, items }) => ({ source, items })), (target, chosen) => {
+          put(targetBlock(target), 'source', chosen.source)
+          put(targetBlock(target), 'items', chosen.items)
+        }, comparable)
+    }
+    for (const key of Object.keys(blockLabels) as (keyof EditableBlock)[]) {
+      if (key === 'source' || key === 'items') continue
+      add(path + '/' + key, label + ' · ' + blockLabels[key], project(blocks, block => block[key]),
+        (target, value) => put(targetBlock(target), key, value))
+    }
+    if (sourceChanged) return
+    const itemsPath = path + '/items'
+    const itemsLabel = label + ' · 手工条目'
+    if (!original.items || !local.items || !fresh.items) {
+      add(itemsPath, itemsLabel + '（整组选取）', project(blocks, block => block.items),
+        (target, items) => put(targetBlock(target), 'items', items), comparable)
+      return
+    }
+    collection(itemsPath, itemsLabel, project(blocks, block => block.items!), itemKey,
+      item => item.label || '', target => targetBlock(target).items!, (items, itemName, targetItem) => {
+        for (const key of ['label', 'pageId'] as const) {
+          const itemLabel = itemsLabel + ' · ' + itemName + (key === 'label' ? ' · 链接文字' : ' · 目标页面')
+          add(itemsPath + '/' + itemKey(items.original) + '/' + key, itemLabel, project(items, item => item[key]),
+            (target, value) => put(targetItem(target), key, value))
+        }
+      })
+  }
+
+  collection('layout', '区段', project(pages, page => page.layout), block => block.blockKey || '',
+    block => block.title || block.alt || '', target => target.layout, mergeBlock)
   return rows
 }

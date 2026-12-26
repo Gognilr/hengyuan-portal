@@ -6,6 +6,8 @@ import { openPublicationJournal, type PublicationJournal } from './publication-j
 import type { Appearance, NavItem } from './SiteSettings'
 import { pairLanguages, siteTranslation, type SiteLanguages, type SiteTranslation } from './site-translation'
 import { validReview } from '../../../lib/builder/settings-contract'
+import { validFeatureProjection } from '../../../lib/builder/feature-contract'
+import { draftRedo } from './draft-redo'
 
 export type Identity = { actorId: string; role: string }
 export type SiteBook = {
@@ -93,7 +95,7 @@ export async function bootstrap(identity: Identity, signal: AbortSignal, prior?:
     publications?.close(true)
     publications = await openPublicationJournal(identity.actorId, access.role, sessionScope, access.sites, signal)
   }
-  return { ...access, publications }
+  return { ...access, publications, draftRedo: draftRedo(sessionScope) }
 }
 
 // A lost response may hide a successful founder grant. Never replay a write
@@ -185,15 +187,26 @@ function isSnapshot(value: unknown): value is PageSnapshot {
   if (!isObject(value) || !isObject(value.fields) || !isRevision(value.revision) ||
       typeof value.editableLayout !== 'boolean' ||
       !(value.englishReviewRequired == null || typeof value.englishReviewRequired === 'boolean')) return false
-  const { title, slug, leadMode, layout } = value.fields
+  const { title, slug, leadMode, layout, pageHero } = value.fields
+  if (value.canArrange !== undefined && typeof value.canArrange !== 'boolean' ||
+      !validFeatureProjection(value.fields, value.featureChoices) ||
+      pageHero !== undefined && (!isObject(pageHero) ||
+        !Object.entries(pageHero).every(([k,v]) => oneOf(k, 'eyebrow', 'summary') && text(v)))) return false
   if (!text(title) || !readablePageSlug(slug, slug === 'home') || !oneOf(leadMode, 'auto','none','story','finder','split','gallery') ||
       !Array.isArray(layout) || layout.length > 24 || (!value.editableLayout && layout.length)) return false
   const keys = new Set<string>()
+  const ids = new Set<string>()
+  function acceptId(id: unknown) {
+    if (!text(id) || !id.trim() || ids.has(id)) return false
+    ids.add(id)
+    return true
+  }
   for (const b of layout) {
     if (!isObject(b) || !text(b.blockKey) || !validSegment(b.blockKey) || keys.has(b.blockKey) ||
-        !text(b.blockType) || !text(b.variant) || b.version !== 1 || typeof b.hidden !== 'boolean' ||
+        !acceptId(b.id) || !oneOf(b.blockType, 'intro','richText','mediaFigure','contactInfo','contentList') ||
+        !text(b.variant) || b.version !== 1 || typeof b.hidden !== 'boolean' ||
         ![b.title, b.body, b.alt].every(x => x === undefined || text(x)) ||
-        !safeItems(b)) return false
+        !safeItems(b) || Array.isArray(b.items) && b.items.some(item => !acceptId(item.id) || 'localKey' in item)) return false
     keys.add(b.blockKey)
   }
   return true

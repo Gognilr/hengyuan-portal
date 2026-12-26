@@ -19,6 +19,7 @@ import {
 import { checkPublication, publicationScope, publish } from './publication'
 import { createOrdinaryPage, withdrawOrdinaryPage } from './ordinary-page'
 import { pageDraft, pageRestoreData, siteDraft } from './draft'
+import { confirmPageWrite, planPageWrite } from './page-draft-effect'
 import { assertDraftPathEffect, assertNavigationDraft, readDraftPathEffect, readLiveNavigation } from './draft-effects'
 import { saveSiteEnglishDraft } from './site-english-draft'
 import { restoreAppearance } from './operation-scope'
@@ -88,16 +89,20 @@ async function changeDraft(
     }
     if (!diff.length) fail('INVALID_PLAN', '/versionId', '没有可恢复的差异')
   }
-  const { changes, issues } = kind === 'site' ? await siteDraft(req, site, source)
+  const draft = kind === 'site' ? await siteDraft(req, site, source)
     : await pageDraft(req, site, doc, source, locale, restore)
+  const { changes, issues } = draft
   const reviewed = body.confirmEnglishTitle === true
   if (Object.hasOwn(body, 'confirmEnglishTitle') && (!reviewed || kind !== 'page' || restore ||
       locale !== 'en' || typeof changes.title !== 'string' || !changes.title.trim())) fail('FORMAT')
   const effect = kind === 'page' ? await readDraftPathEffect(req,{siteId,site,pageId:objectId,page:doc,changes,locale}) : undefined
   const nav = kind === 'site' && Object.hasOwn(changes,'navigation')
     ? { wish: structuredClone(changes.navigation), live: await readLiveNavigation(req,siteId) } : undefined
-  const revision = await save(req, kind, objectId, base, changes, locale)
+  const plan = !restore && 'reinserts' in draft
+    ? await planPageWrite(req, objectId, locale, changes, draft.reinserts) : undefined
+  const revision = await save(req, kind, objectId, base, plan?.localized ?? changes, plan?.localized ? 'all' : locale)
   if (revision !== base + 1) fail('RETRY_LATER')
+  const identities = plan ? await confirmPageWrite(req, objectId, plan, 'layout' in changes) : {}
   if (effect) await assertDraftPathEffect(req,siteId,objectId,effect)
   if (nav) await assertNavigationDraft(req,siteId,nav.wish,nav.live)
   // Before the transaction commits, re-read *every* locale and shared field.
@@ -108,7 +113,7 @@ async function changeDraft(
   await appendEvent(req, { actorId: req.user!.id, siteId, requestId, action: restore ? 'restore' : reviewed ? 'save-en-title' : 'save',
     objectKind: kind, objectId, fromRev: base, toRev: revision, outcome: 'success' })
   return { siteId, result: {
-    revision, issues: [...issues,...(effect?.issues ?? [])], ...(diff ? { diff } : {}),
+    revision, ...identities, issues: [...issues,...(effect?.issues ?? [])], ...(diff ? { diff } : {}),
   } }
 }
 

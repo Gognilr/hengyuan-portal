@@ -63,6 +63,7 @@ function legacyGrants(user: TenantUser): Grant[] {
       case 'site_admin':
         add('site_admin', site).actions = ['read', 'configure']
         add('site_editor', site)
+        add('designer', site)
         add('publisher', site)
         add('uploader', site)
         break

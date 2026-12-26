@@ -1,5 +1,6 @@
 // Browser-safe vocabulary. The server validates commands against these allow-lists.
 export const actionLabels = {
+  arrange: '编排页面区段',
   read: '查看', edit: '编辑', preview: '预览', upload: '上传', publish: '发布', withdraw: '撤回',
   restore: '恢复为草稿', configure: '管理设置', people: '查看人员', handover: '交接',
   receive: '查看来件', process: '处理来件', claim: '领取', attachment: '查看私件',
@@ -19,6 +20,7 @@ const content: Resource[] = ['pages', 'posts', 'products', 'product-categories',
 const template = (actions: Action[], resources: Resource[] = []) => ({ actions, resources, platform: !resources.length })
 const queue = (resource: Resource) => template(['receive', 'process', 'claim', 'attachment'], [resource])
 export const grantTemplates = {
+  designer: template(['arrange'], ['pages']),
   site_admin: template(['read', 'configure', 'people', 'handover'], ['sites', 'redirects']),
   site_editor: template(['read', 'edit', 'preview'], content),
   publisher: template(['read', 'publish', 'withdraw', 'restore'], ['sites', ...content, 'redirects']),
@@ -31,6 +33,7 @@ export const grantTemplates = {
 }
 export type Duty = keyof typeof grantTemplates
 export const dutyLabels: Record<Duty, string> = {
+  designer: '页面设计（需同时有页面编辑权）',
   site_admin: '网站管理员', site_editor: '内容编辑', publisher: '发布负责人', uploader: '素材管理员',
   business: '商务专员', hr: '招聘专员', compliance: '投诉专员', procurement: '供方专员',
   reporter: '举报指定人员', forms: '表单经办人', creator: '建站人', lifecycle: '站点运维',

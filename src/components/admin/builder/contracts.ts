@@ -30,6 +30,7 @@ export type Session = {
   // Isolated namespace for the creation wizard. Never store user input.
   publications?: import('./publication-journal').PublicationJournal
   requestNamespace?: string
+  draftRedo?: ReturnType<typeof import('./draft-redo').draftRedo>
   account: string
   role: Role
   platform?: { create: boolean; directory: boolean; assistant: boolean; lifecycle?: boolean }
@@ -129,11 +130,16 @@ export type EditableBlock = {
   motion?: Motion
   source?: 'manual' | 'pages' | 'products' | 'news' | 'procurement'
   limit?: number
-  items?: { id?: string; label?: string | null; pageId: number }[]
+  items?: { id?: string; localKey?: string; label?: string | null; pageId: number }[]
 }
 export type PageFields = {
   title: string
   slug: string
+  pageRole?: PageSummary['role']
+  pageHero?: { eyebrow?: string; summary?: string }
+  featureKind?: 'case' | 'research' | 'application' | 'journalIssue' | null
+  relatedProducts?: number[]
+  relatedDocuments?: number[]
   leadMode: SitePlanV1['pages'][number]['leadMode']
   layout: EditableBlock[]
 }
@@ -146,6 +152,8 @@ export type PageSnapshot = {
   // The adapter must explicitly attest a lossless v1 round trip. Complex
   // Lexical content and unknown historical rows use the original editor.
   editableLayout: boolean
+  canArrange?: boolean
+  featureChoices?: import('../../../lib/builder/feature-contract').FeatureChoices
   englishReviewRequired?: boolean
 }
 export type ReadPage = (target: {

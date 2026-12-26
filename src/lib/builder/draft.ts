@@ -1,5 +1,6 @@
 import type { PayloadRequest } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
+import { randomBytes } from 'node:crypto'
 import { planLayout } from '../design/registry'
 import { resolveDesign } from '../design/resolve'
 import { moduleKeys } from '../site/context'
@@ -9,20 +10,16 @@ import { paragraphs } from './compile'
 import { appearanceKeys } from './operation-scope'
 import { editorialImage } from './editorial-image'
 import { supportedNavigationDraft } from './draft-effects'
+import { byType, canArrange, editableLayout, requireContentOnly, shared } from './editable-layout'
+import { validateFeature } from './page-feature'
 import {
   fail, fields, needsBilingualGuard, positive, record, scoped, type Issue, type Language, type Obj,
 } from './command-utils'
 
 const pageKeys = ['title','slug','pageRole','leadMode','layout','pageHero','seo','intakePlacement']
-const shared = ['id','blockName','blockKey','blockType','version','variant','hidden','tone','density','motion']
-const mediaFields = ['media','mobileMedia','focalX','focalY','mobileFocalX','mobileFocalY']
-const byType: Record<string, string[]> = {
-  intro: ['title','body','targetPageId',...mediaFields],
-  mediaFigure: ['alt','body',...mediaFields],
-  richText: ['title','body'],
-  contactInfo: ['title','body'],
-  contentList: ['title','limit','source','items'],
-}
+// API-05, C02. Shared feature metadata has its own checks. It is outside
+// the original history-restore field set.
+const featureKeys = ['featureKind','relatedProducts','relatedDocuments']
 const short = (v: unknown, n: number) => {
   if (v != null && (typeof v !== 'string' || Array.from(v).length > n || /[\uD800-\uDFFF]/u.test(v))) fail('FORMAT')
 }
@@ -42,7 +39,9 @@ export async function checkReferences(req: PayloadRequest, siteId: string, page:
   const media = new Set<number>()
   for (const item of rows(page.layout ?? [], 24)) {
     if (item.targetPageId != null) pages.add(positive(item.targetPageId))
-    for (const child of rows(item.items ?? [], 12)) pages.add(positive(child.pageId))
+    if (item.blockType === 'contentList') {
+      for (const child of rows(item.items ?? [], 12)) pages.add(positive(child.pageId))
+    }
     for (const field of ['media','mobileMedia']) if (item[field] != null) media.add(positive(item[field]))
   }
   if (page.seo && record(page.seo).ogImage != null) media.add(positive(record(page.seo).ogImage))
@@ -69,23 +68,35 @@ export async function checkReferences(req: PayloadRequest, siteId: string, page:
   }
 }
 
-function normalizeLayout(input: unknown, old: Obj[], restore: boolean) {
+function normalizeLayout(input: unknown, old: Obj[], restore: boolean, reinserts: Map<string, unknown>) {
   const used = new Set<unknown>()
   const keys = new Set<string>()
+  function bind(row: Obj, prior: Obj[]) {
+    if (restore) return
+    retainId(row, prior, used)
+    if (row.id == null) {
+      const id = randomBytes(12).toString('hex')
+      if (Object.hasOwn(row,'reinsert')) reinserts.set(id, row.reinsert)
+      delete row.reinsert
+      row.id = id
+      used.add(id)
+    } else if (Object.hasOwn(row, 'reinsert')) fail('FORMAT')
+  }
   return rows(input, 24).map(b => {
     const type = b.blockType
     if (typeof type !== 'string' || !Object.hasOwn(byType, type) || !validSlug(b.blockKey) ||
         keys.has(b.blockKey) || b.version !== 1) fail('FORMAT')
     keys.add(b.blockKey)
     const allowed = [...shared,...byType[type]]
-    const row = restore ? Object.fromEntries(Object.entries(b).filter(([k]) => allowed.includes(k))) : { ...fields(b, allowed) }
-    const prior = old.find(o => o.blockKey === row.blockKey && o.blockType === type)
+    const row = restore ? Object.fromEntries(Object.entries(b).filter(([k]) => allowed.includes(k))) : { ...fields(b, [...allowed,'reinsert']) }
+    const prior = old.find(o => o.blockKey === row.blockKey)
+    if (!restore && prior && prior.blockType !== type) fail('FORMAT')
     // Payload includes blockName even when the inspector does not expose it.
     // Keep the stored label on this exact block; a move is not a rename.
     if (!restore && row.blockName != null && row.blockName !== prior?.blockName) fail('FORMAT')
     if (!restore && prior?.blockName != null) row.blockName = prior.blockName
-    if (prior?.id && !row.id) row.id = prior.id
-    if (!restore) retainId(row, prior ? [prior] : [], used)
+    if (prior?.id && row.id == null) row.id = prior.id
+    bind(row, prior ? [prior] : [])
     if (row.motion != null) {
       const motion = fields(row.motion, ['key','version','mobile','intensity','periodMs'])
       if (motion.key !== 'ribbon' && motion.periodMs != null) fail('FORMAT')
@@ -102,9 +113,9 @@ function normalizeLayout(input: unknown, old: Obj[], restore: boolean) {
     } else short(row.body, type === 'mediaFigure' ? 240 : 600)
     if (row.items != null) {
       const oldItems = rows(prior?.items ?? [], 12)
-      row.items = rows(row.items, 12).map(item => {
-        fields(item, ['id','label','pageId'])
-        if (!restore) retainId(item, oldItems, used)
+      row.items = rows(row.items, 12).map(value => {
+        const item = { ...fields(value, ['id','label','pageId',...(restore ? [] : ['reinsert'])]) }
+        bind(item, oldItems)
         short(item.label, 24)
         return item
       })
@@ -134,11 +145,30 @@ export function pageIssues(page: Obj, site: Obj): Issue[] {
 export async function pageDraft(
   req: PayloadRequest, site: Obj, page: Obj, input: unknown, locale: Language, restore = false,
 ) {
-  const changes = { ...fields(input, pageKeys) }
+  const changes = { ...fields(input, restore ? pageKeys : [...pageKeys,...featureKeys]) }
+  const reinserts = new Map<string, unknown>()
   if (!Object.keys(changes).length) fail('FORMAT')
   if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('DENIED')
   short(changes.title, 120)
-  if ('layout' in changes) changes.layout = normalizeLayout(changes.layout, rows(page.layout ?? [], 24), restore)
+  if (!restore && 'title' in changes && (typeof changes.title !== 'string' || !changes.title.trim())) {
+    fail('INVALID_PLAN','/title','请填写当前语言的页面标题。')
+  }
+  const contentOnly = !restore && page.id != null && !canArrange(req.user, String(site.id), String(page.id))
+  if (contentOnly && ['leadMode','intakePlacement'].some(k => k in changes && changes[k] !== page[k])) {
+    fail('SCOPE_VIOLATION','/leadMode','调整首屏和受理位置需要页面设计权限。')
+  }
+  if (page.id != null && ['slug','pageRole',...featureKeys].some(k => k in changes)) {
+    await validateFeature(req, site, page, changes, locale)
+  }
+  if (('layout' in changes || 'leadMode' in changes && changes.leadMode !== page.leadMode) &&
+      !editableLayout(page.layout)) fail('INVALID_PLAN','/layout','原页面含无法无损转换的区段，已保留原布局。')
+  if ('layout' in changes) {
+    const previous = rows(page.layout ?? [], 24)
+    const next = normalizeLayout(changes.layout, previous, restore, reinserts)
+    if (contentOnly) requireContentOnly(previous, next)
+    changes.layout = next
+  }
+  if (!restore && ('pageHero' in changes && changes.pageHero == null || 'seo' in changes && changes.seo == null)) fail('FORMAT')
   if (changes.pageHero != null) {
     const group = fields(changes.pageHero, ['eyebrow','summary'])
     short(group.eyebrow, 120); short(group.summary, 600)
@@ -151,9 +181,10 @@ export async function pageDraft(
   // A partial SEO translation does not detach the existing shared image.
   if (changes.seo != null) merged.seo = { ...record(page.seo ?? {}), ...record(changes.seo) }
   const isHome = merged.pageRole === 'home'
+  const unchangedLegacy = page.intakePlacement === 'legacy' && !('intakePlacement' in changes)
   if (typeof merged.pageRole !== 'string' || !['home','feature','contact','standard'].includes(merged.pageRole) ||
       typeof merged.leadMode !== 'string' || !['auto','story','finder','split','gallery','none'].includes(merged.leadMode) ||
-      ![undefined,null,'none','contact'].some(v => v === merged.intakePlacement) ||
+      (!unchangedLegacy && ![undefined,null,'none','contact'].some(v => v === merged.intakePlacement)) ||
       (merged.intakePlacement === 'contact' && merged.pageRole !== 'contact')) fail('FORMAT')
   if (page.id != null && (isHome !== !!page.isHome || isHome !== (page.pageRole === 'home'))) {
     fail('INVALID_PLAN','/pageRole','不能通过修改页面角色或恢复历史版本更换首页')
@@ -179,7 +210,13 @@ export async function pageDraft(
   }
   if ('pageRole' in changes || 'slug' in changes) merged.isHome = changes.isHome = isHome
   await checkReferences(req, String(site.id), merged, false, site)
-  return { changes, issues: pageIssues(merged, site) }
+  const issues = pageIssues(merged, site)
+  if ('layout' in changes || 'leadMode' in changes) {
+    const conflict = issues.find(issue => issue.code === 'LEAD_CONFLICT' ||
+      issue.severity === 'error' && /^\/layout\/\d+\/title$/.test(issue.path))
+    if (conflict) fail('INVALID_PLAN', conflict.path, conflict.message)
+  }
+  return { changes, issues, reinserts }
 }
 
 export async function siteDraft(req: PayloadRequest, site: Obj, input: unknown) {

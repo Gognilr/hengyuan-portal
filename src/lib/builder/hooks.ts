@@ -143,7 +143,15 @@ export const guardPage: CollectionBeforeChangeHook = async ({ req, data, origina
       home ? 'home' : page.slug,page._status === 'published',business ? page : undefined))
   }
   await validateIndustryPage(req,page,originalDoc)
-  await checkRefs(req,siteId,v==='v1'?page:data)
+  const references = v === 'v1' ? { ...page } : data
+  if (v === 'v1' && operation === 'update' && page._status === 'draft') {
+    // A text editor need not be able to enumerate unrelated product or document
+    // collections. New references, changes and publication still recheck them.
+    for (const field of ['relatedProducts', 'relatedDocuments'] as const) {
+      if (isDeepStrictEqual(page[field], originalDoc?.[field])) delete references[field]
+    }
+  }
+  await checkRefs(req,siteId,references)
   return data
 }
 

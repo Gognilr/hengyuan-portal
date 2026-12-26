@@ -29,7 +29,10 @@ function safeReceipt(scope: LockScope | null, result: Obj, body: Obj) {
   const { diff, issues } = result
   const base = Object.fromEntries(Object.entries(result).filter(([k]) =>
     ['siteId','enterpriseId','state','revision','pageIds','editPath','eventId','visitorPath','objects'].includes(k)))
-  const safe = { ...base, ...(Array.isArray(issues) ? { issues: issues.map(({ path, code, severity, message }) => ({ path, code, severity, message })) } : {}),
+  const rows = scope?.kind === 'page' && Array.isArray(result.layoutRows) && Array.isArray(result.removedRows)
+    ? { layoutRows: result.layoutRows.map(({blockKey,id,items}) => ({blockKey,id,items})),
+        removedRows: result.removedRows.map(({id,ref}) => ({id,ref})) } : {}
+  const safe = { ...base, ...rows, ...(Array.isArray(issues) ? { issues: issues.map(({ path, code, severity, message }) => ({ path, code, severity, message })) } : {}),
     ...(Array.isArray(diff) ? { diff: diff.map(d => ({ path: d.path })), reloadDiff: true } : {}) }
   const assigned = !scope && ('enterpriseId' in body || 'enterpriseName' in body)
   return { kind: scope?.lifecycle ? 'lifecycle' : scope?.directory ? 'directory' : scope?.kind ?? 'create',

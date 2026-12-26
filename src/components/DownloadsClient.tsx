@@ -1,7 +1,7 @@
 'use client'
 
-import {OriginalDownload} from '@/components/OriginalDownload'
-import React, { useMemo, useState } from 'react'
+import { documentLink } from '@/lib/trust/document-policy'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Download, FileText, Search } from 'lucide-react'
 import { getThemeTokens } from '@/lib/themes'
 import type { ModulePresentation } from '@/lib/design/module-presentation'
@@ -10,6 +10,8 @@ import { formatDateStr, type LocaleCode } from '@/lib/format'
 const DOC_CATS: Record<string, { zh: string; en: string }> = {
   tds: { zh: '产品技术手册 TDS', en: 'Technical Datasheets (TDS)' },
   msds: { zh: '安全说明书 MSDS/SDS', en: 'Safety Datasheets (MSDS)' },
+  batch: { zh:'批次证明', en:'Batch certificates' },
+  journal: { zh:'期刊', en:'Publications' },
   esg: { zh: 'ESG 与年度报告', en: 'ESG & Annual Reports' },
   brochure: { zh: '企业画册与产品目录', en: 'Brochures & Catalogs' },
   compliance: { zh: '合规政策与招采制度', en: 'Compliance & Policies' },
@@ -33,14 +35,35 @@ export function DownloadsClient({
 
   const [cat, setCat] = useState('all')
   const [keyword, setKeyword] = useState('')
+  const [clock,setClock] = useState<number>()
+  useEffect(() => {
+    let timer:ReturnType<typeof setTimeout> | undefined
+    const update = () => {
+      clearTimeout(timer)
+      const now = Date.now()
+      setClock(now)
+      let next = Infinity
+      for (const doc of documents) {
+        const end = Date.parse(doc.expiresAt ?? '')
+        if (end > now && end < next) next = end
+      }
+      if (Number.isFinite(next)) timer = setTimeout(update,Math.min(next-now,2_147_483_647))
+    }
+    const reopen = (event:PageTransitionEvent) => { if (event.persisted) window.location.reload() }
+    update()
+    window.addEventListener('pageshow',reopen)
+    return () => { clearTimeout(timer); window.removeEventListener('pageshow',reopen) }
+  },[documents])
+  const current = useMemo(() => documents.filter(doc =>
+    !doc.expiresAt || clock === undefined || Date.parse(doc.expiresAt) > clock),[documents,clock])
   const filtered = useMemo(() => {
     const q = keyword.trim().toLowerCase()
-    return documents.filter((d) => {
+    return current.filter((d) => {
       if (cat !== 'all' && d.category !== cat) return false
       if (!q) return true
-      return [d.title, d.docCode, d.summary].filter(Boolean).join(' ').toLowerCase().includes(q)
+      return [d.title, d.docCode, d.summary, d.version, ...d.targets].filter(Boolean).join(' ').toLowerCase().includes(q)
     })
-  }, [documents, cat, keyword])
+  }, [current, cat, keyword])
 
   return (
     <section
@@ -67,9 +90,9 @@ export function DownloadsClient({
                 color: cat === 'all' ? presentation?.onAction ?? '#FFFFFF' : mutedText,
               }}
             >
-              {lang === 'en' ? `All (${documents.length})` : `全部资料 (${documents.length})`}
+              {lang === 'en' ? `All (${current.length})` : `全部资料 (${current.length})`}
             </button>
-            {Object.entries(DOC_CATS).map(([key, label]) => {
+            {Object.entries(DOC_CATS).filter(([key]) => current.some(doc => doc.category === key)).map(([key, label]) => {
               const active = cat === key
               return (
                 <button
@@ -128,7 +151,7 @@ export function DownloadsClient({
                       {lang === 'en' ? catLabel.en : catLabel.zh}
                     </span>
                     <span className="font-mono text-[11px]" style={{ color: mutedText }}>
-                      {doc.originalApproval?.revision || '—'}
+                      {doc.version}
                     </span>
                   </div>
                   <div className="font-mono text-[12px] font-semibold" style={{ color: mutedText }}>
@@ -150,7 +173,9 @@ export function DownloadsClient({
                         </p>
                       )}
                       <div className="mt-2 flex flex-wrap gap-4 text-[11px] font-mono" style={{ color: mutedText }}>
-                        <span>{'PDF'}</span>
+                        {doc.available && <span>PDF</span>}
+                        <span>{doc.languageTag === 'zh-en' ? '中文 / English' : doc.languageTag === 'zh' ? '中文' : 'English'}</span>
+                        {doc.targets.length > 0 && <span>{doc.targets.join(' · ')}</span>}
                         <span>
                           {lang === 'en' ? 'Updated: ' : '发布：'}
                           {formatDateStr(doc.publishedAt, lang)}
@@ -162,7 +187,12 @@ export function DownloadsClient({
                 </div>
 
                 <div className="lg:col-span-3 flex lg:justify-end">
-                  <OriginalDownload row={doc} endpoint={`/api/documents/${doc.id}/download`} siteSlug={site.slug} lang={lang} />
+                  {doc.available
+                    ? <a href={documentLink(site.slug,doc.id,doc.version,lang,doc.target)}
+                        className="inline-flex items-center gap-2 text-sm font-semibold underline underline-offset-4">
+                      <Download aria-hidden="true" size={16} />{lang === 'en' ? 'Download original PDF' : '下载核准 PDF 原件'}
+                    </a>
+                    : <span role="note" className="text-sm">{lang === 'en' ? 'Approved original unavailable' : '暂无核准原件'}</span>}
                 </div>
               </div>
             )
@@ -170,7 +200,7 @@ export function DownloadsClient({
 
           {filtered.length === 0 && (
             <div className="py-16 text-center" style={{ color: mutedText }}>
-              {presentation && !documents.length
+              {presentation && !current.length
                 ? (lang === 'en' ? 'No documents are available in this language.' : '当前语言暂无可查资料。')
                 : (lang === 'en' ? 'No matching documents found.' : '未检索到匹配资料。')}
             </div>

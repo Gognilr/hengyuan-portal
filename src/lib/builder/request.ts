@@ -2,6 +2,10 @@ import type { PayloadRequest } from 'payload'
 import { hasPlatform } from '../../access/policy'
 import { beginRequest, completeRequest } from './store'
 import { replayImage } from './image-command'
+import { replayFootage } from './footage-command'
+import { replayDocument } from './document-command'
+import { replayDocumentUpload } from './document-upload'
+import { replayCertificate } from './certificate-command'
 import { requireDirectoryOperator } from './directory-command'
 import { requireChannel, type ChannelAction } from './channel-access'
 import type { ChannelKind } from './channels-contract'
@@ -51,6 +55,10 @@ function safeReceipt(scope: LockScope | null, result: Obj, body: Obj) {
 export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   const stored = record(input)
   if (stored.kind === 'image') return replayImage(req, siteId, stored)
+  if (stored.kind === 'footage') return replayFootage(req, siteId, stored)
+  if (stored.kind === 'document') return replayDocument(req, siteId, stored)
+  if (stored.kind === 'document-upload') return replayDocumentUpload(req, siteId, stored)
+  if (stored.kind === 'certificate') return replayCertificate(req, siteId, stored)
   if (stored.kind === 'lifecycle') {
     const scope = record(stored.scope)
     if (scope.siteId !== siteId || !scope.lifecycle) fail('NOT_FOUND')

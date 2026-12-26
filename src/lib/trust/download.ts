@@ -5,6 +5,7 @@ import {privateMediaDir} from '@/access/mediaStorage'
 import {editorialMediaFilter} from '@/access/inbox'
 import {hasOriginal,relId} from './records'
 import {serveOriginal,unavailable} from './original-response'
+import {downloadDocument} from './document-download'
 import {productPath} from '../site/product-routes'
 
 export async function downloadOriginal(req:Request, collection:'products'|'documents'|'ir-reports'|'posts', key:string) {
@@ -13,6 +14,7 @@ export async function downloadOriginal(req:Request, collection:'products'|'docum
   if(!siteSlug || !key || (collection==='products' && !productPath(key))) return unavailable()
   const module={products:'products', documents:'downloads', 'ir-reports':'investorRelations', posts:undefined} as const
   const payload=await getPayload({config})
+  if(collection==='documents') return downloadDocument(payload,query,key)
   const site=await resolvePublicSite(payload,{siteSlug},module[collection])
   if(!site || !moduleEnabled(site,'downloads') ||
       (query.get('lang')==='en' && !moduleEnabled(site,'bilingual'))) return unavailable()
@@ -22,7 +24,6 @@ export async function downloadOriginal(req:Request, collection:'products'|'docum
   if(results.docs.length!==1) return unavailable()
   const record:any=results.docs[0]
   if(String(relId(record.site))!==String(site.id) || (collection==='products' && record.slug!==key)) return unavailable()
-  if(collection==='documents' && record.languageTag==='en' && !moduleEnabled(site,'bilingual')) return unavailable()
   if(collection==='posts') {
     const current=await resolvePublicSite(payload,{siteSlug,siteId:site.id},'downloads')
     if(!current || !postEnabled(current,record.category)) return unavailable()

@@ -7,6 +7,7 @@ import { relId } from '../trust/records'
 import { projectApplications } from './applications'
 import { projectTourStops } from './tour-stops'
 import { projectJournal } from './journal'
+import { publicDocuments } from '../trust/document-read'
 import { gradeOptions, publishedGradeTable } from './materials/grade-matrix'
 import { projectNotice } from './materials/procurement-notice'
 import { memberTargets } from './operation-lists'
@@ -56,15 +57,13 @@ async function issues(site: Site, locale: LocaleCode, year: unknown, path: strin
   const docIds = ids(chosen.flatMap(p=>p.relatedDocuments ?? []))
   const covers = ids(chosen.map(p=>p.coverMedia))
   const [files,images] = await Promise.all([
-    descriptor.downloads && docIds.length ? payload.find({...base,collection:'documents',limit:0,pagination:false,
-      where:{and:[{site:{equals:site.id}},{category:{equals:'journal'}},{id:{in:docIds}}]},
-      select:{site:true,category:true,title:true,languageTag:true,file:true,originalApproval:true}}) : null,
+    descriptor.downloads && docIds.length ? publicDocuments(payload,site.id,locale,{ ids:docIds,journal:true }) : [],
     covers.length ? payload.find({...base,collection:'media',limit:0,pagination:false,
       where:{and:[{site:{equals:site.id}},{category:{in:['photo','brand']}},{id:{in:covers}}]},
       select:{site:true,filename:true,alt:true,visibility:true,purpose:true,mimeType:true}}) : null,
   ])
   const data = projectJournal(descriptor,locale,{pages,year:selected,
-    documents:files?.docs.map(d=>({...d})),media:images?.docs.map(m=>({...m}))})
+    documents:files.map(({row})=>({...row})),media:images?.docs.map(m=>({...m}))})
   if (path==='journal') return {kind:'journal',data} as const
   const issue = data.entries.find(i=>i.href.split('?')[0]===root+path)
   return issue ? {kind:'journal',data,issue} as const : null

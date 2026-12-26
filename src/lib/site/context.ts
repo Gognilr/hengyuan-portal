@@ -7,11 +7,17 @@ export function canWriteSite(user: unknown, siteId: string | number, kind: 'site
   return kind === 'site' ? can(user, 'configure', siteId, 'sites', siteId) : can(user, 'edit', siteId, 'pages')
 }
 
-/** Media duty opens the library only. Page access always uses canReadPage. */
+export function libraryPermissions(user: unknown, siteId: number) {
+  const allowed = (kind: string) => scopes(user,'read',kind).some(scope => scope.site === siteId)
+  return { footage:allowed('footage') || can(user,'upload',siteId,'media'),
+    documents:allowed('documents') || can(user,'upload',siteId,'media'), qualifications:allowed('certificates') }
+}
+
+/** Library duties do not confer page access. */
 export function studioSites(user: unknown) {
   const pages = new Set(scopes(user, 'read', 'pages').map(scope => scope.site))
   return siteIds(user).filter(siteId =>
-    pages.has(siteId) || can(user, 'upload', siteId, 'media') ||
+    pages.has(siteId) || can(user, 'upload', siteId, 'media') || Object.values(libraryPermissions(user,siteId)).some(Boolean) ||
     can(user, 'edit', siteId, 'links') || can(user, 'edit', siteId, 'accounts') ||
     canWriteSite(user, siteId, 'site') || can(user, 'publish', siteId, 'sites', siteId) ||
     can(user, 'restore', siteId, 'sites', siteId))

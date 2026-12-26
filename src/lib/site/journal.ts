@@ -1,4 +1,5 @@
 import { hasOriginal } from '../trust/records'
+import { documentLink } from '../trust/document-policy'
 
 type Row = Readonly<Record<string, unknown>>
 type Locale = 'zh' | 'en'
@@ -105,7 +106,7 @@ function original(doc: Row, owner: number, site: string, locale: Locale): Public
         issuedAt: a.issuedAt, sha256: a.sha256 }) || relation(doc.file) !== a.mediaId) return null
   // Existing endpoint rechecks current owner, visibility, approval and PDF bytes
   // at click time. An attested listing never promises that request will succeed.
-  return { title, href: '/api/documents/' + documentId + '/download?site=' + site }
+  return { title, href: documentLink(site,documentId,a.revision,locale) }
 }
 
 function byId(rows: readonly Row[]) {

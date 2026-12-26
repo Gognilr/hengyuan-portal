@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { ChevronRight, CircleCheck, Crop, PanelsTopLeft, ShieldCheck } from 'lucide-react'
+import { ChevronRight, CircleCheck, Crop, Images, PanelsTopLeft, ShieldCheck } from 'lucide-react'
+import type { FootageImageUse } from '../../../lib/builder/footage-contract'
 import type { BuilderAccess, Locale, SiteContext } from './contracts'
 import { accessLost, api, isObject, isRevision, numericId, validSegment } from './transport'
 import { Notice } from './ui'
@@ -42,6 +43,7 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
 }) {
   const [uses, setUses] = useState<Usage[]>()
   const [accounts,setAccounts] = useState<AccountUse[]>([])
+  const [footage,setFootage] = useState<FootageImageUse[]>([])
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [picked, setPicked] = useState(-1)
@@ -65,10 +67,20 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
           setFailed(true)
           return
         }
+        const albums = isObject(reply.body) ? reply.body.footage ?? [] : []
+        if (!Array.isArray(albums) || !albums.every((ref): ref is FootageImageUse => isObject(ref) &&
+            isRevision(ref.id) && typeof ref.title === 'string' && isRevision(ref.revision) &&
+            (ref.stage === 'draft' || ref.stage === 'published') &&
+            (ref.position === 'poster' ? ref.index === null :
+              (ref.position === 'photo' || ref.position === 'cover') && isRevision(ref.index)))) {
+          setFailed(true)
+          return
+        }
+        setFootage(albums)
         setAccounts(refs)
         setUses(rows)
         setPicked(rows.findIndex(row => row.editable))
-        onCount(id, rows.length + refs.length)
+        onCount(id, rows.length + refs.length + albums.length)
       } catch {
         if (!controller.signal.aborted) setFailed(true)
       } finally { clearTimeout(timer) }
@@ -79,8 +91,8 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
   const selected = uses?.[picked]
   return <section className={css.uses} aria-label="引用位置">
     <div className={s.split}>
-      <h3>引用位置 {uses && <span className={css.count}>{uses.length + accounts.length}</span>}</h3>
-      <small>仅{site.name} · {locale === 'zh' ? '中文' : '英文'}可见页面</small>
+      <h3>引用位置 {uses && <span className={css.count}>{uses.length + accounts.length + footage.length}</span>}</h3>
+      <small>仅{site.name} · {locale === 'zh' ? '中文' : '英文'}可见内容</small>
     </div>
     {!failed && accounts.map((ref,index) => <div className={css.usage} key={index}>
       <ShieldCheck size={16} /><span>官方原码 · {ref.label}
@@ -89,10 +101,17 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
         <small>请在“社交账号与二维码”按位置换码，保留完整原件。</small>
       </span>
     </div>)}
+    {!failed && footage.map(ref => <div className={css.usage} key={[ref.id,ref.stage,ref.position].join('/')}>
+      <Images size={16} /><span>相册与视频 · {ref.title}
+        <small>{ref.position === 'poster' ? '视频海报' : '第 ' + ref.index + ' 张' + (ref.position === 'cover' ? ' · 封面' : '')}
+          {' · '}{ref.stage === 'draft' ? '草稿' : '已发布'} · 影像 v{ref.revision}</small>
+        <small>请在“相册与视频”中按位置更换图片。</small>
+      </span>
+    </div>)}
     {failed ? <Notice tone="warning">引用位置读取失败。
       <button type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>重试</button>
     </Notice> : !uses ? <small role="status">正在读取引用位置…</small> :
-      !uses.length && !accounts.length ? <small>在可见页面中没有找到引用。</small> : uses.map((use, index) => {
+      !uses.length && !accounts.length && !footage.length ? <small>在可见内容中没有找到引用。</small> : uses.map((use, index) => {
         const selected = index === picked
         const text = <><PanelsTopLeft size={16} />
           <span>{use.title || '页面 #' + use.pageId} · {use.label || use.slot}

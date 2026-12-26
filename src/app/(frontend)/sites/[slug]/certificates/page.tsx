@@ -10,6 +10,7 @@ import { modulePresentation } from '@/lib/design/module-presentation'
 import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { SubpageHero } from '@/components/SubpageHero'
 import { CertificatesClient } from '@/components/CertificatesClient'
+import { moduleEnabled } from '@/access/publicSite'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +25,7 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site?.enabledModules.certificates) return { title: '页面未找到' }
+  if (!site || !moduleEnabled(site,'certificates') || (lang === 'en' && !moduleEnabled(site,'bilingual'))) return { title: '页面未找到' }
   return {
     title:
       lang === 'en'
@@ -46,7 +47,7 @@ export default async function SiteCertificatesPage({
 
   const site = await getSiteBySlug(slug, lang)
 
-  if (!site || site.enabledModules?.certificates === false) notFound()
+  if (!site || !moduleEnabled(site,'certificates') || (lang === 'en' && !moduleEnabled(site,'bilingual'))) notFound()
   const presentation = modulePresentation(site)
   const certificates = await getSiteCertificates(site.id, lang)
 
@@ -61,14 +62,14 @@ export default async function SiteCertificatesPage({
           title={lang === 'en' ? 'Certifications, Licenses & Patents' : `${site.shortName}资质认证与专利库`}
           summary={
             lang === 'en'
-              ? 'Verify ISO/IATF/CNAS certifications, industrial safety permits, proprietary patents, and national honors. Expired certificates are automatically hidden.'
-              : '支持按编号查验现行有效的管理体系认证、安全生产许可、工艺发明专利与权威荣誉；超过有效期的证书由系统自动隐藏并向后台发出续期预警。'
+              ? 'Search by number or holder. Historical records and past honors do not establish current certification.'
+              : '可按编号或获证主体查询。历史记录与往年荣誉不作为现行有效证明。'
           }
           imageUrl="/images/hero-rd-lab.jpg"
           breadcrumbs={[{ label: lang === 'en' ? 'Certificates' : '资质证书库' }]}
         />
       }>
-      <CertificatesClient site={presentation ? { theme: site.theme } : site} presentation={presentation} certificates={certificates} lang={lang} />
+      <CertificatesClient site={{ theme: site.theme }} presentation={presentation} certificates={certificates} lang={lang} />
     </PublicModuleFrame>
   )
 }

@@ -3,7 +3,7 @@ import type { PayloadRequest, Where } from 'payload'
 import { can, scopes } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import { industryPagePath, readableAliasSlug } from '../site/routes'
-import { hasOriginal } from '../trust/records'
+import { publicDocuments } from '../trust/document-read'
 import { fail, positive, scoped, type Language, type Obj } from './command-utils'
 import { featureIds, isFeatureKind, type FeatureChoices, type FeatureKind, type FeatureOption } from './feature-contract'
 
@@ -72,13 +72,9 @@ async function optionsFor(req: PayloadRequest, site: Obj, locale: Language, fiel
       if (row._status === 'published') include(row.site, row.id, row.name, row.seriesCode)
     }
   } else {
-    const result = await req.payload.find({ ...query, collection: 'documents',
-      select: { site: true, title: true, docCode: true, file: true, languageTag: true, originalApproval: true } })
-    for (const row of result.docs) {
-      if ((row.languageTag === locale || row.languageTag === 'zh-en') &&
-          hasOriginal(row.originalApproval) && row.file === row.originalApproval?.mediaId) {
-        include(row.site, row.id, row.title, row.docCode)
-      }
+    const records = await publicDocuments(req.payload,siteId,locale,{ ids,transactionID:req.transactionID })
+    for (const {row,available,targets} of records) {
+      if (available) include(row.site,row.id,row.title,[row.docCode,row.version,...targets].join(' · '))
     }
   }
   const available = new Set(choices.map(option => option.id))

@@ -1,11 +1,9 @@
 import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
-import {
-  enforceTenantSiteHook, tenantOperation,
-  tenantScopedCreate,
-  tenantScopedRead,
-  tenantScopedWrite,
-} from '../access/tenantAccess'
+import { tenantOperation, tenantScopedRead } from '../access/tenantAccess'
+import { documentProjection, publicDocumentFilter } from '../lib/trust/document-policy'
+
+const editorial = tenantScopedRead({ collection:'documents' })
 
 export const Documents: CollectionConfig = {
   slug: 'documents',
@@ -16,22 +14,37 @@ export const Documents: CollectionConfig = {
   admin: {
     group: '资料与资质',
     useAsTitle: 'title',
-    defaultColumns: ['title', 'docCode', 'site', 'category', 'publishedAt'],
-    description:
-      '统一托管各公司 TDS 技术数据手册、MSDS 安全说明书、ESG 可持续发展报告、企业画册与合规制度文件。',
+    defaultColumns: ['title', 'docCode', 'version', 'languageTag', 'site', 'publicationState'],
+    description: '在千屿工作室的“资料与文件版本”登记、核准或撤回。已发布版次的原件与适用对象不能覆盖。',
   },
   access: {
-    read: tenantScopedRead({ collection:'documents' }),
-    create: tenantScopedCreate('documents'),
-    update: tenantScopedWrite('documents'),
-    delete: tenantScopedWrite('documents', true),
+    read: args => {
+      const { req } = args
+      if (req.user) return editorial(args)
+      // A populated relationship or an arbitrary REST query must never
+      // reveal file IDs, editorial evidence or the unfiltered approval.
+      if (req.context.documentProjection !== documentProjection.documentProjection ||
+          !req.context.publicSiteScope || (req.locale !== 'zh' && req.locale !== 'en')) return false
+      return tenantScopedRead({ collection:'documents', publicFilter:publicDocumentFilter(req.locale) })(args)
+    },
+    create: () => false, update: () => false, delete: () => false,
   },
   hooks: {
     beforeOperation: [tenantOperation],
-    beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
     originalApproval('documents'),
+    { name:'publicationState', type:'select', label:'登记状态', options:['pending','approved','withdrawn'] },
+    { name:'accessMode', type:'select', label:'原件用途', options:['internal','description','download'] },
+    { name:'revision', type:'number', min:1, label:'登记修订号' },
+    { name:'previousId', type:'number', min:1, label:'来源记录' },
+    { name:'sourceRef', type:'text', label:'签发依据' },
+    { name:'license', type:'text', label:'许可及适用依据' },
+    { name:'issuedAt', type:'date', label:'签发日期' },
+    { name:'expiresAt', type:'date', label:'许可失效时间' },
+    { name:'withdrawnAt', type:'date', label:'撤回时间' },
+    { name:'fileDigest', type:'text', label:'登记文件 SHA-256' },
+    { name:'applicability', type:'json', label:'适用产品和形态' },
     {
       type: 'row',
       fields: [
@@ -53,6 +66,7 @@ export const Documents: CollectionConfig = {
           options: [
             { label: '产品技术手册（TDS）', value: 'tds' },
             { label: '化学品安全说明书（MSDS/SDS）', value: 'msds' },
+            { label: '批次证明', value: 'batch' },
             { label: 'ESG 与可持续发展报告', value: 'esg' },
             { label: '企业画册与产品目录', value: 'brochure' },
             { label: '已核准期刊', value: 'journal' },

@@ -5,7 +5,7 @@ import { canPublish, type Locale } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
 
 export type WorkAction = 'edit' | 'preview' | 'history' | 'appearance' | 'navigation' | 'settings' | 'images' |
-  'first' | 'page' | 'publishAppearance' | 'links' | 'accounts'
+  'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications'
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
 
@@ -40,6 +40,9 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
   if (studio && (p.upload || p.edit)) {
     add('images', p.upload ? '上传素材' : '素材与使用位置', () => open(id, 'images', site.readLocale))
   } else if (native.media) collection('images', '素材库', 'media')
+  if (studio && p.footage) add('footage','相册与视频',() => open(id,'footage'))
+  if (studio && p.documents) add('documents','资料与文件版本',() => open(id,'documents'))
+  if (studio && p.qualifications) add('qualifications','资质与荣誉',() => open(id,'qualifications'))
   if (studio && p.history) add('history', '查看版本', () => open(id, 'history', site.readLocale))
   if (studio && state === 'staging' && !published && canPublish(site, 'first') && site.pageCount) {
     add('first', '核对首次发布', () => open(id, 'first',undefined,undefined,site.thumbnail))
@@ -63,7 +66,8 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
     collection('reports', '实名举报', 'inquiries', '&where[sourcePage][like]=%2Fsuppliers&where[isAnonymous][equals]=false')
   }
   const first = (...keys: string[]) => keys.map(key => actions.get(key)).find(Boolean)
-  const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'images', 'pages', 'site', 'inbox', 'suppliers', 'forms',
+  const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'images', 'footage', 'documents', 'qualifications',
+    'pages', 'site', 'inbox', 'suppliers', 'forms',
     'anonymous', 'posts', 'products', 'history', 'publishAppearance', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
   return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page') }

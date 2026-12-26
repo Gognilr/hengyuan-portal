@@ -24,6 +24,9 @@ import { PublishPanel, RestorePanel } from './PublishPanel'
 import { SiteSettings } from './SiteSettings'
 import { SiteManagement } from './SiteManagement'
 import { ChannelManagement } from './ChannelManagement'
+import { FootageManagement } from './FootageManagement'
+import { DocumentManagement } from './DocumentManagement'
+import { CertificateManagement } from './CertificateManagement'
 import { validChannelReview } from './channel-view'
 import type { ChannelReview } from '../../../lib/builder/channels-contract'
 import type { SiteReview } from '../../../lib/builder/settings-contract'
@@ -47,6 +50,7 @@ type Route =
   | { kind: 'navigationPreview' }
   | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string }
   | { kind: 'images' }
+  | { kind: 'footage' | 'documents' | 'qualifications' }
   | { kind: 'links' | 'accounts'; fromBrand?: boolean }
   | { kind: 'publish'; scope: PublishScope; candidateId?:string }
   | { kind: 'history'; filter?: HistoryTarget }
@@ -247,6 +251,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         (route.kind === 'edit' && first(candidates.filter(p => p.permissions?.edit))) || first(candidates)
       if ((route.kind === 'preview' && (!grant.preview || !current)) ||
           (route.kind === 'images' && !grant.edit && !grant.upload) ||
+          ((route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications') && !grant[route.kind]) ||
           ((route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'settings' || route.kind === 'translation') && !grant.configure) ||
           (route.kind === 'navigationPreview' && !canPreviewNavigation(book)) ||
           (route.kind === 'publish' && !canPublish(site, route.scope, current?.id))) return deny()
@@ -389,6 +394,10 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     const enter = (next: Route, pageId = current?.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
     const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
     const back = () => current?.permissions?.readable ? edit() : dashboard()
+    if (route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications') {
+      const Library = { footage:FootageManagement, documents:DocumentManagement, qualifications:CertificateManagement }[route.kind]
+      return <Library {...access} site={site} onBack={dashboard} backLabel="多站中心" />
+    }
     if ((route.kind === 'links' || route.kind === 'accounts') && screen.channels) {
       return <ChannelManagement {...access} site={site} initial={screen.channels}
         onBack={route.fromBrand ? () => enter({ kind:'appearance',focusPath:'/site/brandIdentity' }) : dashboard}

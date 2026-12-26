@@ -13,6 +13,7 @@ const publicImage: Where = {
   mimeType: { in: [...photoTypes] },
 }
 const publicGlobal: Where = { and: [{ site: { exists: false } }, { fileDigest: { exists: false } }, publicImage] }
+const nativeMedia: Where = { or:[{category:{exists:false}},{category:{not_equals:'document'}}] }
 const otherMedia: Where = { or: [
   { category: { not_equals: 'photo' } }, { mimeType: { not_in: [...photoTypes] } },
 ] }
@@ -60,7 +61,7 @@ const mediaRead: Access = async ({ req, id, isReadingStaticFile, data }) => {
     if (allowed.length) editorial.push({ and: [images, { site: { in: allowed } }] })
   }
   const filter = await editorialMediaFilter(req,id)
-  const or: Where[] = [{ and: [filter, { or: editorial }] }]
+  const or: Where[] = [{ and: [filter, nativeMedia, { or: editorial }] }]
   const target = isReadingStaticFile && typeof data?.filename === 'string' ? data.filename
     : id != null ? [Number(id)].filter(positiveId) : mediaQueries.get(req) ?? []
   const ids = await attachmentIds(req, user, target)
@@ -86,7 +87,7 @@ const mediaWrite: Access = async ({ req, id }) => {
   if (!or.length) return false
   const filter = id != null || mediaQueries.has(req)
     ? await editorialMediaFilter(req, id) : { purpose: { equals: 'editorial' } }
-  return { and: [filter, otherMedia, { or }] }
+  return { and: [filter, otherMedia, nativeMedia, { or }] }
 }
 
 function siteId(relation: unknown) {
@@ -125,7 +126,7 @@ export const Media: CollectionConfig = {
             !can(await currentAccount(req), 'upload', site, 'media') ||
             !await req.payload.db.findOne({
               collection: 'media', req, select: { id: true },
-              where: { and: [otherMedia,{ id: { equals: args.duplicateFromID } }, { site: { equals: site } },
+              where: { and: [otherMedia,nativeMedia,{ id: { equals: args.duplicateFromID } }, { site: { equals: site } },
                 await editorialMediaFilter(req, args.duplicateFromID)] },
             })) throw new APIError('无权复制此素材。', 403)
       }
@@ -140,6 +141,9 @@ export const Media: CollectionConfig = {
     beforeValidate: [
       async ({ data, req, originalDoc, operation }) => {
         if (!data) return data
+        if (data.category === 'document' || originalDoc?.category === 'document') {
+          throw new APIError('请在“资料与文件版本”上传私有 PDF 原件，旧版不能替换。', 400)
+        }
         if (operation === 'update' && originalDoc?.purpose === 'editorial' &&
             ((originalDoc.category === 'photo' && photoTypes.some(m => m === originalDoc.mimeType)) ||
             ((data.category ?? originalDoc.category) === 'photo' &&
@@ -209,6 +213,7 @@ export const Media: CollectionConfig = {
       options: [
         { label: '工业实景大图', value: 'photo' },
         { label: '产品技术资料（TDS/SDS）', value: 'tds' },
+        { label: '资料原件（私有 PDF，供本站资料管理员登记）', value: 'document' },
         { label: '公告与招采附件', value: 'notice' },
         { label: '企业品牌标识（Logo）', value: 'brand' },
       ],

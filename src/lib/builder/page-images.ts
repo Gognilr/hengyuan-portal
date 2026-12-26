@@ -15,6 +15,7 @@ import {
 import { readImageRevisions, readSiteImage, readSiteImageMap, type SiteImageChoice } from './media-picker'
 import { database, firstRow, getRevision } from './store'
 import { accountImageUsage } from './channel-records'
+import { footageImageUsage } from './footage-records'
 
 type Images = ReadonlyMap<number, SiteImageChoice>
 const legacy = ['media','mobileMedia','focalX','focalY','mobileFocalX','mobileFocalY']
@@ -314,8 +315,9 @@ export async function imageUsage(req: PayloadRequest, siteId: string, locale: La
   } else if (!await readSiteImage(req,siteId,locale,mediaId)) fail('NOT_FOUND')
   const uses: Obj[] = []
   const accounts = await accountImageUsage(req,siteId,locale,mediaId)
+  const footage = await footageImageUsage(req,siteId,locale,mediaId)
   if (!scopes(req.user,'read','pages').some(g => g.site === +siteId && (!g.locale || g.locale === locale))) {
-    return {siteId,locale,mediaId,uses,accounts}
+    return {siteId,locale,mediaId,uses,accounts,footage}
   }
   const editable = new Set<string>()
   for (const draft of [true,false]) {
@@ -343,5 +345,5 @@ export async function imageUsage(req: PayloadRequest, siteId: string, locale: La
       }
     }
   }
-  return {siteId,locale,mediaId,uses,accounts}
+  return {siteId,locale,mediaId,uses,accounts,footage}
 }

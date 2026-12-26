@@ -11,12 +11,12 @@ export type Action = keyof typeof actionLabels
 export const resourceLabels = {
   links: '友情链接', accounts: '官方账号与二维码',
   sites: '站点', pages: '页面', posts: '新闻与公告', products: '产品', 'product-categories': '产品分类',
-  documents: '文档', certificates: '证书', prices: '报价', jobs: '岗位', faqs: '常见问题',
+  footage: '相册与视频', documents: '文档', certificates: '证书', prices: '报价', jobs: '岗位', faqs: '常见问题',
   'ir-reports': '投资者报告', redirects: '重定向', 'custom-forms': '表单定义', media: '素材',
   inquiry: '商务询价', career: '招聘投递', complaint: '投诉', report: '举报', supplier: '供方', form: '表单来件',
 }
 export type Resource = keyof typeof resourceLabels
-const content: Resource[] = ['pages', 'posts', 'products', 'product-categories', 'documents', 'certificates',
+const content: Resource[] = ['pages', 'posts', 'products', 'product-categories', 'footage', 'documents', 'certificates',
   'prices', 'jobs', 'faqs', 'ir-reports', 'custom-forms']
 const template = (actions: Action[], resources: Resource[] = []) => ({ actions, resources, platform: !resources.length })
 const queue = (resource: Resource) => template(['receive', 'process', 'claim', 'attachment'], [resource])

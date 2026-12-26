@@ -105,7 +105,8 @@ export function ImageLibrary(props: ImageProps) {
   const { session, site, locale, position, current, targets, positionLabel, basis } = props
   if (!numericId(site.id) || !site.locales.includes(locale) ||
       !(site.permissions.edit || position === 'manage' && site.permissions.upload ||
-        position !== 'manage' && props.shared && (site.permissions.configure || site.permissions.accounts))) return <NoAccess />
+        position !== 'manage' && props.shared && (site.permissions.configure || site.permissions.accounts ||
+          site.permissions.footage))) return <NoAccess />
   const scope = [session.scopeKey, site.id, site.permissions.upload, site.permissions.edit, locale, position]
   // A new placement basis invalidates the confirmation, including an in-flight recheck.
   const selection = JSON.stringify([basis, positionLabel, current, props.existingAlt, props.shared, targets])

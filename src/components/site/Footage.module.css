@@ -1,0 +1,110 @@
+/* R14 股份 D 58、59、75。其余站点继承本站字形、文字色和内容宽度。 */
+.archive, .album {
+  padding-block: clamp(44px, 6.25vw, 90px);
+  --film-dark: var(--brand-ink, #0a1928);
+  --film-accent: var(--brand-line, var(--hy-accent));
+}
+.archive, .viewer, .viewer article {
+  background: var(--film-dark);
+  color: white;
+  --hy-focus: white;
+}
+:global([data-brand="group"]) :is(.archive, .album) {
+  --film-dark: #0a1928;
+  --film-accent: #91672f;
+  --hy-heading: "Songti SC", SimSun, "Noto Serif CJK SC", serif;
+  --hy-gutter: 7.08%;
+  --hy-width: 1236px;
+}
+:global([data-brand="group"]) .album { background: #f8f6f1; color: #111f30; }
+:global([data-brand="group"]) .archive h2 { font-size: clamp(26px, 4.17vw, 60px); }
+:global([data-brand="group"]) .album h2 { font-size: clamp(30px, 3.33vw, 48px); }
+.kicker {
+  color: var(--film-accent);
+  font: 600 13px/1.5 Georgia, serif;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.archive .kicker, .viewer .kicker { color: #f2cf98; }
+:global([data-brand="group"]) .kicker::before { content: "✦"; font-size: 1rem; }
+.archive h2, .album h2 { margin-block: 14px clamp(24px, 3.2vw, 46px); }
+.archive video {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: black;
+}
+.archive .transcript { margin-block-start: clamp(20px, 3vw, 42px); color: #e0e7ed; line-height: 1.9; white-space: pre-wrap; }
+.failure {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 16px;
+  text-align: center;
+  min-block-size: clamp(224px, 28vw, 400px);
+  padding: 28px 16px;
+  background: color-mix(in srgb, var(--film-dark), white 8%);
+}
+:global([data-brand="group"]) .failure { background: radial-gradient(ellipse at center,#21364a,#102031); }
+.failure svg, .failure a { color: #f2cf98; }
+.failure > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px; }
+.failure.failure button { border: 0; background: #f2cf98; color: #0a1928; padding: 10px 22px; }
+.album :global(.hyp-lead-gallery) { padding-block: 0; row-gap: 28px; }
+.album figure button, .viewer button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.album figure button { inline-size: 100%; cursor: zoom-in; }
+:global([data-brand="group"]) .album figure button img { aspect-ratio: 16 / 9; }
+.viewer {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  inline-size: 100%;
+  block-size: 100dvh;
+  max-inline-size: none;
+  max-block-size: none;
+  overscroll-behavior: contain;
+}
+.viewer::backdrop { background: var(--film-dark); }
+.viewer article {
+  min-block-size: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr) auto;
+  gap: 16px;
+  padding: 18px var(--hy-gutter) 28px;
+}
+.viewer header, .viewer footer { display: flex; align-items: center; gap: 8px; }
+.viewer header strong, .viewer footer strong { flex: 1; }
+.viewer footer { border-top: 1px solid #ffffff47; padding-top: 18px; flex-wrap: wrap; }
+.viewer footer span { font: 500 17px/1.5 Georgia,serif; color: #f2cf98; }
+.viewer button svg { width: 20px; height: 20px; }
+.viewer .stage {
+  display: grid;
+  place-items: center;
+  block-size: min(65dvh, 880px);
+  overflow: auto;
+}
+.stage img { object-fit: contain; width: 100%; height: 100%; min-height: 0; }
+.stage[data-zoom=true] { display: block; }
+.stage[data-zoom=true] img { width: 185%; max-width: none; height: auto; }
+.strip { display: flex; gap: 10px; overflow-x: auto; max-inline-size: 46%; padding: 6px; }
+.strip button { flex: none; opacity: .64; }
+.strip button[aria-pressed=true] { opacity: 1; outline: 1px solid white; outline-offset: 3px; }
+.strip img { width: 112px; aspect-ratio: 1.6; object-fit: cover; }
+@media (max-width: 767px) {
+  :global([data-brand="group"]) :is(.archive, .album) { --hy-gutter: 5.64%; }
+  .kicker { font-size: 11px; }
+  .viewer header .kicker { display: none; }
+  .viewer article { gap: 12px; padding-block: 12px; }
+  .viewer .stage { block-size: 50dvh; }
+  .strip { order: 1; flex-basis: 100%; max-inline-size: 100%; }
+  .strip img { width: 76px; }
+}

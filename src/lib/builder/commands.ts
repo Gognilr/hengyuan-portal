@@ -8,6 +8,10 @@ import { permission, replay, write, type LockScope, type Mutation } from './requ
 import { readStudio } from './reader'
 import { workbenchCommand } from './workbench-command'
 import { writeImage } from './image-command'
+import { readFootage, writeFootage } from './footage-command'
+import { readCertificates, writeCertificate } from './certificate-command'
+import { readDocuments, writeDocument } from './document-command'
+import { uploadDocument } from './document-upload'
 import { mediaPickerPage, readSiteImages } from './media-picker'
 import { projectPageImages, retainRemovedPositions } from './page-images'
 import { editableLayout } from './editable-layout'
@@ -148,6 +152,24 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   const [resource, objectId, action] = parts
   if (resource === 'workbench') return { status: 200, body: await workbenchCommand(req, method, parts, input) }
   const post = method === 'POST'
+  if (post && resource === 'sites' && action === 'documents' && parts.length === 4 && parts[3] === 'upload') {
+    if (!(input instanceof FormData)) fail('FORMAT')
+    return uploadDocument(req,id(objectId),input)
+  }
+  if (resource === 'sites' && parts.length === 3) {
+    if (action === 'footage') {
+      if (method === 'GET') return { status:200, body:await readFootage(req,id(objectId)) }
+      if (post) return writeFootage(req,id(objectId),input instanceof FormData ? input : record(input))
+    }
+    if (action === 'documents') {
+      if (method === 'GET') return { status:200, body:await readDocuments(req,id(objectId)) }
+      if (post) return writeDocument(req,id(objectId),record(input))
+    }
+    if (action === 'qualifications') {
+      if (method === 'GET') return { status:200, body:await readCertificates(req,id(objectId)) }
+      if (post) return writeCertificate(req,id(objectId),record(input))
+    }
+  }
   if (parts.length === 4 && resource === 'sites' && action === 'channels') {
     const siteId = id(objectId)
     const kind = parts[3]

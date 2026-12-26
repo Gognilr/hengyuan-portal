@@ -1,10 +1,6 @@
 import type { CollectionConfig } from 'payload'
-import {
-  enforceTenantSiteHook, tenantOperation,
-  tenantScopedCreate,
-  tenantScopedRead,
-  tenantScopedWrite,
-} from '../access/tenantAccess'
+import { enforceTenantSiteHook, tenantOperation, tenantScopedRead } from '../access/tenantAccess'
+import { publicCertificates } from '../lib/trust/certificate'
 
 export const Certificates: CollectionConfig = {
   slug: 'certificates',
@@ -15,15 +11,16 @@ export const Certificates: CollectionConfig = {
   admin: {
     group: '资料与资质',
     useAsTitle: 'title',
-    defaultColumns: ['title', 'certCode', 'site', 'category', 'validUntil', 'hideWhenExpired'],
+    defaultColumns: ['title', 'certCode', 'site', 'holder', 'publicationState', 'validUntil'],
     description:
-      '集中管理 ISO/IATF/CNAS 体系认证、危化生产许可、发明专利与 500 强荣誉；支持证书编号检索与有效期到期自动预警/隐藏。',
+      '在千屿工作室的“资质与荣誉”维护企业证照、专利和历史荣誉。网站安全证书由运维管理。',
   },
   access: {
-    read: tenantScopedRead({ collection:'certificates' }),
-    create: tenantScopedCreate('certificates'),
-    update: tenantScopedWrite('certificates'),
-    delete: tenantScopedWrite('certificates', true),
+    read: tenantScopedRead({ collection:'certificates', publicFilter:publicCertificates }),
+    // The studio commits the candidate, public projection and receipt in one transaction.
+    create: () => false,
+    update: () => false,
+    delete: () => false,
   },
   hooks: {
     beforeOperation: [tenantOperation],
@@ -63,6 +60,23 @@ export const Certificates: CollectionConfig = {
           admin: { width: '35%', placeholder: 'ISO 9001:2015 / ZL202310...' },
         },
       ],
+    },
+    {
+      name: 'publicationState',
+      type: 'select',
+      label: '公开状态',
+      defaultValue: 'pending',
+      options: [
+        { label: '未核准', value: 'pending' },
+        { label: '已核准', value: 'approved' },
+        { label: '已撤回', value: 'withdrawn' },
+      ],
+    },
+    {
+      name: 'holder',
+      type: 'text',
+      label: '获证主体',
+      localized: true,
     },
     {
       name: 'title',

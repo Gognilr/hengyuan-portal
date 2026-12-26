@@ -47,6 +47,14 @@ export const BuilderRecords = [
     key('channelKey'), text('siteId'), text('kind'), text('ownerKey'), text('content'),
     { name: 'version', type: 'number', required: true, min: 1 },
   ]),
+  record('site-footage', [
+    key('footageKey'), text('siteId'), text('locale'), text('content'),
+    { name:'version', type:'number', required:true, min:1 },
+  ]),
+  record('certificate-drafts', [
+    { name:'siteId', type:'number', required:true, min:1 },
+    { name:'certificateId', type:'number', required:true, min:1, unique:true }, text('content'),
+  ]),
   record('builder-events', [
     text('actorId'), text('siteId'), text('action'), text('objectKind'), text('objectId'),
     revision('fromRev'), revision('toRev'), text('time'), text('details', false), text('outcome'), text('requestId'),

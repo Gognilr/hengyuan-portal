@@ -12,6 +12,7 @@ import { legacySwitch } from './site/operation-lists'
 import { englishDirectory, publicDirectory } from './site/directory-language'
 import { completeModuleLocale } from './site/module-locale'
 import { expandModules } from './site/context'
+import { publicDocuments } from './trust/document-read'
 import { decodeRoutePath, encodeRouteSlug, isDedicated, publishedActionEnabled, readableAliasSlug, routeCollisionKey, routeEnabled } from './site/routes'
 import { publishedRouteKeys, reachableRedirectTarget } from './site/redirect-target'
 import { addressableProducts, productPath } from './site/product-routes'
@@ -475,44 +476,35 @@ export async function getSiteDocuments(siteId: string | number, locale: LocaleCo
   const policy = await localizedRead(siteId, locale, true)
   if (!policy) return []
   const payload = await getPayload({ config })
-  const res = await payload.find({
-    collection: 'documents',
-    ...policy,
-    where: { site: { equals: siteId } },
-    sort: '-publishedAt',
-    pagination: false, limit: 0,
-    depth: 1,
-    overrideAccess: false, context:{publicSiteScope:siteId},
-  })
-  const docs = policy.fallbackLocale === false
-    ? res.docs.filter(doc => completeModuleLocale('documents', doc)) : res.docs
-  return docs as any[]
+  const docs = await publicDocuments(payload,Number(siteId),locale)
+  return docs.filter(({row}) => completeModuleLocale('documents',row)).map(({ row,targets,available }) => ({
+    id:row.id,title:row.title,summary:row.summary,category:row.category,docCode:row.docCode,languageTag:row.languageTag,
+    version:row.version,publishedAt:row.publishedAt,issuedAt:row.issuedAt,expiresAt:row.expiresAt,targets,available,
+    target:row.applicability?.length === 1 ? row.applicability[0] : undefined,
+  }))
 }
 
 export async function getSiteCertificates(siteId: string | number, locale: LocaleCode = 'zh') {
+  const { certificateDay, publicCertificate } = await import('./trust/certificate')
   const policy = await localizedRead(siteId, locale, true)
   if (!policy) return []
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'certificates',
     ...policy,
+    depth: 0,
+    fallbackLocale: false,
     where: { site: { equals: siteId } },
     sort: 'sortOrder',
     pagination: false, limit: 0,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
-  const docs = policy.fallbackLocale === false
-    ? res.docs.filter(doc => completeModuleLocale('certificates', doc)) : res.docs
-  const now = Date.now()
-  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000
-  return (docs as any[])
-    .map((c) => {
-      const validTime = c.validUntil ? new Date(c.validUntil).getTime() : null
-      const isExpired = validTime !== null && validTime < now
-      const isExpiringSoon = validTime !== null && !isExpired && validTime <= now + thirtyDaysMs
-      return { ...c, isExpired, isExpiringSoon }
-    })
-    .filter((c) => !(c.isExpired && c.hideWhenExpired))
+  const today = certificateDay()
+  return res.docs.flatMap(doc => {
+    if (String(doc.site) !== String(siteId) || !completeModuleLocale('certificates',doc)) return []
+    const item = publicCertificate(doc,today)
+    return item ? [item] : []
+  })
 }
 
 export async function getSiteFaqs(siteId: string | number, locale: LocaleCode = 'zh') {

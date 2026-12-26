@@ -160,7 +160,10 @@ export function BuilderDashboard(props: DashboardProps) {
     directory: session.platform?.directory ? () => window.open('/', '_blank', 'noopener,noreferrer') : undefined,
     primary: site => {
       const item = /公众号|抖音|视频号|企业微信|二维码|社交账号|官方账号/.test(query.search) ? 'accounts'
-        : /友链|友情链接|页脚链接/.test(query.search) ? 'links' : ''
+        : /友链|友情链接|页脚链接/.test(query.search) ? 'links'
+        : /相册|视频|影像|海报|字幕|文字稿/.test(query.search) ? 'footage'
+        : /资料|文件|原件|下载|撤回/.test(query.search) ? 'documents'
+        : /资质|荣誉|证书|续证|到期/.test(query.search) ? 'qualifications' : ''
       return actions(site).actions.get(item) ?? actions(site).primary
     }, preview: site => actions(site).preview,
     inbox: site => actions(site).actions.get('inbox'),

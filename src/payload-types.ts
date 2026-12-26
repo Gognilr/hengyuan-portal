@@ -96,6 +96,8 @@ export interface Config {
     'image-checks': ImageCheck;
     'workbench-marks': WorkbenchMark;
     'site-channels': SiteChannel;
+    'site-footage': SiteFootage;
+    'certificate-drafts': CertificateDraft;
     'builder-events': BuilderEvent;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -133,6 +135,8 @@ export interface Config {
     'image-checks': ImageChecksSelect<false> | ImageChecksSelect<true>;
     'workbench-marks': WorkbenchMarksSelect<false> | WorkbenchMarksSelect<true>;
     'site-channels': SiteChannelsSelect<false> | SiteChannelsSelect<true>;
+    'site-footage': SiteFootageSelect<false> | SiteFootageSelect<true>;
+    'certificate-drafts': CertificateDraftsSelect<false> | CertificateDraftsSelect<true>;
     'builder-events': BuilderEventsSelect<false> | BuilderEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -325,7 +329,7 @@ export interface Media {
   revision?: number | null;
   fileDigest?: string | null;
   brandBackground?: ('light' | 'dark') | null;
-  category?: ('photo' | 'tds' | 'notice' | 'brand') | null;
+  category?: ('photo' | 'tds' | 'notice' | 'brand' | 'document') | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -908,8 +912,19 @@ export interface ProductCategory {
  */
 export interface Document {
   id: number;
+  publicationState?: 'pending' | 'approved' | 'withdrawn' | null;
+  accessMode?: 'internal' | 'description' | 'download' | null;
+  revision?: number | null;
+  previousId?: number | null;
+  sourceRef?: string | null;
+  license?: string | null;
+  issuedAt?: string | null;
+  expiresAt?: string | null;
+  withdrawnAt?: string | null;
+  fileDigest?: string | null;
+  applicability?: { productId: number; formKey: string | null }[] | null;
   /**
-   * 核对正式 PDF 后登记版本、签发日期、附件媒体 ID、原件 SHA-256。四项齐全且文件逐字节匹配才允许下载。撤回请清空摘要。
+   * 核准结果由工作室按本版原件登记。请在“资料与文件版本”核对适用对象或撤回此版。
    */
   originalApproval?: {
     revision?: string | null;
@@ -918,7 +933,7 @@ export interface Document {
     sha256?: string | null;
   };
   site: number | Site;
-  category: 'tds' | 'msds' | 'esg' | 'brochure' | 'journal' | 'compliance';
+  category: 'tds' | 'msds' | 'esg' | 'brochure' | 'journal' | 'compliance' | 'batch';
   docCode: string;
   version?: string | null;
   title: string;
@@ -1121,6 +1136,8 @@ export interface Inquiry {
  */
 export interface Certificate {
   id: number;
+  holder?: string | null;
+  publicationState?: 'pending' | 'approved' | 'withdrawn' | null;
   site: number | Site;
   category: 'system' | 'license' | 'patent' | 'honor';
   certCode: string;
@@ -2265,6 +2282,17 @@ export interface InquiriesSelect<T extends boolean = true> {
  * via the `definition` "documents_select".
  */
 export interface DocumentsSelect<T extends boolean = true> {
+  publicationState?: T;
+  accessMode?: T;
+  revision?: T;
+  previousId?: T;
+  sourceRef?: T;
+  license?: T;
+  issuedAt?: T;
+  expiresAt?: T;
+  withdrawnAt?: T;
+  fileDigest?: T;
+  applicability?: T;
   originalApproval?:
     | T
     | {
@@ -2292,6 +2320,8 @@ export interface DocumentsSelect<T extends boolean = true> {
  * via the `definition` "certificates_select".
  */
 export interface CertificatesSelect<T extends boolean = true> {
+  holder?: T;
+  publicationState?: T;
   site?: T;
   category?: T;
   certCode?: T;
@@ -2667,6 +2697,26 @@ export interface SiteChannel {
   content: string;
   version: number;
 }
+export interface SiteFootage {
+  id: number;
+  footageKey: string;
+  siteId: string;
+  locale: string;
+  content: string;
+  version: number;
+}
+export type SiteFootageSelect<T extends boolean = true> = {
+  [K in Exclude<keyof SiteFootage, 'id'>]?: T;
+};
+export interface CertificateDraft {
+  id: number;
+  siteId: number;
+  certificateId: number;
+  content: string;
+}
+export type CertificateDraftsSelect<T extends boolean = true> = {
+  [K in Exclude<keyof CertificateDraft, 'id'>]?: T;
+};
 export type SiteChannelsSelect<T extends boolean = true> = {
   [K in Exclude<keyof SiteChannel, 'id'>]?: T;
 };

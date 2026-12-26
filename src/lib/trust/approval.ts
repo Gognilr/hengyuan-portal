@@ -18,7 +18,9 @@ const publisher = (collection: Approved): FieldAccess => async ({ req, id, doc, 
 export const originalApproval = (collection: Approved): Field => ({
   name: 'originalApproval', type: 'group', label: '核准原件（发布负责人）',
   access: { create: publisher(collection), update: publisher(collection) },
-  admin: { description: '核对正式 PDF 后登记版本、签发日期、附件媒体 ID、原件 SHA-256。四项齐全且文件逐字节匹配才允许下载。撤回请清空摘要。' },
+  admin: { description: collection === 'documents'
+    ? '核准结果由工作室按本版原件登记。请在“资料与文件版本”核对适用对象或撤回此版。'
+    : '核对正式 PDF 后登记版本、签发日期、附件媒体 ID、原件 SHA-256。四项齐全且文件逐字节匹配才允许下载。撤回请清空摘要。' },
   fields: [
     { name: 'revision', type: 'text', label: '核准版本' },
     { name: 'issuedAt', type: 'date', label: '签发日期' },

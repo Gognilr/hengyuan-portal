@@ -4,6 +4,7 @@ import { IndustryPage } from '@/components/site/roles'
 import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { readIndustryPage } from '@/lib/site/industry-read'
 import { PortalPage } from '@/components/site/PortalPage'
+import { PageFootage } from '@/components/site/PageFootage'
 import { getPublicSitePage } from '@/lib/site/queries'
 import { signedPage } from '@/lib/site/signed-preview'
 import { encodeRouteSlug, readablePageSlug, readableSegment, routeEnabled } from '@/lib/site/routes'
@@ -113,7 +114,10 @@ export default async function CustomSiteSubpage({
       href: alternate.href + (alternate.href.includes('?') ? '&' : '?') + 'year=' + year } } : props.site
     return <div data-public-page={props.publicPageId} data-public-language={lang}
       data-public-version={props.publicVersion} style={{display:'contents'}}>
-      <PortalPage {...props} site={shell}>{roleContent}</PortalPage>
+      <PortalPage {...props} site={shell}>
+        {roleContent}
+        <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />
+      </PortalPage>
     </div>
   }
   const allSites = await getAllSites(lang)

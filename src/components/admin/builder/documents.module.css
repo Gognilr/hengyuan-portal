@@ -1,0 +1,41 @@
+.desk .deskTitle { scroll-margin-top: 88px; }
+.desk .deskTitle:focus { outline-offset: 3px; }
+.desk .crumb button { color: inherit; font-size: inherit; padding-inline: 0; margin-block: -10px; }
+.group { display: grid; gap: 12px; }
+.group p { white-space: pre-wrap; }
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  gap: 10px 16px;
+  border-top: 1px solid var(--studio-line);
+  padding-top: 16px;
+}
+.facts dt { color: var(--studio-muted); }
+.targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(200px,100%),1fr));
+  margin-top: 6px;
+  gap: 0 14px;
+}
+.reference {
+  display: block;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--studio-line);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.file {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  gap: 12px;
+  align-items: center;
+  border-bottom: 1px solid var(--studio-line);
+  min-height: 74px;
+  padding: 10px var(--in);
+}
+.file > span, .file > svg { color: var(--studio-muted); }
+@container workspace (max-width:680px) {
+  .desk .deskTitle { font-size: 21px; }
+  .file { gap: 8px; }
+  .facts { gap: 10px; }
+}

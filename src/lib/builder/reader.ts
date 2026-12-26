@@ -1,6 +1,6 @@
 import { projectFeature } from './page-feature'
 import type { PayloadRequest } from 'payload'
-import { canReadPage, canWriteSite, moduleKeys, studioPlatform, studioSites } from '../site/context'
+import { canReadPage, canWriteSite, libraryPermissions, moduleKeys, studioPlatform, studioSites } from '../site/context'
 import { can, hasAction, hasPlatform, scopes } from '../../access/policy'
 import { encodeRouteSlug, readablePageSlug, validSlug } from '../site/routes'
 import { resolveDesign } from '../design/resolve'
@@ -70,6 +70,7 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
       channels?.accounts && can(req.user,'edit',siteId,'accounts') && '渠道编辑',
       withdraw && '下架', history && '恢复'].filter(Boolean).join(' · ') || (previewLocale ? '预览' : '只读'),
     permissions: {
+      ...libraryPermissions(req.user,+siteId),
       links:!!channels?.links, accounts:!!channels?.accounts,
       edit, createPage: canWriteSite(req.user, siteId, 'page'), preview: !!previewLocale,
       configure: manager, publish, singlePage: pagePublish.length > 0, withdraw,

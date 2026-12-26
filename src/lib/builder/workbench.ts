@@ -7,6 +7,7 @@ import { moduleEnabled } from '../../access/publicSite'
 import { resolveDesign } from '../design/resolve'
 import { words } from '../design/text'
 import { validSlug } from '../site/routes'
+import { libraryPermissions } from '../site/context'
 import { fail, scoped, type Language } from './command-utils'
 import { directoryVisible, isLegacySite } from './legacy'
 import { studioContext } from './reader'
@@ -182,7 +183,11 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
     if ((query.enterprise && owner?.id !== query.enterprise) || (query.locale && !locales.includes(query.locale)) ||
         (query.favorite && !mark?.favorite)) return []
     const flags = channels.get(id)
+    const libraries = site.designVersion === 'v1' && libraryPermissions(req.user,id)
     if (keyword && ![name, site.shortName, owner?.name, live.name, live.shortName, live.domain, '/sites/' + live.slug,
+      libraries && libraries.footage ? '相册与视频 影像 海报 字幕 文字稿' : '',
+      libraries && libraries.documents ? '资料与文件版本 原件 下载 撤回' : '',
+      libraries && libraries.qualifications ? '资质与荣誉 企业证书 续证 到期' : '',
       flags?.links ? '友情链接 友链 页脚链接' : '', flags?.accounts ? '官方账号 社交账号 二维码 微信公众号 抖音号 视频号 企业微信' : '']
       .some(text => words(text).normalize('NFKC').toLowerCase().includes(keyword))) return []
     const position = site.designVersion === 'v1' && mark?.position && locales.includes(mark.position.locale)
@@ -224,7 +229,7 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
     const pageCount = await countContent(req, 'pages', pages, id)
     const productCount = await countContent(req, 'products', products, id)
     const studio = resolveDesign(site).kind === 'v1' && validSlug(site.slug) &&
-      (channels.get(id)?.links || channels.get(id)?.accounts ||
+      (channels.get(id)?.links || channels.get(id)?.accounts || Object.values(libraryPermissions(req.user,id)).some(Boolean) ||
         pageCount !== undefined || can(req.user, 'upload', id, 'media') || can(req.user, 'configure', id, 'sites') ||
         can(req.user, 'publish', id, 'sites') || can(req.user, 'restore', id, 'sites'))
     const context = studio ? await studioContext(req, { ...site }, { ...live }, channels.get(id)) : undefined

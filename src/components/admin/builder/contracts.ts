@@ -67,6 +67,9 @@ export type SiteRow = {
   permissions: {
     links?: boolean
     accounts?: boolean
+    footage?: boolean
+    documents?: boolean
+    qualifications?: boolean
     edit: boolean
     createPage?: boolean
     withdraw?: boolean

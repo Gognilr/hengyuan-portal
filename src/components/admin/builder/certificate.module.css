@@ -1,0 +1,70 @@
+.layout {
+  display:grid;
+  grid-template-columns:minmax(214px,21.3%) minmax(0,1fr);
+  gap:var(--gap);
+  align-items:start;
+}
+.nav { display:grid; gap:4px; }
+.nav.nav button {
+  justify-content:flex-start;
+  padding-inline:12px;
+  border-color:transparent;
+  font-size:15px;
+  font-weight:500;
+}
+.nav.nav button[aria-pressed=true]:not(:disabled) {
+  background:#e5f3ed;
+  border-color:transparent;
+  color:#066b54;
+  box-shadow:none;
+  font-weight:600;
+}
+.layout .select { display:none; }
+.search { position:relative; flex:0 1 288px; }
+.search svg { position:absolute; top:50%; transform:translateY(-50%); left:12px; color:#687e80; }
+.search.search input[type=search] { padding-inline-start:37px; }
+.labels, .item {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(95px,16%) minmax(100px,18%) auto;
+  gap:14px;
+  align-items:center;
+  padding:9px var(--in);
+  color:#52686b;
+  font-size:13px;
+}
+.labels { background:#f4f7f8; min-height:38px; }
+.item { border-bottom:1px solid var(--studio-line); min-height:74px; }
+.identity { display:flex; align-items:center; gap:15px; }
+.identity > span {
+  display:grid;
+  place-items:center;
+  color:#5f747c;
+  background:#edf3f5;
+  flex:0 0 83px;
+  height:54px;
+  border-radius:6px;
+}
+.identity strong { display:block; font-size:15px; color:var(--studio-fg); margin-bottom:4px; }
+.status { display:flex; flex-wrap:wrap; gap:4px; }
+.status span { padding:3px 8px; background:#eff3f4; border-radius:5px; }
+.status [data-warning=true] { color:#955610; background:#fff3e1; }
+.warning { display:inline-flex; align-items:center; gap:4px; font-weight:600; color:#955610; }
+.labels > :last-child { text-align:end; min-width:64px; }
+@container workspace (max-width:1000px) {
+  .layout { grid-template-columns:minmax(0,1fr); }
+  .nav { display:none; }
+  .layout .select { display:block; max-width:250px; }
+  .layout section:first-child > div { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+  .layout section:first-child h2 { display:none; }
+}
+@container workspace (max-width:680px) {
+  .layout .select { max-width:45%; }
+  .layout section:first-child > div { gap:6px; }
+  .labels { display:none; }
+  .item { grid-template-columns:auto minmax(0,1fr) auto; padding-block:16px 8px; gap:6px; }
+  .identity { grid-column:1/-1; gap:12px; }
+  .identity > span { flex-basis:79px; height:52px; }
+  .status { grid-column:1; grid-row:2; max-width:100px; }
+  .item > button { grid-column:3; }
+  .search { flex:1 1 160px; }
+}

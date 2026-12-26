@@ -178,7 +178,8 @@ export async function readSiteImages(req: PayloadRequest, siteId: string, locale
   if (!siteIds(req.user).includes(+siteId)) fail('NOT_FOUND')
   const manage = can(req.user,'upload',siteId,'media')
   if (!manage) {
-    const allowed = hasAction(req.user,'edit',siteId,'pages') || can(req.user,'configure',siteId,'sites',siteId) ||
+    const allowed = hasAction(req.user,'edit',siteId,'pages') || hasAction(req.user,'edit',siteId,'footage') ||
+      can(req.user,'configure',siteId,'sites',siteId) ||
       can(req.user,'edit',siteId,'accounts') && (await channelFlags(req,[+siteId])).get(+siteId)?.accounts
     if (!allowed || !can(req.user,'read',siteId,'media')) fail('DENIED')
   }

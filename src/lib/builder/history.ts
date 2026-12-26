@@ -71,8 +71,8 @@ export async function history(req: PayloadRequest, siteId: string, scope: string
       if (page) await pageDraft(req, site, current, patch, 'zh', true)
       else await siteDraft(req, site, patch)
     } catch (err) {
-      if (!(err instanceof CommandError) || !['FORMAT','INVALID_PLAN'].includes(err.code)) throw err
-      unavailable.push('历史字段或引用已不可用，请先核对')
+      if (!(err instanceof CommandError) || !['FORMAT','INVALID_PLAN','PATH_TAKEN'].includes(err.code)) throw err
+      unavailable.push(err.code === 'PATH_TAKEN' ? '历史地址已被其他页面或跳转规则占用' : '历史字段或引用已不可用，请先核对')
     }
     versions.push({
       ...(zh && !unavailable.length ? { restoreLocale: 'zh' } : {}),

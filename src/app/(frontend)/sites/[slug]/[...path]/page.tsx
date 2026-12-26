@@ -5,6 +5,7 @@ import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { readIndustryPage } from '@/lib/site/industry-read'
 import { PortalPage } from '@/components/site/PortalPage'
 import { getPublicSitePage } from '@/lib/site/queries'
+import { encodeRouteSlug, readablePageSlug, readableSegment, routeEnabled } from '@/lib/site/routes'
 import React from 'react'
 import { notFound, permanentRedirect, redirect } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -26,6 +27,14 @@ import { LivePreviewListener } from '@/components/LivePreviewListener'
 
 export const dynamic = 'force-dynamic'
 
+function subpageSlug(path: string[]) {
+  // Next has already decoded each parameter. Check the boundaries before
+  // joining, otherwise an encoded slash could masquerade as two segments.
+  if (!path.every(readableSegment)) return null
+  const slug = path.join('/')
+  return readablePageSlug(slug,false) ? slug : null
+}
+
 export async function generateMetadata({
   params,
   searchParams,
@@ -37,11 +46,12 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const preview = sp.preview
-  const site = await getSiteBySlug(slug, lang, preview, path.join('/'))
-  if (!site) return { title: '页面未找到' }
-  const pageSlug = path.join('/')
+  const pageSlug = subpageSlug(path)
+  if (!pageSlug) return { title: '页面未找到' }
+  const site = await getSiteBySlug(slug, lang, preview, pageSlug)
+  if (!site || site.slug !== slug || !routeEnabled(site,pageSlug)) return { title: '页面未找到' }
   const page = await getSitePage(site.id, pageSlug, lang, preview, slug, site.designVersion === 'v1')
-  if (!page) return { title: site.shortName }
+  if (!page || page.slug !== pageSlug || page.isHome || page.pageRole === 'home') return { title: site.shortName }
   return {
     ...(preview ? { robots: { index: false, follow: false }, referrer:'no-referrer' as const } : {}),
     title: page.seo?.metaTitle || `${page.title} | ${site.shortName}`,
@@ -61,13 +71,13 @@ export default async function CustomSiteSubpage({
   const lang = parseLocale(sp.lang)
   const preview = sp.preview
 
-  const site = await getSiteBySlug(slug, lang, preview, path.join('/'))
-  if (!site) notFound()
-
-  const pageSlug = path.join('/')
+  const pageSlug = subpageSlug(path)
+  if (!pageSlug) notFound()
+  const site = await getSiteBySlug(slug, lang, preview, pageSlug)
+  if (!site || site.slug !== slug || !routeEnabled(site,pageSlug)) notFound()
 
   // 1. 优先匹配后台配置的 301/302 重定向规则
-  const redirectRule = preview ? null : await getSiteRedirect(site.id, `/${pageSlug}`, site)
+  const redirectRule = preview ? null : await getSiteRedirect(site.id, `/${pageSlug}`, site, lang)
   if (redirectRule?.to) {
     const dest = resolveSiteHref(site.slug, redirectRule.to, lang)
     if (redirectRule.statusCode === '302') {
@@ -96,7 +106,7 @@ export default async function CustomSiteSubpage({
   const allSites = await getAllSites(lang)
   // 2. 加载自定义页面与区块编排
   const page = await getSitePage(site.id, pageSlug, lang, preview, slug)
-  if (!page) notFound()
+  if (!page || page.slug !== pageSlug || page.isHome || page.pageRole === 'home') notFound()
   const productsData = site.enabledModules.products &&
     page.layout?.some((b: any) => b.blockType === 'featuredProducts' && !b.hidden)
     ? await getSiteProducts(site.id,lang) : { products: [] }
@@ -142,7 +152,7 @@ export default async function CustomSiteSubpage({
           <InquirySection
             site={site}
             lang={lang}
-            sourcePage={`/sites/${site.slug}/${pageSlug}`}
+            sourcePage={`/sites/${site.slug}/${encodeRouteSlug(pageSlug)}`}
           />
         )}
       </main>

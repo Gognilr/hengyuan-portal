@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from 'react'
 import { Maximize2, Minimize2, RefreshCw } from 'lucide-react'
 import { language, type BuilderAccess, type Locale, type PageSummary, type SiteContext } from './contracts'
-import { accessLost, api, isObject, numericId, validSegment, validSlug } from './transport'
+import { encodeRouteSlug, pageRouteEnabled, readableSegment } from '../../../lib/site/routes'
+import { accessLost, api, isObject, numericId } from './transport'
 import { DeviceSize, Dialog, NoAccess, Notice, Viewport } from './ui'
 import s from './studio.module.css'
 
@@ -20,10 +21,10 @@ type PreviewState = { path: string; expiresAt: number } | 'waiting' | 'expired' 
  * requested. Identity and signature validity are still checked by the server. */
 function parsePreview(body: unknown, slug: string, page: string, locale: Locale) {
   if (!isObject(body) || typeof body.previewPath !== 'string' || typeof body.expiresAt !== 'string') return
-  const expected = '/sites/' + slug + (page === 'home' ? '' : '/' + page)
+  const expected = '/sites/' + encodeURIComponent(slug) + (page === 'home' ? '' : '/' + encodeRouteSlug(page))
   const expiresAt = Date.parse(body.expiresAt)
   if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() || expiresAt > Date.now() + 300_000 ||
-      !body.previewPath.startsWith(expected + '?')) return
+      !body.previewPath.startsWith(expected + '?') || body.previewPath.includes('#')) return
   const url = new URL(body.previewPath, window.location.origin)
   const token = url.searchParams.get('preview')
   if (url.origin !== window.location.origin || url.pathname !== expected || url.hash ||
@@ -34,8 +35,9 @@ function parsePreview(body: unknown, slug: string, page: string, locale: Locale)
 
 export function DraftPreview(props: PreviewProps) {
   const { session, site, page, initialLocale } = props
+  const routing = { designVersion: 'v1', enabledModules: Object.fromEntries(site.modules.map(key => [key, true])) }
   if (!page.permissions?.previewLocales.includes(initialLocale) || !site.permissions.preview || page.siteId !== site.id ||
-    !numericId(page.id) || !validSegment(site.slug) || !validSlug(page.slug) ||
+    !numericId(page.id) || !readableSegment(site.slug) || !pageRouteEnabled(routing, page.slug, page.role === 'home') ||
     !site.locales.includes(initialLocale)) return <NoAccess />
   return <Frame key={JSON.stringify([session.scopeKey, site.id, page.id, page.slug, page.revision, initialLocale])} {...props} />
 }

@@ -3,7 +3,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { planLayout } from '../design/registry'
 import { resolveDesign } from '../design/resolve'
 import { moduleKeys } from '../site/context'
-import { validPageSlug, validSlug } from '../site/routes'
+import { encodeRouteSlug, pageRouteEnabled, readablePageSlug, reservedRoots, validOrdinarySlug, validSlug } from '../site/routes'
+import { assertPagePathAvailable, BuilderStoreError } from './store'
 import { paragraphs } from './compile'
 import { appearanceKeys } from './operation-scope'
 import { editorialImage } from './editorial-image'
@@ -36,7 +37,7 @@ function retainId(entry: Obj, old: Obj[], used: Set<unknown>) {
 }
 
 /** Scope every relationship, even when a read by a multi-site administrator succeeds. */
-export async function checkReferences(req: PayloadRequest, siteId: string, page: Obj, publicOnly = false) {
+export async function checkReferences(req: PayloadRequest, siteId: string, page: Obj, publicOnly = false, site?: Obj) {
   const pages = new Set<number>()
   const media = new Set<number>()
   for (const item of rows(page.layout ?? [], 24)) {
@@ -51,7 +52,11 @@ export async function checkReferences(req: PayloadRequest, siteId: string, page:
       where: { and: [{ site: { equals: +siteId } }, { id: { in: [...pages] } },
         ...(publicOnly ? [{ _status: { equals: 'published' } }] : [])] }, limit: pages.size,
     })
-    if (docs.docs.length !== pages.size) fail('INVALID_PLAN', '/layout', '目标页面不在本站可用范围内')
+    if (docs.docs.length !== pages.size || docs.docs.some(target =>
+      String(target.site) !== siteId || !pages.has(target.id) || (site &&
+        (!pageRouteEnabled(site,target.slug,!!target.isHome) || (target.pageRole === 'home') !== !!target.isHome)))) {
+      fail('INVALID_PLAN', '/layout', '目标页面不在本站可用范围内，或所属模块已关闭')
+    }
   }
   if (media.size) {
     const docs = await req.payload.find({
@@ -118,8 +123,10 @@ export function pageIssues(page: Obj, site: Obj): Issue[] {
   if (typeof page.title !== 'string' || !page.title.trim()) {
     issues.push({ path: '/title', code: 'MISSING_TRANSLATION', message: '请填写当前语言标题', severity: 'error' })
   }
-  if (!validPageSlug(page.slug, page.pageRole === 'home') || Boolean(page.isHome) !== (page.pageRole === 'home')) {
-    issues.push({ path: '/slug', code: 'INVALID_PATH', message: '请核对页面角色和路径', severity: 'error' })
+  if (!readablePageSlug(page.slug, page.pageRole === 'home') || Boolean(page.isHome) !== (page.pageRole === 'home')) {
+    issues.push({ path: '/slug', code: 'INVALID_PATH', message: '请核对首页身份、页面路径和系统保留入口', severity: 'error' })
+  } else if (!pageRouteEnabled(site,page.slug,!!page.isHome)) {
+    issues.push({ path: '/slug', code: 'MODULE_OFF', message: '此地址属于已关闭的业务模块，访客无法打开', severity: 'error' })
   }
   return issues
 }
@@ -144,13 +151,34 @@ export async function pageDraft(
   // A partial SEO translation does not detach the existing shared image.
   if (changes.seo != null) merged.seo = { ...record(page.seo ?? {}), ...record(changes.seo) }
   const isHome = merged.pageRole === 'home'
-  if (!validPageSlug(merged.slug, isHome) ||
-      typeof merged.pageRole !== 'string' || !['home','feature','contact','standard'].includes(merged.pageRole) ||
+  if (typeof merged.pageRole !== 'string' || !['home','feature','contact','standard'].includes(merged.pageRole) ||
       typeof merged.leadMode !== 'string' || !['auto','story','finder','split','gallery','none'].includes(merged.leadMode) ||
       ![undefined,null,'none','contact'].some(v => v === merged.intakePlacement) ||
       (merged.intakePlacement === 'contact' && merged.pageRole !== 'contact')) fail('FORMAT')
+  if (page.id != null && (isHome !== !!page.isHome || isHome !== (page.pageRole === 'home'))) {
+    fail('INVALID_PLAN','/pageRole','不能通过修改页面角色或恢复历史版本更换首页')
+  }
+  const moving = page.id == null || page.slug !== merged.slug
+  // An edit to unrelated text must not rewrite a historical address. Only a
+  // newly allocated path, including one restored from history, uses new syntax.
+  if (isHome && merged.slug !== 'home') fail('INVALID_PLAN','/slug','首页路径固定为 home，不能改作其他地址')
+  if (moving && !isHome && typeof merged.slug === 'string' && reservedRoots.has(merged.slug.split('/')[0])) {
+    fail('INVALID_PLAN','/slug','此路径由系统或业务模块保留，关闭模块后也不能占用')
+  }
+  if (!readablePageSlug(merged.slug,isHome) || (moving && !isHome && !validOrdinarySlug(merged.slug))) {
+    fail('INVALID_PLAN','/slug','请选择未保留的普通路径，最多四段，每段限 1 至 48 位小写英数和单个连接短横线')
+  }
+  if (moving || restore) {
+    if (!pageRouteEnabled(site,merged.slug,isHome)) fail('INVALID_PLAN','/slug','此地址所属的业务模块已关闭')
+    try {
+      await assertPagePathAvailable(req,positive(site.id),page.id == null ? null : positive(page.id),merged.slug)
+    } catch (error) {
+      if (!(error instanceof BuilderStoreError) || error.code !== 'PATH_TAKEN') throw error
+      fail('PATH_TAKEN','/slug','此地址已由本站页面或跳转规则占用')
+    }
+  }
   if ('pageRole' in changes || 'slug' in changes) merged.isHome = changes.isHome = isHome
-  await checkReferences(req, String(site.id), merged)
+  await checkReferences(req, String(site.id), merged, false, site)
   return { changes, issues: pageIssues(merged, site) }
 }
 
@@ -184,8 +212,10 @@ export async function siteDraft(req: PayloadRequest, site: Obj, input: unknown) 
         short(item.label, 24); short(item.badge, 24); short(item.description, 240)
         const page = await req.payload.findByID({ ...scoped(req), collection: 'pages',
           id: positive(item.pageId), draft: true, disableErrors: true })
-        if (!page || String(page.site) !== String(site.id) || !validPageSlug(page.slug, !!page.isHome)) fail('INVALID_PLAN')
-        const row: Obj = { ...item, href: page.isHome ? '/' : '/' + page.slug }
+        if (!page || String(page.site) !== String(site.id) ||
+            !pageRouteEnabled({ ...site,...changes },page.slug,!!page.isHome) ||
+            (page.pageRole === 'home') !== !!page.isHome) fail('INVALID_PLAN','/navigation','导航指向了不可访问的页面')
+        const row: Obj = { ...item, href: page.isHome ? '/' : '/' + encodeRouteSlug(page.slug) }
         if (!child) row.children = await links(item.children ?? [], rows(originals.find(r => r.id === item.id)?.children ?? [], 8), true)
         result.push(row)
       }

@@ -89,6 +89,9 @@ export interface Config {
     'route-claims': RouteClaim;
     'builder-revisions': BuilderRevision;
     'account-policies': AccountPolicy;
+    'site-enterprises': SiteEnterprise;
+    'site-ownerships': SiteOwnership;
+    'site-intents': SiteIntent;
     'builder-events': BuilderEvent;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -119,6 +122,9 @@ export interface Config {
     'route-claims': RouteClaimsSelect<false> | RouteClaimsSelect<true>;
     'builder-revisions': BuilderRevisionsSelect<false> | BuilderRevisionsSelect<true>;
     'account-policies': AccountPoliciesSelect<false> | AccountPoliciesSelect<true>;
+    'site-enterprises': SiteEnterprisesSelect<false> | SiteEnterprisesSelect<true>;
+    'site-ownerships': SiteOwnershipsSelect<false> | SiteOwnershipsSelect<true>;
+    'site-intents': SiteIntentsSelect<false> | SiteIntentsSelect<true>;
     'builder-events': BuilderEventsSelect<false> | BuilderEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -2540,4 +2546,37 @@ export interface AccountPolicy {
 export interface AccountPoliciesSelect<T extends boolean = true> {
   userKey?: T;
   policy?: T;
+}
+export interface SiteEnterprise {
+  id: number;
+  name: string;
+}
+export interface SiteEnterprisesSelect<T extends boolean = true> {
+  name?: T;
+}
+export interface SiteOwnership {
+  id: number;
+  siteKey: string;
+  enterpriseKey?: string | null;
+  resumeState?: string | null;
+}
+export interface SiteOwnershipsSelect<T extends boolean = true> {
+  siteKey?: T;
+  enterpriseKey?: T;
+  resumeState?: T;
+}
+export interface SiteIntent {
+  id: number;
+  actorRequest: string;
+  grantsHash: string;
+  inputHash: string;
+  expiresAt: string;
+  proposal: string;
+}
+export interface SiteIntentsSelect<T extends boolean = true> {
+  actorRequest?: T;
+  grantsHash?: T;
+  inputHash?: T;
+  expiresAt?: T;
+  proposal?: T;
 }

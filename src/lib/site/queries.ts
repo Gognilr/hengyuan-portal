@@ -7,7 +7,7 @@ import { records, words } from '../design/text'
 import { getSiteBySlug, getSitePage } from '../portal-data'
 import { relId } from '../trust/records'
 import { expandModules } from './context'
-import { dedicated, routeEnabled, validPageSlug, validSlug } from './routes'
+import { dedicated, encodeRouteSlug, pageRouteEnabled, readablePageSlug, routeEnabled, validSlug } from './routes'
 import { publicModulePath } from './module-path'
 import { liveSite } from '../../access/publicSite'
 import { hasVisiblePublicationText } from '../builder/publication-language'
@@ -31,7 +31,7 @@ function fields(input: Row) {
 
 export async function getPublicSitePage(slug: string, path: string, lang: Locale, preview?: string):
   Promise<PortalPageProps | null> {
-  if (!validPageSlug(path,path === 'home')) return null
+  if (!readablePageSlug(path,path === 'home')) return null
   return readPortalProjection(slug,path,lang,false,preview)
 }
 
@@ -43,22 +43,25 @@ export async function getPublicSiteShell(slug: string, lang: Locale, path: strin
   // The two existing V1 list routes retain their original shell behavior.
   // Newly wired specialist routes use explicitly published localized branding.
   const strictModule = path !== '/products' && path !== '/news'
-  return (await readPortalProjection(slug, route.path.slice(1), lang, true, undefined, strictModule))?.site ?? null
+  // Keep the framework's original segment for identity. Encode only when
+  // emitting links, including when the original segment contains Unicode.
+  return (await readPortalProjection(slug, path.slice(1), lang, true, undefined, strictModule))?.site ?? null
 }
 
 async function readPortalProjection(slug: string, path: string, lang: Locale, moduleList: boolean, preview?: string,
   strictModule = false): Promise<PortalPageProps | null> {
   if (!validSlug(slug)) return null
   const site = await getSiteBySlug(slug,lang,preview,path)
-  if (site?.designVersion !== 'v1' || resolveDesign(site).kind !== 'v1' || !routeEnabled(site,path)) return null
+  if (site?.designVersion !== 'v1' || site.slug !== slug || resolveDesign(site).kind !== 'v1' || !routeEnabled(site,path)) return null
   const page = moduleList
     ? { id: null, site: site.id, slug:path, title:'', pageRole:'standard', layout:[] }
     : await getSitePage(site.id,path,lang,preview,slug,true)
-  if (!page || num(page.site) !== site.id || page.slug !== path ||
-      (page.pageRole === 'home') !== (path === 'home')) return null
+  if (!page || num(page.site) !== site.id || page.slug !== path || (page.pageRole === 'home') !== (path === 'home') ||
+      (!moduleList && (!!page.isHome !== (path === 'home') || (!preview && page._status !== 'published')))) return null
 
   const payload = await getPayload({config})
   const root = '/sites/' + slug
+  const currentPath = path === 'home' ? '' : '/' + encodeRouteSlug(path)
   const href = (relative: string) => root + relative + (lang === 'en' ? '?lang=en' : '')
   const home = href('')
   const enabledModules = expandModules(site)
@@ -85,7 +88,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   }
   if (!moduleList && lang === 'en' && !words(page.title)) return {
     lang, site:shell, page: { pageRole: page.pageRole, title: '', layout: [],
-      state:'missing-translation', back: { label:'查看中文版',href:root+(path==='home'?'':'/'+path) } },
+      state:'missing-translation', back: { label:'查看中文版',href:root+currentPath } },
   }
   const base = {
     overrideAccess:false, context:{publicSiteScope:site.id}, locale:lang,
@@ -126,11 +129,11 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   if (references.size || listPages) {
     const {docs} = await payload.find({...base,collection:'pages',
       where:{and:[permitted,...(listPages ? [] : [{id:{in:[...references]}}])]},
-      limit:0,pagination:false,sort:'id',select:{site:true,slug:true,isHome:true,title:true,_status:true}})
+      limit:0,pagination:false,sort:'id',select:{site:true,slug:true,isHome:true,pageRole:true,title:true,_status:true}})
     for (const doc of docs) {
       if (num(doc.site) !== site.id || doc._status !== 'published' || !words(doc.title) ||
-          !validPageSlug(doc.slug,!!doc.isHome) || !routeEnabled(site,doc.slug)) continue
-      targets.set(doc.id,{title:doc.title,href:href(doc.isHome?'':'/'+doc.slug)})
+          (doc.pageRole === 'home') !== !!doc.isHome || !pageRouteEnabled(site,doc.slug,!!doc.isHome)) continue
+      targets.set(doc.id,{title:doc.title,href:href(doc.isHome?'':'/'+encodeRouteSlug(doc.slug))})
     }
     lists.pages = [...targets].filter(([id]) => id !== page.id).map(([,item])=>item)
   }
@@ -209,7 +212,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     const moduleAlternate = moduleList && (!strictModule || await publishedBrand(alternateLanguage))
     if (moduleAlternate || (translated?.id === page.id && words(translated.title))) {
       alternate = {label:lang==='zh' ? 'English' : '中文',
-        href:root+(path==='home'?'':'/'+path)+(lang==='zh'?'?lang=en':'')}
+        href:root+currentPath+(lang==='zh'?'?lang=en':'')}
     }
   }
   return {lang,site:{...shell,logo:media.get(num(site.logo)),navigation:menu,alternate},

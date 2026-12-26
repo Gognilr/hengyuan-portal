@@ -1,4 +1,4 @@
-import { isDedicated, routeEnabled, validPageSlug } from '@/lib/site/routes'
+import { encodeRouteSlug, pageRouteEnabled } from '@/lib/site/routes'
 import {moduleEnabled,resolvePublicSite} from '@/access/publicSite'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
@@ -83,7 +83,6 @@ export async function GET(req: Request) {
     ])
 
     const root = '/sites/' + encodeURIComponent(siteSlug)
-    const segment = (value: string) => value.split('/').map(encodeURIComponent).join('/')
     const langSuffix = lang === 'en' ? '?lang=en' : ''
     const results = [
       ...productsRes.docs.filter((p:any)=>p.name?.trim()).map((p: any) => ({
@@ -112,14 +111,13 @@ export async function GET(req: Request) {
         href: `${root}/news/${encodeURIComponent(p.slug)}${langSuffix}`,
       })),
       ...pagesRes.docs
-        .filter((p: any) => p.title?.trim() && p.slug &&
-          (site.designVersion !== 'v1' || validPageSlug(p.slug,false)) && !p.isHome && p.slug !== 'home' && !isDedicated(p.slug) && routeEnabled(site,p.slug))
+        .filter((p: any) => p.title?.trim() && !p.isHome && pageRouteEnabled(site,p.slug,false))
         .map((p: any) => ({
           type: 'page',
           badge: lang === 'en' ? 'Page' : '专题页面',
           title: p.title,
-          subtitle: `${root}/${segment(p.slug)}`,
-          href: `${root}/${segment(p.slug)}${langSuffix}`,
+          subtitle: `${root}/${encodeRouteSlug(p.slug)}`,
+          href: `${root}/${encodeRouteSlug(p.slug)}${langSuffix}`,
         })),
     ]
 

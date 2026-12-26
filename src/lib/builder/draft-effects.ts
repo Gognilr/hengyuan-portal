@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
 import { record as entry } from '../design/text'
-import { validPageSlug, validSlug } from '../site/routes'
+import { encodeRouteSlug, readablePageSlug, validSlug } from '../site/routes'
 import { can } from '../../access/policy'
 import { documentById, fail, scoped, type Issue, type Language, type Obj } from './command-utils'
 
@@ -10,7 +10,7 @@ const positiveId = (v: unknown) => typeof v === 'number' && Number.isSafeInteger
 
 function pathOf(doc: Obj) {
   const home = doc.isHome === true
-  if (validPageSlug(doc.slug,home) && typeof doc.slug === 'string' && !/\s/u.test(doc.slug)) {
+  if (readablePageSlug(doc.slug,home)) {
     return home ? '/' : '/' + doc.slug
   }
 }
@@ -30,7 +30,8 @@ export function pathReferences(input: {
   nav: unknown
   pages: readonly {id?: unknown;site: unknown;layout?: unknown}[]
 }) {
-  const old = new Set(input.oldPaths.flatMap(path => [path, '/sites/' + input.siteSlug + (path === '/' ? '' : path)]))
+  const old = new Set(input.oldPaths.flatMap(path => [path,encodeRouteSlug(path)])
+    .flatMap(path => [path, '/sites/' + input.siteSlug + (path === '/' ? '' : path)]))
   let navigation = 0
   let hardLinks = 0
   let anchors = 0

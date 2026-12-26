@@ -1,7 +1,7 @@
 import type { PayloadRequest } from 'payload'
-import { validSlug } from '../site/routes'
+import { encodeRouteSlug, pageRouteEnabled, validOrdinarySlug, validSlug } from '../site/routes'
 import { resolveDesign } from '../design/resolve'
-import { appendEvent, getRevision } from './store'
+import { appendEvent, assertPagePathAvailable, BuilderStoreError, getRevision } from './store'
 import { needsTranslationReview } from './offline/assist-command'
 import { appearanceConflicts } from './operation-scope'
 import { checkReferences, pageIssues } from './draft'
@@ -85,6 +85,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
   if (first) requireGrant(req, siteId, 'page', 'publish')
   const site = await documentById(req, 'site', siteId, 'zh', scope !== 'page')
   const live = await documentById(req, 'site', siteId, 'zh', false)
+  if (live.siteStatus === 'paused') fail('PUBLISH_BLOCKED','/site/siteStatus','站点已暂停，请恢复访问后再发布')
   if (first ? site.siteStatus !== 'staging' || live._status === 'published' :
       live.siteStatus !== 'active' || live._status !== 'published') {
     fail('STALE', '/scope', '站点状态变化，请重新核对发布范围')
@@ -119,11 +120,32 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
     issues.push({ path: '/locales', code: 'LOCALE_SCOPE', message: '请确认全部生效语言', severity: 'error' })
   }
   const revisionSet: Record<string,number> = {}
+  let pageIndex = 0
   for (const target of obj) {
     requireGrant(req, siteId, target.kind, 'publish', target.id)
     if (target.kind === 'page') {
       const page = await documentById(req, 'page', target.id)
       if (String(page.site) !== siteId) fail('NOT_FOUND')
+      const path = '/pages/' + pageIndex++ + '/slug'
+      // Check shared addresses once per object, not once per language. The
+      // same review runs again inside the publication transaction.
+      if (pageRouteEnabled(site,page.slug,!!page.isHome)) {
+        if (!page.isHome && !validOrdinarySlug(page.slug)) {
+          const original = await documentById(req,'page',target.id,'zh',false)
+          if (String(original.site) !== siteId) fail('NOT_FOUND')
+          if (original._status !== 'published' || original.slug !== page.slug || original.isHome) {
+            issues.push({ path, code:'RESERVED_PATH', severity:'error',
+              message:'不能把普通页面发布到业务入口或旧格式地址，请修改页面路径' })
+          }
+        }
+        try {
+          await assertPagePathAvailable(req,+siteId,+target.id,page.slug,true)
+        } catch (error) {
+          if (!(error instanceof BuilderStoreError) || error.code !== 'PATH_TAKEN') throw error
+          issues.push({ path, code:'PATH_TAKEN', severity:'error',
+            message:'页面路径与本站其他页面、首页或跳转规则冲突，请核对新旧地址' })
+        }
+      }
     }
     const revision = await getRevision(req, target.kind, target.id)
     revisionSet[ref(target)] = revision
@@ -143,14 +165,16 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
     for (const [index, objectId] of [...pageIds].entries()) {
       const page = await documentById(req, 'page', objectId, locale)
       if (String(page.site) !== siteId) fail('NOT_FOUND')
-      if (scope === 'page' && locale === 'zh' && !page.isHome) visitorPath += '/' + page.slug
+      if (scope === 'page' && locale === 'zh' && !page.isHome && pageRouteEnabled(localized,page.slug,false)) {
+        visitorPath += '/' + encodeRouteSlug(page.slug)
+      }
       const languageIssues = first ? firstPageLanguageIssues(page, locale) : []
       const specific = new Set(languageIssues.map(i => i.path))
       // Keep layout and link blockers; replace only duplicate generic text errors.
       const local = [...pageIssues(page, localized).filter(i => !specific.has(i.path) ||
         (i.code !== 'FORMAT' && i.code !== 'MISSING_TRANSLATION')), ...languageIssues]
       try {
-        await checkReferences(req, siteId, page, !first)
+        await checkReferences(req, siteId, page, !first, localized)
       } catch (e) {
         if (!(e instanceof CommandError) || e.code !== 'INVALID_PLAN') throw e
         local.push(...e.issues)

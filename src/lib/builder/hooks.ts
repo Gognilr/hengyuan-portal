@@ -4,14 +4,29 @@ import { APIError } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
 import { can, hasPlatform } from '../../access/policy'
 import { isDirectoryAction } from '../../access/tenantAccess'
+import { checkSitePath, claimSitePath, guardSiteStatus } from './site-identity'
 import { moduleKeys } from '../site/context'
-import { isDedicated, validPageSlug, validSlug } from '../site/routes'
+import { decodeRoutePath, industryPagePath, readableAliasSlug, readablePageSlug, validOrdinarySlug, validSlug } from '../site/routes'
 import { relId } from '../trust/records'
-import { claimPath, claimRedirect, isBuilderTransaction, pageOwner, recordDelete, recordWrite, versionOfSite } from './store'
+import {
+  assertPagePathAvailable, BuilderStoreError, claimPath, claimRedirect, guardPageRemoval,
+  isBuilderTransaction, pageOwner, recordDelete, recordWrite, versionOfSite,
+} from './store'
 
 type Row = Record<string, any>
 function refuse(): never { throw new APIError('站点归属、引用或版本不符合当前授权。',403) }
 function invalid(): never { throw new APIError('请检查站点标识、页面路径及模块设置。',422) }
+
+async function routeWrite(req: PayloadRequest, operation: Promise<void>) {
+  try {
+    await operation
+  } catch (error) {
+    if (error instanceof BuilderStoreError && error.code === 'PATH_TAKEN' && !await isBuilderTransaction(req)) {
+      throw new APIError('该路径已被占用，或有跳转规则无法到达本站公开页面。请核对路径和跳转目标。',409)
+    }
+    throw error
+  }
+}
 
 async function checkRefs(req: PayloadRequest, siteId: number | undefined, input: Row) {
   const groups = new Map<string, Set<number>>()
@@ -70,12 +85,17 @@ export const guardSite: CollectionBeforeChangeHook = async ({ req, data, origina
       !(req.payloadAPI === 'local' && process.env.NODE_ENV !== 'production' &&
         (process.env.PORTAL_PROFILE === 'demo' || process.env.NODE_ENV === 'test'))) refuse()
   if (operation === 'update' && (site.designVersion ?? 'legacy') !== (originalDoc?.designVersion ?? 'legacy')) refuse()
+  if (operation === 'update') {
+    await guardSiteStatus(req, originalDoc.id, site._status === 'published')
+    if (site.slug !== originalDoc.slug) await checkSitePath(req, site.slug, originalDoc.id)
+  }
   if (site.designVersion === 'v1') {
     if (!await isBuilderTransaction(req)) refuse()
     if (!validSlug(site.slug) || site.themeVersion !== 1 || site.primaryLocale !== 'zh' ||
         moduleKeys.some(k => typeof site.enabledModules?.[k] !== 'boolean')) invalid()
     if (operation === 'create') {
       if (!hasPlatform(req.user, 'site.create') || site.siteStatus !== 'staging' || site._status === 'published') refuse()
+      await checkSitePath(req, site.slug)
       data.listed = false
       data.directoryGroup = null
     }
@@ -105,18 +125,32 @@ export const guardPage: CollectionBeforeChangeHook = async ({ req, data, origina
   const siteId = Number(relId(page.site))
   if (!siteId || (operation === 'update' && Number(relId(originalDoc?.site)) !== siteId)) refuse()
   const v = await versionOfSite(req,siteId)
+  const home = Boolean(page.isHome)
+  const changed = operation === 'create' || page.slug !== originalDoc?.slug || home !== Boolean(originalDoc?.isHome)
   if (v === 'v1') {
     if (!await isBuilderTransaction(req)) refuse()
-    if (!page.pageRole || (page.pageRole === 'home') !== Boolean(page.isHome) ||
-        !validPageSlug(page.slug, Boolean(page.isHome)) ||
+    if (!page.pageRole || (page.pageRole === 'home') !== home ||
+        !readablePageSlug(page.slug,home) ||
         (page.intakePlacement === 'contact' && page.pageRole !== 'contact')) invalid()
   } else if (v !== 'legacy') refuse()
+  const business = v === 'legacy' && industryPagePath(page.slug, page)
+  if (changed && (home ? page.slug !== 'home' : !business && !validOrdinarySlug(page.slug))) invalid()
+  if (operation === 'update' && !changed && v === 'legacy' && !business &&
+      industryPagePath(originalDoc.slug,originalDoc)) invalid()
+  if (operation === 'update' && changed && home !== Boolean(originalDoc.isHome || originalDoc.slug === 'home')) invalid()
+  if (changed || (page._status === 'published' && originalDoc?._status === 'draft')) {
+    await routeWrite(req,assertPagePathAvailable(req,siteId,originalDoc?.id ?? null,
+      home ? 'home' : page.slug,page._status === 'published',business ? page : undefined))
+  }
   await validateIndustryPage(req,page,originalDoc)
   await checkRefs(req,siteId,v==='v1'?page:data)
   return data
 }
 
-export const indexSite: CollectionAfterChangeHook = async ({ req, doc, operation }) => {
+export const indexSite: CollectionAfterChangeHook = async ({ req, doc, operation, previousDoc }) => {
+  if (validSlug(doc.slug) && (operation === 'create' || doc.slug !== previousDoc?.slug || doc._status === 'published')) {
+    await claimSitePath(req, doc.id, doc.slug)
+  }
   await recordWrite(req,'site',doc.id,operation === 'create',doc.designVersion === 'v1')
   return doc
 }
@@ -124,9 +158,9 @@ export const indexPage: CollectionAfterChangeHook = async ({ req, doc, operation
   const page = { ...previousDoc, ...data, ...doc }
   const site = Number(relId(page.site))
   const version = await versionOfSite(req,site)
-  if (version === 'v1' || operation === 'create' ||
+  if (operation === 'create' || (page._status === 'published' && (version === 'v1' || previousDoc?._status === 'draft')) ||
       page.slug !== previousDoc?.slug || Boolean(page.isHome) !== Boolean(previousDoc?.isHome)) {
-    if (page.slug || page.isHome) await claimPath(req,site,doc.id,page.isHome ? 'home' : page.slug)
+    if (page.slug || page.isHome) await routeWrite(req,claimPath(req,site,doc.id,page.isHome ? 'home' : page.slug))
   }
   if (page.featureKind === 'journalIssue' || previousDoc?.featureKind === 'journalIssue') {
     await claimIssue(req,site,doc.id,page)
@@ -140,6 +174,7 @@ export const indexPage: CollectionAfterChangeHook = async ({ req, doc, operation
 export const guardRemoval = (kind: 'site' | 'page'): CollectionBeforeDeleteHook => async ({req,id}) => {
   const siteId = kind === 'site' ? id : await pageOwner(req,id)
   if (await versionOfSite(req,siteId) !== 'legacy') refuse()
+  if (kind === 'page') await routeWrite(req,guardPageRemoval(req,siteId,id))
 }
 
 export const removeIndex = (kind: 'site' | 'page'): CollectionAfterDeleteHook => async ({ req, doc, id }) => {
@@ -150,21 +185,19 @@ export const removeIndex = (kind: 'site' | 'page'): CollectionAfterDeleteHook =>
 export const indexRedirect: CollectionAfterChangeHook = async ({req,doc,previousDoc}) => {
   const siteId = Number(relId(doc.site))
   if (!siteId || (previousDoc?.site != null && Number(relId(previousDoc.site)) !== siteId)) refuse()
+  const previousFrom = previousDoc?.active ? previousDoc.from : undefined
   if (!doc.active) {
-    await claimRedirect(req,siteId,doc.id)
+    await routeWrite(req,claimRedirect(req,siteId,doc.id,undefined,previousFrom))
     return doc
   }
   if (previousDoc?.active && previousDoc.from === doc.from && previousDoc.to === doc.to) return doc
-  // Older external redirects remain readable but new rules stay on this site.
-  if (typeof doc.from !== 'string' || !doc.from.startsWith('/') || !validPageSlug(doc.from.slice(1),false) ||
-      typeof doc.to !== 'string' || !doc.to.startsWith('/')) invalid()
-  const target = doc.to.slice(1)
-  if (target && !validPageSlug(target,false) &&
-      !(isDedicated(target) && target.split('/').every(validSlug))) invalid()
-  await claimRedirect(req,siteId,doc.id,{from:doc.from,to:doc.to})
+  if (typeof doc.from !== 'string' || !doc.from.startsWith('/') ||
+      !(previousFrom === doc.from ? readableAliasSlug(doc.from.slice(1)) : validOrdinarySlug(doc.from.slice(1))) ||
+      typeof doc.to !== 'string' || !decodeRoutePath(doc.to)) invalid()
+  await routeWrite(req,claimRedirect(req,siteId,doc.id,{from:doc.from,to:doc.to},previousFrom))
   return doc
 }
 export const removeRedirect: CollectionAfterDeleteHook = async ({req,doc,id}) => {
-  await claimRedirect(req,Number(relId(doc.site)),id)
+  await routeWrite(req,claimRedirect(req,Number(relId(doc.site)),id,undefined,doc.active ? doc.from : undefined))
   return doc
 }

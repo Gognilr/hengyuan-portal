@@ -3,7 +3,8 @@ import { directoryVisible, sameDirectory } from './builder/legacy'
 import { englishDirectory } from './site/directory-language'
 import { completeModuleLocale } from './site/module-locale'
 import { expandModules } from './site/context'
-import { isDedicated, routeEnabled, validPageSlug } from './site/routes'
+import { decodeRoutePath, encodeRouteSlug, isDedicated, readableAliasSlug, routeCollisionKey, routeEnabled } from './site/routes'
+import { publishedRouteKeys, reachableRedirectTarget } from './site/redirect-target'
 import { liveSite, moduleEnabled } from '../access/publicSite'
 import { headers } from 'next/headers'
 import { permitsPreview } from '../access/preview'
@@ -64,6 +65,7 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
   const where: any = { slug: { equals: slug } }
   if (!preview) {
     where._status = { equals: 'published' }
+    where.siteStatus = { equals: 'active' }
   }
   const res = await payload.find({
     collection: 'sites',
@@ -76,12 +78,26 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
   })
   const site=res.docs[0]
   if(preview && (!site || !permitsPreview(payload.secret,user,preview,{site:slug,page,lang:locale},site.id)))return null
-  if (!site || (site.designVersion === 'v1' && locale === 'en' && !moduleEnabled(site,'bilingual'))) return null
+  if (!site || site.slug !== slug || (!preview && (site._status !== 'published' || site.siteStatus !== 'active')) ||
+      (site.designVersion === 'v1' && locale === 'en' && !moduleEnabled(site,'bilingual'))) return null
   const enabledModules = expandModules(site)
   // Do not carry a stale module link onto a public route.
   function links(items: any[]): any[] {
-    return items.filter(n => typeof n?.href === 'string' &&
-      routeEnabled(site,n.href.split(/[?#]/)[0].replace(/^\//,'')))
+    return items.filter(n => {
+      if (typeof n?.href !== 'string') return false
+      // V1 page relations are projected from the current published page ID,
+      // so a previous slug stored in href cannot hide a newly renamed page.
+      if (site.designVersion === 'v1' && n.targetKind === 'page' && n.pageId) return true
+      const raw = n.href.split(/[?#]/)[0]
+      if (/^https?:\/\//i.test(raw)) return true
+      const path = decodeRoutePath(raw.startsWith('/') ? raw : '/' + raw)
+      if (path == null) return false
+      if (path.startsWith('/sites/')) {
+        const [, , target, ...parts] = path.split('/')
+        return target !== site.slug || routeEnabled(site,parts.join('/'))
+      }
+      return routeEnabled(site,path.slice(1))
+    })
       .map(n => ({...n, ...(Array.isArray(n.children) ? { children: links(n.children) } : {})}))
   }
   let logo: unknown = site.logo
@@ -144,44 +160,62 @@ export const getSitePage = cache(async function getSitePage(
   return (page as any) || null
 })
 
-export async function getSiteRedirect(siteId: string | number, fromPath: string, site?: any) {
+export async function getSiteRedirect(siteId: string | number, fromPath: string, site?: any, locale: LocaleCode = 'zh') {
+  const source = fromPath.startsWith('/') ? fromPath.slice(1) : fromPath
+  if (!readableAliasSlug(source) || (site && String(site.id) !== String(siteId))) return null
   const payload = await getPayload({ config })
-  let current = fromPath.startsWith('/') ? fromPath : '/' + fromPath
+  const { docs } = await payload.find({
+    collection:'redirects', depth:0, pagination:false, limit:0, overrideAccess:false,
+    context:{ publicSiteScope:siteId }, select:{from:true,to:true,statusCode:true,site:true},
+    where:{and:[{site:{equals:siteId}},{active:{equals:true}}]},
+  })
+  if (!docs.length) return null
+  // Match by original spelling only. The folded key detects ambiguity, never
+  // chooses a different historical page or alias when no exact match exists.
+  const aliases = new Map<string,typeof docs>()
+  for (const row of docs) {
+    if (String(row.site) !== String(siteId) || typeof row.from !== 'string') continue
+    const key = routeCollisionKey(row.from)
+    if (!key) continue
+    const group = aliases.get(key) ?? []
+    group.push(row)
+    aliases.set(key,group)
+  }
+  let current = '/' + source
+  if (!aliases.has(routeCollisionKey(current))) return null
+  const pages = await publishedRouteKeys(payload,siteId,locale)
   const visited = new Set<string>()
-  let result: { to: string; statusCode: '301' | '302' } | null = null
   let temporary = false
+  let fragment = ''
   for (let depth = 0; depth < 12; depth++) {
-    if (visited.has(current)) return null
-    visited.add(current)
-    if (current === '/' || isDedicated(current.slice(1))) return result
-    const {docs} = await payload.find({
-      collection: 'redirects', depth: 0, limit: 2, overrideAccess: false,
-      context: { publicSiteScope:siteId },
-      where: { and: [
-        { site:{ equals:siteId } }, { from:{ equals:current } }, { active:{ equals:true } },
-      ] },
-    })
-    if (!docs.length) return result
-    if (docs.length !== 1 || String(docs[0].site) !== String(siteId)) return null
-    const {to, statusCode} = docs[0]
-    if (!to || /[\\\s\u0000-\u001f\u007f]/.test(to) || to.startsWith('//')) return null
-    // Once any hop was temporary, the resolved redirect remains temporary.
+    const key = routeCollisionKey(current)
+    if (!key || visited.has(key)) return null
+    visited.add(key)
+    const matches = aliases.get(key)
+    if (!matches || current === '/' || isDedicated(current.slice(1))) {
+      if (!depth || !await reachableRedirectTarget(payload,siteId,current,locale,undefined,pages)) return null
+      return { to:encodeRouteSlug(current) + fragment, statusCode:temporary ? '302' as const : '301' as const }
+    }
+    if (depth === 11 || pages.has(key) || !readableAliasSlug(current.slice(1)) ||
+        matches.length !== 1 || decodeRoutePath(matches[0].from) !== current) return null
+    const {to,statusCode} = matches[0]
+    if (!to || /[\\\u0000-\u001f\u007f]/.test(to) || to.startsWith('//')) return null
     temporary = temporary || statusCode === '302'
-    result = {to,statusCode:temporary?'302':'301'}
     if (/^https?:\/\//i.test(to)) {
       // Historical explicit web links only. Never forward a preview signature.
-      if (site?.designVersion === 'v1') return null
+      if (!site || (site.designVersion != null && site.designVersion !== 'legacy') || /\s/.test(to)) return null
       try {
         const url = new URL(to)
         if (url.username || url.password || url.searchParams.has('preview')) return null
-        return result
+        return { to:url.href, statusCode:temporary ? '302' as const : '301' as const }
       } catch { return null }
     }
-    const path = to.split(/[?#]/)[0].replace(/^\//,'')
-    if (to.includes('?') || to.startsWith('#') || /(?:^|\/)\.{1,2}(?:\/|$)|%(?:2e|2f|5c|00|0a|0d)/i.test(path) ||
-        /^(?:sites|api|admin)(?:\/|$)/.test(path) || !routeEnabled(site,path)) return null
-    if (site?.designVersion === 'v1' && path && !isDedicated(path) && !validPageSlug(path,false)) return null
-    current = '/' + path
+    const [path,hash,...rest] = to.split('#')
+    if (!path || to.includes('?') || rest.length || (hash && !/^[\w-]+$/.test(hash))) return null
+    const decoded = decodeRoutePath(path.startsWith('/') ? path : '/' + path)
+    if (!decoded || !routeEnabled(site,decoded.slice(1))) return null
+    current = decoded
+    fragment = hash ? '#' + hash : ''
   }
   return null
 }

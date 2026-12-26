@@ -16,7 +16,8 @@ export function studioSites(user: unknown) {
 
 export function studioPlatform(user: unknown) {
   return {
-    create: hasPlatform(user, 'site.create'), directory: hasPlatform(user, 'directory'),
+    create: hasPlatform(user, 'site.create'), lifecycle: hasPlatform(user, 'site.lifecycle'),
+    directory: hasPlatform(user, 'directory'),
     assistant: hasPlatform(user, 'assistant'),
   }
 }

@@ -1,6 +1,7 @@
-import type { BuilderTransport, DirectorySite, HistoryVersion, Locale, PageSnapshot, PageSummary, ReadPage, Role, SiteContext } from './contracts'
+import type { BuilderTransport, DirectorySite, Enterprise, HistoryVersion, LifecycleData, Locale, ManagedSite, PageSnapshot, PageSummary, ReadPage, Role, SiteContext } from './contracts'
 import { moduleNames, themeNames } from './contracts'
-import { accessLost, api, isObject, isRevision, makeTransport, numericId, validSegment, validSlug } from './transport'
+import { accessLost, api, isObject, isRevision, makeTransport, numericId, validSegment } from './transport'
+import { readablePageSlug, readableSegment } from '../../../lib/site/routes'
 import { openPublicationJournal, type PublicationJournal } from './publication-journal'
 import type { Appearance, NavItem } from './SiteSettings'
 import { pairLanguages, siteTranslation, type SiteLanguages, type SiteTranslation } from './site-translation'
@@ -26,7 +27,7 @@ async function get(request: BuilderTransport, path: string, signal: AbortSignal)
 }
 
 function isSite(s: unknown): s is SiteContext {
-  if (!isObject(s) || !numericId(s.id) || !text(s.name) || !text(s.slug) || !validSegment(s.slug) ||
+  if (!isObject(s) || !numericId(s.id) || !text(s.name) || !readableSegment(s.slug) ||
       !isRevision(s.revision) || !text(s.permissionLabel) || !text(s.updatedAt) ||
       !oneOf(s.state, 'staging', 'active', 'paused') || !text(s.theme) || !Object.hasOwn(themeNames, s.theme) ||
       !Array.isArray(s.modules) || !s.modules.every(m => text(m) && Object.hasOwn(moduleNames, m)) ||
@@ -42,7 +43,7 @@ function isSite(s: unknown): s is SiteContext {
     .every(key => typeof grants[key] === 'boolean')
 }
 
-export async function bootstrap({ actorId, role }: Identity, signal: AbortSignal, prior?: PublicationJournal) {
+async function studioAccess({ actorId, role }: Identity, signal: AbortSignal) {
   if (!numericId(actorId) || !builderRole(role)) return unauthorized()
   const body = await get(makeTransport(), '/sites', signal)
   if (body.actorId !== actorId || body.role !== role || !text(body.sessionScope) ||
@@ -53,18 +54,51 @@ export async function bootstrap({ actorId, role }: Identity, signal: AbortSignal
       typeof platform.assistant !== 'boolean' || !Array.isArray(directorySites) ||
       (!platform.directory && directorySites.length) ||
       !directorySites.every((site): site is DirectorySite => isObject(site) && numericId(site.id) &&
-        text(site.name) && text(site.slug) && validSegment(site.slug) && site.published === true &&
+        text(site.name) && readableSegment(site.slug) && site.published === true &&
         typeof site.listed === 'boolean') || !uniqueIds(directorySites)) return malformed()
-  let publications = prior
-  if (!publications?.reconnect(actorId, role, body.sessionScope, sites)) {
-    publications?.close(true)
-    publications = await openPublicationJournal(actorId, role, body.sessionScope, sites, signal)
-  }
+  let management: LifecycleData | undefined
+  const { enterprises, managedSites } = body
+  if (platform.lifecycle === true) {
+    if (!Array.isArray(enterprises) || !enterprises.every((row): row is Enterprise =>
+      isObject(row) && numericId(row.id) && text(row.name) && !!row.name.trim()) || !uniqueIds(enterprises)) return malformed()
+    const ids = new Set(enterprises.map(row => row.id))
+    if (!Array.isArray(managedSites) || !managedSites.every((row): row is ManagedSite =>
+      isObject(row) && numericId(row.id) && text(row.name) && text(row.slug) &&
+      (row.enterpriseId === null || numericId(row.enterpriseId) && ids.has(row.enterpriseId)) &&
+      isRevision(row.revision) && oneOf(row.state, 'staging', 'active', 'paused')) || !uniqueIds(managedSites)) return malformed()
+    management = { enterprises, managedSites }
+  } else if (platform.lifecycle !== false && platform.lifecycle !== undefined ||
+    enterprises !== undefined || managedSites !== undefined) return malformed()
   return {
-    sites, role, publications, directorySites,
-    platform: { create: platform.create, directory: platform.directory, assistant: platform.assistant },
+    sites, role, management, directorySites, sessionScope: body.sessionScope,
+    platform: { create: platform.create, directory: platform.directory, assistant: platform.assistant, lifecycle: platform.lifecycle === true },
     account: text(body.account) && body.account.trim() ? body.account : '账号 ' + actorId,
     request: makeTransport({ actorId, role, sessionScope: body.sessionScope }),
+  }
+}
+
+export async function bootstrap(identity: Identity, signal: AbortSignal, prior?: PublicationJournal) {
+  const { sessionScope, ...access } = await studioAccess(identity, signal)
+  let publications = prior
+  if (!publications?.reconnect(identity.actorId, access.role, sessionScope, access.sites)) {
+    publications?.close(true)
+    publications = await openPublicationJournal(identity.actorId, access.role, sessionScope, access.sites, signal)
+  }
+  return { ...access, publications }
+}
+
+// A lost response may hide a successful founder grant. Never replay a write
+// through the old binding or carry the previous permissions into the editor.
+export function resumeCreation(identity: Identity): BuilderTransport {
+  return async (command, signal) => {
+    try {
+      const access = await studioAccess(identity, signal)
+      if (!access.platform.create) return { status: 403, body: null }
+      return access.request(command, signal)
+    } catch (error) {
+      if (error instanceof AccessChanged) return { status: 403, body: null }
+      throw error
+    }
   }
 }
 
@@ -143,7 +177,7 @@ function isSnapshot(value: unknown): value is PageSnapshot {
       typeof value.editableLayout !== 'boolean' ||
       !(value.englishReviewRequired == null || typeof value.englishReviewRequired === 'boolean')) return false
   const { title, slug, leadMode, layout } = value.fields
-  if (!text(title) || !text(slug) || !validSlug(slug) || !oneOf(leadMode, 'auto','none','story','finder','split','gallery') ||
+  if (!text(title) || !readablePageSlug(slug, slug === 'home') || !oneOf(leadMode, 'auto','none','story','finder','split','gallery') ||
       !Array.isArray(layout) || layout.length > 24 || (!value.editableLayout && layout.length)) return false
   const keys = new Set<string>()
   for (const b of layout) {

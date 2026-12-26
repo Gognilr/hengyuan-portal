@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
-import { validPageSlug, validSlug } from '../site/routes'
+import { readableAliasSlug, readablePageSlug, validOrdinarySlug, validSlug } from '../site/routes'
 import { canReadPage } from '../site/context'
 import { documentById, fail, fields, id, needsBilingualGuard, positive, record, requireGrant, scoped, type Obj } from './command-utils'
 import { appendEvent, expectRevision, getRevision } from './store'
@@ -12,12 +12,11 @@ import type { Mutation } from './request'
 // Industry entry points also have a page row. Do not treat a role label alone
 // as permission to replace or take down an application, tour or journal.
 export function ordinaryPath(slug: unknown): slug is string {
-  return typeof slug === 'string' && !/\s/u.test(slug) && validPageSlug(slug,false) &&
-    !/^(journal|applications|research|procurement|tour|members)(\/|$)/.test(slug)
+  return validOrdinarySlug(slug)
 }
 function ordinary(doc: Obj, siteId: string) {
   if (String(doc.site) !== siteId) fail('NOT_FOUND')
-  if (doc.pageRole !== 'standard' || doc.isHome || doc.featureKind != null || !ordinaryPath(doc.slug) ||
+  if (doc.pageRole !== 'standard' || doc.isHome || doc.featureKind != null || !readableAliasSlug(doc.slug) ||
       doc.intakePlacement !== 'none' || (Array.isArray(doc.tourStops) && doc.tourStops.length)) {
     fail('SCOPE_VIOLATION','/scope','这里只处理没有业务入口的普通页面')
   }
@@ -97,7 +96,7 @@ export function hasPageReference(value:unknown, pageId:string, slug:string, site
     if (/[\\\x00-\x1f\x7f]/.test(raw) || (/^[a-z][a-z\d+.-]*:/i.test(raw) && !/^https?:\/\//i.test(raw))) return uncertain()
     // A navigation/redirect row may be used from many different pages.
     // A bare relative path is not safely resolvable without one known base.
-    if (!/^(\/|https?:\/\/)/i.test(raw) && (sourceSlug == null || !validPageSlug(sourceSlug,sourceSlug==='home'))) return uncertain()
+    if (!/^(\/|https?:\/\/)/i.test(raw) && (sourceSlug == null || !readablePageSlug(sourceSlug,sourceSlug==='home'))) return uncertain()
     const root = '/sites/' + siteSlug + '/'
     const from = root + (sourceSlug && sourceSlug !== 'home' ? sourceSlug : '')
     try {

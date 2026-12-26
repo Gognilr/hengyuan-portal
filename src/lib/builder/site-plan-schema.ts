@@ -1,4 +1,5 @@
 import { PlanFormatError, pointer } from './site-plan-input'
+import { validSlug } from '../site/routes'
 
 // Mirrors docs/v2/plan/data/site-plan.schema.json v1.0 only. No coercion, trimming,
 // defaults, undocumented legacy block conversion, or mutation of the decoded input.
@@ -67,7 +68,7 @@ function text(max: number): Rule<string> {
 }
 
 const key: Rule<string> = (value, path) => {
-  if (typeof value !== 'string' || value.length > 48 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)) {
+  if (!validSlug(value)) {
     throw new PlanFormatError(path, '仅限小写英文、数字和单个连接短横线，不超过 48 个字符')
   }
   return value

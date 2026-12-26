@@ -16,6 +16,11 @@ export type BuilderRequest = {
 export type BuilderReply = { status: number; body: unknown }
 export type BuilderTransport = (command: BuilderRequest, signal: AbortSignal) => Promise<BuilderReply>
 export type Issue = { path: string; message: string; code: string; severity: 'error' | 'warning' }
+export type Enterprise = { id: string; name: string }
+export type ManagedSite = Pick<SiteRow, 'id' | 'name' | 'slug' | 'state'> & {
+  enterpriseId: string | null; revision: number
+}
+export type LifecycleData = { enterprises: Enterprise[]; managedSites: ManagedSite[] }
 
 // Login generation, not the cookie, user ID or bearer token. Change this on every
 // identity/access change. No client role or site claims are sent on the wire.
@@ -26,7 +31,8 @@ export type Session = {
   requestNamespace?: string
   account: string
   role: Role
-  platform?: { create: boolean; directory: boolean; assistant: boolean }
+  platform?: { create: boolean; directory: boolean; assistant: boolean; lifecycle?: boolean }
+  management?: LifecycleData
   onAccessLost: () => void
 }
 export type BuilderAccess = {
@@ -145,11 +151,12 @@ export type ReadPage = (target: {
 }, signal: AbortSignal) => Promise<PageSnapshot | 'denied'>
 export type PlanRenderer = (input: { plan: SitePlanV1; theme: Theme; pageKey: string }) => ReactNode
 export type BlockRenderer = (input: { block: EditableBlock; theme: Theme }) => ReactNode
-export type CreationReceipt = { siteId: string; revision: number; pageIds: Record<string, string> }
+export type CreationReceipt = { siteId: string; enterpriseId?: string; eventId?: string; revision: number; pageIds: Record<string, string> }
 export type PageTarget = { kind: 'page' | 'site'; id: string }
 export type PublishScope = 'first' | 'page' | 'appearance'
 export type SelectedTarget = PageTarget & {
   name: string
+  slug?: string
   siteId: string
   revision: number
   changes: string[]

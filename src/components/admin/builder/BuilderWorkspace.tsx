@@ -6,6 +6,7 @@ import { MotionStage } from '../../blocks/motion/MotionStage'
 import { BlockPreview, SitePlanPreview } from '../../site/preview'
 import '../../site/portal.css'
 import { BuilderDashboard } from './BuilderDashboard'
+import { LifecycleCenter } from './LifecycleCenter'
 import { CreateSiteWizard } from './CreateSiteWizard'
 import { AssistantPolicy } from './AssistantViews'
 import { OfflineAssistant } from './OfflineAssistant'
@@ -21,13 +22,13 @@ import {
   type PageSummary, type PublishScope, type SelectedTarget, type SiteContext,
 } from './contracts'
 import type { SiteLanguages } from './site-translation'
-import { AccessChanged, bootstrap, readHistory, readSite, readSiteLanguages, readSnapshot, type HistoryTarget, type Identity, type SiteBook } from './reader'
+import { AccessChanged, bootstrap, readHistory, readSite, readSiteLanguages, readSnapshot, resumeCreation, type HistoryTarget, type Identity, type SiteBook } from './reader'
 import { defaultIntent, planFor, type Intent } from './starter'
 import { requestKey } from './transport'
 import { Dialog, Notice, Viewport, type IssueDestination } from './ui'
 import s from './studio.module.css'
 
-export type BuilderWorkspaceProps = Identity & { assistEnabled?: boolean }
+export type BuilderWorkspaceProps = Identity & { assistEnabled?: boolean; startCreate?: boolean }
 type Route =
   | { kind: 'edit'; focusPath?: string }
   | { kind: 'assist'; blockKey?: string }
@@ -40,7 +41,8 @@ type Scene =
   | { kind: 'loading' | 'denied' }
   | { kind: 'failed'; retry: () => void }
   | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[]; directorySites: DirectorySite[] }
-  | { kind: 'wizard'; access: BuilderAccess; seed?: Intent }
+  | { kind: 'wizard'; access: BuilderAccess; seed?: Intent; enterpriseId?: string }
+  | { kind: 'lifecycle'; access: BuilderAccess }
   | { kind: 'example'; access: BuilderAccess }
   | { kind: 'generate'; access: BuilderAccess; mode: Purpose }
   | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
@@ -50,10 +52,10 @@ type Scene =
  * transport is built here, and the session binding never goes into a URL,
  * component key, data attribute, persistent storage or error message. */
 export function BuilderWorkspace(props: BuilderWorkspaceProps) {
-  return <Workspace key={JSON.stringify([props.actorId, props.role, props.assistEnabled])} {...props} />
+  return <Workspace key={JSON.stringify([props.actorId, props.role, props.assistEnabled, props.startCreate])} {...props} />
 }
 
-function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspaceProps) {
+function Workspace({ actorId, role, assistEnabled = false, startCreate = false }: BuilderWorkspaceProps) {
   const [reversible, setReversible] = useState<UndoRecord>()
   const [screen, setScreen] = useState<Scene>({ kind: 'loading' })
   const root = useRef<HTMLDivElement>(null)
@@ -77,7 +79,7 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
     setReversible(undefined)
     setScreen({ kind: 'denied' })
   }, [])
-  const home = useCallback(async function refresh(created?: CreationReceipt) {
+  const home = useCallback(async function refresh(created?: CreationReceipt | 'lifecycle' | 'wizard') {
     const signal = load()
     activeScope.current = undefined
     setReversible(undefined)
@@ -93,12 +95,14 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
       const access: BuilderAccess = {
         request: start.request,
         session: {
-          role: start.role, account: start.account, scopeKey, platform: start.platform,
+          role: start.role, account: start.account, scopeKey, platform: start.platform, management: start.management,
           requestNamespace: actorId, publications: start.publications,
           onAccessLost: () => { if (activeScope.current === scopeKey) deny() },
         },
       }
-      if (created) {
+      if (created === 'lifecycle' && start.platform.lifecycle) return setScreen({ kind: 'lifecycle', access })
+      if (created === 'wizard' && start.platform.create) return setScreen({ kind: 'wizard', access })
+      if (typeof created === 'object') {
         // Founding a site changes the actor's grants inside the transaction.
         // Enter its editor only through a fresh, server-issued session scope.
         if (!start.sites.some(site => site.id === created.siteId && site.permissions.edit)) return deny()
@@ -124,7 +128,7 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
     document.addEventListener('click', onLogout, true)
     document.addEventListener('submit', onLogout, true)
     window.addEventListener('pageshow', onRestore)
-    void home()
+    void home(startCreate ? 'wizard' : undefined)
     return () => {
       document.removeEventListener('click', onLogout, true)
       document.removeEventListener('submit', onLogout, true)
@@ -132,7 +136,7 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
       generation.current?.abort(); activeScope.current = undefined
       journal.current?.close(); journal.current = undefined
     }
-  }, [home, deny])
+  }, [home, deny, startCreate])
   useLayoutEffect(() => {
     if (screen.kind === 'loading') return
     // On first disclosure, retain focus on its trigger. On subsequent route
@@ -217,7 +221,11 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
       renderBlock: (input: Parameters<typeof BlockPreview>[0]) => <BlockPreview {...input} />,
       created: (result: CreationReceipt) => void home(result),
     }
+    if (screen.kind === 'lifecycle') return <LifecycleCenter {...access} onBack={dashboard}
+      onRefresh={() => void home('lifecycle')}
+      onCreate={create ? enterpriseId => setScreen({ kind: 'wizard', access, enterpriseId }) : undefined} />
     if (screen.kind === 'dashboard') return <BuilderDashboard session={access.session} state="ready" sites={screen.sites}
+      onManage={access.session.platform?.lifecycle ? () => setScreen({ kind: 'lifecycle', access }) : undefined}
       directorySites={screen.directorySites} directoryRequest={access.session.platform?.directory ? access.request : undefined}
       tools={access.session.platform?.assistant && <AssistantPolicy enabled={assistEnabled} />}
       receipts={<PublicationInbox {...access} sites={screen.sites} refresh={dashboard}
@@ -242,6 +250,7 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
       </Dialog></div>
     }
     if (screen.kind === 'wizard') return <CreateSiteWizard {...access} seed={screen.seed} onExit={dashboard}
+      enterpriseId={screen.enterpriseId} resumeRequest={resumeCreation({ actorId, role })}
       onStart={assistEnabled && create ? {
         assistant: () => createAssist('create'), reference: () => createAssist('reference'),
       } : undefined} onCreated={assist.created} renderPlan={assist.renderPlan} />
@@ -289,7 +298,7 @@ function Workspace({ actorId, role, assistEnabled = false }: BuilderWorkspacePro
       })
       for (const page of selected) targets.push({
         kind: 'page', id: page.id, siteId: site.id, revision: page.revision,
-        name: page.title || '/' + page.slug,
+        name: page.title || '/' + page.slug, slug: page.slug,
         changes: ['/' + page.slug, page.draft ? '当前草稿' : '当前版本', page.inNavigation ? '已加入导航' : '未加入导航'],
       })
       function describeIssue(issue: Issue): IssueDestination {

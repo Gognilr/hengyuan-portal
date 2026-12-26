@@ -147,6 +147,11 @@ export async function PlatformDashboard(props: DashboardProps) {
   const certificates = certsRes?.docs ?? []
   const inquiries = pending.latest
   const canReadLeads = pending.total != null
+  const openWizard = canCreateSite && props.searchParams?.newSite === '1'
+  const workspace = builderAccess?.kind === 'ready' && (
+    <BuilderWorkspace actorId={builderAccess.actorId} role={builderAccess.role}
+      startCreate={openWizard} assistEnabled={process.env.PORTAL_OFFLINE_ASSIST === '1'} />
+  )
 
   const now = Date.now()
   const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000
@@ -184,9 +189,9 @@ export async function PlatformDashboard(props: DashboardProps) {
         </div>
 
         <div className="hy-dash-actions">
-          {canCreateSite && (
-            <a href="/admin/collections/sites/create" className="hy-btn hy-btn-primary">
-              + 新建公司官网
+          {canCreateSite && (workspace || process.env.PORTAL_BUILDER_V1 !== '1') && (
+            <a href={workspace ? '/admin?newSite=1#website-studio' : '/admin/collections/sites/create'} className="hy-btn hy-btn-primary">
+              {workspace && !sites.length ? '创建第一个网站' : '新建网站'}
             </a>
           )}
           {sites.some(site => can(user, 'edit', site.id, 'pages')) && <a href="/admin/collections/pages/create" className="hy-btn hy-btn-outline">
@@ -201,11 +206,13 @@ export async function PlatformDashboard(props: DashboardProps) {
         </div>
       </div>
 
+      {workspace && (openWizard || canCreateSite && !sites.length) &&
+        <div id="website-studio">{workspace}</div>}
       <AccountAccess />
       {builderAccess?.kind === 'unassigned' && <NoStudioSite />}
-      {builderAccess?.kind === 'ready' && <BuilderEntry key={builderAccess.actorId + ':' + builderAccess.role}>
-        <BuilderWorkspace actorId={builderAccess.actorId} role={builderAccess.role}
-          assistEnabled={process.env.PORTAL_OFFLINE_ASSIST === '1'} />
+      {builderAccess?.kind === 'ready' && !openWizard && (!canCreateSite || sites.length > 0) &&
+        <BuilderEntry key={builderAccess.actorId + ':' + builderAccess.role}>
+        {workspace}
       </BuilderEntry>}
 
       {sites.length > 0 && <div className="hy-kpi-grid">

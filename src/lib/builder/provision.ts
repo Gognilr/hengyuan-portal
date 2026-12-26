@@ -3,12 +3,13 @@ import { hasPlatform } from '../../access/policy'
 import { bindFounder } from '../../access/accounts'
 import { parseSitePlan } from './site-plan-contract'
 import { compileSite, compilePage, compileLayout, compileNavigation } from './compile'
-import { CommandError, fail, positive, record, save, scoped, type Obj } from './command-utils'
+import { CommandError, documentById, fail, positive, record, requireGrant, save, scoped, type Obj } from './command-utils'
 import { appendEvent, getRevision } from './store'
 import { editorialImage } from './editorial-image'
+import { assignNewSite, creationOwner } from './site-lifecycle'
 
 export async function preflight(req: PayloadRequest, input: unknown, siteId?: string) {
-  const raw = record(input)
+  const raw = { ...record(input) }
   const site = record(raw.site)
   if (!Object.hasOwn(site, 'shortName') && typeof site.name === 'string') {
     raw.site = { ...site, shortName: Array.from(site.name).slice(0, 32).join('') }
@@ -40,20 +41,18 @@ export async function preflight(req: PayloadRequest, input: unknown, siteId?: st
 }
 
 /** Caller owns the transaction. Never fall back to a series of standalone writes. */
-export async function provision(req: PayloadRequest, requestId: string, input: unknown) {
+export async function provision(req: PayloadRequest, requestId: string, input: unknown, ownership: Obj = {}) {
   if (!req.user || !hasPlatform(req.user, 'site.create')) fail('DENIED')
   const { plan, media } = await preflight(req, input)
-  // The path namespace is global. A creator needs only the collision result.
-  const existing = await req.payload.db.findOne({
-    req, collection: 'sites', where: { slug: { equals: plan.site.slug } }, select: { id: true },
-  })
-  if (existing) fail('PATH_TAKEN', '/site/slug', '站点路径已占用')
+  const owner = await creationOwner(req, ownership, plan.site.name)
+  // guardSite checks the global slug in this transaction, before the insert.
   const { id: created } = await req.payload.create({
     ...scoped(req), locale: 'zh', collection: 'sites', draft: true,
     data: compileSite(plan),
   })
   const siteId = String(positive(created))
   await bindFounder(req, created)
+  const enterpriseId = await assignNewSite(req, siteId, owner)
   const ids = new Map<string, number>()
   for (const page of plan.pages) {
     const doc = await req.payload.create({
@@ -70,10 +69,27 @@ export async function provision(req: PayloadRequest, requestId: string, input: u
     await save(req, 'site', siteId, 1, { navigation: compileNavigation(plan, ids) })
   }
   const revision = await getRevision(req, 'site', siteId)
-  await appendEvent(req, { actorId: req.user.id, siteId, requestId, action: 'create',
+  requireGrant(req, siteId, 'site')
+  requireGrant(req, siteId, 'page')
+  const saved = await documentById(req, 'site', siteId)
+  const live = await documentById(req, 'site', siteId, 'zh', false)
+  if (revision !== 1 || saved.slug !== plan.site.slug || saved.siteStatus !== 'staging' ||
+      saved._status !== 'draft' || saved.listed !== false || live._status === 'published' ||
+      live.siteStatus !== 'staging' || live.listed !== false ||
+      (Array.isArray(saved.navigation) ? saved.navigation.length : 0) !== plan.navigation.length) fail('RETRY_LATER')
+  const pages = await req.payload.find({ ...scoped(req), collection: 'pages', draft: true, limit: 0, pagination: false,
+    where: { site: { equals: created } }, select: { site: true, slug: true, isHome: true, pageRole: true, _status: true } })
+  const byId = new Map(pages.docs.map(page => [page.id, page]))
+  if (byId.size !== ids.size || pages.totalDocs !== ids.size || plan.pages.some(page => {
+    const row = byId.get(ids.get(page.key)!)
+    return !row || row.site !== created || row.slug !== page.slug || row._status !== 'draft' ||
+      row.pageRole !== page.role || Boolean(row.isHome) !== (page.role === 'home')
+  })) fail('RETRY_LATER')
+  const eventId = await appendEvent(req, { actorId: req.user.id, siteId, requestId, action: 'create',
+    details: JSON.stringify({ enterpriseId, newEnterprise: !owner.id }),
     objectKind: 'site', objectId: siteId, fromRev: null, toRev: revision, outcome: 'success' })
   const result: Obj = {
-    siteId, state: 'ready', revision, pageIds: Object.fromEntries(Array.from(ids, ([k,v]) => [k,String(v)])),
+    siteId, enterpriseId, eventId, state: 'ready', revision, pageIds: Object.fromEntries(Array.from(ids, ([k,v]) => [k,String(v)])),
     editPath: '/admin/collections/sites/' + siteId,
   }
   return { siteId, result }

@@ -5,11 +5,15 @@ import { requireDirectoryOperator } from './directory-command'
 import { fail, id, key, record, requireGrant, signature, type Kind, type Language, type Obj, type Reply, type StudioAction } from './command-utils'
 
 export type LockScope = {
-  siteId: string; kind: Kind; directory?: true; action?: StudioAction
+  siteId: string; kind: Kind; directory?: true; lifecycle?: true; action?: StudioAction
   objectId?: string; locale?: Language; first?: boolean
 }
 export type Mutation = { siteId: string; result: Obj }
 export function permission(req: PayloadRequest, scope: LockScope | null) {
+  if (scope?.lifecycle) {
+    if (!hasPlatform(req.user, 'site.lifecycle')) fail('DENIED')
+    return
+  }
   if (scope?.directory) return requireDirectoryOperator(req)
   if (!scope) {
     if (!hasPlatform(req.user, 'site.create')) fail('DENIED')
@@ -19,17 +23,25 @@ export function permission(req: PayloadRequest, scope: LockScope | null) {
   if (scope.first) requireGrant(req, scope.siteId, 'page', 'publish')
 }
 
-function safeReceipt(scope: LockScope | null, result: Obj) {
+function safeReceipt(scope: LockScope | null, result: Obj, body: Obj) {
   // No draft content, translated strings, tokens, client input or historical values in BuilderRequests.
   const { diff, issues } = result
   const base = Object.fromEntries(Object.entries(result).filter(([k]) =>
-    ['siteId','state','revision','pageIds','editPath','eventId','visitorPath','objects'].includes(k)))
+    ['siteId','enterpriseId','state','revision','pageIds','editPath','eventId','visitorPath','objects'].includes(k)))
   const safe = { ...base, ...(Array.isArray(issues) ? { issues: issues.map(({ path, code, severity, message }) => ({ path, code, severity, message })) } : {}),
     ...(Array.isArray(diff) ? { diff: diff.map(d => ({ path: d.path })), reloadDiff: true } : {}) }
-  return { kind: scope?.directory ? 'directory' : scope?.kind ?? 'create', scope, receipt: safe }
+  const assigned = !scope && ('enterpriseId' in body || 'enterpriseName' in body)
+  return { kind: scope?.lifecycle ? 'lifecycle' : scope?.directory ? 'directory' : scope?.kind ?? 'create',
+    scope, receipt: safe, ...(assigned ? { requiresLifecycle: true } : {}) }
 }
 export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   const stored = record(input)
+  if (stored.kind === 'lifecycle') {
+    const scope = record(stored.scope)
+    if (scope.siteId !== siteId || !scope.lifecycle) fail('NOT_FOUND')
+    permission(req, { kind: 'site', siteId: String(siteId), lifecycle: true })
+    return record(stored.receipt)
+  }
   if (stored.kind === 'directory') {
     permission(req, { kind: 'site', siteId: id(String(siteId)), directory: true })
     return record(stored.receipt)
@@ -37,6 +49,7 @@ export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   const receipt = record(stored.receipt)
   if (stored.kind === 'create') {
     permission(req, null)
+    if (stored.requiresLifecycle && !hasPlatform(req.user, 'site.lifecycle')) fail('DENIED')
     const created = id(receipt.siteId)
     if (siteId != null && created !== String(siteId)) fail('NOT_FOUND')
     requireGrant(req, created, 'site')
@@ -47,7 +60,7 @@ export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   // A generic role or site match cannot authorize those results.
   if ((stored.kind !== 'site' && stored.kind !== 'page') || !stored.scope) fail('NOT_FOUND')
   const scope = record(stored.scope)
-  if (scope.kind !== stored.kind || scope.siteId !== id(String(siteId)) || scope.directory) fail('NOT_FOUND')
+  if (scope.kind !== stored.kind || scope.siteId !== id(String(siteId)) || scope.directory || scope.lifecycle) fail('NOT_FOUND')
   permission(req, scope as LockScope)
   return receipt
 }
@@ -67,6 +80,6 @@ export async function write(
   const { siteId, result } = await run(requestId)
   if (scope && siteId !== scope.siteId) fail('NOT_FOUND')
   permission(req, scope)
-  await completeRequest(req, { actorId, requestId, siteId, result: safeReceipt(scope, result) })
+  await completeRequest(req, { actorId, requestId, siteId, result: safeReceipt(scope, result, body) })
   return { status: scope ? 200 : 201, body: result }
 }

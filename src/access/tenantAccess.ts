@@ -80,8 +80,17 @@ export function tenantScopedRead(options?: {
           else live.add(grant.site)
         }
         const or: Where[] = []
+        for (const site of all) live.delete(site)
         if (all.size) or.push({ id: { in: [...all] } })
-        if (live.size) or.push({ and: [liveSite, { id: { in: [...live] } }] })
+        if (live.size) {
+          // A queue-only grant cannot use draft selection to see a formerly
+          // active site after its current public row was paused.
+          const current = await req.payload.db.find<{ id: number }>({
+            req, collection: 'sites', pagination: false, limit: 0, select: { id: true },
+            where: { and: [liveSite, { id: { in: [...live] } }] },
+          })
+          if (current.docs.length) or.push({ and: [liveSite, { id: { in: current.docs.map(row => row.id) } }] })
+        }
         return anyOf(or)
       }
       const where = filter(user, 'read', slug, req)
@@ -171,6 +180,12 @@ const editAction = (slug: string): Action => slug === 'sites' || slug === 'redir
 // Payload access.update sees only the document patch. Capture the actual
 // operation flags before dispatch: _status:draft alone can unpublish a live row.
 export const tenantOperation: CollectionBeforeOperationHook = async ({ req, collection, operation, args, overrideAccess }) => {
+  // Operational pauses live on the sites row. An anonymous ?draft=true
+  // must never select an older, still-active version of that row.
+  if (!overrideAccess && !req.user && ['read','readDistinct','count'].includes(operation) &&
+      collection.slug === 'sites' && 'draft' in args) {
+    args.draft = false
+  }
   if (overrideAccess || !['create', 'update', 'restoreVersion'].includes(operation)) return
   const slug = collection.slug
   const data = ('data' in args ? args.data : undefined) as Record<string, unknown> | undefined

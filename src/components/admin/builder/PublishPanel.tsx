@@ -114,7 +114,7 @@ function Publication(props: PublishProps) {
         body: { ...data, requestId: entry.requestId, revisionSet: checked } }, false, 30_000)
       if (!reply || controller.signal.aborted) return
       setDialog(false); setChecked(undefined); setConfirmed(false); setMessage(''); setIssues([])
-      const result = publicationReceipt(reply, site.slug, data.targets, checked)
+      const result = publicationReceipt(reply, site.slug, data.targets, checked, scope === 'page' ? targets[0].slug : undefined)
       if (result) {
         journal?.forget(entry)
         setRetry(undefined); setReceipt(result)

@@ -3,7 +3,7 @@ import type { PayloadRequest } from 'payload'
 import { canReadPage, canWriteSite, moduleKeys, studioPlatform, studioSites } from '../site/context'
 import { can, hasAction, hasPlatform, scopes } from '../../access/policy'
 import { withStudioAction } from '../../access/tenantAccess'
-import { validSlug } from '../site/routes'
+import { encodeRouteSlug, readablePageSlug, validSlug } from '../site/routes'
 import { resolveDesign } from '../design/resolve'
 import { canArrange, editableLayout, simpleFields } from './editable-layout'
 import { getRevision } from './store'
@@ -13,6 +13,7 @@ import { history } from './history'
 import { checkReferences } from './draft'
 import { mediaPickerPage, readSiteImages } from './media-picker'
 import { projectSiteTranslation } from './site-english-draft'
+import { platformSites } from './site-lifecycle'
 
 export { editableLayout, editableText } from './editable-layout'
 
@@ -49,7 +50,7 @@ async function context(req: PayloadRequest, site: Obj) {
   return {
     id: siteId, name: site.name, slug: site.slug,
     locales, previewLocale, readLocale,
-    state: site.siteStatus, published,
+    state: live.siteStatus, published,
     // Directory draft values are not proof that the visitor directory changed.
     listed, hasDrafts: site._status === 'draft', updatedAt: site.updatedAt,
     ...(directory && site._status === 'draft' &&
@@ -127,7 +128,9 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
         id: String(row.id), name: row.name, slug: row.slug, listed: row.listed === true, published: true,
       }))
     }) : []
-    return { sites, directorySites, platform, actorId: String(req.user!.id), account: req.user!.displayName, role: req.user!.role }
+    const management = platform.lifecycle ? await platformSites(req) : {}
+    return { sites, directorySites, platform, ...management,
+      actorId: String(req.user!.id), account: req.user!.displayName, role: req.user!.role }
   }
   if (parts[0] === 'sites' && parts[2] === 'images' && parts.length === 5) {
     return readSiteImages(req,id(parts[1]),language(parts[3]),mediaPickerPage(parts[4]))
@@ -186,7 +189,11 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
   }
   const summary = await context(req, site)
   const paths = new Map<number,string>()
-  for (const page of pages) paths.set(+page.id, page.slug === 'home' ? '/' : '/' + page.slug)
+  for (const page of pages) {
+    if (readablePageSlug(page.slug, page.role === 'home')) {
+      paths.set(+page.id, page.role === 'home' ? '/' : '/' + encodeRouteSlug(page.slug))
+    }
+  }
   const navigation = configure && locale === 'zh' ? editableNav(site.navigation, paths) : undefined
   const design = resolveDesign(site)
   const shell = site.shell ? record(site.shell) : {}

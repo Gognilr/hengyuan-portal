@@ -1,19 +1,22 @@
 'use client'
 
 import React, { useId, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, FileText, LockKeyhole } from 'lucide-react'
+import { Check, CircleCheck, Copy, LayoutGrid, LockKeyhole, Maximize, Scan, Sparkles, SquareDashed, X } from 'lucide-react'
 import { parseSitePlan } from '../../../lib/builder/site-plan-contract'
 import {
-  language, moduleKeys, moduleNames, starterNames, themeKeys, themeNames, type BuilderAccess,
+  language, moduleKeys, moduleNames, starterNames, themeKeys, themeNames, type BuilderAccess, type BuilderTransport,
   type CreationReceipt, type Issue, type ModuleKey, type PlanRenderer, type SitePlanV1, type Starter,
 } from './contracts'
 import { api, creationReceipt, failure, isObject, issuesOf, requestKey } from './transport'
-import { defaultIntent, invalidField, planFor, type Intent } from './starter'
+import { creationStorageKey, defaultIntent, enterpriseLabel, invalidField, pendingCreation, planFor, resumableCreation, validEnterpriseName, type Intent } from './starter'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation, Viewport } from './ui'
 import s from './studio.module.css'
+import q from './provision.module.css'
 
 export type WizardProps = BuilderAccess & {
   seed?: Intent
+  enterpriseId?: string
+  resumeRequest?: BuilderTransport
   onExit: () => void
   onCreated: (result: CreationReceipt) => void
   renderPlan?: PlanRenderer
@@ -21,8 +24,16 @@ export type WizardProps = BuilderAccess & {
   // to copy content or hand a raw source record to the creation endpoint.
   onStart?: Partial<Record<'assistant' | 'reference' | 'copy', () => void>>
 }
-const steps = ['基本资料', '用途和页面', '比较外观', '提交前核对', '创建中', '进入编辑']
-const extra = { assistant: '一句话建站', reference: '授权参考', copy: '复制结构' } as const
+type Task = { id: string; plan?: SitePlanV1; enterpriseId?: string; enterpriseName?: string; retry: boolean }
+const steps = ['选择方式', '基本资料', '用途与页面', '比较外观', '核对创建']
+const methods = [
+  ['blank', SquareDashed, '空白建站', '自行安排页面和内容'],
+  ['template', LayoutGrid, '使用模板', '选好版式，再填入图文'],
+  ['copy', Copy, '复制网站结构', '保留布局，清空原站内容'],
+  ['assistant', Sparkles, '一句话建站', '描述需求，先看排版建议'],
+  ['reference', Scan, '授权参考建站', '用已获许可的设计作为参考'],
+] as const
+const templates = [['brand', '品牌官网'], ['catalog', '产品目录'], ['services', '项目展示']] as const
 const starterOptions: [Starter, string][] = [
   ['blank', '只创建首页'], ['brand', '首页、关于我们和联系'], ['catalog', '首页、产品专页和联系'], ['services', '首页、项目档案和联系'],
 ]
@@ -39,14 +50,22 @@ export function CreateSiteWizard(props: WizardProps) {
 
 function Wizard(props: WizardProps) {
   const { session, onExit, onCreated, renderPlan, onStart } = props
-  const { busy, run, denied } = useOperation(props)
+  const [job, setJob] = useState<Task>()
+  const { busy, run, denied } = useOperation({ session, request: job && props.resumeRequest ? props.resumeRequest : props.request })
   const [step, setStep] = useState(props.seed ? 1 : 0)
   const [fields, setFields] = useState<Intent>(props.seed ?? defaultIntent)
+  const [template, setTemplate] = useState<Exclude<Starter, 'blank'>>('services')
+  const [show, setShow] = useState<'preview' | 'templates'>()
+  const enterprises = session.platform?.lifecycle ? session.management?.enterprises : undefined
+  const [enterpriseId, setEnterpriseId] = useState(props.enterpriseId ?? '')
+  const [enterpriseName, setEnterpriseName] = useState('')
+  const owner = enterprises?.find(row => row.id === enterpriseId)
+  const ownership = owner ? { enterpriseId: owner.id } : enterprises && enterpriseName.trim()
+    ? { enterpriseName: enterpriseName.trim() } : {}
   const [problem, setProblem] = useState('')
   const [invalid, setInvalid] = useState('')
   const [issues, setIssues] = useState<Issue[]>([])
   const [result, setResult] = useState<CreationReceipt>()
-  const [job, setJob] = useState<{ id: string; plan?: SitePlanV1; retry: boolean }>()
   const [pendingTemplate, setPendingTemplate] = useState<Starter>()
   const [cancel, setCancel] = useState(false)
   const [device, setDevice] = useState(1440)
@@ -56,22 +75,28 @@ function Wizard(props: WizardProps) {
   const [orphan, setOrphan] = useState(false)
   const prefix = useId()
   const heading = useRef<HTMLHeadingElement>(null)
-  const storageKey = 'builder:create:' + (session.requestNamespace ?? session.scopeKey)
+  const storageKey = creationStorageKey(session)
+  const resumeKey = session.requestNamespace ? storageKey + ':resume' : undefined
   const current = planFor(fields)
   const allPages = planFor({ ...fields, omit: [] }).pages
   const warnings = issues.some(i => i.severity === 'warning')
   useLeaveWarning(!!fields.name && !result && !denied && !job)
   useLayoutEffect(() => {
+    // Across browser restarts keep only an opaque request id and expiry.
+    // A lookup must still match the authenticated actor and current grants.
+    let saved: string | undefined
+    try { saved = pendingCreation(storageKey) } catch { setStorageError(true) }
     try {
-      // Only a request key, never the company, form input or a signed URL.
-      const saved = sessionStorage.getItem(storageKey)
-      if (saved && /^[a-zA-Z0-9_-]{8,64}$/.test(saved)) {
-        setJob({ id: saved, retry: false })
-        setStep(5)
-        setProblem('上次提交尚未核实。请先查询原任务。')
+      if (resumeKey) {
+        saved ??= resumableCreation(resumeKey)
       }
     } catch { setStorageError(true) }
-  }, [storageKey])
+    if (saved) {
+      setJob({ id: saved, retry: false })
+      setStep(5)
+      setProblem('上次提交尚未核实。请先查询原任务。')
+    }
+  }, [storageKey, resumeKey])
   useLayoutEffect(() => {
     if (invalid) document.getElementById(prefix + invalid)?.focus()
     else if (step) heading.current?.focus()
@@ -82,7 +107,9 @@ function Wizard(props: WizardProps) {
     setProblem(''); setInvalid(''); setIssues([]); setWarned(false)
   }
   function changeStarter(starter: Starter) {
-    patch({ starter, omit: [], compare: false })
+    if (starter !== fields.starter) patch({ starter, omit: [], compare: false,
+      ...(starter === 'services' ? { theme: 'editorial-gallery' } : {}) })
+    if (starter !== 'blank') setTemplate(starter)
     setPageKey('home')
     setPendingTemplate(undefined)
   }
@@ -93,67 +120,115 @@ function Wizard(props: WizardProps) {
       ...(selected && key === 'products' ? { compare: false } : {}),
     })
   }
+  function clearTracking(id: string) {
+    try { if (sessionStorage.getItem(storageKey) === id) sessionStorage.removeItem(storageKey) } catch { setStorageError(true) }
+    try {
+      if (resumeKey && localStorage.getItem(resumeKey)?.startsWith(id + ':')) localStorage.removeItem(resumeKey)
+    } catch { setStorageError(true) }
+  }
   function forget() {
+    if (job) clearTracking(job.id)
     setJob(undefined)
-    try { sessionStorage.removeItem(storageKey) } catch { setStorageError(true) }
   }
 
   async function validate() {
     const parsed = parseSitePlan(JSON.stringify(current))
     if (!parsed.ok) { setIssues(parsed.issues); return }
-    const reply = await run({ method: 'POST', path: api + '/plans/validate', body: { plan: current } })
+    const reply = await run({ method: 'POST', path: api + '/plans/validate', body: { plan: current, ...ownership } }, false, 20000)
     if (!reply) return
     const found = issuesOf(reply.body)
     setIssues(found ?? [])
     if (reply.status !== 200 || !found || found.some(i => i.severity === 'error') ||
       !isObject(reply.body) || !isObject(reply.body.summary) || reply.body.summary.canCreate !== true ||
       reply.body.summary.pages !== current.pages.length) {
-      setProblem(failure(reply))
+      if (isObject(reply.body) && reply.body.code === 'PATH_TAKEN') {
+        setStep(1); setInvalid('slug')
+      }
+      setProblem(reply.status ? failure(reply) : '尚未完成检查，填写内容已保留，请重试。')
       return
     }
     setProblem(''); setWarned(false); setStep(4)
   }
-  function next() {
+  function next(review = false) {
     if (busy) return
     const issue = invalidField(fields)
     if (issue) { setStep(1); setInvalid(issue.key); setProblem(issue.text); return }
-    if (step === 3) { void validate(); return }
+    if (enterpriseId && !owner) {
+      setStep(1); setInvalid('enterpriseId'); setProblem('请重新选择所属企业。'); return
+    }
+    if (enterprises && !owner && enterpriseName.trim() && !validEnterpriseName(enterpriseName)) {
+      setStep(1); setInvalid('enterpriseName'); setProblem('企业名称须为 1 至 120 字，不含控制字符。'); return
+    }
+    if (step === 3 || review) { void validate(); return }
     setProblem(''); setIssues([]); setStep(step + 1)
+  }
+  async function create(task: Task) {
+    // A key-only write is available only after an explicit, authorized
+    // lookup of the prepared command. Its payload never returns to the tab.
+    if (!task.plan) {
+      if (!task.retry) return
+      return run({ method: 'POST', path: api + '/sites', body: { requestId: task.id } }, true, 30000)
+    }
+    const body = { requestId: task.id, plan: task.plan,
+      ...(task.enterpriseId ? { enterpriseId: task.enterpriseId } : {}),
+      ...(task.enterpriseName ? { enterpriseName: task.enterpriseName } : {}) }
+    const prepared = await run({ method: 'POST', path: api + '/sites/prepare', body }, false, 30000)
+    // The same key may have completed in another tab. Pass its receipt
+    // through the normal result checks without issuing a second write.
+    if (prepared?.status !== 200 || !isObject(prepared.body) ||
+      prepared.body.state !== 'prepared' || prepared.body.requestId !== task.id) return prepared
+    return run({ method: 'POST', path: api + '/sites', body }, false, 30000)
   }
   async function submit(mode: 'start' | 'retry' | 'lookup') {
     if (busy || (mode === 'start' && (step !== 4 || job || (warnings && !warned))) ||
-      (mode === 'retry' && (!job?.retry || !job.plan))) return
-    const task = mode === 'start' ? { id: requestKey(), plan: current, retry: false } : job
+      (mode === 'retry' && !job?.retry)) return
+    const task: Task | undefined = mode === 'start' ? { id: requestKey(), plan: current, ...ownership, retry: false } : job
     if (!task) return
     setJob({ ...task, retry: false })
     try { sessionStorage.setItem(storageKey, task.id) } catch { setStorageError(true) }
+    if (resumeKey && mode === 'start') {
+      try { localStorage.setItem(resumeKey, task.id + ':' + (Date.now() + 86_400_000)) } catch { setStorageError(true) }
+    }
     setStep(5); setProblem(''); setIssues([]); setOrphan(false)
     const lookup = mode === 'lookup'
-    const reply = await run(lookup
-      ? { method: 'GET', path: api + '/requests/' + task.id }
-      : { method: 'POST', path: api + '/sites', body: { requestId: task.id, plan: task.plan } }, lookup)
+    const reply = lookup ? await run({ method: 'GET', path: api + '/requests/' + task.id }, true, 30000)
+      : await create(task)
     if (!reply) return
     const receipt = creationReceipt(reply, task.plan?.pages.map(page => page.key))
-    if (receipt) { forget(); setResult(receipt); setStep(6); return }
+    if (receipt && Object.hasOwn(receipt.pageIds, 'home') && (!task.enterpriseId || receipt.enterpriseId === task.enterpriseId)) {
+      clearTracking(task.id); setResult(receipt); setStep(6); return
+    }
     const body = isObject(reply.body) ? reply.body : {}
     const found = issuesOf(body) ?? []
     setIssues(found)
-    if (!lookup && ((reply.status === 409 && body.code === 'PATH_TAKEN') ||
+    if (!lookup && ((reply.status === 409 && body.code !== 'KEY_REUSED') ||
       reply.status === 400 || reply.status === 422)) {
-      forget()
-      setStep(body.code === 'PATH_TAKEN' ? 1 : 2)
+      clearTracking(task.id); setJob(undefined)
+      if (!task.plan) {
+        setStep(0)
+        setProblem(body.code === 'PATH_TAKEN' ? '原路径已被占用，请选择建站方式并更换路径。' : '原方案已无法继续，请重新选择建站方式。')
+        return
+      }
+      setStep(1)
       setInvalid(body.code === 'PATH_TAKEN' ? 'slug' : '')
       setProblem(failure(reply)); return
+    }
+    if (lookup && reply.status === 200 && body.state === 'pending' && body.step === 'prepared' &&
+      body.requestId === task.id && body.retryable === true) {
+      setJob({ ...task, retry: true })
+      setProblem('已找到上次确认的建站方案，尚未创建网站或占用路径。可按原方案续建。')
+      return
     }
     if (reply.status === 202 || (lookup && reply.status === 200 && body.state === 'pending')) {
       const stage = typeof body.step === 'string' && Object.hasOwn(progress, body.step) ? progress[body.step] : '正在处理'
       setProblem(stage + '，可稍后查询进度。')
       return
     }
-    const absent = lookup && reply.status === 404
+    const absent = (lookup || !task.plan) && reply.status === 404
     setJob({ ...task, retry: !!task.plan && (absent || reply.status === 0 || reply.status >= 500 ||
       (body.retryable === true && body.code !== 'KEY_REUSED')) })
-    if (!task.plan && (absent || (lookup && reply.status === 200 && body.state === 'failed'))) {
+    if ((!task.plan && absent) || (lookup && reply.status === 409) ||
+      (lookup && reply.status === 200 && (body.state === 'ready' || (!task.plan && body.state === 'failed')))) {
       // No original content in storage. Never submit a newly entered plan under
       // an unverified key or replay a pending operation with a different key.
       setOrphan(true)
@@ -164,57 +239,107 @@ function Wizard(props: WizardProps) {
   }
   if (denied) return <NoAccess />
   const previewKey = current.pages.some(page => page.key === pageKey) ? pageKey : 'home'
-  return <section className={s.studio} aria-label="新建网站">
-    <div className={s.topbar}>
-      <strong>新建网站</strong><span className={s.grow}>{fields.name || '新站'} · {result ? '草稿' : '尚未公开'}</span>
-      <span>{session.account}</span>
-      <button type="button" disabled={busy} onClick={() => {
-        if (step === 0 || step >= 5) onExit()
-        else setCancel(true)
-      }}>{step >= 5 ? '返回工作台' : '取消'}</button>
+  const example = planFor({ ...defaultIntent, starter: template, name: starterNames[template], slug: 'example' })
+  const preview = template === 'services' ? <figure className={q.sample} aria-label="砾川空间虚构示例">
+    <div className={q.nav}><strong>砾川空间 <small>LICHUAN STUDIO</small></strong><span>首页　　 项目档案　　 联系</span></div>
+    <div className={q.hero}>
+      <div><small>LIGHT &amp; SPACE</small><strong>让光<br />走进日常</strong><span>砾川空间事务所</span></div>
     </div>
+    <div className={q.end}><strong>01　<span>南庭阅览室</span></strong><span>查看项目</span></div>
+  </figure> : renderPlan ? <Viewport width={1280} height={720} actual={false} label={starterNames[template]}>
+    {renderPlan({ plan: example, theme: example.site.theme, pageKey: 'home' })}
+  </Viewport> : <p>{labelOf(example)}</p>
+  return <section className={s.studio + ' ' + q.shell} aria-label="新建网站">
     <div className={s.content}>
-      {step > 0 && <ol className={s.steps} aria-label="建站步骤">
-        {steps.map((label, i) => <li key={label} aria-current={step === i + 1 ? 'step' : undefined} data-done={step > i + 1}>
-          <span>{step > i + 1 ? <Check size={16} aria-label="完成" /> : i + 1}</span>{label}
+      <div className={s.split}>
+        <div><small>多站中心　/　{session.account}</small>
+          <h1 ref={heading} tabIndex={-1}>{step === 6 ? '建站回执' : '新建网站'}</h1>
+        </div>
+        <button type="button" disabled={busy} onClick={() => {
+          if (step === 6) forget()
+          if (step >= 5 || (step === 0 && !fields.name && !fields.slug)) onExit()
+          else setCancel(true)
+        }}><X size={16} />{step >= 5 ? '返回工作台' : '取消建站'}</button>
+      </div>
+      {step < 5 && <ol className={q.steps} aria-label="建站步骤">
+        {steps.map((label, i) => <li key={label} aria-current={step === i ? 'step' : undefined}>
+          <span>{step > i ? <Check size={16} aria-label="完成" /> : i + 1}</span>{label}
         </li>)}
       </ol>}
-      <h1 ref={heading} tabIndex={-1}>{steps[step - 1] ?? '选择建站方式'}</h1>
       {storageError && <Notice tone="warning">本次无法在刷新后自动找回请求编号。提交中请保留此页。</Notice>}
       {problem && <Notice tone={step === 5 ? 'warning' : 'danger'}>{problem}</Notice>}
       <IssueList issues={issues} />
-      {!step && <>
-        <div className={s.choices}>
-          {(['blank', 'brand'] as const).map(start => <button type="button" key={start} className={s.choice}
-            onClick={() => { changeStarter(start); setStep(1) }}>
-            <FileText size={22} />
-            <strong>{start === 'blank' ? '从空白开始' : '使用行业模板'}</strong>
-            <span>{start === 'blank' ? '仅含首页，稍后添加内容。' : '从品牌、项目服务或目录结构起步。'}</span>
-          </button>)}
-          {(Object.keys(extra) as (keyof typeof extra)[]).map(key => <button type="button" className={s.choice}
-            key={key} disabled={!onStart?.[key]} onClick={onStart?.[key]}>
-            <strong>{extra[key]}</strong><span>{!onStart?.[key] ? '尚未启用，可手工建站。'
-              : key === 'copy' ? '只复制获准结构，清空人员、域名、业务、表单和媒体。' : '先确认范围，再比较候选。'}</span>
-          </button>)}
-        </div>
-        <p className={s.muted}>域名、图片和正式内容都可以后补。选择方式不会创建网站。</p>
-      </>}
+      {!step && <div className={q.grid}>
+        <section className={q.methods}>
+          <h2>从哪里开始？</h2>
+          <div className={q.choices}>
+            {methods.map(([key, Icon, title, summary]) => {
+              const start = key === 'blank' || key === 'template' ? () => {
+                changeStarter(key === 'blank' ? 'blank' : template); setStep(1)
+              } : onStart?.[key]
+              return <button type="button" key={key} disabled={!start} data-method={key} onClick={start}>
+                <span><Icon size={22} /></span>
+                <span><strong>{title}</strong><small>{summary}{!start && ' · 未启用'}</small></span>
+                {key === 'template' && <CircleCheck size={20} />}
+              </button>
+            })}
+          </div>
+          <p><LockKeyhole size={15} />新站先保存为草稿，仅团队可见。</p>
+        </section>
+        <section className={q.templates}>
+          <div className={s.split}><h2>挑选模板</h2>
+            <button type="button" className={s.action} onClick={() => setShow('templates')}>全部模板</button>
+          </div>
+          <div className={s.split}>
+            <div className={q.tabs}>{templates.map(([key, label]) =>
+              <button type="button" key={key} aria-pressed={key === template} onClick={() => setTemplate(key)}>{label}</button>)}</div>
+            <button type="button" className={s.action} onClick={() => setShow('preview')}><Maximize size={15} />放大预览</button>
+          </div>
+          {preview}
+          <div className={s.split}>
+            <div><h3>{template === 'services' ? '空间画册' : starterNames[template]} <span>虚构示例</span></h3>
+              <small>{labelOf(example)}，共 {example.pages.length} 页{template === 'catalog' && '及产品模块'}</small></div>
+            <button type="button" className={s.primary} onClick={() => { changeStarter(template); setStep(1) }}>使用模板</button>
+          </div>
+        </section>
+        {show && <Dialog title={show === 'preview' ? '模板预览' : '全部模板'} close={() => setShow(undefined)} size="wide">
+          {show === 'preview' ? preview : <div className={s.choices}>{templates.map(([key, label]) =>
+            <button type="button" className={s.choice} key={key} onClick={() => { setTemplate(key); setShow(undefined) }}>
+              <strong>{label}</strong>{starterOptions.find(row => row[0] === key)?.[1]}
+            </button>)}</div>}
+          <small>只采用起步结构，不会将虚构示例的图文写入网站。</small>
+        </Dialog>}
+      </div>}
       {step === 1 && <form className={s.panel} onSubmit={e => { e.preventDefault(); next() }}>
-        <div className={s.two}>
+        <h2>基本资料</h2>
+        <p>填写名称和路径即可开始。图片、域名和正式内容可以后补。</p>
+        <fieldset className={s.two} disabled={busy}>
           <label>网站名称<input id={prefix + 'name'} aria-invalid={invalid === 'name'} value={fields.name}
             onChange={e => patch({ name: e.target.value })} autoComplete="off" required /><small>1 至 80 字</small></label>
-          <label>简称（选填）<input id={prefix + 'shortName'} value={fields.shortName} aria-invalid={invalid === 'shortName'}
-            onChange={e => patch({ shortName: e.target.value })} placeholder={current.site.shortName || '默认使用网站名称'} />
-            <small>最多 32 字；没有标志时显示简称。</small></label>
           <label>网站路径<input id={prefix + 'slug'} value={fields.slug} aria-invalid={invalid === 'slug'}
             autoCapitalize="none" spellCheck={false} dir="ltr" required onChange={e => patch({ slug: e.target.value })} />
-            <small>/sites/{fields.slug || '…'} · 域名可在站点设置中补充</small></label>
+            <small>/sites/{fields.slug || '…'} · 1 至 48 位小写英文、数字和分隔短横线</small></label>
+          {enterprises && <>
+            <label>所属企业<select id={prefix + 'enterpriseId'} value={enterpriseId}
+              onChange={e => { setEnterpriseId(e.target.value); patch({}) }}>
+              <option value="">新建独立企业</option>
+              {enterprises.map(row => <option key={row.id} value={row.id}>{enterpriseLabel(row)}</option>)}
+            </select><small>已有企业可建立多个独立网站。</small></label>
+            {!owner && <label>企业名称（选填）<input id={prefix + 'enterpriseName'} value={enterpriseName}
+              aria-invalid={invalid === 'enterpriseName'} placeholder={current.site.name || '默认使用网站名称'}
+              onChange={e => { setEnterpriseName(e.target.value); patch({}) }} />
+              <small>{enterprises.some(row => row.name === (enterpriseName.trim() || current.site.name))
+                ? '已有同名企业，将分配新编号。若要在同一企业建站，请选择已有企业。' : '同名企业分别建档，最多 120 字。'}</small></label>}
+          </>}
+          <label>简称（选填）<input id={prefix + 'shortName'} value={fields.shortName} aria-invalid={invalid === 'shortName'}
+            onChange={e => patch({ shortName: e.target.value })} placeholder={current.site.shortName || '默认使用网站名称'} />
+            <small>最多 32 字。没有标志时显示简称。</small></label>
           <fieldset><legend>内容语言</legend>
             <span>中文（默认）</span>
             <label className={s.check}><input type="checkbox" checked={fields.english}
               onChange={e => patch({ english: e.target.checked })} />同时提供英文</label>
           </fieldset>
-        </div>
+        </fieldset>
       </form>}
       {step === 2 && <div className={s.withAside}>
         <div className={s.panel}>
@@ -279,6 +404,7 @@ function Wizard(props: WizardProps) {
         <dl className={s.summary}>
           <dt>简称</dt><dd>{current.site.shortName}</dd>
           <dt>路径</dt><dd>/sites/{fields.slug}</dd>
+          <dt>所属企业</dt><dd>{owner ? enterpriseLabel(owner) : (enterpriseName.trim() || current.site.name) + ' · 新建独立企业'}</dd>
           <dt>语言</dt><dd>{current.site.locales.map(language).join('、')}</dd>
           <dt>页面</dt><dd>{labelOf(current)}</dd>
           <dt>外观</dt><dd>{themeNames[fields.theme]} · v1</dd>
@@ -286,17 +412,21 @@ function Wizard(props: WizardProps) {
           <dt>待补资料</dt><dd>页面正文{fields.english && '、各页英文翻译'}，不提供默认企业资料</dd>
         </dl>
         <Notice>新站只保存为草稿，不加入公开目录。你将担任本站首位管理员，获得本站编辑、发布和素材上传权限。收件需单独授权。</Notice>
+        <p>确认后，服务器会暂存方案，24 小时内可用同一账号查询原任务并续建。暂存不占用路径，建站成功即清除方案。</p>
         {warnings && <label className={s.check}><input type="checkbox" checked={warned}
           onChange={e => setWarned(e.target.checked)} />我已核对以上提示</label>}
       </section>}
       {step >= 1 && step <= 4 && <footer className={s.split}>
         <button type="button" onClick={() => { setStep(step - 1); setProblem(''); setInvalid(''); setIssues([]) }}
-          disabled={busy}><ArrowLeft size={16} />上一步</button>
+          disabled={busy}>上一步</button>
         {step === 4
           ? <button type="button" className={s.primary} disabled={busy || (warnings && !warned)} onClick={() => void submit('start')}>
-            <LockKeyhole size={16} />创建并编辑</button>
-          : <button type="button" className={s.primary} disabled={busy} onClick={next}>
-            {busy ? '正在检查…' : '下一步'}<ArrowRight size={16} /></button>}
+            <LockKeyhole size={16} />创建草稿网站</button>
+          : <div className={s.row}>
+            {step === 1 && <button type="button" disabled={busy} onClick={() => next(true)}>按当前结构直接核对</button>}
+            <button type="button" className={s.primary} disabled={busy} onClick={() => next()}>
+              {busy ? '正在检查…' : '下一步'}</button>
+          </div>}
       </footer>}
       {step === 5 && job && <section className={s.panel} aria-busy={busy}>
         <h2>{busy ? '正在确认处理进度…' : '继续上次建站'}</h2>
@@ -305,12 +435,28 @@ function Wizard(props: WizardProps) {
         <div className={s.row}>
           <button type="button" className={s.primary} disabled={busy} onClick={() => void submit('lookup')}>查询原任务</button>
           {orphan && <button type="button" onClick={() => { forget(); onExit() }}>结束本地跟踪，返回站点列表核对</button>}
-          {job.retry && job.plan && <button type="button" disabled={busy} onClick={() => void submit('retry')}>原样重试</button>}
+          {job.retry && <button type="button" disabled={busy} onClick={() => void submit('retry')}>
+            {job.plan ? '原样重试' : '按原方案续建'}</button>}
         </div>
       </section>}
       {step === 6 && result && <div className={s.panel}>
-        <Notice tone="success">已创建草稿站点，包含 {Object.keys(result.pageIds).length} 个页面。尚未发布。</Notice>
-        <button type="button" className={s.primary} onClick={() => onCreated(result)}>进入工作室 <ArrowRight size={16} /></button>
+        <Notice tone="success">建站时已保存 {Object.keys(result.pageIds).length} 个草稿页面。首次发布前访客无法访问。</Notice>
+        <dl className={s.summary}>
+          {job && <><dt>请求编号</dt><dd><code>{job.id}</code></dd></>}
+          {result.eventId && <><dt>建站事件</dt><dd>{result.eventId}</dd></>}
+          {result.enterpriseId && <><dt>企业编号</dt><dd>{result.enterpriseId}</dd></>}
+          <dt>站点编号</dt><dd>{result.siteId} · v{result.revision}</dd>
+          {job?.plan && <><dt>网站路径</dt><dd>/sites/{job.plan.site.slug}</dd></>}
+          <dt>页面编号</dt><dd>{Object.entries(result.pageIds).map(([key, id]) =>
+            (job?.plan?.navigation.find(item => item.to === key)?.label ?? (key === 'home' ? '首页' : key)) + ' · ' + id).join('，')}</dd>
+        </dl>
+        <h2>交接清单</h2>
+        <ul>
+          <li>进入工作室，补充页面正文、图片和联系方式。{job?.plan?.site.locales.includes('en') && '核对各页英文译文。'}</li>
+          <li>核对页面、导航和团队分工。来件处理须单独授权。</li>
+          <li>预览后再首次发布。加入公开目录和设置独立域名均可后续办理。</li>
+        </ul>
+        <button type="button" className={s.primary} onClick={() => { forget(); onCreated(result) }}>进入工作室</button>
       </div>}
       {pendingTemplate && <Dialog title="更换起步结构？" close={() => setPendingTemplate(undefined)}>
         <p>当前：{labelOf(current)}</p>

@@ -1,10 +1,11 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { ArrowRight, Building2, Check, ChevronLeft, ChevronRight, Layers, Plus, Search } from 'lucide-react'
 import { DirectorySettings } from './DirectorySettings'
 import type { BuilderTransport, DirectorySite, Locale, Session, SiteRow } from './contracts'
 import { language } from './contracts'
+import { creationStorageKey, pendingCreation, resumableCreation } from './starter'
 import { Notice } from './ui'
 import s from './studio.module.css'
 
@@ -19,6 +20,7 @@ export type DashboardProps = {
   onRetry: () => void
   onOpen: (siteId: string, action: DashboardAction) => void
   onCreate?: () => void
+  onManage?: () => void
   onExample?: () => void
   onContent?: (siteId: string) => void
   onCopy?: (siteId: string) => void
@@ -33,7 +35,7 @@ export function BuilderDashboard(props: DashboardProps) {
   return <Dashboard key={props.session.scopeKey + ':' + props.session.role} {...props} />
 }
 
-function Dashboard({ session, directoryRequest, directorySites = [], sites, state, onRetry, onOpen, onCreate, onExample, onContent, onCopy, onHistory, tools, receipts }: DashboardProps) {
+function Dashboard({ session, directoryRequest, directorySites = [], sites, state, onRetry, onOpen, onCreate, onManage, onExample, onContent, onCopy, onHistory, tools, receipts }: DashboardProps) {
   const [tab, setTab] = useState<'home' | 'list'>('home')
   const [query, setQuery] = useState('')
   const [locale, setLocale] = useState('')
@@ -43,6 +45,17 @@ function Dashboard({ session, directoryRequest, directorySites = [], sites, stat
   const [page, setPage] = useState(1)
   const create = session.platform?.create
   const directory = session.platform?.directory
+  const manage = state === 'ready' && session.platform?.lifecycle && session.management && onManage
+  const [resume, setResume] = useState(false)
+  useEffect(() => {
+    if (create) {
+      const storageKey = creationStorageKey(session)
+      let pending = false
+      try { pending = !!pendingCreation(storageKey) } catch { /* Session storage may be disabled. */ }
+      try { if (session.requestNamespace && !pending) pending = !!resumableCreation(storageKey + ':resume') } catch { /* Optional. */ }
+      setResume(pending)
+    }
+  }, [create, session])
   const all = state === 'ready' ? sites : []
   const recent = [...all].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
   const current = recent.find(site => site.permissions.edit)
@@ -104,6 +117,7 @@ function Dashboard({ session, directoryRequest, directorySites = [], sites, stat
             onClick={() => setTab('home')}>工作台</button>
           <button type="button" aria-current={tab === 'list' ? 'page' : undefined}
             onClick={() => setTab('list')}>站点中心</button>
+          {manage && <button type="button" onClick={manage}>企业与站点管理</button>}
         </nav>
         {tools}
       </aside>
@@ -117,14 +131,16 @@ function Dashboard({ session, directoryRequest, directorySites = [], sites, stat
         <div className={s.content}>
           {state === 'loading' ? <div role="status" aria-busy>正在获取可管理的网站…</div> :
             state === 'failed' ? <Notice tone="danger">站点加载失败。<button type="button" onClick={onRetry}>重试</button></Notice> :
-              empty ? (directory && directorySites.length ? null : <Notice>尚未分配可管理的网站，请联系平台管理员。</Notice>) :
+              empty ? (manage ? <div className={s.empty}>
+                <h1>平台管理</h1><button type="button" className={s.primary} onClick={manage}>管理企业与站点</button>
+              </div> : directory && directorySites.length ? null : <Notice>尚未分配可管理的网站，请联系平台管理员。</Notice>) :
                 !all.length ? <div className={s.empty}>
                   <Building2 size={42} aria-hidden="true" />
-                  <h1>{directorySites.length ? '新建网站' : '从第一个网站开始'}</h1>
-                  <p>先建一个仅团队可见的草稿。没有图片和域名也可以开始。</p>
+                  <h1>{resume ? '继续上次建站' : directorySites.length ? '新建网站' : '从第一个网站开始'}</h1>
+                  <p>{resume ? '上次建站尚未核实，请先查询原任务。' : '先建一个仅团队可见的草稿。没有图片和域名也可以开始。'}</p>
                   <div className={s.row}>
                     <button type="button" className={s.primary} disabled={!onCreate} onClick={onCreate}>
-                      {directorySites.length ? '创建网站' : '创建第一个网站'}
+                      {resume ? '继续上次建站' : directorySites.length ? '创建网站' : '创建第一个网站'}
                     </button>
                     {onExample && <button type="button" onClick={onExample}>查看示例</button>}
                   </div>
@@ -133,7 +149,7 @@ function Dashboard({ session, directoryRequest, directorySites = [], sites, stat
                   <div className={s.split}>
                     <h1>{tab === 'home' ? '工作台' : '站点中心'}</h1>
                     {create && onCreate && <button type="button" className={s.primary} onClick={onCreate}>
-                      <Plus size={18} />新建网站
+                      {!resume && <Plus size={18} />}{resume ? '继续上次建站' : '新建网站'}
                     </button>}
                   </div>
                   {receipts}

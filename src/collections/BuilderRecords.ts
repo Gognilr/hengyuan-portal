@@ -26,6 +26,13 @@ export const BuilderRecords = [
     text('stamp'),
   ]),
   record('account-policies', [key('userKey'), text('policy')]),
+  // Company names are display values. Membership is neither a directory
+  // grouping nor a grant, and stays out of site content versions.
+  record('site-enterprises', [text('name')]),
+  record('site-ownerships', [key('siteKey'), text('enterpriseKey', false), text('resumeState', false)]),
+  record('site-intents', [
+    key('actorRequest'), text('grantsHash'), text('inputHash'), text('expiresAt'), text('proposal'),
+  ]),
   record('builder-events', [
     text('actorId'), text('siteId'), text('action'), text('objectKind'), text('objectId'),
     revision('fromRev'), revision('toRev'), text('time'), text('details', false), text('outcome'), text('requestId'),

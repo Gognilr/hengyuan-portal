@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
+import { currentAccount } from '../../access/current'
+import { hasPlatform } from '../../access/policy'
+import { reachableRedirectTarget } from '../site/redirect-target'
+import { industryPagePath, readableAliasSlug, readablePageSlug, routeCollisionKey, validOrdinarySlug } from '../site/routes'
+import { available, hasIncomingAlias, redirectDestination, routeInventory, siteRoutes } from './route-claims'
 
 type Id = string | number
 type Kind = 'site' | 'page'
@@ -145,6 +150,7 @@ function actorKey(req: PayloadRequest, key: Key) {
   return String(req.user.id) + '/' + key.requestId
 }
 type Stored = {
+  operation: string; inputHash: string
   state: 'pending' | 'ready' | 'failed'; step: string; siteId?: string; result?: object
 }
 type Row = {
@@ -161,7 +167,8 @@ async function lookup(req: PayloadRequest, key: Key) {
 export async function readRequest(req: PayloadRequest, key: Key): Promise<Stored | null> {
   const row = await lookup(req,key)
   if (!row) return null
-  return { state: row.state, siteId: row.site_id ?? undefined, step: row.step,
+  return { operation: row.operation, inputHash: row.input_hash,
+    state: row.state, siteId: row.site_id ?? undefined, step: row.step,
     result: row.result_ids ? JSON.parse(row.result_ids) : undefined }
 }
 
@@ -170,6 +177,10 @@ export async function beginRequest(req: PayloadRequest, key: Key & {operation: s
   const db = await database(req)
   const state = sessions.get(db)
   if (!state) retry()
+  if (key.operation !== 'sites' && await firstRow(db, sql`SELECT 1 FROM site_intents
+    WHERE actor_request=${actorKey(req,key)} AND expires_at>${new Date().toISOString()}`)) {
+    return { state: 'conflict' }
+  }
   const claim = await firstRow<{id:number}>(db, sql`INSERT INTO builder_requests
     (actor_request,actor_id,request_id,operation,input_hash,state,step,changed_at)
     VALUES (${actorKey(req,key)},${String(key.actorId)},${key.requestId},${key.operation},${key.inputHash},
@@ -200,14 +211,14 @@ export async function completeRequest(req: PayloadRequest, key: Key & {siteId: I
 
 export async function appendEvent(req: PayloadRequest, e: Key & {
   action: string; siteId: Id; objectKind: string; objectId: Id
-  fromRev: number | null; toRev: number | null; outcome: string
+  fromRev: number | null; toRev: number | null; outcome: string; details?: string
 }) {
   actorKey(req,e)
   const db = await database(req)
   const row = await firstRow<{id:number}>(db, sql`INSERT INTO builder_events
-    (actor_id,site_id,action,object_kind,object_id,from_rev,to_rev,time,outcome,request_id)
+    (actor_id,site_id,action,object_kind,object_id,from_rev,to_rev,time,outcome,request_id,details)
     VALUES (${String(e.actorId)},${String(e.siteId)},${e.action},${e.objectKind},${String(e.objectId)},
-       ${e.fromRev},${e.toRev},${new Date().toISOString()},${e.outcome},${e.requestId}) RETURNING id`)
+       ${e.fromRev},${e.toRev},${new Date().toISOString()},${e.outcome},${e.requestId},${e.details ?? null}) RETURNING id`)
   if (!row?.id) retry()
   return String(row.id)
 }
@@ -258,26 +269,63 @@ export async function recordWrite(req: PayloadRequest, kind: Kind, id: Id, creat
   if (!changed) stale()
 }
 
-// Protect both the public slug and a renamed draft until publication. Legacy
-// collisions remain untouched; new claims compare with unindexed legacy rows too.
+function taken(): never { throw new BuilderStoreError('PATH_TAKEN') }
+const pagePath = (slug: string) => slug === 'home' ? '/' : '/' + slug
+
+export async function legacyRouteInventory(req: PayloadRequest, site: Id) {
+  if (!hasPlatform(await currentAccount(req),'site.lifecycle')) deny()
+  return routeInventory(await database(req,true),site)
+}
+
+export async function assertPagePathAvailable(req: PayloadRequest, site: Id, page: Id | null,
+  slug: string, publishing = false, business?: Parameters<typeof industryPagePath>[1]) {
+  const routes = await siteRoutes(await database(req,true),site)
+  const owner = page === null ? '' : objectKey('page',page)
+  const path = pagePath(slug)
+  const current = routes.filter(r => r.owner === owner && r.source !== 'claim')
+  const existing = current.some(r => r.path === path)
+  if (slug !== 'home' && !validOrdinarySlug(slug) && !(existing && readablePageSlug(slug,false)) &&
+      !(business && industryPagePath(slug,business))) taken()
+  if (current.some(r => (r.path === '/') !== (path === '/')) || !available(routes,owner,path)) taken()
+  // Draft renames keep the old address. Publishing cannot silently break an
+  // incoming alias or change another operator's redirection instructions.
+  if (publishing && current.some(r => r.source === 'published' && r.path !== path &&
+      hasIncomingAlias(routes,r.path))) taken()
+}
+
+async function reserveRoute(db: Awaited<ReturnType<typeof database>>, site: Id,
+  kind: 'page' | 'redirect', owner: string, path: string) {
+  const key = routeCollisionKey(path)
+  if (!key) taken()
+  const normalized = site + ':' + key
+  const claimed = await firstRow(db, sql`INSERT INTO route_claims(site_id,path,kind,owner_key,normalized_key)
+    VALUES(${String(site)},${path},${kind},${owner},${normalized})
+    ON CONFLICT(normalized_key) DO UPDATE SET path=excluded.path
+      WHERE site_id=excluded.site_id AND kind=excluded.kind AND owner_key=excluded.owner_key RETURNING id`)
+  if (!claimed) taken()
+  return normalized
+}
+
+// Hold the latest draft plus the currently published route. Insert before
+// releasing anything. A legacy collision never triggers a bulk rewrite.
 export async function claimPath(req: PayloadRequest, site: Id, page: Id, slug: string) {
   const db = await database(req)
   const owner = objectKey('page',page)
-  const path = slug === 'home' ? '/' : '/' + slug
-  const normal = String(site) + ':' + path
-  const conflict = await firstRow(db, sql`SELECT 1 FROM pages WHERE site_id=${site} AND id<>${page}
-      AND (slug=${slug} OR (${slug}='home' AND is_home=1))
-    UNION ALL SELECT 1 FROM _pages_v WHERE latest=1 AND version_site_id=${site} AND parent_id<>${page}
-      AND (version_slug=${slug} OR (${slug}='home' AND version_is_home=1))
-    UNION ALL SELECT 1 FROM redirects WHERE site_id=${site} AND active=1 AND "from"=${path} LIMIT 1`)
-  if (conflict) throw new BuilderStoreError('PATH_TAKEN')
-  const claimed = await firstRow(db, sql`INSERT INTO route_claims (site_id,path,kind,owner_key,normalized_key)
-    VALUES (${String(site)},${path},'page',${owner},${normal})
-    ON CONFLICT(normalized_key) DO UPDATE SET path=excluded.path WHERE owner_key=excluded.owner_key RETURNING id`)
-  if (!claimed) throw new BuilderStoreError('PATH_TAKEN')
-  await db.run(sql`DELETE FROM route_claims WHERE owner_key=${owner} AND normalized_key<>${normal}
-    AND NOT EXISTS(SELECT 1 FROM pages WHERE id=${page} AND _status='published'
-      AND route_claims.path=(CASE WHEN is_home=1 OR slug='home' THEN '/' ELSE '/'||slug END))`)
+  const path = pagePath(slug)
+  const routes = await siteRoutes(db,site)
+  if (!available(routes,owner,path)) taken()
+  const key = await reserveRoute(db,site,'page',owner,path)
+  const live = routes.find(r => r.source === 'published' && r.owner === owner)
+  const liveKey = live && live.path !== path && available(routes,owner,live.path)
+    ? await reserveRoute(db,site,'page',owner,live.path) : key
+  await db.run(sql`DELETE FROM route_claims WHERE site_id=${String(site)} AND owner_key=${owner}
+    AND normalized_key NOT IN (${key},${liveKey})`)
+}
+
+export async function guardPageRemoval(req: PayloadRequest, site: Id, page: Id) {
+  const routes = await siteRoutes(await database(req),site)
+  const live = routes.find(r => r.source === 'published' && r.owner === objectKey('page',page))
+  if (live && hasIncomingAlias(routes,live.path)) taken()
 }
 
 export async function recordDelete(req: PayloadRequest, kind: Kind, id: Id) {
@@ -286,6 +334,7 @@ export async function recordDelete(req: PayloadRequest, kind: Kind, id: Id) {
   await db.run(sql`DELETE FROM builder_revisions WHERE object_key=${key}`)
   await db.run(sql`DELETE FROM route_claims WHERE owner_key=${key}`)
   if (kind === 'page') await db.run(sql`DELETE FROM route_claims WHERE owner_key=${'issue/'+id}`)
+  if (kind === 'site') await db.run(sql`DELETE FROM site_ownerships WHERE site_key=${String(id)}`)
 }
 
 export async function versionOfSite(req: PayloadRequest, siteId: Id) {
@@ -312,32 +361,23 @@ export async function reserveFirstUser(req: PayloadRequest) {
   if (!reserved) deny()
 }
 
-/** Redirects and pages share a namespace. A failed hook rolls back both
- * the rule change and ownership of its previous path. No legacy backfill. */
-export async function claimRedirect(req: PayloadRequest, site: Id, id: Id, rule?: {from:string; to:string}) {
+/** Resolve the full local chain under the same transaction as the rule.
+ * Removing or moving an intermediate link must not strand the other rules. */
+export async function claimRedirect(req: PayloadRequest, site: Id, id: Id,
+  rule?: {from:string; to:string}, previousFrom?: string) {
   const db = await database(req)
   const owner = 'redirect/' + id
-  await db.run(sql`DELETE FROM route_claims WHERE owner_key=${owner}`)
-  if (!rule) return
-  const slug = rule.from.slice(1)
-  const conflict = await firstRow(db, sql`SELECT 1 FROM pages WHERE site_id=${site} AND slug=${slug}
-    UNION ALL SELECT 1 FROM _pages_v WHERE latest=1 AND version_site_id=${site} AND version_slug=${slug}
-    UNION ALL SELECT 1 FROM redirects WHERE site_id=${site} AND "from"=${rule.from} AND id<>${id} AND active=1 LIMIT 1`)
-  if (conflict) throw new BuilderStoreError('PATH_TAKEN')
-  const seen = new Set([rule.from])
-  let path = rule.to
-  for (;;) {
-    if (seen.has(path) || seen.size >= 12) throw new BuilderStoreError('PATH_TAKEN')
-    seen.add(path)
-    const next = await db.all<{to:string}>(sql`SELECT "to" FROM redirects
-      WHERE site_id=${site} AND active=1 AND "from"=${path} LIMIT 2`)
-    if (!next.length) break
-    if (next.length !== 1) throw new BuilderStoreError('PATH_TAKEN')
-    path = next[0].to
+  const routes = await siteRoutes(db,site)
+  if (previousFrom && previousFrom !== rule?.from && hasIncomingAlias(routes,previousFrom,owner)) taken()
+  let key: string | null = null
+  if (rule) {
+    const {from,to} = rule
+    if (!from.startsWith('/') || !(validOrdinarySlug(from.slice(1)) ||
+        (previousFrom === from && readableAliasSlug(from.slice(1)))) || !available(routes,owner,from)) taken()
+    const target = redirectDestination(routes,owner,from,to)
+    if (!target || !await reachableRedirectTarget(req.payload,site,target,'zh',req)) taken()
+    key = await reserveRoute(db,site,'redirect',owner,from)
   }
-  const normalized = String(site)+':'+rule.from
-  const row = await firstRow(db, sql`INSERT INTO route_claims (site_id,path,kind,owner_key,normalized_key)
-    VALUES(${String(site)},${rule.from},'redirect',${owner},${normalized})
-    ON CONFLICT(normalized_key) DO NOTHING RETURNING id`)
-  if (!row) throw new BuilderStoreError('PATH_TAKEN')
+  await db.run(sql`DELETE FROM route_claims WHERE site_id=${String(site)} AND owner_key=${owner}
+    AND normalized_key IS NOT ${key}`)
 }

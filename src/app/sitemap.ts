@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next'
 import { getPayload, type Payload, type Where } from 'payload'
 import config from '@payload-config'
 import {portalPublicOrigin} from '@/lib/server/publicOrigin'
-import {liveSite,moduleEnabled,type Module} from '@/access/publicSite'
-import { isDedicated, routeEnabled } from '../lib/site/routes'
+import {liveSite,moduleEnabled} from '@/access/publicSite'
+import { dedicated, pageRouteEnabled, routeEnabled } from '../lib/site/routes'
 import type {Site} from '@/payload-types'
 export const dynamic='force-dynamic'
 
@@ -41,14 +41,13 @@ export default async function sitemap():Promise<MetadataRoute.Sitemap> {
   for await (const site of rows(p,'sites',liveSite)){
     const root='/sites/'+segment(site.slug), siteId=Number(site.id)
     add(root,site,0.95)
-    const list: [string,Module[]][]=[['products',['products','prices']],['news',['news','procurement']],['careers',['careers']],['downloads',['downloads']],['certificates',['certificates']],['suppliers',['suppliers']],['support',['selfService']],['ir',['investorRelations']]]
-    for(const [sub,gates] of list)if(gates.some(k=>moduleEnabled(site,k)))add(root+'/'+sub,site,0.8)
+    for(const sub of Object.keys(dedicated))if(routeEnabled(site,sub))add(root+'/'+sub,site,0.8)
     const published:Where={and:[{_status:{equals:'published'}},{site:{equals:siteId}}]}
     for(const collection of ['pages','products','posts'] as const){
       if(collection==='products'&&!moduleEnabled(site,'products'))continue
       if(collection==='posts'&&!moduleEnabled(site,'news')&&!moduleEnabled(site,'procurement'))continue
       for await(const doc of rows(p,collection,published,siteId)){
-        if(collection==='pages'&&(doc.isHome||doc.slug==='home'||isDedicated(doc.slug||'')||!routeEnabled(site,doc.slug||'')))continue // specific Next routes take precedence over the CMS catch-all
+        if(collection==='pages'&&(doc.isHome||!pageRouteEnabled(site,doc.slug,false)))continue
         add(root+'/'+(collection==='products'?'products/':collection==='posts'?'news/':'')+segment(doc.slug,collection==='pages'),doc,collection==='products'?0.85:0.8)
       }
     }

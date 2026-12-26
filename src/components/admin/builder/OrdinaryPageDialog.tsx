@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react'
 import type { BuilderAccess, BuilderRequest, PageSummary, SiteContext } from './contracts'
-import { api, creationReceipt, failure, isObject, issuesOf, numericId, requestKey, validSlug } from './transport'
+import { validOrdinarySlug } from '../../../lib/site/routes'
+import { api, creationReceipt, failure, isObject, issuesOf, numericId, requestKey } from './transport'
 import { Dialog, Notice, useOperation } from './ui'
 import s from './studio.module.css'
 
@@ -19,7 +20,7 @@ export function OrdinaryPageDialog(props:BuilderAccess & {
   const [unconfirmed,setUnconfirmed] = useState<BuilderRequest>()
   const { run,busy,denied } = useOperation(props)
   const withdraw = mode === 'withdraw'
-  const valid = withdraw ? slug === page.slug : !!title.trim() && validSlug(slug)
+  const valid = withdraw ? slug === page.slug : !!title.trim() && validOrdinarySlug(slug)
   if (denied || (!withdraw && !site.permissions.createPage) || site.id !== page.siteId || !numericId(site.id) ||
       (mode !== 'new' && page.role !== 'standard') ||
       (withdraw && (page.draft || !site.published || site.locales.includes('en') ||
@@ -68,8 +69,10 @@ export function OrdinaryPageDialog(props:BuilderAccess & {
         </> : <>
           {mode === 'copy' && <p>来源：{page.title} · v{page.revision}。只复制已保存、未隐藏的中文导语和简单纯文本正文。图片、链接、联系方式、业务资料及英文不复制。</p>}
           <label>页面标题<input value={title} maxLength={120} onChange={e=>setTitle(e.target.value)} /></label>
-          <label>页面路径<input value={slug} onChange={e=>setSlug(e.target.value)} autoComplete="off" spellCheck={false} />
+          <label>页面路径<input value={slug} onChange={e=>setSlug(e.target.value)} autoCapitalize="none"
+            aria-invalid={!!slug && !validOrdinarySlug(slug)} autoComplete="off" spellCheck={false} />
             <small>小写字母、数字和连接短横线，最多四段。例如 about/team。</small>
+            {slug && !validOrdinarySlug(slug) && <small role="alert">路径格式有误或属于保留入口。不能占用首页、业务入口及其子路径。</small>}
           </label>
           <small>/sites/{site.slug}/{slug} · 只保存为本站中文草稿，不加入导航或发布。</small>
         </>}

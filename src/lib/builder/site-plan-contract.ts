@@ -1,4 +1,4 @@
-import { reservedRoots as reserved } from '../site/routes'
+import { routeCollisionKey, validOrdinarySlug } from '../site/routes'
 import { PlanFormatError, readPlanJson } from './site-plan-input'
 import { checkPlanShape, type SitePlanV1 } from './site-plan-schema'
 
@@ -20,8 +20,8 @@ function issue(path: string, code: IssueCode, message: string): SitePlanIssue {
   return { path, code, message, severity: 'error' }
 }
 
-// P04: canonical site-relative roots only. Proposed ordinary pages such as
-// journal/{slug} or procurement are not dedicated routes. No legacy routing here.
+// A starter plan allocates the home page and ordinary pages only. Existing
+// industry landing pages keep their own paths outside the starter contract.
 function checkIdentity(pages: SitePlanV1['pages']) {
   const homes = pages.filter(page => page.role === 'home')
   const homePaths = pages.filter(page => page.slug === 'home')
@@ -45,12 +45,13 @@ function checkIdentity(pages: SitePlanV1['pages']) {
   }
   const paths = new Set<string>()
   for (const [i, page] of pages.entries()) {
-    if (paths.has(page.slug)) return issue('/pages/' + i + '/slug', 'PATH_TAKEN', '方案内页面路径重复')
-    paths.add(page.slug)
+    const key = routeCollisionKey(page.role === 'home' ? '/' : '/' + page.slug)
+    if (paths.has(key)) return issue('/pages/' + i + '/slug', 'PATH_TAKEN', '方案内页面路径重复')
+    paths.add(key)
   }
   for (const [i, page] of pages.entries()) {
-    if (page.role !== 'home' && reserved.has(page.slug.split('/')[0])) {
-      return issue('/pages/' + i + '/slug', 'RESERVED_PATH', '页面路径属于保留入口')
+    if (page.role !== 'home' && !validOrdinarySlug(page.slug)) {
+      return issue('/pages/' + i + '/slug', 'RESERVED_PATH', '该路径属于业务或系统入口，关闭模块后也不能占用')
     }
   }
 }
@@ -67,6 +68,9 @@ function* planBlocks(pages: SitePlanV1['pages']) {
 function firstSemanticIssue({ pages, navigation, site }: SitePlanV1, grants: ReadonlySet<string>) {
   const conflict = checkIdentity(pages)
   if (conflict) return conflict
+  if (site.starterKey === 'blank' && pages.length !== 1) {
+    return issue('/pages', 'FORMAT', '空白建站只创建首页，其他页面可在建站后添加。')
+  }
 
   const keys = new Set(pages.map(page => page.key))
   for (const [i, nav] of navigation.entries()) {

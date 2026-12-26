@@ -1,4 +1,4 @@
-import type { ModuleKey, SitePlanV1, Starter, Theme } from './contracts'
+import type { Enterprise, ModuleKey, Session, SitePlanV1, Starter, Theme } from './contracts'
 import { validSegment } from './transport'
 
 export type Intent = {
@@ -16,6 +16,21 @@ export const defaultIntent: Intent = {
   name: '', shortName: '', slug: '', english: false, starter: 'blank',
   theme: 'enterprise-navy', enabled: [], omit: [], compare: false,
 }
+export const creationStorageKey = (session: Session) => 'builder:create:' + (session.requestNamespace ?? session.scopeKey)
+export function pendingCreation(storageKey: string) {
+  const saved = sessionStorage.getItem(storageKey)
+  return saved && /^[a-zA-Z0-9_-]{8,64}$/.test(saved) ? saved : undefined
+}
+export function resumableCreation(key: string) {
+  const value = localStorage.getItem(key)
+  const match = value?.match(/^([a-f0-9]{32}):(\d{13})$/)
+  if (match && Number(match[2]) > Date.now()) return match[1]
+  if (value) localStorage.removeItem(key)
+}
+export function validEnterpriseName(name: string) {
+  return !!name.trim() && Array.from(name.trim()).length <= 120 && !/[\p{Cc}\p{Cs}]/u.test(name)
+}
+export const enterpriseLabel = (row: Enterprise) => row.name + ' · 企业编号 ' + row.id
 export function invalidField(fields: Intent) {
   if (!fields.name.trim() || Array.from(fields.name.trim()).length > 80) {
     return { key: 'name', text: '请填写 1 至 80 字的网站名称。' }

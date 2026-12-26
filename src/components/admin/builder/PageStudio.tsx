@@ -11,7 +11,8 @@ import { DraftQueue } from './draft-queue'
 import { DraftPreview } from './DraftPreview'
 import { ImageLibrary } from './ImageLibrary'
 import { differences, type Selection } from './merge'
-import { numericId, requestKey, validSlug } from './transport'
+import { numericId, requestKey } from './transport'
+import { validOrdinarySlug } from '../../../lib/site/routes'
 import { DeviceSize, Dialog, IssueList, NoAccess, Notice, useLeaveWarning, Viewport } from './ui'
 import s from './studio.module.css'
 
@@ -191,7 +192,8 @@ function Editor(props: StudioProps) {
     setDrawer(undefined)
     setOrdinary(mode)
   }
-  const standard = live.role === 'standard' && !/^(journal|applications|research|procurement|tour|members)(\/|$)/.test(live.slug)
+  const standard = live.role === 'standard' && validOrdinarySlug(live.slug)
+  const invalidPath = fields.slug !== base.fields.slug && !validOrdinarySlug(fields.slug)
   const tree = <div className={s.stack}>
     <div className={s.split}><h2>页面</h2>
       {manager && props.navigationEnabled && <button type="button" className={s.action}
@@ -272,7 +274,9 @@ function Editor(props: StudioProps) {
         </label>
         <label>页面路径
           <input data-field="slug" readOnly={details.role === 'home'} value={fields.slug}
-            aria-invalid={!validSlug(fields.slug)} onChange={e => update({ slug: e.target.value }, 'slug')} />
+            autoCapitalize="none" spellCheck={false} aria-invalid={invalidPath}
+            onChange={e => update({ slug: e.target.value }, 'slug')} />
+          {invalidPath && <small role="alert">请使用小写字母、数字和分隔短横线，最多四段。首页、业务入口及其子路径已保留。</small>}
         </label>
         {details.role !== 'home' && <small>更改路径会影响所有语言。{details.references?.length
           ? '引用：' + details.references.join('、') : '请先检查导航和已有链接。'}</small>}

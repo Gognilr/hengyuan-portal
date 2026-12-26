@@ -1,7 +1,8 @@
 import type { BuilderReply, BuilderTransport, CreationReceipt, Issue, PageTarget, PublicationReceipt } from './contracts'
+import { decodeRoutePath, encodeRouteSlug, readablePageSlug, readableSegment, validSlug as validSegment } from '../../../lib/site/routes'
 
 export const api = '/api/builder/v1'
-export const validSegment = (part: string) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(part) && part.length <= 48
+export { validSegment }
 export const validSlug = (slug: string) => slug.split('/').length <= 4 && slug.split('/').every(validSegment)
 export const numericId = (id: unknown): id is string =>
   typeof id === 'string' && /^[1-9][0-9]*$/.test(id) && Number.isSafeInteger(Number(id))
@@ -69,25 +70,32 @@ export function savedRevision(reply: BuilderReply, base: number) {
 export function creationReceipt(reply: BuilderReply, keys?: string[]): CreationReceipt | undefined {
   const { status, body } = reply
   if ((status !== 200 && status !== 201) || !isObject(body) || body.state !== 'ready' ||
-    !numericId(body.siteId) || !isRevision(body.revision) || !isObject(body.pageIds)) return
+    !numericId(body.siteId) || !isRevision(body.revision) || !isObject(body.pageIds) ||
+    (body.enterpriseId !== undefined && !numericId(body.enterpriseId))) return
   const ids = body.pageIds
   const entries = Object.entries(ids)
   if (!entries.length || entries.some(([key, id]) => !validSegment(key) || !numericId(id)) ||
     new Set(Object.values(ids)).size !== entries.length ||
     (keys && (keys.length !== entries.length || !keys.every(key => Object.hasOwn(ids, key))))) return
-  return { siteId: body.siteId, revision: body.revision, pageIds: ids as Record<string, string> }
+  return { siteId: body.siteId, revision: body.revision, pageIds: ids as Record<string, string>,
+    ...(numericId(body.eventId) ? { eventId: body.eventId } : {}),
+    ...(body.enterpriseId === undefined ? {} : { enterpriseId: body.enterpriseId }) }
 }
 export const targetKey = (target: PageTarget) => target.kind + '/' + target.id
 export function publicationReceipt(
-  reply: BuilderReply, slug: string, expected: PageTarget[], checked: Record<string, number>,
+  reply: BuilderReply, slug: string, expected: PageTarget[], checked: Record<string, number>, pageSlug?: string,
 ): PublicationReceipt | undefined {
   const { body } = reply
   if (reply.status !== 200 || !isObject(body) || typeof body.eventId !== 'string' ||
     !/^[a-zA-Z0-9_-]{1,128}$/.test(body.eventId) || typeof body.visitorPath !== 'string' ||
-    !validSegment(slug) || !Array.isArray(body.objects)) return
-  const root = '/sites/' + slug
-  if (body.visitorPath !== root && (!body.visitorPath.startsWith(root + '/') ||
-    !validSlug(body.visitorPath.slice(root.length + 1)))) return
+    !readableSegment(slug) || !Array.isArray(body.objects)) return
+  const root = '/sites/' + encodeURIComponent(slug)
+  if (body.visitorPath !== root) {
+    if (expected.length !== 1 || expected[0].kind !== 'page' || !body.visitorPath.startsWith(root + '/')) return
+    const path = decodeRoutePath(body.visitorPath.slice(root.length))?.slice(1)
+    if (!readablePageSlug(path, false) || body.visitorPath !== root + '/' + encodeRouteSlug(path) ||
+      pageSlug !== undefined && path !== pageSlug) return
+  } else if (pageSlug !== undefined && pageSlug !== 'home') return
   const wanted = new Set(expected.map(targetKey))
   const objects: PublicationReceipt['objects'] = []
   for (const row of body.objects) {

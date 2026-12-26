@@ -1,6 +1,7 @@
 import { guardSite, indexSite, guardRemoval, removeIndex } from '../lib/builder/hooks'
 import { siteSettings, navigationTarget } from '../fields/builderSettings'
 import { issueNativePreview } from '../access/preview'
+import { readableSegment } from '../lib/site/routes'
 import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook, platformAccess, tenantOperation,
@@ -29,7 +30,7 @@ export const Sites: CollectionConfig = {
         const slug = data?.slug || ''
         const lang = locale?.code || 'zh'
         const token=await issueNativePreview(req, { site: slug, page: 'home', lang }, data?.id)
-        return token && slug ? `${appBaseUrl}/sites/${slug}?preview=${token}&lang=${lang}` : ''
+        return token && readableSegment(slug) ? `${appBaseUrl}/sites/${encodeURIComponent(slug)}?preview=${token}&lang=${lang}` : ''
       },
     },
   },

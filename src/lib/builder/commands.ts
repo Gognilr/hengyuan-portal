@@ -11,9 +11,9 @@ import { directoryDraft, requireDirectoryOperator } from './directory-command'
 import { chineseRestore, matchesChineseRestore } from './chinese-restore'
 import { builderSessionScope, sessionMatches } from './session'
 import { issuePreview } from '../../access/preview'
-import { validPageSlug, validSlug } from '../site/routes'
+import { encodeRouteSlug, pageRouteEnabled, validSlug } from '../site/routes'
 import {
-  appendEvent, getRevision, readRequest, withBuilderTransaction,
+  appendEvent, getRevision, legacyRouteInventory, readRequest, withBuilderTransaction,
 } from './store'
 import { checkPublication, publicationScope, publish } from './publication'
 import { createOrdinaryPage, withdrawOrdinaryPage } from './ordinary-page'
@@ -21,7 +21,10 @@ import { pageDraft, pageRestoreData, siteDraft } from './draft'
 import { assertDraftPathEffect, assertNavigationDraft, readDraftPathEffect, readLiveNavigation } from './draft-effects'
 import { saveSiteEnglishDraft } from './site-english-draft'
 import { restoreAppearance } from './operation-scope'
-import { preflight, provision } from './provision'
+import { preflight } from './provision'
+import { createSiteCommand, preparedStatus } from './site-intent'
+import { checkSitePath } from './site-identity'
+import { changeLifecycle, creationOwner, registerEnterprise, requireLifecycle } from './site-lifecycle'
 import {
   documentById, fail, fields, id, key, language, positive, needsBilingualGuard, record, requireGrant, save, scoped,
   type Obj, type Reply,
@@ -113,7 +116,7 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   const post = method === 'POST'
   if (method === 'GET' && parts.length === 2 && resource === 'requests') {
     const row = await readRequest(req, { actorId: req.user!.id, requestId: key(objectId) })
-    if (!row) fail('NOT_FOUND')
+    if (!row) return preparedStatus(req, objectId)
     if (row.state !== 'ready' && (row.siteId == null || !studioSites(req.user).includes(Number(row.siteId)))) fail('NOT_FOUND')
     const result = row.state === 'ready' ? replay(req, row.siteId, row.result) : {}
     return { status: 200, body: { ...result, state: row.state, step: row.state === 'ready' ? 'complete' : row.step, retryable: row.state === 'failed' } }
@@ -122,22 +125,35 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     requireDirectoryOperator(req)
     return { status: 200, body: await withStudioAction(req, 'directory', () => readDirectory(req, id(objectId))) }
   }
+  if (method === 'GET' && parts.length === 3 && resource === 'sites' && action === 'legacy-routes') {
+    requireLifecycle(req)
+    const siteId = id(objectId)
+    return { status: 200, body: { siteId, routes: await legacyRouteInventory(req, siteId) } }
+  }
   if (method === 'GET') return { status: 200, body: await readStudio(req, parts) }
   const body = record(input)
   if (post && parts.length === 2 && resource === 'assist' && (objectId === 'preview' || objectId === 'apply')) {
     return runAssistCommand(req, objectId, body)
   }
   if (post && parts.length === 2 && resource === 'plans' && objectId === 'validate') {
-    fields(body, ['siteId','plan'])
+    fields(body, ['siteId','plan','enterpriseId','enterpriseName'])
     const siteId = body.siteId === undefined ? undefined : id(body.siteId)
+    if (siteId && ('enterpriseId' in body || 'enterpriseName' in body)) fail('FORMAT')
     permission(req, siteId ? { siteId, kind: 'page' } : null)
     if (siteId) await documentById(req, 'site', siteId)
-    const { summary, issues } = await preflight(req, body.plan, siteId)
+    const { summary, issues, plan } = await preflight(req, body.plan, siteId)
+    if (!siteId) {
+      await creationOwner(req, body, plan.site.name)
+      await checkSitePath(req, plan.site.slug)
+    }
     return { status: 200, body: { summary, issues } }
   }
-  if (post && parts.length === 1 && resource === 'sites') {
-    fields(body, ['requestId','plan'])
-    return write(req, 'sites', body, null, k => provision(req, k, body.plan))
+  if (post && resource === 'sites' && (parts.length === 1 || (parts.length === 2 && objectId === 'prepare'))) {
+    return createSiteCommand(req, body, parts.length === 2)
+  }
+  if (post && parts.length === 1 && resource === 'enterprises') {
+    return write(req, 'enterprises', body, { siteId: 'platform', kind: 'site', lifecycle: true },
+      k => registerEnterprise(req, body, k))
   }
   if (parts.length !== 3 || (resource !== 'sites' && resource !== 'pages')) fail('NOT_FOUND')
   const operation = parts.join('/')
@@ -159,11 +175,11 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
       requireGrant(req, siteId, 'page', 'preview', objectId, locale)
       const site = await documentById(req, 'site', siteId, locale)
       if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('DENIED')
-      if (!validSlug(site.slug) || typeof doc.slug !== 'string' || !validPageSlug(doc.slug, !!doc.isHome)) fail('INVALID_PLAN')
+      if (!validSlug(site.slug) || !pageRouteEnabled(site, doc.slug, !!doc.isHome)) fail('INVALID_PLAN')
       const now = Date.now()
       const token = issuePreview(req.payload.secret, req.user, { site: site.slug, page: doc.slug, lang: locale }, now, siteId, objectId)
       if (!token) fail('DENIED')
-      const previewPath = '/sites/' + site.slug + (doc.isHome ? '' : '/' + doc.slug) +
+      const previewPath = '/sites/' + site.slug + (doc.isHome ? '' : '/' + encodeRouteSlug(doc.slug)) +
         '?' + new URLSearchParams({ preview: token, lang: locale })
       return { status: 200, body: { previewPath, expiresAt: new Date(now + 300000).toISOString() } }
     }
@@ -174,6 +190,9 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   } else {
     const siteId = id(objectId)
     const site: LockScope = { kind: 'site', siteId }
+    if (post && action === 'lifecycle') {
+      return write(req, operation, body, { ...site, lifecycle: true }, k => changeLifecycle(req, siteId, body, k))
+    }
     if (post && action === 'directory-publish') {
       return write(req, operation, body, { ...site, directory: true },
         k => withStudioAction(req, 'directory', () => publishDirectory(req, siteId, body, k)))

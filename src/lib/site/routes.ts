@@ -6,25 +6,102 @@ export const dedicated = {
   support: ['selfService'], ir: ['investorRelations'],
 } as const satisfies Record<string, readonly Module[]>
 
-export const reservedRoots = new Set(['home','admin','api','sites',...Object.keys(dedicated)])
+// Static Next routes and platform paths cannot be backed by Page documents.
+// Industry entry points do use Pages, but an ordinary page or alias cannot
+// acquire their names, even while the corresponding module is switched off.
+const platformRoots = new Set(['home','admin','api','sites',...Object.keys(dedicated)])
+const industryRoots = new Set(['journal','applications','research','procurement','tour','members'])
+export const reservedRoots = new Set([...platformRoots, ...industryRoots])
+
 export function validSlug(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 48 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
 }
-export function validPageSlug(value: unknown, isHome: boolean) {
+
+const fold = (part: string) => part.normalize('NFKC').toLowerCase()
+
+/** Already-decoded framework parameters and original database segments.
+ * Never decode these a second time, or let one segment create another. */
+export function readableSegment(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.trim()) return false
+  const part = fold(value)
+  return part !== '.' && part !== '..' && !/[\/\\?#%\p{Cc}\p{Cs}]/u.test(part)
+}
+
+/** Only stored URL paths may contain an encoded form. Invalid encoding,
+ * decoded separators, and double escapes have no usable route identity. */
+export function decodeRoutePath(path: string): string | null {
+  if (path === '/') return '/'
+  if (!path.startsWith('/')) return null
+  try {
+    const parts = path.slice(1).split('/').map(part => decodeURIComponent(part))
+    return parts.every(readableSegment) ? '/' + parts.join('/') : null
+  } catch { return null }
+}
+
+/** For collision checks only. Never look up a visitor's page by this key. */
+export function routeCollisionKey(path: string): string {
+  if (!path) return ''
+  const decoded = decodeRoutePath(path.startsWith('/') ? path : '/' + path)
+  return decoded ? fold(decoded) : ''
+}
+
+export function encodeRouteSlug(slug: string): string {
+  return slug.split('/').map(encodeURIComponent).join('/')
+}
+
+export function readablePageSlug(value: unknown, isHome: boolean): value is string {
+  if (isHome) return value === 'home'
+  if (typeof value !== 'string') return false
+  const parts = value.split('/')
+  return parts.length <= 4 && parts.every(readableSegment) && !platformRoots.has(fold(parts[0]))
+}
+
+export function validPageSlug(value: unknown, isHome: boolean): value is string {
   if (isHome) return value === 'home'
   if (typeof value !== 'string') return false
   const parts = value.split('/')
   return parts.length <= 4 && parts.every(validSlug) && !reservedRoots.has(parts[0])
 }
-export function routeEnabled(site: Parameters<typeof moduleEnabled>[0], path: string) {
-  const [first, detail, rest] = path.split('/')
-  if (first === 'procurement') return moduleEnabled(site,'procurement')
-  if (!Object.hasOwn(dedicated, first)) return true
-  if (detail && !rest && first === 'products') return moduleEnabled(site,'products')
-  return dedicated[first as keyof typeof dedicated].some(key => moduleEnabled(site,key))
+
+export function validOrdinarySlug(value: unknown): value is string {
+  return validPageSlug(value,false)
 }
+
+// An industry record can keep using its own native creation path. A title,
+// generic feature role or disabled module does not reserve a business URL.
+export function industryPagePath(value: unknown, page: { featureKind?: unknown; tourStops?: unknown }) {
+  if (typeof value !== 'string') return false
+  if (value === 'tour') return Array.isArray(page.tourStops) && page.tourStops.length > 0
+  const parts = value.split('/')
+  return parts.length === 2 && validSlug(parts[1]) && (
+    (parts[0] === 'journal' && page.featureKind === 'journalIssue') ||
+    (parts[0] === 'applications' && page.featureKind === 'application') ||
+    (parts[0] === 'research' && page.featureKind === 'research'))
+}
+
+export function readableAliasSlug(value: unknown): value is string {
+  return readablePageSlug(value,false) && !industryRoots.has(fold(value.split('/')[0]))
+}
+
 export function isDedicated(path: string) {
-  return Object.hasOwn(dedicated,path) || /^(products|news)\/[^/]+$/.test(path)
+  const parts = path.split('/')
+  if (parts.length === 1) return Object.hasOwn(dedicated,path)
+  return parts.length === 2 && (parts[0] === 'products' || parts[0] === 'news') && readableSegment(parts[1])
+}
+
+export function routeEnabled(site: Parameters<typeof moduleEnabled>[0], path: string) {
+  if (path === '' || path === 'home') return true
+  const [first, detail] = path.split('/')
+  if (isDedicated(path)) {
+    if (detail && first === 'products') return moduleEnabled(site,'products')
+    // News and procurement share the list. Detail reads also check category.
+    return dedicated[first as keyof typeof dedicated].some(key => moduleEnabled(site,key))
+  }
+  return readablePageSlug(path,false) && (fold(first) !== 'procurement' || moduleEnabled(site,'procurement'))
+}
+
+export function pageRouteEnabled(site: Parameters<typeof moduleEnabled>[0], value: unknown, home: boolean): value is string {
+  return readablePageSlug(value,home) && routeEnabled(site,value)
 }
 
 export function pageNumber(value: unknown): number {

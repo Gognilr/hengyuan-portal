@@ -1,6 +1,7 @@
 import type { BuilderAccess, BuilderRequest, Issue, PageFields, PageSnapshot, ReadPage } from './contracts'
 import { accessLost, api, failure, isObject, isRevision, issuesOf, savedRevision } from './transport'
 import { changesBetween, differences, same, type Selection } from './merge'
+import { validOrdinarySlug } from '../../../lib/site/routes'
 
 type Entry = { fields: PageFields; selection?: string }
 type Flight = { command: BuilderRequest; snapshot: PageFields; confirmEnglish?: boolean }
@@ -120,6 +121,11 @@ export class DraftQueue {
     if (!this.uncertain && !Object.keys(changes).length) {
       if (this.model.phase !== 'clean') this.set({ phase: 'clean', message: '', issues: [] })
       return true
+    }
+    if (!this.uncertain && changes.slug !== undefined && !validOrdinarySlug(changes.slug)) {
+      this.set({ phase: 'rejected', message: '路径格式有误或属于保留入口。原路径已保留，请修改后保存。',
+        issues: [{ code: 'RESERVED_PATH', severity: 'error', path: '/slug', message: '请换用可用的普通页面路径。' }] })
+      return false
     }
     if (changes.layout && !base.editableLayout) {
       this.set({ phase: 'rejected', message: '该页含不能无损改写的历史内容，本次未修改布局。' })

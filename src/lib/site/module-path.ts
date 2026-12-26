@@ -1,4 +1,4 @@
-import { dedicated, listHref } from './routes'
+import { dedicated, listHref, readableSegment } from './routes'
 import type { Locale } from '../design/public-model'
 
 type DedicatedModule = keyof typeof dedicated
@@ -8,9 +8,7 @@ export type PublicModulePath =
 
 /** Product and post slugs are not Page.slug. Keep Unicode identifiers, never a path. */
 export function detailPath(path: string, slug: unknown) {
-  if (typeof slug !== 'string' || !slug.trim() || slug === '.' || slug === '..' ||
-      /[\/\\?#%\u0000-\u001f\u007f]/.test(slug)) return undefined
-  try { return path + '/' + encodeURIComponent(slug) } catch { return undefined }
+  return readableSegment(slug) ? path + '/' + encodeURIComponent(slug) : undefined
 }
 
 /** These are existing dedicated public routes, never arbitrary CMS paths. */

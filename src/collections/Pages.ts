@@ -3,6 +3,7 @@ import { guardPage, indexPage, guardRemoval, removeIndex } from '../lib/builder/
 import { builderBlocks } from '../fields/builderBlocks'
 import { pageSettings } from '../fields/builderSettings'
 import { issueNativePreview } from '../access/preview'
+import { encodeRouteSlug, pageRouteEnabled, readableSegment } from '../lib/site/routes'
 import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook, tenantOperation,
@@ -32,13 +33,15 @@ export const Pages: CollectionConfig = {
       url: async ({ data, locale, req }) => {
         const siteId= typeof data?.site==='object' ? data.site?.id : data?.site
         if(!siteId || !req.user) return ''
-        const site=await req.payload.findByID({collection:'sites',id:siteId,user:req.user,overrideAccess:false,depth:0})
+        const site=await req.payload.findByID({req,collection:'sites',id:siteId,user:req.user,overrideAccess:false,depth:0,draft:true})
         const siteSlug=site.slug
         const lang = locale?.code || 'zh'
         const isHome = Boolean(data?.isHome) || data?.slug === 'home'
-        const pagePath = isHome ? '' : `/${data?.slug || ''}`
-        const token=await issueNativePreview(req, { site: siteSlug, page: isHome ? 'home' : data.slug, lang }, siteId, data?.id)
-        return token ? `${appBaseUrl}/sites/${siteSlug}${pagePath}?preview=${token}&lang=${lang}` : ''
+        const page = isHome ? 'home' : data?.slug
+        if (!readableSegment(siteSlug) || !pageRouteEnabled(site,page,isHome)) return ''
+        const pagePath = isHome ? '' : '/' + encodeRouteSlug(page)
+        const token=await issueNativePreview(req, { site: siteSlug, page, lang }, siteId, data?.id)
+        return token ? `${appBaseUrl}/sites/${encodeURIComponent(siteSlug)}${pagePath}?preview=${token}&lang=${lang}` : ''
       },
     },
   },

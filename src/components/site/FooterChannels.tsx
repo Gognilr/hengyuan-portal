@@ -5,7 +5,6 @@ import { platformNames, type PublicAccount, type PublicChannels } from '../../li
 import type { BrandKey } from '../../lib/design/brand-assets'
 import type { Locale } from '../../lib/design/public-model'
 import { isImagePath } from './links'
-import styles from './FooterChannels.module.css'
 
 // The server has already selected usable records for this site, page and
 // language. Long-lived tabs may only remove entries from that projection.
@@ -59,7 +58,7 @@ export function PartnerLinks({ lang, groups, brand }: {
   })).filter(group => group.links.length)
   if (!visible.length) return null
   const fold = brand === 'carbon' && (visible.length > 1 || visible[0].links.length > 5)
-  return <nav className={styles.groups} aria-label={lang === 'en' ? 'Related links' : '友情链接'}>
+  return <nav className="hyb-channel-groups" aria-label={lang === 'en' ? 'Related links' : '友情链接'}>
     {visible.map(group => {
       const list = <ul>{group.links.map(link => <li key={link.href}>
         <a href={link.href} target="_blank" rel="noopener noreferrer"
@@ -97,7 +96,7 @@ function CopyAccount({ item, lang }: { item: PublicAccount; lang: Locale }) {
       setStatus('copied')
     } catch { setStatus('manual') }
   }
-  return <div className={styles.copy}>
+  return <div className="hyb-channel-copy">
     <bdi dir="auto">{account}</bdi>
     <button type="button" onClick={copy}>{en ? 'Copy account ID' : '复制账号'}</button>
     <span role="status">
@@ -113,7 +112,7 @@ function OriginalCode({ src, alt, large, failed }: {
   const side = large ? 288 : 120
   // Keep the original file and quiet zone in both views. No derivative,
   // alternate account, automatic colour treatment or external decoder.
-  return <img className={styles.code} src={src} alt={alt} width={side} height={side}
+  return <img className="hyb-channel-code" src={src} alt={alt} width={side} height={side}
     loading={large ? 'eager' : 'lazy'} onError={() => failed(src)}
     ref={node => { if (node?.complete && !node.naturalWidth) failed(src) }} />
 }
@@ -171,26 +170,26 @@ export function OfficialAccounts({ lang, accounts, placement }: {
     dialog.showModal()
   }
   function list(items: PublicAccount[]) {
-    return <ul className={styles.accounts}>{items.map((item, index) => {
+    return <ul className="hyb-channel-accounts">{items.map((item, index) => {
       const src = source(item)
       const preview = src?.startsWith('/api/site-preview/')
       const name = <><strong>{item.platform}</strong><span>{item.name}</span></>
       return <li key={[item.platform, item.name, item.account, index].join('|')}>
-        {src ? <a className={styles.open} href={preview ? undefined : src}
+        {src ? <a className="hyb-channel-open" href={preview ? undefined : src}
           aria-disabled={preview || undefined} title={preview ? (en ? 'Read-only preview' : '仅供预览，不可打开原件。') : undefined}
           aria-haspopup={preview ? undefined : 'dialog'} aria-controls={preview ? undefined : dialogId}
           aria-label={preview ? caption(item) : caption(item) + (en ? ' · Enlarge QR code' : ' · 放大二维码')}
           onClick={preview ? undefined : event => show(event, item)}>
           <OriginalCode src={src} alt="" failed={unavailable} />
           {name}
-          <span className={styles.view}>{en ? 'View QR code' : '查看二维码'}</span>
-        </a> : <div className={styles.name}>{name}</div>}
+          <span className="hyb-channel-view">{en ? 'View QR code' : '查看二维码'}</span>
+        </a> : <div className="hyb-channel-name">{name}</div>}
         {item.account && <CopyAccount item={item} lang={lang} />}
       </li>
     })}</ul>
   }
   const Wrapper = placement === 'sidebar' ? 'aside' : 'section'
-  return <Wrapper className={styles.channels + (placement === 'contact' ? ' hyb-wrap' : '')}
+  return <Wrapper className={'hyb-channels' + (placement === 'contact' ? ' hyb-wrap' : '')}
     data-position={placement} aria-label={label}>
     {placement !== 'footer' && <h2>{label}</h2>}
     {list(visible.slice(0, 2))}
@@ -198,10 +197,10 @@ export function OfficialAccounts({ lang, accounts, placement }: {
       <summary>{en ? 'More official accounts' : '更多官方账号'}</summary>
       {list(visible.slice(2))}
     </details>}
-    <dialog ref={modal} id={dialogId} className={styles.modal} aria-label={active ? caption(active) : label}
+    <dialog ref={modal} id={dialogId} className="hyb-channel-modal" aria-label={active ? caption(active) : label}
       onClose={restore} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
       <div>
-        <button type="button" className={styles.close} onClick={() => modal.current?.close()}>{en ? 'Close' : '关闭'}</button>
+        <button type="button" className="hyb-channel-close" onClick={() => modal.current?.close()}>{en ? 'Close' : '关闭'}</button>
         {active && <>
           <strong>{caption(active)}</strong>
           {large && <>

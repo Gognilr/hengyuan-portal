@@ -8,7 +8,6 @@ import { PublicFigure, SiteFrame } from './builder-primitives'
 import { Comparison } from './Comparison'
 import { Directory, SearchForm } from './Directory'
 import { OfficialAccounts } from './FooterChannels'
-import channelStyles from './FooterChannels.module.css'
 import { isImagePath, RouteLink, validLink, visibleLink } from './links'
 import { SiteSearch } from './SiteSearch'
 import { validSearchScope } from './search-model'
@@ -142,7 +141,7 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
       {finder && <SearchForm lang={lang} search={finder} />}
     </header>}
     {separateLead && renderBlock(first, 0)}
-    {sidebar?.length ? <div className={channelStyles.withSidebar}>
+    {sidebar?.length ? <div className="hyb-channel-sidebar">
       <div>{content}</div>
       <OfficialAccounts lang={lang} placement="sidebar" accounts={sidebar} />
     </div> : content}

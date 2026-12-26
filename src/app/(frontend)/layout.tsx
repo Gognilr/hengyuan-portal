@@ -2,6 +2,10 @@ import React from 'react'
 import { headers } from 'next/headers'
 import type { Metadata } from 'next'
 import './globals.css'
+import '@/components/site/portal.css'
+import '@/components/site/footer-channels.css'
+import '@/components/site/shell.css'
+import '@/components/site/brand-shell.css'
 
 export const metadata: Metadata = {
   title: '企业门户',

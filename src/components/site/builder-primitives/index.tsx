@@ -5,9 +5,6 @@ import type { BrandMark } from '../../../lib/design/brand-contract'
 import { brandAssets } from '../../../lib/design/brand-assets'
 import { contactLines, FilingArea } from '../FooterDetails'
 import { OfficialAccounts, PartnerLinks } from '../FooterChannels'
-import channelStyles from '../FooterChannels.module.css'
-import '../shell.css'
-import '../brand-shell.css'
 import { Disclosure, Logo, PlacedStill, Still } from './enhancements'
 import { isImagePath, isPublicPath, linkAttributes, visibleLink as usable } from '../links'
 import { palette as colors } from '../surface'
@@ -143,7 +140,7 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
       </header>
       <main id="hyb-main" tabIndex={-1}>{children}</main>
       {showFooter && (
-        <footer id="site-footer" tabIndex={-1} className={channels ? 'hyb-foot ' + channelStyles.footer : 'hyb-foot'}
+        <footer id="site-footer" tabIndex={-1} className={channels ? 'hyb-foot hyb-channel-footer' : 'hyb-foot'}
           data-footer={shell.footer}>
           {pack && contacts.hasActions && <div className="hyb-contact-band"><div className="hyb-wrap">
             <span>{lang === 'zh' ? '联系我们' : 'Contact us'}</span>

@@ -5,10 +5,8 @@ import { getThemeTokens, resolveSiteHref } from '@/lib/themes'
 import { LegacyMark } from './site/LegacyMark'
 import { FilingArea } from './site/FooterDetails'
 import { OfficialAccounts, PartnerLinks } from './site/FooterChannels'
-import channelStyles from './site/FooterChannels.module.css'
 import type { PublicChannels } from '@/lib/builder/channels-contract'
 import styles from './SiteHeader.module.css'
-import './site/shell.css'
 import type { LocaleCode } from '@/lib/portal-data'
 
 interface SiteFooterProps {
@@ -32,7 +30,7 @@ export function SiteFooter({ site, lang }: SiteFooterProps) {
       }}
     >
       <div className="mx-auto max-w-[1440px] px-6 py-16 lg:px-10 lg:py-20">
-        <div className={'grid grid-cols-1 gap-12 lg:grid-cols-12 ' + channelStyles.legacy}>
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 hyb-channel-legacy">
           {/* 品牌信息 */}
           <div className="lg:col-span-5 space-y-5">
             <div className="flex flex-wrap items-center gap-3.5">

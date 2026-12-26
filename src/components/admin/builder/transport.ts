@@ -17,14 +17,15 @@ export function makeTransport(binding?: { sessionScope: string; actorId: string;
   return async ({ method, path, body }, signal) => {
   if (!binding && (path !== api + '/sites' || method !== 'GET')) throw new Error('Session required')
   if (!path.startsWith(api + '/') || !/^[/a-zA-Z0-9_-]+$/.test(path)) throw new Error('Unsupported builder path')
+  const multipart = typeof FormData !== 'undefined' && body instanceof FormData
   const response = await fetch(path, {
     method, signal, redirect: 'error', credentials: 'same-origin', mode: 'same-origin',
     cache: 'no-store', referrerPolicy: 'no-referrer',
     headers: {
       ...(binding ? { 'X-Builder-Session': binding.sessionScope } : {}),
-      ...(method !== 'GET' ? { 'Content-Type': 'application/json', 'X-Portal-Action': 'builder' } : {}),
+      ...(method !== 'GET' ? { ...(!multipart && { 'Content-Type': 'application/json' }), 'X-Portal-Action': 'builder' } : {}),
     },
-    ...(method === 'GET' ? {} : { body: JSON.stringify(body) }),
+    ...(method === 'GET' ? {} : { body: multipart ? body : JSON.stringify(body) }),
   })
   const decoded: unknown = await response.json().catch(() => null)
   if (response.ok && binding && (!isObject(decoded) || decoded.actorId !== binding.actorId ||

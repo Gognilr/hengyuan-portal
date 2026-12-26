@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { Obj } from './command-utils'
+import { record, type Obj } from './command-utils'
+import { addressKey, hasPlacement, placementsOf, slotsOf, validImageBlock } from './image-slots'
 
 // Only for server-resolved versions with parent/site identity checked separately.
 // A Payload version lacks the top-level document ID. Nested IDs always matter.
@@ -51,4 +52,50 @@ export function chineseRestore(current: Obj, historical: Obj) {
 
 export function matchesChineseRestore(actual: Obj, expected: Obj) {
   return actual._status === 'draft' && isDeepStrictEqual(snapshot(actual), expected)
+}
+
+/** An image-only page version may restore the recorded positions. Match the
+ * entire non-image document first, including both texts, targets, order and
+ * row IDs. Build the write from today's localized rows, never a client patch. */
+export function imageRestore(current: Obj, historical: Obj, localized: Obj) {
+  const mediaKeys = ['imageSlots','media','mobileMedia','focalX','focalY','mobileFocalX','mobileFocalY']
+  function strip(page: Obj) {
+    const plain = snapshot(page)
+    if (!Array.isArray(plain.layout)) return plain
+    plain.layout = plain.layout.map(input => {
+      const row = { ...record(input) }
+      if (slotsOf(row).length) {
+        for (const key of mediaKeys) delete row[key]
+        if (group(row.alt)) {
+          const { zh, ...rest } = row.alt
+          row.alt = rest
+        }
+      }
+      return row
+    })
+    return plain
+  }
+  if (!Array.isArray(current.layout) || !Array.isArray(historical.layout) || !Array.isArray(localized.layout) ||
+      current.layout.length !== localized.layout.length || !isDeepStrictEqual(strip(current),strip(historical))) return
+  const layout = localized.layout.map(row => ({ ...record(row) }))
+  const fields: {path:string; label:string; current:string; historical:string}[] = []
+  for (const [i,block] of layout.entries()) {
+    if (!slotsOf(block).length) continue
+    const from = record(current.layout[i]), to = record(historical.layout[i])
+    if (from.blockKey !== block.blockKey || from.id !== block.id || !validImageBlock(from) || !validImageBlock(to)) return
+    const values = (b: Obj) => new Map(placementsOf(b).filter(hasPlacement).map(row => {
+      const {revision, ...data} = row
+      return [addressKey(row),data] as const
+    }))
+    const oldAlt = group(to.alt) ? to.alt.zh : undefined
+    if (isDeepStrictEqual(values(from),values(to)) && (block.alt ?? null) === (oldAlt ?? null)) continue
+    for (const key of mediaKeys) {
+      if (to[key] == null) delete block[key]
+      else block[key] = to[key]
+    }
+    if (block.blockType === 'mediaFigure') block.alt = oldAlt ?? null
+    fields.push({path:'/blocks/' + block.blockKey + '/imageSlots',label:'区段 ' + (i+1) + ' · ' + block.blockKey,
+      current:'当前图位、取景与说明',historical:'恢复该区段历史配图，保留现有使用许可'})
+  }
+  if (fields.length) return { changes:{ layout },fields }
 }

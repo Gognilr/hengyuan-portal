@@ -79,6 +79,22 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
     case 'editorialSplit':
     case 'ctaBanner':
     case 'contactInfo': {
+      if (type === 'intro' && variant === 'locations') {
+        return <div className="hyp-feature" data-primary-lead={isLead || undefined}>
+          <div className="hyp-feature-copy">{head}<Words value={f.body} /></div>
+          <div className="hyp-lead-gallery">
+            {(['left', 'right'] as const).map(key => {
+              const location = binding.locations?.[key]
+              if (!location?.title) return null
+              return <div key={key} data-image-slot={`locations.${key}.media`}>
+                <PublicFigure image={location.image} lead={isLead} />
+                <h2>{validLink(location.action)
+                  ? <a href={location.action.href}>{location.title}</a> : location.title}</h2>
+              </div>
+            })}
+          </div>
+        </div>
+      }
       const bullets = records(f.bullets).map(row => words(row.text)).filter(Boolean)
       const split = leadMode
         ? leadMode === 'split' && isPublicPath(binding.image?.src) && !!words(binding.image?.alt)
@@ -101,7 +117,8 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
         <div className="hyp-reading">{head}<Words value={f.body} /></div> : null
     case 'mediaFigure':
       return binding.image || words(f.body) ? <div className="hyp-gallery-plate">
-        <PublicFigure image={binding.image && { ...binding.image, alt: words(f.alt) || binding.image.alt }}
+        <PublicFigure image={binding.image && !('tablet' in binding.image)
+          ? { ...binding.image, alt: words(f.alt) || binding.image.alt } : binding.image}
           caption={words(f.body)} lead={prioritizeStill} /></div> : null
     case 'contentList':
     case 'featuredProducts': {

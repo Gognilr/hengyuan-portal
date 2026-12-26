@@ -1,27 +1,65 @@
 import { getPayload, type Where } from 'payload'
 import config from '@payload-config'
-import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PortalImage, BlockBinding, Locale } from '../design/public-model'
+import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PortalImage, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
 import { planLayout } from '../design/registry'
 import { resolveDesign } from '../design/resolve'
-import { records, words } from '../design/text'
+import { record, records, words } from '../design/text'
 import { getSiteBySlug, getSitePage } from '../portal-data'
 import { relId } from '../trust/records'
 import { expandModules } from './context'
 import { dedicated, encodeRouteSlug, pageRouteEnabled, readablePageSlug, routeEnabled, validSlug } from './routes'
 import { publicModulePath } from './module-path'
 import { liveSite } from '../../access/publicSite'
+import { privateMediaDir } from '../../access/mediaStorage'
 import { hasVisiblePublicationText } from '../builder/publication-language'
-import { editorialImage } from '../builder/editorial-image'
+import { photoProjection, photoFileType } from '../builder/editorial-image'
+import { availableSiteImage, siteImageCandidate, siteImageSelect } from '../builder/media-picker'
+import { resolveImage, slotsOf } from '../builder/image-slots'
 
 type Row = Readonly<Record<string,unknown>>
 const num = (v: unknown) => Number(relId(v))
-const focus = (v: unknown, fallback=0.5) => typeof v === 'number' && v >= 0 && v <= 1 ? v : fallback
 function dimensions(width: unknown, height: unknown) {
   if (typeof width !== 'number' || !Number.isSafeInteger(width) || width < 1 ||
       typeof height !== 'number' || !Number.isSafeInteger(height) || height < 1) return {}
   return { width, height }
 }
-const publicFields = ['blockType','blockKey','version','variant','motion','tone','density','title','body','alt','source','limit']
+const publicFields = ['blockType','blockKey','version','variant','motion','tone','density','title','body','source','limit']
+
+type View = ReturnType<typeof resolveImage>
+type Selection = {
+  desk: View; tablet: View; phone: View
+  location?: { key: 'left' | 'right'; title: string; target?: number }
+}
+
+function selectedImages(block: Row, lang: Locale) {
+  const result: Selection[] = []
+  for (const slot of slotsOf(block)) {
+    let location: Selection['location']
+    if (slot !== 'media') {
+      const key = slot === 'locations.left.media' ? 'left' : 'right'
+      const rows = records(block.locations).filter(row => row.key === key)
+      const title = words(record(rows[0]?.title)?.[lang])
+      if (rows.length !== 1 || !hasVisiblePublicationText(title)) continue
+      const target = rows[0].targetPageId
+      location = { key, title, target: typeof target === 'number' && Number.isSafeInteger(target) && target > 0 ? target : undefined }
+    }
+    result.push({ location, desk: resolveImage(block, slot, lang, 'desk'),
+      tablet: resolveImage(block, slot, lang, 'tablet'), phone: resolveImage(block, slot, lang, 'phone') })
+  }
+  return result
+}
+
+function placedImage(selection: Selection, media: ReadonlyMap<number, ImageView>): PlacedImage | undefined {
+  function view(choice: View): ImageView | null {
+    const file = choice.media && !choice.unavailable ? media.get(choice.media) : undefined
+    if (!file) return null
+    const alt = words(choice.alt ?? file.alt)
+    return hasVisiblePublicationText(alt) ? { ...file, alt, focalX: choice.x, focalY: choice.y } : null
+  }
+  const desk = view(selection.desk), tablet = view(selection.tablet), phone = view(selection.phone)
+  if (!desk && !tablet && !phone) return
+  return desk ? { ...desk, tablet, phone } : { src: null, alt: '', tablet, phone }
+}
 
 /** Never hand raw nested relationships or user-supplied URLs to a client. The new
  * v1 compiler emits five native block types. Legacy content remains on its own route. */
@@ -96,10 +134,11 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     fallbackLocale:false, draft:false, depth:0,
   } as const
   const permitted: Where = { and: [{site:{equals:site.id}},{_status:{equals:'published'}}] }
-  const plan = planLayout({ layout: page.layout ?? [], pageRole:page.pageRole,
+  const plan = planLayout({ layout: page.layout ?? [], pageRole:page.pageRole, locale:lang,
     leadMode:page.leadMode ?? 'auto', enabledModules })
   const references = new Set<number>()
   const images = new Set<number>()
+  const selections = new Map<string, Selection[]>()
   function collect(set: Set<number>, value: unknown) {
     const id = num(value)
     if (Number.isSafeInteger(id) && id > 0) set.add(id)
@@ -113,10 +152,15 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   let listPages = false
   for (const b of plan.blocks) {
     const f = b.fields
-    if (b.type === 'intro' || b.type === 'mediaFigure') {
-      collect(images,f.media); collect(images,f.mobileMedia)
+    const selected = selectedImages(f, lang)
+    if (selected.length) selections.set(b.key, selected)
+    for (const choice of selected) {
+      for (const view of [choice.desk, choice.tablet, choice.phone]) {
+        if (!view.unavailable) collect(images, view.media)
+      }
+      collect(references, choice.location?.target)
     }
-    if (b.type === 'intro') collect(references,f.targetPageId)
+    if (b.type === 'intro' && b.variant !== 'locations') collect(references,f.targetPageId)
     if (b.type === 'contentList') {
       if (f.source === 'pages') listPages = true
       if (f.source === 'manual') for (const row of records(f.items)) collect(references,row.pageId)
@@ -125,7 +169,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   // Preview rights extend to the signed page only. Linked pages and media are
   // resolved as an anonymous visitor, including when previewing a staging site.
   const targets = new Map<number,PortalItem>()
-  const media = new Map<number,PortalImage & {width?:number;height?:number}>()
+  const media = new Map<number,ImageView>()
+  let logo: PortalImage | undefined
   const lists: Record<string,PortalItem[]> = Object.create(null)
   if (references.size || listPages) {
     const {docs} = await payload.find({...base,collection:'pages',
@@ -139,17 +184,29 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     lists.pages = [...targets].filter(([id]) => id !== page.id).map(([,item])=>item)
   }
   if (images.size) {
-    const {docs} = await payload.find({...base,collection:'media',where:{id:{in:[...images]}},
-      limit:0,pagination:false,select:{site:true,category:true,mimeType:true,visibility:true,purpose:true,alt:true,filename:true,width:true,height:true}})
-    for (const file of docs) {
-      const eligible = strictModule ? editorialImage(file, String(site.id)) :
-        (file.site == null || num(file.site) === site.id) && file.purpose === 'editorial' &&
-        file.visibility === 'public' && ['photo','brand'].includes(String(file.category)) &&
-        ['image/jpeg','image/png','image/webp'].includes(String(file.mimeType))
-      if (!eligible || !file.filename || file.filename.startsWith('.') || /[/\\]/.test(file.filename)) continue
-      media.set(file.id,{src:'/api/media/file/'+encodeURIComponent(file.filename),alt:words(file.alt),
-        ...dimensions(file.width,file.height)})
+    const {docs} = await payload.find({...base, context:{...base.context,...photoProjection},
+      collection:'media',where:{id:{in:[...images]}},limit:0,pagination:false,select:siteImageSelect})
+    const project = async (file: typeof docs[number]) => {
+      if (!images.has(file.id)) return
+      // The existing logo route does not confer permission to use a brand as a photograph.
+      if (file.id === num(site.logo) && file.category === 'brand' && file.purpose === 'editorial' &&
+          (file.site === null || file.site === site.id) && file.visibility === 'public' &&
+          file.filename && photoFileType(file.filename, file.mimeType)) {
+        logo = { src:'/api/media/file/'+encodeURIComponent(file.filename),alt:words(file.alt),
+          ...dimensions(file.width,file.height) }
+        return
+      }
+      const candidate = siteImageCandidate(file, String(site.id), lang)
+      if (!candidate) return
+      try {
+        const image = await availableSiteImage(privateMediaDir(), candidate)
+        if (image) media.set(file.id, { src: image.src, alt: image.alt, ...dimensions(image.width, image.height) })
+      } catch {
+        // Missing or unreadable originals leave this placement in its text state.
+      }
     }
+    // Each file is checked against its recorded digest once per request.
+    for (let i = 0; i < docs.length; i += 8) await Promise.all(docs.slice(i, i + 8).map(project))
   }
   if (plan.blocks.some(b => (b.type === 'contentList' && b.fields.source === 'products') || b.type === 'featuredProducts') && enabledModules.products) {
     const {docs} = await payload.find({...base,collection:'products',where:permitted,sort:['name','id'],limit:12,
@@ -184,17 +241,16 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const layout = plan.blocks.map(b => {
     const f = b.fields
     const out: BlockBinding = {}
-    const picture = (b.type==='mediaFigure' || b.type==='intro') ? media.get(num(f.media)) : undefined
-    const phone = media.get(num(f.mobileMedia))
-    if (picture) {
-      const x=focus(f.focalX), y=focus(f.focalY)
-      // A narrow view can use the same file with a different crop. Missing
-      // overrides inherit each desktop axis separately; zero is a valid focus.
-      out.image={...picture,alt:words(f.alt)||picture.alt,focalX:x,focalY:y,
-        phone:{src:phone?.src,...dimensions(phone?.width,phone?.height),
-          focalX:focus(f.mobileFocalX,x),focalY:focus(f.mobileFocalY,y)}}
+    for (const selected of selections.get(b.key) ?? []) {
+      const image = placedImage(selected, media)
+      if (selected.location) {
+        const { key, title, target } = selected.location
+        const dest = target && targets.get(target)
+        out.locations = { ...out.locations, [key]: { title, image,
+          action: dest && dest.href ? { label: title, href: dest.href } : undefined } }
+      } else if (image) out.image = image
     }
-    const target = b.type==='intro' ? targets.get(num(f.targetPageId)) : undefined
+    const target = b.type==='intro' && b.variant !== 'locations' ? targets.get(num(f.targetPageId)) : undefined
     if (target?.href) out.action = {label:target.title,href:target.href}
     if (b.type === 'contentList') {
       const items = f.source === 'manual' ? records(f.items).flatMap(item => {
@@ -216,7 +272,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         href:root+currentPath+(lang==='zh'?'?lang=en':'')}
     }
   }
-  return {lang,site:{...shell,logo:media.get(num(site.logo)),navigation:menu,alternate},
+  return {lang,site:{...shell,logo:logo ?? media.get(num(site.logo)),navigation:menu,alternate},
     page:{title:words(page.title),pageRole:page.pageRole,leadMode:page.leadMode??'auto',layout,
       description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings}
 }

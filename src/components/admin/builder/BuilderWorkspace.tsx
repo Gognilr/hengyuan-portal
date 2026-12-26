@@ -12,6 +12,7 @@ import { AssistantPolicy } from './AssistantViews'
 import { OfflineAssistant } from './OfflineAssistant'
 import type { Purpose, UndoRecord } from './assistant-contract'
 import { DraftPreview } from './DraftPreview'
+import { ImageLibrary } from './ImageLibrary'
 import { PageStudio, type Destination } from './PageStudio'
 import { clearDraftRedo } from './draft-redo'
 import { clearPublicationJournal, type PublicationJournal } from './publication-journal'
@@ -37,6 +38,7 @@ type Route =
   | { kind: 'assist'; blockKey?: string }
   | { kind: 'appearance' | 'navigation' | 'settings'; focusPath?: string }
   | { kind: 'preview' }
+  | { kind: 'images' }
   | { kind: 'publish'; scope: PublishScope }
   | { kind: 'history'; filter?: HistoryTarget }
 type Location = { siteId: string; pageId?: string; locale: Locale; route: Route }
@@ -164,6 +166,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
       const current = pageId ? candidates.find(p => p.id === pageId) :
         (route.kind === 'edit' && first(candidates.filter(p => p.permissions?.edit))) || first(candidates)
       if ((route.kind === 'preview' && (!grant.preview || !current)) ||
+          (route.kind === 'images' && !grant.edit && !grant.upload) ||
           ((route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'settings') && !grant.configure) ||
           (route.kind === 'publish' && !canPublish(site, route.scope, current?.id))) return deny()
       const scene: Scene = { kind: 'site', access, location, current, book }
@@ -240,6 +243,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
       onRetry={dashboard} onCreate={create ? wizard : undefined}
       onExample={create ? () => setScreen({ kind: 'example', access }) : undefined}
       onOpen={(siteId, action) => {
+        if (action === 'images') return launch(siteId,{kind:'images'},undefined,screen.sites.find(s => s.id === siteId)?.readLocale)
         if (action === 'preview') launch(siteId, { kind: 'preview' }, undefined, screen.sites.find(s => s.id === siteId)?.previewLocale)
         else if (action === 'appearance' || action === 'navigation' || action === 'settings') launch(siteId, { kind: action })
         else if (action === 'publishAppearance') launch(siteId, { kind: 'publish', scope: 'appearance' })
@@ -269,6 +273,10 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
     const enter = (next: Route, pageId = current?.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
     const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
     const back = () => current?.permissions?.readable ? edit() : dashboard()
+    if (route.kind === 'images') return <ImageLibrary {...access} site={site} locale={locale}
+      position="manage" pageTitle="素材与使用位置" figure={false} close={dashboard} apply={() => {}}
+      onLocale={lang => launch(site.id,{kind:'images'},undefined,lang)}
+      locate={(id,lang,key,slot) => edit(id,lang,'/blocks/' + key + '/' + slot)} />
     const history = (filter: HistoryTarget) => enter({ kind: 'history', filter })
     function navigate(to: Destination) {
       if (to.kind === 'dashboard') dashboard()
@@ -378,7 +386,6 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false }
       onRestoreAppearance={site.permissions.restoreAppearance ? () => history({ scope: 'appearance', objectId: site.id }) : undefined} />
     if (route.kind === 'edit' && snapshot) return <PageStudio {...access} page={snapshot} site={site} pages={pages}
       readLatest={readSnapshot(access.request)} onNavigate={navigate} focusPath={route.focusPath} imagePickerEnabled
-      onUpload={site.permissions.upload ? () => { window.open('/admin/collections/media/create', '_blank', 'noopener,noreferrer') } : undefined}
       appearanceEnabled={!!book.appearance} navigationEnabled={!!book.navigation || site.locales.includes('en')} assistEnabled={assistEnabled}
       renderBlock={input => <BlockPreview {...input} />}
       renderMotion={motion => <MotionStage motion={motion} lang={locale} />} />

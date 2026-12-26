@@ -8,6 +8,7 @@ import { pairLanguages, siteTranslation, type SiteLanguages, type SiteTranslatio
 import { validReview } from '../../../lib/builder/settings-contract'
 import { validFeatureProjection } from '../../../lib/builder/feature-contract'
 import { draftRedo } from './draft-redo'
+import { validImageBlock, validPlacement } from '../../../lib/builder/image-slots'
 
 export type Identity = { actorId: string; role: string }
 export type SiteBook = {
@@ -188,6 +189,11 @@ function isSnapshot(value: unknown): value is PageSnapshot {
       typeof value.editableLayout !== 'boolean' ||
       !(value.englishReviewRequired == null || typeof value.englishReviewRequired === 'boolean')) return false
   const { title, slug, leadMode, layout, pageHero } = value.fields
+  if (value.imageBasis !== undefined && (typeof value.imageBasis !== 'string' || !/^[a-f0-9]{64}$/.test(value.imageBasis) ||
+      typeof value.canEditShared !== 'boolean' || !Array.isArray(value.images) || !Array.isArray(value.imageIssues) ||
+      !value.images.every(image => isObject(image) && isRevision(image.id) && isRevision(image.revision) &&
+        isObject(image.owner) && image.owner.siteId === value.siteId && typeof image.alt === 'string' &&
+        typeof image.src === 'string' && /^\/api\/media\/file\/[^/\\?#]+$/.test(image.src)))) return false
   if (value.canArrange !== undefined && typeof value.canArrange !== 'boolean' ||
       !validFeatureProjection(value.fields, value.featureChoices) ||
       pageHero !== undefined && (!isObject(pageHero) ||
@@ -204,7 +210,8 @@ function isSnapshot(value: unknown): value is PageSnapshot {
   for (const b of layout) {
     if (!isObject(b) || !text(b.blockKey) || !validSegment(b.blockKey) || keys.has(b.blockKey) ||
         !acceptId(b.id) || !oneOf(b.blockType, 'intro','richText','mediaFigure','contactInfo','contentList') ||
-        !text(b.variant) || b.version !== 1 || typeof b.hidden !== 'boolean' ||
+        !text(b.variant) || b.version !== 1 || typeof b.hidden !== 'boolean' || !validImageBlock(b) ||
+        Array.isArray(b.imageSlots) && !b.imageSlots.every(row => validPlacement(row,true)) ||
         ![b.title, b.body, b.alt].every(x => x === undefined || text(x)) ||
         !safeItems(b) || Array.isArray(b.items) && b.items.some(item => !acceptId(item.id) || 'localKey' in item)) return false
     keys.add(b.blockKey)

@@ -35,6 +35,9 @@ export const BuilderRecords = [
   record('site-intents', [
     key('actorRequest'), text('grantsHash'), text('inputHash'), text('expiresAt'), text('proposal'),
   ]),
+  record('image-checks', [
+    key('digest'), text('actorId'), text('siteId'), { name:'checkedAt', type:'number', required:true, min:1 },
+  ]),
   record('builder-events', [
     text('actorId'), text('siteId'), text('action'), text('objectKind'), text('objectId'),
     revision('fromRev'), revision('toRev'), text('time'), text('details', false), text('outcome'), text('requestId'),

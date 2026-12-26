@@ -2,7 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, Eye, GripVertical, PanelLeft, Plus, Redo2, Save, SlidersHorizontal, Undo2 } from 'lucide-react'
-import { language, type BlockRenderer, type BuilderAccess, type EditableBlock,
+import { language, type BlockRenderer, type BuilderAccess, type EditableBlock, type MediaChoice,
   type Locale, type PageFields, type PageSnapshot, type PageSummary, type ReadPage,
   type SiteContext } from './contracts'
 import { BlockInspector, BlockPicker, blockName, blockTitle, cloneBlock, supported } from './BlockInspector'
@@ -13,6 +13,8 @@ import { planLayout } from '../../../lib/design/registry'
 import { DraftQueue } from './draft-queue'
 import { DraftPreview } from './DraftPreview'
 import { ImageLibrary } from './ImageLibrary'
+import { chosenImage, type ImageControlsProps } from './ImageControls'
+import { addressKey, placementsOf, slotsOf } from '../../../lib/builder/image-slots'
 import { differences, type Selection } from './merge'
 import { numericId, requestKey } from './transport'
 import { readableAliasSlug, validOrdinarySlug } from '../../../lib/site/routes'
@@ -70,6 +72,16 @@ function Editor(props: StudioProps) {
   const [narrow, setNarrow] = useState(false)
   const [picker, setPicker] = useState(false)
   const [newImage, setNewImage] = useState<{ block: EditableBlock; before: boolean }>()
+  const [imageFocus,setImageFocus] = useState<ImageControlsProps['imageFocus']>()
+  const [selectedImages,setSelectedImages] = useState<MediaChoice[]>([])
+  const basis = JSON.stringify([base.revision,base.imageBasis])
+  const versions = new Map(fields.layout.flatMap(b => placementsOf(b).flatMap(row =>
+    row.media ? [[row.media,row.mediaVersion] as const] : [])))
+  const images = [...selectedImages,...(base.images ?? [])].filter(image =>
+    versions.has(image.id) && versions.get(image.id) === image.revision)
+  function rememberImage(image: MediaChoice) {
+    setSelectedImages(items => [image,...items.filter(item => item.id !== image.id)].slice(0,72))
+  }
   const [preview, setPreview] = useState(false)
   const [leaving, setLeaving] = useState<Destination>()
   const intent = useRef<Destination | undefined>(undefined)
@@ -141,6 +153,7 @@ function Editor(props: StudioProps) {
     const block = part && (part[1] === 'blocks' ? fields.layout.find(b => b.blockKey === part[2])
       : fields.layout[Number(part[2])])
     queue.select(block ? block.blockKey : undefined)
+    if (block && part?.[3]) setImageFocus({blockKey:block.blockKey,field:part[3]})
     if (root.current && root.current.clientWidth <= 1100) setDrawer('properties')
     setFocus(part?.[3] || path.slice(1) || 'title')
   }
@@ -157,7 +170,7 @@ function Editor(props: StudioProps) {
   function edit(next: PageFields, key?: string, coalesce?: string) {
     if (locked) return false
     if (next.layout !== fields.layout || next.leadMode !== fields.leadMode) {
-      const plan = planLayout({ layout: next.layout, pageRole: live.role, leadMode: next.leadMode,
+      const plan = planLayout({ layout: next.layout, pageRole: live.role, leadMode: next.leadMode, locale:page.locale,
         enabledModules: Object.fromEntries(site.modules.map(name => [name, true])) })
       const conflict = plan.issues.find(issue => issue.code === 'LEAD_CONFLICT')
       if (conflict) {
@@ -178,6 +191,29 @@ function Editor(props: StudioProps) {
   }
   function update(fieldsPatch: Partial<PageFields>, key?: string) {
     edit({ ...fields, ...fieldsPatch }, selection, key)
+  }
+  const replaceImages: ImageControlsProps['replaceImages'] = (confirmed,targets,image,alt) => {
+    const latest = queue.current()
+    if (!queue.editable() || !targets.length || image.owner.siteId !== site.id ||
+        latest.fields !== fields || latest.selection !== selection ||
+        confirmed !== JSON.stringify([latest.base.revision,latest.base.imageBasis])) {
+      setPlacement('页面已变化，图片尚未替换。请重新核对位置。')
+      return
+    }
+    const keys = new Set<string>()
+    const next = [...fields.layout]
+    for (const target of targets) {
+      const key = target.blockKey + ':' + addressKey(target)
+      const i = next.findIndex(block => block.blockKey === target.blockKey)
+      if (i < 0 || keys.has(key) || !slotsOf(next[i]).includes(target.slot) ||
+          target.scope !== page.locale && (target.scope !== 'shared' || !base.canEditShared)) return
+      keys.add(key)
+      next[i] = chosenImage(next[i],target,image,alt)
+    }
+    if (edit({...fields,layout:next},selection)) {
+      rememberImage(image)
+      setAnnounce('已将图片 #' + image.id + ' 用于选定的 ' + targets.length + ' 处。')
+    }
   }
   function move(key: string, to: number) {
     const layout = [...fields.layout]
@@ -319,6 +355,7 @@ function Editor(props: StudioProps) {
       {selected && <button type="button" className={s.action} onClick={() => select(undefined, true)}>返回页面</button>}</div>
     <fieldset disabled={locked} className={s.stack}>
       {selected && allowLayout ? <BlockInspector key={selected.blockKey} block={selected} canArrange={canArrange} page={live} pages={[...visible.values()]}
+        {...{basis,images,imageFocus,replaceImages}} layout={fields.layout} canEditShared={base.canEditShared === true}
         site={site} session={session} index={current} count={fields.layout.length}
         request={request} locale={page.locale} imagePickerEnabled={props.imagePickerEnabled && !locked}
         move={delta => move(selected.blockKey, current + delta)}
@@ -440,8 +477,13 @@ function Editor(props: StudioProps) {
             </button>
             {fields.layout.map(block => <button key={block.blockKey} data-block-key={block.blockKey} type="button" className={s.block}
               aria-label={'编辑' + blockName(block) + '：' + blockTitle(block)}
-              aria-pressed={selection === block.blockKey} onClick={() => select(block.blockKey, true)}>
-              {renderBlock({ block, theme: site.theme })}
+              aria-pressed={selection === block.blockKey} onClick={event => {
+                const node = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-image-slot]') : null
+                const slot = slotsOf(block).find(key => key === node?.dataset.imageSlot)
+                if (slot) locate('/blocks/' + block.blockKey + '/' + slot)
+                else select(block.blockKey,true)
+              }}>
+              {renderBlock({ block, theme: site.theme, locale:page.locale, viewport, images })}
             </button>)}
           </div>
         </Viewport>
@@ -461,9 +503,11 @@ function Editor(props: StudioProps) {
     {picker && <BlockPicker allowImage={!!props.imagePickerEnabled} selected={!!selected} insert={prepareInsert} close={() => setPicker(false)} />}
     {newImage && !locked && props.imagePickerEnabled && <ImageLibrary
       {...{ session, request, site }} pageTitle={fields.title || '/' + fields.slug} locale={page.locale}
-      position="insert" figure close={() => { setNewImage(undefined); setPicker(true) }}
+      position="insert" basis={basis} figure close={() => { setNewImage(undefined); setPicker(true) }}
       apply={(media, alt) => {
-        insert({ ...newImage.block, media: media.id, alt }, newImage.before)
+        if (queue.current().fields !== fields || queue.current().base !== base || !queue.editable()) return
+        rememberImage(media)
+        insert(chosenImage(newImage.block,{slot:'media',scope:page.locale,device:'common'},media,alt),newImage.before)
         setNewImage(undefined)
       }} />}
     {preview && <DraftPreview request={request} session={session} site={site} page={live}

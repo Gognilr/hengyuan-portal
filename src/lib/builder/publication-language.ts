@@ -1,4 +1,5 @@
 import { readingLines, record } from '../design/text'
+import { resolveImage, slotsOf } from './image-slots'
 import type { Issue, Language, Obj } from './command-utils'
 
 // This is presence checking, not translation generation or human approval.
@@ -65,7 +66,18 @@ export function firstPageLanguageIssues(snapshot: Obj, locale: Language) {
     if (block.blockType === 'richText' || block.blockType === 'contactInfo') {
       check(path + '/body','区块正文',block.body,block.blockType === 'richText')
     }
-    if (block.blockType === 'mediaFigure') check(path + '/alt','图片替代文字',block.alt)
+    if (block.blockType === 'mediaFigure') {
+      for (const device of ['desk','tablet','phone'] as const) {
+        const image = resolveImage(block,'media',locale,device)
+        if (!hasVisiblePublicationText(image.alt)) { check(path + '/alt','图片替代文字',image.alt); break }
+      }
+    }
+    if (block.blockType === 'intro' && block.variant === 'locations') {
+      for (const [index,slot] of slotsOf(block).entries()) {
+        const location = Array.isArray(block.locations) && block.locations[index]
+        check(path + '/' + slot,'位置名称',location?.title?.[locale])
+      }
+    }
     if (block.blockType === 'contentList' && block.source === 'manual' && Array.isArray(block.items)) {
       for (const [j, input] of block.items.entries()) {
         const item = record(input)

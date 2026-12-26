@@ -18,7 +18,7 @@ function mismatch(): never {
 
 // The receipt records row identities only. A reinsertion can recover a stored
 // label or the other translation, never an old database ID supplied by a client.
-async function recover(req: PayloadRequest, page: Obj, locale: Language, refs: Map<string, unknown>, layout: Obj[]) {
+export async function recoverDraftRows(req: PayloadRequest, page: Obj, locale: Language, refs: Map<string, unknown>, layout: Obj[]) {
   const recovered = new Map<string, Obj>()
   if (!refs.size) return recovered
   const expired = (): never => fail('INVALID_PLAN','/layout','已无法完整找回原区段的另一语言或名称，未覆盖草稿。请核对历史版本。')
@@ -63,12 +63,11 @@ async function recover(req: PayloadRequest, page: Obj, locale: Language, refs: M
 // changes affect only the requested locale. A moved item keeps its own sibling
 // translations even when the item's index and surrounding blocks both change.
 export async function planPageWrite(req: PayloadRequest, pageId: string, locale: Language, changes: Obj,
-  reinserts: Map<string, unknown>) {
+  recovered: Map<string, Obj>) {
   const before = await documentById(req,'page',pageId,'all')
   const live = await documentById(req,'page',pageId,'all',false)
   const expected = structuredClone(before)
   const patch = structuredClone(changes)
-  const recovered = await recover(req, before, locale, reinserts, rows(patch.layout))
   const removedRows: { id: string; ref: string }[] = []
   function translate(target: Obj, prior: Obj, name: string) {
     const pair = group(prior[name])
@@ -94,7 +93,8 @@ export async function planPageWrite(req: PayloadRequest, pageId: string, locale:
       for (const name of child ? ['label'] : translations) translate(row, source, name)
     }
     for (const row of prior.values()) {
-      if (typeof row.id === 'string' && (row.blockName != null ||
+      if (typeof row.id === 'string' && (row.blockName != null || row.imageSlots != null || row.locations != null ||
+          row.media != null || row.mobileMedia != null ||
           [...translations,'label'].some(name => group(row[name])[other(locale)] != null))) {
         removedRows.push({ id: row.id, ref: randomUUID() })
       }
@@ -128,7 +128,7 @@ function localized(value: Obj, keys: readonly string[]) {
 function blockDefaults(row: Obj) {
   const motion = nullable(group(row.motion), ['intensity','periodMs'])
   const block = nullable(localized(row, translations),
-    ['blockName','targetPageId','media','mobileMedia','mobileFocalX','mobileFocalY'])
+    ['blockName','targetPageId','media','mobileMedia','mobileFocalX','mobileFocalY','imageSlots','locations'])
   return { tone: 'inherit', density: 'inherit', ...block,
     ...(['intro','mediaFigure'].includes(String(row.blockType)) && {
       focalX: row.focalX ?? 0.5, focalY: row.focalY ?? 0.5,

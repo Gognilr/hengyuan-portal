@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useRef, useState, type ReactNode } from 'react'
+import React, { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
 /** Native details is usable without hydration. The mobile menu/filter stays in flow; enhance keyboard return. */
 export function Disclosure({ label, children, group, drawer = false }: {
@@ -47,6 +47,50 @@ export function Disclosure({ label, children, group, drawer = false }: {
 }
 
 type Pixels = { width: number; height: number }
+
+type Screen = 'desk' | 'tablet' | 'phone'
+type ApprovedView = Partial<Pixels> & { src: string; alt: string; position: string }
+const desktop = '(min-width: 1200px)', tabletUp = '(min-width: 768px)'
+function screen(): Screen {
+  return window.matchMedia(desktop).matches ? 'desk' : window.matchMedia(tabletUp).matches ? 'tablet' : 'phone'
+}
+function watchScreen(update: () => void) {
+  const triggers = [window.matchMedia(desktop), window.matchMedia(tabletUp)]
+  for (const trigger of triggers) trigger.addEventListener('change', update)
+  return () => { for (const trigger of triggers) trigger.removeEventListener('change', update) }
+}
+
+/** The server already applied all inheritance. Never retry another device's
+ * image on a missing grant, a network failure or a revoked file. */
+export function PlacedStill({ views, lead }: {
+  views: Record<Screen, ApprovedView | undefined>; lead: boolean
+}) {
+  const device = useSyncExternalStore<Screen | undefined>(watchScreen, screen, () => undefined)
+  const [failed, setFailed] = useState<string[]>([])
+  const { desk, tablet, phone } = views
+  const active = device ? views[device] : desk ?? tablet ?? phone
+  if (!active || failed.includes(active.src)) return null
+  function unavailable(node: HTMLImageElement) {
+    const view = node.currentSrc
+      ? Object.values(views).find(v => v && new URL(v.src, node.ownerDocument.baseURI).href === node.currentSrc)
+      : views[screen()]
+    if (view) setFailed(previous => previous.includes(view.src) ? previous : [...previous, view.src])
+  }
+  // With a partial set, an unconditional img URL would silently fill a gap.
+  // Declare only the eligible sources, including the desktop source.
+  const complete = !!(desk && tablet && phone)
+  return <picture data-no-desk={!desk || undefined} data-no-tablet={!tablet || undefined} data-no-phone={!phone || undefined}>
+    {phone && <source media="(width < 768px)" srcSet={phone.src} width={phone.width} height={phone.height} />}
+    {tablet && <source media="(768px <= width < 1200px)" srcSet={tablet.src} width={tablet.width} height={tablet.height} />}
+    {!complete && desk && <source media={desktop} srcSet={desk.src} width={desk.width} height={desk.height} />}
+    <img src={complete ? desk?.src : undefined} alt={active.alt} width={active.width} height={active.height}
+      loading={lead ? 'eager' : 'lazy'} fetchPriority={lead ? 'high' : undefined} decoding={lead ? 'auto' : 'async'}
+      style={{ '--hy-position': desk?.position, '--hy-tablet-position': tablet?.position,
+        '--hy-phone-position': phone?.position } as React.CSSProperties}
+      ref={node => { if (node?.currentSrc && node.complete && node.naturalWidth === 0) unavailable(node) }}
+      onError={event => unavailable(event.currentTarget)} />
+  </picture>
+}
 
 export function Still({ src, phoneSrc, alt, position, mobilePosition, lead, sourceSize, phoneSize }: {
   src: string

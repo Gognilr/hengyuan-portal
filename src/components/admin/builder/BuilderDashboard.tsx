@@ -9,7 +9,7 @@ import { creationStorageKey, pendingCreation, resumableCreation } from './starte
 import { Notice } from './ui'
 import s from './studio.module.css'
 
-export type DashboardAction = 'edit' | 'preview' | 'history' | 'copy' | 'content' | 'appearance' | 'navigation' | 'publishAppearance' | 'settings'
+export type DashboardAction = 'edit' | 'preview' | 'history' | 'copy' | 'content' | 'appearance' | 'navigation' | 'publishAppearance' | 'settings' | 'images'
 export type DashboardProps = {
   session: Session
   directoryRequest?: BuilderTransport
@@ -92,6 +92,7 @@ function Dashboard({ session, directoryRequest, directorySites = [], sites, stat
           {site.readLocale && <button type="button" className={s.action}
             onClick={() => onOpen(site.id, 'edit')}>进入工作室 <ArrowRight size={16} /></button>}
           {site.permissions.preview && <button type="button" onClick={() => onOpen(site.id, 'preview')}>预览</button>}
+          {(site.permissions.edit || site.permissions.upload) && <button type="button" onClick={() => onOpen(site.id,'images')}>素材与使用位置</button>}
           {site.permissions.configure && <button type="button" onClick={() => onOpen(site.id, 'settings')}>站点设置</button>}
           {site.permissions.configure && !site.permissions.edit && <>
             <button type="button" onClick={() => onOpen(site.id, 'appearance')}>主题与品牌</button>

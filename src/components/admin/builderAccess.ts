@@ -2,6 +2,7 @@ import { headers } from 'next/headers'
 import { createLocalReq, type Payload } from 'payload'
 import type { TenantUser } from '../../access/tenantAccess'
 import { currentAccount } from '../../access/current'
+import { can } from '../../access/policy'
 import { studioPlatform, studioSites } from '../../lib/site/context'
 
 type StudioAccess = { kind: 'unassigned' } | {
@@ -31,7 +32,9 @@ export async function getBuilderAccess(payload: Payload, dashboardUser: TenantUs
         draft: true, depth: 0, limit: 1, select: { slug: true }, overrideAccess: false,
         user: account,
       })
-      if (!eligible.docs.some(site => bound.includes(site.id))) return { kind: 'unassigned' }
+      if (!eligible.docs.some(site => bound.includes(site.id)) && !bound.some(id => can(account, 'upload', id, 'media'))) {
+        return { kind: 'unassigned' }
+      }
     }
     return { kind: 'ready', actorId: String(account.id), role }
   } catch {

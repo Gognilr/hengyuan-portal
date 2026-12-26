@@ -1,4 +1,5 @@
 import type { EditableBlock, PageFields } from './contracts'
+import { addressKey, type ImagePlacement } from '../../../lib/builder/image-slots'
 
 // Object field order can change on readback. Array order is part of the draft.
 const stable = (value: unknown) => JSON.stringify(value, (_, item: unknown) =>
@@ -32,7 +33,7 @@ export function changesBetween(before: PageFields, after: PageFields) {
 
 const blockLabels: Partial<Record<keyof EditableBlock, string>> = {
   body: '正文', title: '标题', variant: '版式', hidden: '是否隐藏', media: '配图', alt: '替代文字',
-  items: '手工条目', targetPageId: '目标页面', source: '来源', limit: '数量', motion: '动效',
+  items: '手工条目', targetPageId: '目标页面', source: '来源', limit: '数量', motion: '动效', locations:'两地名称与目标',
   tone: '色调', density: '密度', focalX: '横向焦点', focalY: '纵向焦点',
   mobileFocalX: '手机横向焦点', mobileFocalY: '手机纵向焦点', mobileMedia: '手机配图',
 }
@@ -153,6 +154,22 @@ export function differences(base: PageFields, mine: PageFields, latest: PageFiel
       return
     }
     const sourceChanged = local.source !== fresh.source
+    const positions = project(blocks, block => new Map((block.imageSlots ?? []).map(row => [addressKey(row),row])))
+    for (const key of new Set(Object.values(positions).flatMap(map => [...map.keys()]))) {
+      const values = project(positions,map => map.get(key))
+      const position = values.mine ?? values.latest ?? values.original!
+      const slot = position.slot === 'media' ? '配图' : position.slot === 'locations.left.media' ? '左侧图' : '右侧图'
+      const lang = {shared:'本站共用',zh:'中文',en:'英文'}[position.scope]
+      const device = {common:'通用',desk:'电脑',tablet:'平板',phone:'手机'}[position.device]
+      add(path + '/imageSlots/' + key, [label,slot,lang,device].join(' · '),values,(target,value) => {
+        const block = targetBlock(target)
+        const rows = new Map((block.imageSlots ?? []).map(row => [addressKey(row),row]))
+        if (value) rows.set(key,structuredClone(value))
+        else rows.delete(key)
+        block.imageSlots = [...rows.values()]
+      },value => value,(row:ImagePlacement | undefined) => row ?
+        {图片:row.unavailable ? '失效' : row.none ? '文字' : row.media ?? '继承',横向:row.x,纵向:row.y,替代文字:row.alt,素材版本:row.mediaVersion} : '继承')
+    }
     if (sourceChanged) {
       add(path + '/source', label + ' · 来源与手工条目（整组选取）',
         project(blocks, ({ source, items }) => ({ source, items })), (target, chosen) => {

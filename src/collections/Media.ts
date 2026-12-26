@@ -4,12 +4,26 @@ import { attachmentIds, editorialMediaFilter } from '../access/inbox'
 import { privateMediaDir } from '../access/mediaStorage'
 import { can, positiveId, scopes } from '../access/policy'
 import { liveSite } from '../access/publicSite'
+import type { Media as MediaRecord } from '../payload-types'
+import { permittedPhotos, photoManagement, photoProjection, photoTypes } from '../lib/builder/editorial-image'
+import { availableSiteImage, siteImageCandidate, siteImageSelect } from '../lib/builder/media-picker'
 
-const images: Where = {
+const publicImage: Where = {
   visibility: { equals: 'public' },
-  mimeType: { in: ['image/png', 'image/jpeg', 'image/webp'] },
+  mimeType: { in: [...photoTypes] },
 }
-const publicGlobal: Where = { and: [{ site: { exists: false } }, images] }
+const publicGlobal: Where = { and: [{ site: { exists: false } }, { fileDigest: { exists: false } }, publicImage] }
+const otherMedia: Where = { or: [
+  { category: { not_equals: 'photo' } }, { mimeType: { not_in: [...photoTypes] } },
+] }
+
+// The builder writes rights and the corresponding revision in a single transaction.
+// Raw collection writes cannot issue a licence or replace a registered original.
+const rightsAccess = {
+  create: () => false, update: () => false,
+  read: ({ req }: { req: PayloadRequest }) =>
+    !!req.user || req.context.photoProjection === photoProjection.photoProjection,
+}
 
 // Payload loads upload relations in a batch of IDs. Keep that batch local to
 // this operation; a later library search on the same request must not inherit it.
@@ -24,11 +38,18 @@ function mediaGrants(user: unknown, action: 'read' | 'upload'): Where[] {
 const mediaRead: Access = async ({ req, id, isReadingStaticFile, data }) => {
   const user = await currentAccount(req)
   if (req.user && !user) return false
+  const images: Where = { or: [
+    { and: [publicImage,{ category: { equals: 'brand' } }] }, permittedPhotos(),
+  ] }
   const editorial: Where[] = [publicGlobal]
   if (user) {
     const read = mediaGrants(user, 'read')
     if (read.length) editorial.push({ and: [images, { or: read }] })
-    editorial.push(...mediaGrants(user, 'upload'))
+    const upload = mediaGrants(user,'upload')
+    if (upload.length) {
+      const manage = !isReadingStaticFile && req.context.photoManagement === photoManagement.photoManagement
+      editorial.push(manage ? { or:upload } : { and:[otherMedia,{ or:upload }] })
+    }
   } else {
     const { docs } = await req.payload.find({
       collection: 'sites', where: liveSite, req, depth: 0, pagination: false, limit: 0,
@@ -38,13 +59,24 @@ const mediaRead: Access = async ({ req, id, isReadingStaticFile, data }) => {
       String(req.context.publicSiteScope) === String(s.id)).map(s => s.id)
     if (allowed.length) editorial.push({ and: [images, { site: { in: allowed } }] })
   }
-  const filter = isReadingStaticFile || id != null || mediaQueries.has(req)
-    ? await editorialMediaFilter(req, id) : { purpose: { equals: 'editorial' } }
+  const filter = await editorialMediaFilter(req,id)
   const or: Where[] = [{ and: [filter, { or: editorial }] }]
   const target = isReadingStaticFile && typeof data?.filename === 'string' ? data.filename
     : id != null ? [Number(id)].filter(positiveId) : mediaQueries.get(req) ?? []
   const ids = await attachmentIds(req, user, target)
   if (ids.length) or.push({ id: { in: ids }, visibility: { equals: 'private' } })
+  if (typeof target === 'string') {
+    const row = await req.payload.db.findOne<MediaRecord>({
+      collection:'media', req, where:{ and:[{ filename:{ equals:target } },{ or }] },
+      select:siteImageSelect,
+    })
+    if (!row) return false
+    if (row.site != null && row.category === 'photo' && row.purpose === 'editorial' &&
+        photoTypes.some(m => m === row.mimeType)) {
+      const candidate = siteImageCandidate(row,String(row.site),'zh')
+      if (!candidate || !await availableSiteImage(privateMediaDir(),candidate)) return false
+    }
+  }
   return { or }
 }
 
@@ -54,7 +86,7 @@ const mediaWrite: Access = async ({ req, id }) => {
   if (!or.length) return false
   const filter = id != null || mediaQueries.has(req)
     ? await editorialMediaFilter(req, id) : { purpose: { equals: 'editorial' } }
-  return { and: [filter, { or }] }
+  return { and: [filter, otherMedia, { or }] }
 }
 
 function siteId(relation: unknown) {
@@ -93,7 +125,7 @@ export const Media: CollectionConfig = {
             !can(await currentAccount(req), 'upload', site, 'media') ||
             !await req.payload.db.findOne({
               collection: 'media', req, select: { id: true },
-              where: { and: [{ id: { equals: args.duplicateFromID } }, { site: { equals: site } },
+              where: { and: [otherMedia,{ id: { equals: args.duplicateFromID } }, { site: { equals: site } },
                 await editorialMediaFilter(req, args.duplicateFromID)] },
             })) throw new APIError('无权复制此素材。', 403)
       }
@@ -107,7 +139,14 @@ export const Media: CollectionConfig = {
     }],
     beforeValidate: [
       async ({ data, req, originalDoc, operation }) => {
-        if (!data || !req.user) return data
+        if (!data) return data
+        if (operation === 'update' && originalDoc?.purpose === 'editorial' &&
+            ((originalDoc.category === 'photo' && photoTypes.some(m => m === originalDoc.mimeType)) ||
+            ((data.category ?? originalDoc.category) === 'photo' &&
+             photoTypes.some(m => m === (data.mimeType ?? originalDoc.mimeType))))) {
+          throw new APIError('请到素材与使用位置维护图片，原件不可覆盖。', 403)
+        }
+        if (!req.user) return data
         const user = await currentAccount(req)
         const owner = siteId(operation === 'update' ? originalDoc?.site : data.site)
         if ((typeof owner !== 'number' && typeof owner !== 'string') ||
@@ -154,6 +193,12 @@ export const Media: CollectionConfig = {
       required: true,
       localized: true,
     },
+    { name:'source', type:'text', label:'图片来源', maxLength:300, access:rightsAccess, admin:{readOnly:true} },
+    { name:'license', type:'text', label:'本站图片用途许可', maxLength:300, access:rightsAccess, admin:{readOnly:true} },
+    { name:'authorized', type:'checkbox', label:'已获授权', defaultValue:false, access:rightsAccess, admin:{readOnly:true} },
+    { name:'expiresAt', type:'date', label:'失效时间', access:rightsAccess, admin:{readOnly:true} },
+    { name:'revision', type:'number', label:'原件及授权版本', defaultValue:1, min:1, access:rightsAccess, admin:{readOnly:true} },
+    { name:'fileDigest', type:'text', label:'原件摘要', access:rightsAccess, admin:{hidden:true} },
     {
       name: 'category',
       type: 'select',

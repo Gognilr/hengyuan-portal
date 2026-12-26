@@ -51,7 +51,7 @@ export class DraftQueue {
     private readonly newKey: () => string,
   ) {
     const fields = localRows(page.fields)
-    this.model = { base: { ...page, fields }, fields, phase: 'clean', message: '', issues: [], canUndo: false, canRedo: false }
+    this.model = { base: { ...page, fields }, fields, phase: 'clean', message: '', issues: page.imageIssues ?? [], canUndo: false, canRedo: false }
   }
 
   subscribe = (cb: () => void) => {
@@ -190,7 +190,8 @@ export class DraftQueue {
       requestId, layout: !!changes.layout,
       snapshot: fields, confirmEnglish,
       command: { method: 'PATCH', path: api + '/pages/' + base.id + '/draft',
-        body: { locale: base.locale, requestId, baseRevision: base.revision, changes: wire, ...(confirmEnglish ? { confirmEnglishTitle: true } : {}) } },
+        body: { locale: base.locale, requestId, baseRevision: base.revision, changes: wire,
+          ...(changes.layout && base.imageBasis && {imageBasis:base.imageBasis}), ...(confirmEnglish ? { confirmEnglishTitle: true } : {}) } },
     }
     const sending = this.write(task)
     this.saving = sending
@@ -211,6 +212,8 @@ export class DraftQueue {
       const version = savedRevision(reply, base.revision)
       const issues = issuesOf(reply.body) ?? []
       if (version === base.revision + 1) {
+        const imageBasis = task.layout && isObject(reply.body) ? reply.body.imageBasis : base.imageBasis
+        if (base.imageBasis && (typeof imageBasis !== 'string' || !/^[a-f0-9]{64}$/.test(imageBasis))) throw Error('Missing image revision')
         const rebind = task.layout ? this.rows.accept(reply.body, task.requestId, base.fields, task.snapshot) : undefined
         const committed = rebind ? rebind(task.snapshot) : task.snapshot
         const current = rebind ? rebind(this.model.fields) : this.model.fields
@@ -223,6 +226,7 @@ export class DraftQueue {
         const newer = !same(current, committed)
         this.set({
           fields: current, base: { ...base, revision: version, fields: committed,
+            ...(typeof imageBasis === 'string' && {imageBasis}),
             englishReviewRequired: task.confirmEnglish ? false : base.englishReviewRequired },
           phase: newer ? 'dirty' : 'clean', issues: newer ? [] : issues,
           message: newer ? '上一版已保存，仍有新输入。' : '',
@@ -270,7 +274,9 @@ export class DraftQueue {
       if (page === 'denied' || page.siteId !== base.siteId || page.id !== base.id || page.locale !== base.locale) {
         this.deny(); return
       }
-      if (!isRevision(page.revision) || page.revision <= base.revision) throw new Error('Stale snapshot')
+      // A changed licence or original can invalidate confirmation without
+      // changing the page. Reloading that same page must still permit repair.
+      if (!isRevision(page.revision) || page.revision < base.revision) throw new Error('Stale snapshot')
       this.set({ phase: 'conflict', latest: { ...page, fields: localRows(page.fields, base.fields) }, message: '请选择各项要保留的内容。' })
     } catch {
       if (this.live && this.request === request && this.model.base === base) {
@@ -298,7 +304,7 @@ export class DraftQueue {
     const dirty = !same(merged, latest.fields)
     if (dirty) this.undoList.push({ fields: latest.fields, selection: undefined })
     this.set({ base: latest, latest: undefined, fields: merged, phase: dirty ? 'dirty' : 'clean',
-      issues: [], message: '', selection: merged.layout.find(b => b.blockKey === this.model.selection)?.blockKey })
+      issues: latest.imageIssues ?? [], message: '', selection: merged.layout.find(b => b.blockKey === this.model.selection)?.blockKey })
     this.schedule()
     return true
   }

@@ -6,6 +6,7 @@ import { needsTranslationReview } from './offline/assist-command'
 import { appearanceConflicts } from './operation-scope'
 import { checkReferences, pageIssues } from './draft'
 import { firstPageLanguageIssues, siteLanguageIssues } from './publication-language'
+import { assertPublishedImages, bindImageReview, rememberImages, requireImages, reviewImages, type ImageReview } from './image-release'
 import {
   CommandError, documentById, fail, fields, id, language, record, requireGrant, save, scoped,
   type Issue, type Kind, type Language, type Obj,
@@ -120,16 +121,16 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
   const openingEnglish = scope === 'page' && record(live.enabledModules).bilingual !== true &&
     record((await documentById(req,'site',siteId)).enabledModules).bilingual === true
   const required: Language[] = record(site.enabledModules).bilingual === true || openingEnglish ? ['zh','en'] : ['zh']
-  if (required.length !== locales.length || required.some(locale => !locales.includes(locale))) {
-    issues.push({ path: '/locales', code: 'LOCALE_SCOPE', message: '请确认全部生效语言', severity: 'error' })
-  }
   const revisionSet: Record<string,number> = {}
+  const photos = new Map<string,ImageReview>()
   let pageIndex = 0
   for (const target of obj) {
     requireGrant(req, siteId, target.kind, 'publish', target.id)
     if (target.kind === 'page') {
       const page = await documentById(req, 'page', target.id)
       if (String(page.site) !== siteId) fail('NOT_FOUND')
+      const review = await reviewImages(req,siteId,target.id,required,revisionSet,first)
+      if (review) photos.set(target.id,review)
       const path = '/pages/' + pageIndex++ + '/slug'
       // Check shared addresses once per object, not once per language. The
       // same review runs again inside the publication transaction.
@@ -159,6 +160,11 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
     }
   }
   const pageIds = new Set(obj.filter(o => o.kind === 'page').map(o => o.id))
+  const changed = scope === 'page' && !openingEnglish ? photos.get(targets[0].id)?.affected : undefined
+  const effective = changed ? required.filter(locale => changed.has(locale)) : required
+  if (locales.some(locale => !required.includes(locale)) || effective.some(locale => !locales.includes(locale))) {
+    issues.push({ path:'/locales',code:'LOCALE_SCOPE',message:'请确认所有受影响的语言。',severity:'error' })
+  }
   let visitorPath = '/sites/' + site.slug
   for (const locale of required) {
     // documentById uses scoped(fallbackLocale:false). Missing English text is
@@ -178,10 +184,10 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
       const languageIssues = first || stagedEnglish ? firstPageLanguageIssues(page, locale) : []
       const specific = new Set(languageIssues.map(i => i.path))
       // Keep layout and link blockers; replace only duplicate generic text errors.
-      const local = [...pageIssues(page, localized).filter(i => !specific.has(i.path) ||
+      const local = [...pageIssues(page, localized,locale).filter(i => !specific.has(i.path) ||
         (i.code !== 'FORMAT' && i.code !== 'MISSING_TRANSLATION')), ...languageIssues]
       try {
-        await checkReferences(req, siteId, page, !first, localized)
+        local.push(...await checkReferences(req, siteId, page, !first, localized,'publish',locale))
       } catch (e) {
         if (!(e instanceof CommandError) || e.code !== 'INVALID_PLAN') throw e
         local.push(...e.issues)
@@ -189,19 +195,26 @@ async function review(req: PayloadRequest, siteId: string, body: Obj) {
       issues.push(...local.map(i => ({ ...i, path: '/pages/' + index + i.path, message: locale + ' · ' + i.message })))
     }
   }
-  return { scope, obj, visitorPath, required, checked: { canPublish: !issues.some(i => i.severity === 'error'), issues, revisionSet } }
+  const imageCheck = await bindImageReview(req,site,scope,effective,revisionSet,photos)
+  return { scope, obj, visitorPath, required:effective, photos, imageCheck, checked: {
+    canPublish: !issues.some(i => i.severity === 'error'), issues, revisionSet,
+    ...(photos.size && {imageImpacts:[...photos.values()].flatMap(item => item.impacts),affectedLocales:effective}),
+  } }
 }
 
 export async function checkPublication(req: PayloadRequest, siteId: string, body: Obj) {
   fields(body, ['scope','targets','locales'])
-  return (await review(req, siteId, body)).checked
+  const {checked,imageCheck} = await review(req, siteId, body)
+  if (imageCheck && checked.canPublish) await rememberImages(req,siteId,imageCheck)
+  return checked
 }
 
 export async function publish(req: PayloadRequest, siteId: string, body: Obj, requestId: string) {
   fields(body, ['scope','targets','locales','requestId','revisionSet'])
-  const { obj, scope, visitorPath, required, checked } = await review(req, siteId, body)
+  const { obj, scope, visitorPath, required, checked, photos, imageCheck } = await review(req, siteId, body)
   if (!sameRevisions(checked.revisionSet, body.revisionSet)) fail('STALE', '/revisionSet', '版本已变化，请重新检查')
   if (!checked.canPublish) throw new CommandError('PUBLISH_BLOCKED', checked.issues)
+  if (imageCheck) await requireImages(req,siteId,imageCheck)
   const revisions = new Map<string, number>()
   let eventId = ''
   // A failure at any point (including event insertion) aborts the outer transaction.
@@ -211,11 +224,17 @@ export async function publish(req: PayloadRequest, siteId: string, body: Obj, re
     const changes = t.kind === 'site' && scope === 'first' ? { siteStatus: 'active' } : {}
     const next = await save(req, t.kind, t.id, base, changes, 'zh', true)
     if (next !== base + 1) fail('RETRY_LATER')
+    const photo = t.kind === 'page' && photos.get(t.id)
+    if (photo) await assertPublishedImages(req,t.id,photo)
     revisions.set(ref(t), next)
     eventId = await appendEvent(req, { actorId: req.user!.id, siteId, requestId, action: 'publish',
       objectKind: t.kind, objectId: t.id, fromRev: base, toRev: next, outcome: 'success',
-      details: JSON.stringify({ scope, locales: required }) })
+      details: JSON.stringify({ scope, locales: required, ...(photo && {imageCheck,
+        positions:photo.impacts.map(({blockKey,slot,scope,device,revision}) => ({blockKey,slot,scope,device,revision}))}) }) })
   }
   const objects = obj.map(target => ({ ...target, state: 'published', revision: revisions.get(ref(target))! }))
+  if ([...photos.values()].some(photo => photo.expiry != null && photo.expiry <= Date.now())) {
+    fail('STALE','/revisionSet','素材授权已到期，请重新检查。')
+  }
   return { siteId, result: { eventId, objects, visitorPath } }
 }

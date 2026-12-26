@@ -1,26 +1,39 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
-import { language, type BuilderAccess, type Locale, type MediaChoice, type SiteContext } from './contracts'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  Check, ChevronDown, ChevronLeft, ChevronRight, Folder, Image as Picture, ImageOff,
+  LayoutGrid, Link as LinkIcon, List, ListFilter, Maximize2, RefreshCw, Search, ShieldCheck, SquarePen,
+} from 'lucide-react'
+import type { ManagedSiteImage } from '../../../lib/builder/media-picker'
+import { isoExpiry, photoFileType, validPhotoText } from '../../../lib/builder/editorial-image'
+import { language, type BuilderAccess, type BuilderRequest, type Locale, type MediaChoice, type SiteContext } from './contracts'
 import { accessLost, api, isObject, isRevision, numericId } from './transport'
-import { Dialog, NoAccess, Notice } from './ui'
+import { ImageRights, ImageUploads } from './ImageMaintenance'
+import { ImageUsage, type LocateImage } from './ImageUsage'
+import { Dialog, NoAccess, Notice, useOperation } from './ui'
 import s from './studio.module.css'
+import css from './image-library.module.css'
 
-type LibraryPage = { images: MediaChoice[]; page: number; nextPage: number | null }
+type LibraryPage = { images: MediaChoice[]; managed?: ManagedSiteImage[]; page: number; nextPage: number | null }
+type Target = { key: string; label: string; current?: number }
 type ImageProps = BuilderAccess & {
   site: SiteContext
   locale: Locale
   pageTitle: string
-  position: 'insert' | 'default' | 'phone'
+  position: 'insert' | 'default' | 'desk' | 'tablet' | 'phone' | 'manage'
+  positionLabel?: string
+  targets?: Target[]
+  basis?: string | number
+  shared?: boolean
   current?: number | null
   figure: boolean
   existingAlt?: string
   close: () => void
-  apply: (image: MediaChoice, alt: string) => void
+  apply: (image: MediaChoice, alt: string, extraKeys?: string[]) => void
+  locate?: LocateImage
+  onLocale?: (locale: Locale) => void
 }
-type Load = 'reading' | 'checking' | 'failed' | 'ready'
-const formats: Record<MediaChoice['mimeType'], RegExp> = {
-  'image/jpeg': /\.jpe?g$/i, 'image/png': /\.png$/i, 'image/webp': /\.webp$/i,
-}
+const positionNames = { insert: '新增图片与题注', default: '通用图', desk: '电脑图', tablet: '平板图', phone: '手机图', manage: '媒体素材中心' }
+const statuses = { active: '已授权', expired: '已过期', unlicensed: '待授权', revoked: '已撤回', missing: '原图缺失' }
 const mediaRoot = '/api/media/file/'
 
 function safeSource(src: unknown, type: MediaChoice['mimeType']) {
@@ -28,18 +41,22 @@ function safeSource(src: unknown, type: MediaChoice['mimeType']) {
   const leaf = src.slice(mediaRoot.length)
   try {
     const name = decodeURIComponent(leaf)
-    return !!name && name.length <= 255 && name === name.trim() &&
-      !/[/\\%?#:<>|*\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(name) &&
-      formats[type].test(name) && encodeURIComponent(name) === leaf
+    return !!photoFileType(name, type) && encodeURIComponent(name) === leaf
   } catch { return false }
 }
 
+function hasInfo(value: Record<string, unknown>) {
+  return isRevision(value.id) && isRevision(value.revision) && typeof value.label === 'string' && !!value.label.trim() &&
+    typeof value.alt === 'string' && value.alt.length <= 160 &&
+    typeof value.source === 'string' && value.source.length <= 300 &&
+    typeof value.license === 'string' && value.license.length <= 300 &&
+    (value.expiresAt === null || isoExpiry(value.expiresAt))
+}
 function isChoice(value: unknown, siteId: string): value is MediaChoice {
-  if (!isObject(value) || !isRevision(value.id) || !isObject(value.owner) ||
+  if (!isObject(value) || !hasInfo(value) || !isObject(value.owner) ||
       value.owner.kind !== 'site' || value.owner.siteId !== siteId || value.usage !== 'editorial' ||
       (value.mimeType !== 'image/jpeg' && value.mimeType !== 'image/png' && value.mimeType !== 'image/webp') ||
-      (value.category !== 'brand' && value.category !== 'photo') || typeof value.alt !== 'string' ||
-      value.alt.length > 160 || typeof value.label !== 'string' || !value.label.trim() ||
+      value.category !== 'photo' || !validPhotoText(value.source) || !validPhotoText(value.license) ||
       !safeSource(value.src, value.mimeType)) return false
   return value.width === undefined && value.height === undefined || isRevision(value.width) && isRevision(value.height)
 }
@@ -52,178 +69,367 @@ export function readImagePage(body: unknown, siteId: string, locale: Locale, exp
       !Array.isArray(body.images) || body.images.length > 20 ||
       !body.images.every((row): row is MediaChoice => isChoice(row, siteId)) ||
       new Set(body.images.map(row => row.id)).size !== body.images.length) return
-  return { images: body.images, page: expected, nextPage: body.nextPage }
+  const managed = body.managed
+  const images = body.images
+  if (managed !== undefined) {
+    if (!Array.isArray(managed) || managed.length > 20 ||
+      !managed.every((row): row is ManagedSiteImage => isObject(row) && hasInfo(row) &&
+        !('src' in row) && typeof row.status === 'string' && Object.hasOwn(statuses, row.status)) ||
+      new Set(managed.map(row => row.id)).size !== managed.length ||
+      !managed.every(row => {
+        const item = images.find(image => image.id === row.id)
+        return !item ? row.status !== 'active' : row.status === 'active' &&
+          row.revision === item.revision && row.expiresAt === item.expiresAt && row.label === item.label &&
+          row.alt === item.alt && row.source === item.source && row.license === item.license
+      })) return
+    return { images, managed, page: expected, nextPage: body.nextPage }
+  }
+  return { images, page: expected, nextPage: body.nextPage }
 }
 function unchanged(a: MediaChoice, b: MediaChoice) {
-  return a.id === b.id && a.src === b.src && a.category === b.category && a.label === b.label &&
+  return a.id === b.id && a.revision === b.revision && a.source === b.source && a.license === b.license &&
+    a.expiresAt === b.expiresAt && a.src === b.src && a.category === b.category && a.label === b.label &&
     a.mimeType === b.mimeType && a.alt === b.alt && a.width === b.width && a.height === b.height
 }
 function dimensions(image: MediaChoice) {
-  return (image.category === 'photo' ? '摄影' : '品牌') + ' · ' + image.mimeType +
-    (image.width && image.height ? ' · ' + image.width + ' × ' + image.height : '')
+  return image.mimeType.slice(6).toUpperCase().replace('JPEG', 'JPG') +
+    (image.width && image.height ? ' · ' + image.width + ' × ' + image.height + ' px' : '')
 }
+
+const currentAt = (image: MediaChoice, time: number) => !image.expiresAt || Date.parse(image.expiresAt) > time
+const numberOf = (id: number | null | undefined) => id ? '#' + id : '未单独指定'
 
 export function ImageLibrary(props: ImageProps) {
-  const { session, site, locale, position } = props
-  if (!numericId(site.id) || !site.permissions.edit || !site.locales.includes(locale)) return <NoAccess />
-  return <Picker key={JSON.stringify([session.scopeKey, site.id, locale, position])} {...props} />
+  const { session, site, locale, position, current, targets, positionLabel, basis } = props
+  if (!numericId(site.id) || !site.locales.includes(locale) ||
+      !(site.permissions.edit || position === 'manage' && site.permissions.upload)) return <NoAccess />
+  const scope = [session.scopeKey, site.id, site.permissions.upload, site.permissions.edit, locale, position]
+  // A new placement basis invalidates the confirmation, including an in-flight recheck.
+  const selection = JSON.stringify([basis, positionLabel, current, props.existingAlt, props.shared, targets])
+  return <Picker key={JSON.stringify(scope)} {...props} selection={selection} />
 }
 
-function Picker(props: ImageProps) {
-  const { site, session, request, locale, position, figure, close, current } = props
-  const [page, setPage] = useState(1)
-  const [attempt, setAttempt] = useState(0)
-  const [status, setStatus] = useState<Load>('reading')
+type Location = { page: number; select?: number; query?: string }
+function imageListRequest(siteId:string, locale:Locale, {page,query}:Location):BuilderRequest {
+  const root = api + '/sites/' + siteId + '/images/'
+  return query ? {method:'POST',path:root+'search',body:{locale,page:String(page),query}} :
+    {method:'GET',path:root+locale+'/'+page}
+}
+function Picker(props: ImageProps & { selection: string }) {
+  const { site, session, request, locale, position, close, current } = props
+  const [location, setLocation] = useState<Location>({ page: 1, select: current ?? undefined })
   const [notice, setNotice] = useState('')
   const [data, setData] = useState<LibraryPage>()
-  const [selected, setSelected] = useState<MediaChoice>()
-  const [seen, setSeen] = useState<Record<number, boolean>>({})
-  const [alt, setAlt] = useState('')
-  const [acknowledged, setAcknowledged] = useState(false)
-  const verifying = useRef<AbortController | null>(null)
-  const detail = useRef<HTMLHeadingElement>(null)
+  const [failed, setFailed] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const manage = position === 'manage'
   const siteId = site.id
   const { onAccessLost } = session
-  const needsAlt = figure && position !== 'phone'
-  const label = position === 'insert' ? '新增图片与题注' : position === 'phone' ? '手机图' : '默认图'
-  const valid = selected && seen[selected.id] === true && acknowledged &&
-    (!needsAlt || !!alt.trim() && alt.length <= 160)
-  const path = api + '/sites/' + siteId + '/images/' + locale + '/' + page
+  const label = props.positionLabel || positionNames[position]
 
   useEffect(() => {
     const controller = new AbortController()
-    let timedOut = false
-    const timer = setTimeout(() => { timedOut = true; controller.abort() }, 15000)
+    const timer = setTimeout(() => { controller.abort(); setFailed(true) }, 15000)
     async function read() {
       try {
-        const reply = await request({ method: 'GET', path }, controller.signal)
+        const reply = await request(imageListRequest(siteId,locale,location), controller.signal)
         if (controller.signal.aborted) return
         if (accessLost(reply.status)) { onAccessLost(); return }
-        const list = reply.status === 200 && readImagePage(reply.body, siteId, locale, page)
-        if (!list) { setStatus('failed'); return }
-        setStatus('ready'); setData(list)
+        const list = reply.status === 200 && readImagePage(reply.body, siteId, locale, location.page)
+        if (!list) { setFailed(true); return }
+        setData(list)
       } catch {
-        if (!controller.signal.aborted || timedOut) setStatus('failed')
+        if (!controller.signal.aborted) setFailed(true)
       } finally { clearTimeout(timer) }
     }
     void read()
-    return () => { clearTimeout(timer); controller.abort(); verifying.current?.abort() }
-  }, [attempt, path, page, locale, onAccessLost, request, siteId])
-  useEffect(() => {
-    if (selected) detail.current?.focus()
-  }, [selected])
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [location, locale, onAccessLost, request, siteId])
 
-  function reset(target: number) {
-    if (verifying.current) return
-    setSelected(undefined); setAcknowledged(false); setSeen({}); setAlt('')
-    setData(undefined); setNotice(''); setStatus('reading')
-    setPage(target); setAttempt(old => old + 1)
+  function reset(page: number, select?: number, message = '', query = location.query) {
+    setChecking(false)
+    setData(undefined)
+    setFailed(false)
+    setNotice(message)
+    setLocation({ page, select, query })
   }
-  function choose(image: MediaChoice) {
-    if (status !== 'ready' || !seen[image.id]) return
-    setSelected(image)
-    setAlt(image.id === current && props.existingAlt ? props.existingAlt : image.alt)
-    setAcknowledged(false); setNotice('')
-  }
-
-  // Re-read the exact authorized page before changing local state. The write
-  // and publication commands will independently re-evaluate Media references.
-  async function accept() {
-    if (!selected || !valid || status !== 'ready' || verifying.current) return
-    const controller = new AbortController()
-    verifying.current = controller
-    let timedOut = false
-    const timer = setTimeout(() => { timedOut = true; controller.abort() }, 15000)
-    setStatus('checking'); setNotice('')
-    try {
-      const reply = await request({ method: 'GET', path }, controller.signal)
-      if (controller.signal.aborted) return
-      if (accessLost(reply.status)) { onAccessLost(); return }
-      const fresh = reply.status === 200 && readImagePage(reply.body, siteId, locale, page)
-      if (!fresh) { setData(undefined); setSelected(undefined); setStatus('failed'); return }
-      const active = fresh.images.find(image => unchanged(image, selected))
-      if (!active) {
-        setData(fresh); setSelected(undefined); setAcknowledged(false); setStatus('ready')
-        setNotice('可用图片或资料发生变化，尚未更换。请重新核对。')
-        return
-      }
-      props.apply(active, needsAlt ? alt.trim() : active.alt)
-    } catch {
-      if (!controller.signal.aborted || timedOut) {
-        setData(undefined); setSelected(undefined); setStatus('failed')
-      }
-    } finally {
-      clearTimeout(timer)
-      if (verifying.current === controller) verifying.current = null
-    }
-  }
-
-  const checking = status === 'checking'
-  return <Dialog title="选择本站图片" close={close} size="wide">
-    <div className={s.split}>
-      <strong>{site.name} / {props.pageTitle} · {language(locale)} · {label}</strong>
-      <small>{current ? '当前引用 #' + current : '当前未单独指定图片'}</small>
-    </div>
-    <Notice>仅列本站标为可公开的编辑图片。来源与许可未记录，未提供完整引用清单。请自行核对使用范围。本次只替换当前图位，不修改库文件。</Notice>
-    {notice && <Notice tone="warning">{notice}</Notice>}
-    {status === 'reading' ? <p role="status" aria-busy="true">正在读取本站图片…</p> :
-      status === 'failed' || !data ? <Notice tone="danger">
-        图片列表读取或授权核对未完成，原稿未变。<button type="button" onClick={() => reset(page)}>重新读取</button>
-      </Notice> : <div className={s.withAside}>
-        <div className={s.stack}>
-          {!data.images.length ? <div className={s.empty}>
-            <h3>{data.nextPage || page > 1 ? '本页没有可选图片' : '本站目前没有可选图片'}</h3>
-            <p>{data.nextPage ? '可继续查看下一页。' : '可以返回编辑器使用文字布局，或请站点管理员维护本站图片。'}</p>
-          </div> : <div className={s.imageGrid}>
-            {data.images.map(image => <button type="button" key={image.id + ':' + image.src}
-              className={s.imageTile} disabled={checking || seen[image.id] !== true}
-              aria-pressed={image.id === selected?.id} onClick={() => choose(image)}>
-              <span className={s.imageFrame}>
-                {/* A one-segment, same-origin Payload path only. Do not proxy through an image optimizer. */}
-                <img src={image.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
-                  onLoad={() => setSeen(old => ({ ...old, [image.id]: true }))}
-                  onError={() => {
-                    setSeen(old => ({ ...old, [image.id]: false }))
-                    if (selected?.id === image.id) { setSelected(undefined); setAcknowledged(false) }
-                  }} />
-              </span>
-              <strong>{image.label}</strong>
-              <small>{dimensions(image)}</small>
-              {seen[image.id] !== true ? <small>{seen[image.id] === false ? '图片未能读取，不可选' : '等待预览'}</small> :
-                image.id === current ? <small>当前图位使用中</small> : null}
-            </button>)}
-          </div>}
-          <div className={s.row}>
-            <button type="button" disabled={checking || page <= 1} onClick={() => reset(page - 1)}>
-              <ChevronLeft size={16} />上一页
-            </button>
-            <span role="status">第 {data.page} 页</span>
-            <button type="button" disabled={checking || !data.nextPage} onClick={() => data.nextPage && reset(data.nextPage)}>
-              下一页<ChevronRight size={16} />
-            </button>
-            <button type="button" disabled={checking} onClick={() => reset(page)}><RefreshCw size={16} />重新读取</button>
-          </div>
+  const content = <div className={css.inner}>
+    <div className={css.heading}>
+      {manage ? <div>
+        <div className={css.crumb}>
+          <button type="button" className={s.action} onClick={close}>工作台</button><ChevronRight size={13} />
+          <b>{site.name}</b><ChevronRight size={13} />业务与内容
         </div>
-        <aside className={s.panel}>
-          <h3 tabIndex={-1} ref={detail}>{selected ? '核对当前图位' : '选择一张图片'}</h3>
-          {selected ? <>
-            <strong>{selected.label} · #{selected.id}</strong>
-            <small>{dimensions(selected)}</small>
-            {needsAlt ? <label>替代文字 · {language(locale)}
-              <input required value={alt} maxLength={160} disabled={checking}
-                onChange={e => { setAlt(e.target.value); setAcknowledged(false) }} />
-              <small>用简短文字描述图意，不会回写图库。</small></label> :
-              <p>{position === 'phone' ? '沿用默认图的文字说明，请选含义一致的图片。'
-                : '引言沿用素材替代文字：' + (selected.alt || '未记录')}</p>}
-            {site.locales.length > 1 && <small>图片和裁切焦点由中英文共用。请分别核对两种语言。</small>}
-            <label className={s.check}><input type="checkbox" checked={acknowledged} disabled={checking}
-              onChange={e => setAcknowledged(e.target.checked)} />已核对使用范围和图片说明</label>
-            <button type="button" className={s.primary} disabled={!valid || checking} onClick={() => void accept()}>
-              <Check size={16} />{checking ? '正在核对…' : '用于当前图位'}
-            </button>
-          </> : <small>确认选择前不改动草稿。公开发布需要另行检查。</small>}
-        </aside>
+        <h1>媒体素材中心</h1>
+      </div> : <div>
+        <strong>{site.name} / {props.pageTitle} · {language(locale)} · {label}</strong>
+        <small>当前图片 {numberOf(current)}</small>
       </div>}
-    <button type="button" onClick={close}>取消，保留原稿</button>
-  </Dialog>
+      {site.permissions.upload && <ImageUploads {...{ site, session, request, locale }} disabled={checking}
+        reload={id => reset(1, id, id ? '已上传 #' + id + '，请核对后再选用。' : '', '')} />}
+    </div>
+    {notice && <Notice>{notice}</Notice>}
+    {failed ? <Notice tone="danger">
+      图片列表读取或授权核对未完成，原稿未变。<button type="button" onClick={() => reset(location.page)}>重新读取</button>
+    </Notice> : !data ? <p role="status" aria-busy="true">正在读取本站图片…</p> :
+      <Gallery key={props.selection} {...props} data={data} query={location.query ?? ''}
+        select={location.select} reset={reset} setChecking={setChecking} />}
+    {!manage && <button type="button" className={css.cancel} onClick={close}>取消，保留原稿</button>}
+  </div>
+  return manage ? <section className={s.studio + ' ' + css.library} aria-label="媒体素材中心">{content}</section> :
+    <Dialog title="选择本站图片" close={close} size="wide">
+      <div className={css.library} data-picker="true">{content}</div>
+    </Dialog>
+}
+
+type GalleryProps = ImageProps & {
+  data: LibraryPage; query:string; select?: number
+  reset: (page: number, select?: number, message?: string, query?:string) => void; setChecking: (busy: boolean) => void
+}
+type Item = { info: ManagedSiteImage; image?: MediaChoice }
+
+function Gallery(props: GalleryProps) {
+  const { data, position, site, current, reset, setChecking } = props
+  const manage = position === 'manage'
+  const hasRecords = manage && site.permissions.upload && !!data.managed
+  const rows = hasRecords ? data.managed! : data.images.map(image => ({ ...image, status: 'active' as const }))
+  const [chosen, setChosen] = useState(props.select ?? (manage ? rows[0]?.id : undefined))
+  const [query, setQuery] = useState(props.query)
+  const [filter, setFilter] = useState('')
+  const [list, setList] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const [counts, setCounts] = useState<Record<number, number>>({})
+  const [broken, setBroken] = useState<Record<number, boolean>>({})
+  const [time, setTime] = useState(() => Date.now())
+  const [busy, setBusy] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const pick = useRef(false)
+  const busyChanged = useCallback((checking: boolean) => { setBusy(checking); setChecking(checking) }, [setChecking])
+  const count = useCallback((id: number, size: number) => setCounts(old => ({ ...old, [id]: size })), [])
+
+  useEffect(() => {
+    const next = Math.min(...data.images.map(item => item.expiresAt ? Date.parse(item.expiresAt) : Infinity)
+      .filter(expiry => expiry > time))
+    if (!Number.isFinite(next)) return
+    const timer = setTimeout(() => setTime(Date.now()), Math.min(Math.max(1, next - Date.now()), 2147483647))
+    return () => clearTimeout(timer)
+  }, [data, time])
+  useEffect(() => {
+    if (pick.current) { heading.current?.focus(); pick.current = false }
+  }, [chosen])
+
+  const items: Item[] = rows.map(row => {
+    const image = data.images.find(item => item.id === row.id && currentAt(item, time))
+    const info = row.status === 'active' && !image ? { ...row, status: 'expired' as const } : row
+    return { info, image }
+  }).filter(({ image }) => {
+    if (!image && !hasRecords) return false
+    if (filter === 'valid' && !image || filter === 'other' && image) return false
+    return true
+  })
+  const selected = items.find(item => item.info.id === chosen)
+  const pageLabel = data.nextPage || data.page > 1 ? '本页' : ''
+  return <div className={css.layout}>
+    <section className={css.cards} aria-label="本站图片">
+      <div className={css.tabs}>
+        <strong><Picture size={17} />图片<span className={css.count} aria-label={pageLabel + items.length + '张图片'}>{items.length}</span></strong>
+        {manage && site.locales.length > 1 && props.onLocale &&
+          <select aria-label="素材语言" value={props.locale}
+            onChange={e => props.onLocale?.(e.target.value as Locale)}>
+            {site.locales.map(locale => <option key={locale} value={locale}>{language(locale)}</option>)}
+          </select>}
+        <span><ListFilter size={16} />最近上传</span>
+      </div>
+      <div className={css.tools}>
+        <form role="search" className={css.search} onSubmit={e => {
+          e.preventDefault()
+          if (!busy && (!query.trim() || validPhotoText(query.trim(),80))) reset(1,undefined,'',query.trim())
+        }}>
+          <button type="submit" className={css.find} disabled={busy} aria-label="搜索本站图片"><Search size={16} /></button>
+          <input type="search" value={query} placeholder="搜索本站图片、来源或编号" disabled={busy} maxLength={80}
+            aria-label="搜索本站图片、来源或编号" onChange={e => {
+              setQuery(e.target.value)
+              if (!e.target.value && props.query) reset(1,undefined,'','')
+            }} />
+        </form>
+        {hasRecords && <label className={css.filter}><Folder size={16} />
+          <select value={filter} aria-label="用途" disabled={busy} onChange={e => setFilter(e.target.value)}>
+            <option value="">全部用途</option><option value="valid">页面选用</option><option value="other">仅可管理</option>
+          </select>
+        </label>}
+        <div className={css.views}>
+          <button type="button" aria-label="网格视图" aria-pressed={!list} onClick={() => setList(false)}><LayoutGrid size={17} /></button>
+          <button type="button" aria-label="列表视图" aria-pressed={list} onClick={() => setList(true)}><List size={18} /></button>
+        </div>
+      </div>
+      {!items.length ? <div className={s.empty}>
+        <h3>{query || filter ? pageLabel + '没有匹配的图片' : pageLabel ? '本页没有可选图片' : '本站目前没有可选图片'}</h3>
+        {query || filter ? <button type="button" onClick={() => {
+          setQuery(''); setFilter('')
+          if (props.query) reset(1,undefined,'','')
+        }}>清除筛选</button> :
+          <p>{data.nextPage ? '可继续查看下一页。' : site.permissions.upload ?
+            '上传已获许可的图片，或在素材中心核对授权。' : '可请站点管理员补图，再继续编辑。'}</p>}
+      </div> : <div className={css.grid} data-list={list} data-expanded={expanded}>
+        {items.map(({ info, image }) => <button type="button" key={info.id} className={css.tile}
+          aria-pressed={info.id === chosen} disabled={busy || !manage && !!broken[info.id]}
+          onClick={() => {
+            if (chosen === info.id) heading.current?.focus()
+            else { pick.current = true; setChosen(info.id) }
+          }}>
+          <span className={css.frame}>
+            {image && !broken[info.id] ?
+              <img src={image.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+                onError={() => setBroken(old => ({ ...old, [info.id]: true }))} /> :
+              <span><ImageOff size={18} />{image ? '预览失败' : statuses[info.status]}</span>}
+            {info.id === chosen && <b><Check size={15} strokeWidth={2.6} /></b>}
+          </span>
+          <span className={css.caption}>
+            <strong title={info.label}>{info.label}</strong>
+            <span>{counts[info.id] !== undefined ? <><LinkIcon size={13} />{counts[info.id]}</> :
+              current === info.id ? '当前图' : '#' + info.id}</span>
+          </span>
+        </button>)}
+      </div>}
+      {items.length > 4 && <button type="button" data-tablet={items.length > 8} className={css.more}
+        aria-expanded={expanded} onClick={() => setExpanded(old => !old)}>
+        {expanded ? '收起' : '查看' + (pageLabel || '全部') + ' ' + items.length + ' 张图片'}<ChevronDown size={16} />
+      </button>}
+      <div className={css.pages}>
+        {pageLabel && <>
+          <button type="button" disabled={busy || data.page <= 1} onClick={() => reset(data.page - 1)}>
+            <ChevronLeft size={16} />上一页
+          </button>
+          <span role="status">第 {data.page} 页</span>
+          <button type="button" disabled={busy || !data.nextPage} onClick={() => data.nextPage && reset(data.nextPage)}>
+            下一页<ChevronRight size={16} />
+          </button>
+        </>}
+        <button type="button" className={s.action} disabled={busy} onClick={() => reset(data.page, chosen)}>
+          <RefreshCw size={16} />重新读取
+        </button>
+      </div>
+    </section>
+    <aside className={css.detail}>
+      <h2 tabIndex={-1} ref={heading}>图片详情</h2>
+      {selected ? <Details {...props} key={selected.info.id + ':' + selected.info.revision}
+        item={selected} managed={hasRecords} broken={!!broken[selected.info.id]} onCount={count}
+        markBroken={() => setBroken(old => ({ ...old, [selected.info.id]: true }))}
+        setChecking={busyChanged} /> :
+        <small>选择一张本站图片，核对授权和引用位置。</small>}
+    </aside>
+  </div>
+}
+
+function Details(props: GalleryProps & {
+  item: Item; managed: boolean; broken: boolean; markBroken: () => void
+  onCount: (id: number, count: number) => void
+}) {
+  const { site, session, request, locale, item: { info, image }, managed, broken, markBroken,
+    position, data, reset, setChecking, current, targets = [] } = props
+  const [editing, setEditing] = useState(false)
+  const [zoom, setZoom] = useState(false)
+  const [showOriginal, setShowOriginal] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [extra, setExtra] = useState<string[]>([])
+  const [confirmed, setConfirmed] = useState(false)
+  const [alt, setAlt] = useState(current === info.id && props.existingAlt ? props.existingAlt : info.alt)
+  const [error, setError] = useState('')
+  const { run, busy } = useOperation(props)
+  const needsAlt = !props.shared
+  const valid = ready && !broken && image && confirmed && (!props.shared || validPhotoText(image.alt, 160)) &&
+    (!needsAlt || validPhotoText(alt, 160))
+  const destination = props.positionLabel || positionNames[position]
+  const targetCount = extra.length + 1
+  useEffect(() => () => setChecking(false), [setChecking])
+  async function accept() {
+    if (busy || !valid || !image || position === 'manage') return
+    setChecking(true)
+    setError('')
+    const reply = await run(imageListRequest(site.id,locale,{page:data.page,query:props.query}), false, 15000)
+    if (!reply) return
+    setChecking(false)
+    const fresh = reply.status === 200 && readImagePage(reply.body, site.id, locale, data.page)
+    if (!fresh) {
+      setConfirmed(false)
+      setError('未完成授权核对，原稿未变。请重新确认或重新读取素材库。')
+      return
+    }
+    const active = fresh.images.find(item => unchanged(image, item) && currentAt(item, Date.now()))
+    if (!active) {
+      reset(data.page, undefined, '图片、许可或版本发生变化，尚未更换。请重新选择并核对。')
+      return
+    }
+    props.apply(active, needsAlt ? alt.trim() : active.alt, extra.length ? extra : undefined)
+  }
+  return <>
+    {managed && <button type="button" className={css.edit} onClick={() => setEditing(true)}>
+      <SquarePen size={16} />编辑信息
+    </button>}
+    {image && !broken ? <div className={css.preview}>
+      <img src={image.src} alt={image.alt} decoding="async" referrerPolicy="no-referrer"
+        onLoad={() => setReady(true)} onError={markBroken} />
+      <button type="button" aria-label="放大查看" disabled={!ready || busy} onClick={() => setZoom(true)}>
+        <Maximize2 size={15} />
+      </button>
+      {zoom && <Dialog title={image.label} close={() => setZoom(false)} size="wide">
+        <img className={css.large} src={image.src} alt={image.alt} referrerPolicy="no-referrer" onError={markBroken} />
+      </Dialog>}
+    </div> : <Notice tone="warning">{broken ? '图片预览失败，请重新读取或另选图片。' :
+      info.status === 'missing' ? '原文件不可用。请另行上传，并到引用位置更换。' : '此图暂不可用，请核对许可或到引用位置更换。'}</Notice>}
+    <div className={css.name}>
+      <h2>{info.label}</h2>
+      <span data-active={!!image}>{statuses[info.status]}</span>
+    </div>
+    <small>{image && dimensions(image) + ' · '}#{info.id} · 版本 {info.revision}</small>
+    <dl className={css.meta}>
+      <dt>用途</dt><dd>本站页面配图</dd>
+      <dt>来源</dt><dd>{info.source || '未记录'}</dd>
+      <dt>许可</dt><dd>{info.license || '未记录'}</dd>
+      <dt>失效</dt><dd>{info.expiresAt ? new Date(info.expiresAt).toLocaleString('zh-CN') : '未设期限'}</dd>
+      <dt>图注</dt><dd>{info.alt || '未填写替代文字'}</dd>
+    </dl>
+    <ImageUsage {...{ request, session, site, locale }} id={info.id} onCount={props.onCount}
+      locate={position === 'manage' ? props.locate : undefined} />
+    {position !== 'manage' && image && <section className={css.end} aria-label="本次换图">
+      {needsAlt ? <label>替代文字 · {language(locale)}
+        <input required value={alt} maxLength={160} disabled={busy}
+          onChange={e => { setAlt(e.target.value); setConfirmed(false) }} />
+        <small>用简短文字描述图意，不会回写图库。</small>
+      </label> : <small>请核对当前图位的文字说明和图片含义。</small>}
+      {props.shared && !validPhotoText(image.alt, 160) &&
+        <Notice tone="warning">共用图位需要素材替代文字，请另选图片。</Notice>}
+      <h3>{extra.length ? '替换选中的 ' + targetCount + ' 处' : position === 'insert' ? '新增图片' : '只换此处'}</h3>
+      <div className={css.change}>
+        <strong>{destination}</strong>
+        <span>原图 {numberOf(current)} · 新图 #{info.id}</span>
+      </div>
+      {current && current !== info.id ? <details onToggle={e => setShowOriginal(e.currentTarget.open)}>
+        <summary>查看原图 #{current} 的引用位置</summary>
+        {showOriginal && <ImageUsage {...{ request, session, site, locale }} id={current} onCount={props.onCount} />}
+      </details> : null}
+      {!!targets.length && <details>
+        <summary>本页其他位置（已选 {extra.length} 处）</summary>
+        {targets.map(target => <label key={target.key} className={s.check}>
+          <input type="checkbox" checked={extra.includes(target.key)} disabled={busy}
+            onChange={e => {
+              setExtra(e.target.checked ? [...extra, target.key] : extra.filter(key => key !== target.key))
+              setConfirmed(false)
+            }} />
+          <span>{target.label}<small>原图 {numberOf(target.current)} · 新图 #{info.id}</small></span>
+        </label>)}
+      </details>}
+      {extra.length > 0 && <small>另换 {targets.filter(item => extra.includes(item.key)).map(item => item.label).join('、')}
+        {needsAlt ? '。所选位置一并使用上面的替代文字。' : ''}</small>}
+      <small><ShieldCheck size={14} />仅替换选中位置，保留共享原图</small>
+      <label className={s.check}><input type="checkbox" checked={confirmed} disabled={busy || !ready || broken}
+        onChange={e => setConfirmed(e.target.checked)} />已核对 {targetCount} 处位置、许可和图片说明</label>
+      {error && <Notice tone="danger">{error}</Notice>}
+      <button type="button" className={s.primary} disabled={!valid || busy} onClick={() => void accept()}>
+        <Check size={16} />{busy ? '正在核对…' : extra.length ? '确认替换 ' + targetCount + ' 处' : '用于当前图位'}
+      </button>
+    </section>}
+    {editing && managed && <ImageRights {...{ request, session, site, locale }} image={info}
+      close={() => setEditing(false)} refresh={(id, message) => reset(data.page, id, message)} />}
+  </>
 }

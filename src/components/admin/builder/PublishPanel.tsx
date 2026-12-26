@@ -9,6 +9,8 @@ import {
 import { api, failure, isObject, isRevision, issuesOf, numericId, publicationReceipt, requestKey, targetKey } from './transport'
 import { PublicationRecovery } from './PublicationRecovery'
 import { pendingRelease, sameRelease, type PublicationAttempt } from './publication-journal'
+import type { ImageImpact } from '../../../lib/builder/image-release'
+import { devices, scopes } from '../../../lib/builder/image-slots'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation, type IssueDestination } from './ui'
 import s from './studio.module.css'
 
@@ -26,6 +28,28 @@ export type PublishProps = BuilderAccess & {
 }
 
 const names = { first: '首次发布', page: '发布此页', appearance: '仅发布外观' }
+const deviceLabel = {common:'通用',desk:'电脑',tablet:'平板',phone:'手机'}
+function validView(value:unknown) {
+  return value === null || isObject(value) && isRevision(value.media) &&
+    [value.x,value.y].every(v => typeof v === 'number' && v >= 0 && v <= 1)
+}
+function imageView(value:ImageImpact['changes'][number]['before']) {
+  return value ? '#' + value.media + '（' + Math.round(value.x*100) + '%，' + Math.round(value.y*100) + '%）' : '无可用图'
+}
+function validImpact(value: unknown,targets: SelectedTarget[]): value is ImageImpact {
+  return isObject(value) && targets.some(t => t.kind === 'page' && t.id === value.pageId) &&
+    typeof value.label === 'string' && typeof value.blockKey === 'string' && typeof value.slot === 'string' &&
+    devices.some(d => d === value.device) && scopes.some(s => s === value.scope) && isRevision(value.revision) &&
+    [value.before,value.after].every(id => id === null || isRevision(id)) &&
+    Array.isArray(value.views) && value.views.every(v => typeof v === 'string' && /^(zh|en)\/(desk|tablet|phone)$/.test(v)) &&
+    Array.isArray(value.changes) && value.changes.length === value.views.length &&
+    value.changes.every(item => isObject(item) && typeof item.view === 'string' && /^(zh|en)\/(desk|tablet|phone)$/.test(item.view) &&
+      validView(item.before) && validView(item.after))
+}
+function impactView(view: string) {
+  const [locale,screen] = view.split('/')
+  return (locale === 'en' ? '英文' : '中文') + deviceLabel[screen as keyof typeof deviceLabel]
+}
 function matches(scope: PublishScope, site: SiteContext, targets: SelectedTarget[]) {
   if (!numericId(site.id) || !site.locales.includes('zh') || !targets.length ||
     new Set(targets.map(targetKey)).size !== targets.length ||
@@ -58,6 +82,8 @@ function Publication(props: PublishProps) {
   const [confirmed, setConfirmed] = useState(false)
   const [dialog, setDialog] = useState(false)
   const [checked, setChecked] = useState<Record<string, number>>()
+  const [impacts,setImpacts] = useState<ImageImpact[]>([])
+  const [affected,setAffected] = useState(site.locales)
   const [recovery, setRecovery] = useState<PublicationAttempt | undefined>(() => journal?.forSite(site.id))
   const [retry, setRetry] = useState<PublicationAttempt>()
   useLayoutEffect(() => () => { lock.current?.abort() }, [])
@@ -75,18 +101,35 @@ function Publication(props: PublishProps) {
       setRecovery(retry)
       return
     }
-    setChecked(undefined); setIssues([]); setConfirmed(false); setMessage('')
+    setChecked(undefined); setIssues([]); setConfirmed(false); setMessage(''); setImpacts([]); setAffected(site.locales)
     const reply = await run({ method: 'POST', path: root + '/check', body: data }, false, 15_000)
     if (!reply) return
     const found = issuesOf(reply.body)
     setIssues(found ?? [])
     if (reply.status !== 200 || !isObject(reply.body) || !found) { setMessage(failure(reply)); return }
     const revisions = reply.body.revisionSet
-    if (!isObject(revisions) || Object.keys(revisions).length !== targets.length ||
+    const stamp = isObject(revisions) && Object.keys(revisions).find(key => /^photo\/[a-f0-9]{64}$/.test(key))
+    if (!isObject(revisions) || !Object.entries(revisions).every(([key,value]) => isRevision(value) &&
+        (targets.some(t => targetKey(t) === key) || !!stamp && (key === stamp ||
+          /^(placement|asset|license|link)\/[a-z0-9.:-]+$/.test(key)))) ||
       !targets.every(t => revisions[targetKey(t)] === t.revision)) {
       setIssues([])
       setMessage('检查结果与当前版本不一致。请重新载入变更，再执行检查。')
       return
+    }
+    if (retry && retry.imageCheck !== (stamp || undefined)) {
+      setRetry(undefined); setRecovery(retry)
+      return
+    }
+    if (stamp) {
+      const {imageImpacts,affectedLocales} = reply.body
+      if (!Array.isArray(imageImpacts) || !imageImpacts.every((row): row is ImageImpact => validImpact(row,targets)) ||
+          !Array.isArray(affectedLocales) || !affectedLocales.length || !affectedLocales.every(v => site.locales.includes(v))) {
+        setMessage('图片影响范围不完整，请重新检查。')
+        return
+      }
+      setImpacts(imageImpacts)
+      setAffected(affectedLocales)
     }
     if (reply.body.canPublish !== true || found.some(i => i.severity === 'error')) {
       setMessage('检查未通过。草稿仍保留，修正后请重新检查。')
@@ -99,7 +142,7 @@ function Publication(props: PublishProps) {
     const controller = new AbortController()
     lock.current = controller
     setSending(true)
-    const entry = retry ?? pendingRelease(site, scope, targets, requestKey())
+    const entry = retry ?? pendingRelease(site, scope, targets, requestKey(),Object.keys(checked).find(key => key.startsWith('photo/')))
     try {
       const saved = await journal?.save(entry, controller.signal, site)
       if (controller.signal.aborted) return
@@ -111,7 +154,7 @@ function Publication(props: PublishProps) {
         return
       }
       const reply = await run({ method: 'POST', path: root + '/publish',
-        body: { ...data, requestId: entry.requestId, revisionSet: checked } }, false, 30_000)
+        body: { ...data, locales:affected, requestId: entry.requestId, revisionSet: checked } }, false, 30_000)
       if (!reply || controller.signal.aborted) return
       setDialog(false); setChecked(undefined); setConfirmed(false); setMessage(''); setIssues([])
       const result = publicationReceipt(reply, site.slug, data.targets, checked, scope === 'page' ? targets[0].slug : undefined)
@@ -162,7 +205,7 @@ function Publication(props: PublishProps) {
       </> : <>
         <p>{scope === 'first' ? '完成全部页面与导航发布后，网站才会对访客开放。' : scope === 'appearance'
           ? '只更新主题、品牌色与外壳。其他未发字段若不能保留，将阻止本次发布。'
-          : '只发布下方页面。共享结构和同一文档内的所有语言会一起生效。'}</p>
+          : '只发布下方页面。检查时会列出图位变化和实际受影响的语言。'}</p>
         <ul className={s.summaryRows}>
           {targets.map(t => <li key={targetKey(t)}>
             <strong>{t.name} · v{t.revision}</strong>
@@ -170,6 +213,18 @@ function Publication(props: PublishProps) {
           </li>)}
         </ul>
         {dirty && <Notice tone="warning">还有未保存的输入。请先保存草稿。</Notice>}
+        {!!impacts.length && <section aria-label="图位变更">
+          <h3>图位变更 · {affected.map(language).join('、')}</h3>
+          <ul className={s.summaryRows}>{impacts.map(item => <li
+            key={[item.pageId,item.blockKey,item.slot,item.scope,item.device].join(':')}>
+            <strong>{targets.find(t => t.id === item.pageId && t.kind === 'page')?.name} / {item.blockKey} / {item.label}</strong>
+            <span>{item.scope === 'shared' ? '本站共用' : language(item.scope)} · {deviceLabel[item.device]} · v{item.revision}</span>
+            <span>原图 {item.before ? '#' + item.before : '未指定或不可用'} · 新图 {item.after ? '#' + item.after : '未单独指定'}</span>
+            {item.changes.length ? item.changes.map(change => <small key={change.view}>
+              {impactView(change.view)} · 原 {imageView(change.before)} · 新 {imageView(change.after)}
+            </small>) : <small>显示内容不变</small>}
+          </li>)}</ul>
+        </section>}
         {message && <Notice tone="danger">{message}</Notice>}
         {retry && <Notice tone="warning">将以原请求编号 <code>{retry.requestId}</code> 续办，请重新检查并确认同一批版本。</Notice>}
         <IssueList issues={issues} onLocate={busy ? undefined : onLocate} describe={busy ? undefined : props.describeIssue} />
@@ -185,7 +240,8 @@ function Publication(props: PublishProps) {
         </div>
       </>}
       {dialog && <Dialog title={'确认' + names[scope] + '？'} close={() => setDialog(false)} busy={busy}>
-        <p>{site.name} · {site.locales.map(language).join('、')} · 共 {targets.length} 个目标</p>
+        <p>{site.name} · {affected.map(language).join('、')} · 共 {targets.length} 个目标</p>
+        {!!impacts.length && <p>包含 {impacts.length} 处图位变更，其他位置保留当前版本。</p>}
         <ul>{targets.map(t => <li key={targetKey(t)}>{t.name} · v{t.revision}</li>)}</ul>
         <p>变更会对访客生效。需要恢复时将先创建新的草稿。</p>
         <div className={s.row}>
@@ -225,10 +281,12 @@ function Restore(props: RestoreProps) {
   const [message, setMessage] = useState('')
   const bilingualPage = version.scope === 'page' && site.locales.length > 1
   const chineseOnly = version.scope === 'page' && version.restoreLocale === 'zh'
+  const pictures = version.scope === 'page' && version.restoreImages === true
   const blocked = dirty || !!version.unavailable.length || !version.fields.length ||
-    (bilingualPage && !chineseOnly)
+    (bilingualPage && !chineseOnly && !pictures)
   const scopeMessage = version.scope === 'appearance'
     ? '只恢复外观到草稿。导航、联系方式和业务内容不变。'
+    : pictures ? '按记录恢复所列区段的图片、说明和取景到新草稿。包含共用或独立语言图位。失效图片需要另行修复。'
     : chineseOnly
       ? '只恢复列出的中文文字。英文和共享结构不变。'
       : '只生成当前页的新草稿。已撤回资料的下载权限不会恢复。'
@@ -268,7 +326,7 @@ function Restore(props: RestoreProps) {
       {dirty && <Notice tone="warning">请先处理未保存的编辑。</Notice>}
       {!version.fields.length && !version.unavailable.length && <p>没有可提交的恢复项。</p>}
       {!version.unavailable.length && version.fields.length > 0 &&
-        (bilingualPage && !chineseOnly ? <Notice tone="warning">此版本没有可单独恢复的中文范围。</Notice> :
+        (bilingualPage && !chineseOnly && !pictures ? <Notice tone="warning">此版本没有可单独恢复的中文范围。</Notice> :
           <Notice>{scopeMessage}</Notice>)}
       {message && <Notice tone="danger">{message}</Notice>}
       <IssueList issues={issues} />

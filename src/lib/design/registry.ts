@@ -1,3 +1,4 @@
+import { resolveImage, slotsOf, validImageBlock } from '../builder/image-slots'
 import { resolveMotion, type MotionConfig } from '../motion/options'
 import { readingLines, record, words } from './text'
 
@@ -10,6 +11,7 @@ export type LayoutIssue = { path: string; code: string; message: string; severit
 export type LayoutRequest = {
   layout: readonly unknown[]
   pageRole: PageRole
+  locale?: 'zh' | 'en'
   leadMode?: LeadMode
   enabledModules?: Readonly<Record<string, unknown>> | null
   /** For diagnostics on historic documents only. Production legacy routing stays separate. */
@@ -25,9 +27,9 @@ function describe<K extends string>(
 
 /** Safe to give to the editor. Fields describe controls, not permission to write arbitrary properties. */
 export const blockRegistry = {
-  intro: describe('intro', '引言', ['text', 'split'], ['title', 'body', 'media', 'targetPageId'], '无图按文字排版'),
+  intro: describe('intro', '引言', ['text', 'split', 'locations'], ['title', 'body', 'media', 'targetPageId', 'locations', 'imageSlots'], '无图按文字排版'),
   richText: describe('richText', '正文', ['reading'], ['title', 'body'], '不输出空段落'),
-  mediaFigure: describe('mediaFigure', '图片与题注', ['wide', 'portrait'], ['media', 'alt', 'body'], '撤图保留核准题注'),
+  mediaFigure: describe('mediaFigure', '图片与题注', ['wide', 'portrait'], ['media', 'alt', 'body', 'imageSlots'], '撤图保留核准题注'),
   contentList: describe('contentList', '内容索引', ['rows', 'gallery'], ['title', 'source', 'limit', 'items'], '推荐收起，目录提供重置'),
   contactInfo: describe('contactInfo', '联系说明', ['inline', 'columns'], ['title', 'body'], '不补默认联系方式'),
   heroSlider: describe('heroSlider', '首屏专题', ['story'], ['slides'], '无图保留索引和标题'),
@@ -70,14 +72,18 @@ function member<T extends string>(keys: readonly T[], value: unknown): value is 
 function hasRef(v: unknown) {
   return !!words(v) || (Number.isSafeInteger(v) && Number(v) > 0) || !!record(v)?.id
 }
-function visibleMedia(fields: PlannedBlock['fields']) {
+const screens = ['desk', 'tablet', 'phone'] as const
+function visibleMedia(fields: PlannedBlock['fields'], locale: 'zh' | 'en') {
+  const slots = slotsOf(fields)
+  if (slots.length) return slots.some(slot => screens.some(device => !!resolveImage(fields, slot, locale, device).media))
+  // Import plans still refer to a key. Older modules have their own binding fields.
   return hasRef(fields.media) || hasRef(fields.mediaKey) || hasRef(fields.image)
 }
 
 /** Non-mutating dependency preflight. Run *before* building a query, not after fetching every collection.
  * Authority, publication, valid relations and scoped links are verified separately by the server. */
 export function planLayout(request: LayoutRequest): LayoutPlan {
-  const { pageRole, leadMode = 'auto', enabledModules, legacy = false } = request
+  const { pageRole, leadMode = 'auto', locale = 'zh', enabledModules, legacy = false } = request
   const issues: LayoutIssue[] = []
   const blocks: PlannedBlock[] = []
   const dependencies = new Set<Dependency>()
@@ -134,6 +140,25 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
       continue
     }
     const variant = words(f.variant) || descriptor.variants[0]
+    if (!validImageBlock(f)) {
+      report(path + '/imageSlots', 'FORMAT', '图片位置或取景设置无效，请检查后重新选择。')
+    }
+    if (type === 'intro' && variant === 'locations') {
+      if (pageRole !== 'home' || blocks.length || leadMode === 'none' || leadMode === 'finder') {
+        report(path + '/variant', 'BAD_PLACEMENT', '双城图位只能用于首页首屏。')
+        continue
+      }
+      const rows = Array.isArray(f.locations) ? f.locations.map(record) : []
+      if (rows.length !== 2 || !['left', 'right'].every(key => rows.some(row => row?.key === key))) {
+        report(path + '/locations', 'FORMAT', '请分别配置左侧和右侧位置。')
+      } else for (const [i, row] of rows.entries()) {
+        if (!words(record(row?.title)?.[locale])) report(path + '/locations/' + i + '/title', 'FORMAT', '请填写当前语言的位置标题。')
+        if (row?.targetPageId != null) {
+          if (typeof row.targetPageId === 'number' && Number.isSafeInteger(row.targetPageId) && row.targetPageId > 0) dependencies.add('pages')
+          else report(path + '/locations/' + i + '/targetPageId', 'BAD_REFERENCE', '目标页无效。')
+        }
+      }
+    }
     const flag = descriptor.dependency
     if (flag && !enabled(flag)) {
       report(path + '/blockType', 'MODULE_OFF', '关联模块未开启。')
@@ -157,7 +182,7 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
       report(path + '/motion/' + effect.issue, 'INVALID_MOTION', '动效配置不可用，预览改用静帧。', legacy)
     }
     const data: PlannedBlock = { key: stable, type, index, variant, fields: f, motion: effect.motion }
-    if (type === 'heroSlider') {
+    if (type === 'heroSlider' || type === 'intro' && variant === 'locations') {
       if (hero || leadMode === 'finder') {
         report(path + '/blockType', 'LEAD_CONFLICT', '整页仅允许一个主视觉，请检查首屏模式和轮播。')
       }
@@ -174,8 +199,13 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
       report(path + '/body', 'FORMAT', '请填写可阅读的正文。')
     }
     if (type === 'mediaFigure') {
-      if (!visibleMedia(f)) report(path + (native ? '/media' : '/mediaKey'), 'BAD_REFERENCE', '需要有效的图片。')
-      if (!words(f.alt)) report(path + '/alt', 'FORMAT', '请填写图片的替代文字。')
+      const views = native ? screens.map(device => resolveImage(f, 'media', locale, device)) : undefined
+      if (views ? views.some(view => !view.media) : !visibleMedia(f, locale)) {
+        report(path + (native ? '/media' : '/mediaKey'), 'BAD_REFERENCE', '需要有效的图片。')
+      }
+      if (views ? views.some(view => !words(view.alt)) : !words(f.alt)) {
+        report(path + '/alt', 'FORMAT', '请填写图片的替代文字。')
+      }
     }
     if (type === 'contentList') {
       if (!member(listSources, f.source)) { report(path + '/source', 'BAD_SOURCE', '未知内容来源。'); continue }
@@ -193,14 +223,14 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
       } else if (f.source === 'pages' || enabled(f.source)) dependencies.add(f.source)
       else { report(path + '/source', 'MODULE_OFF', '列表来源未开启。'); continue }
     }
-    if (visibleMedia(f) || ['slides', 'items'].some(k => Array.isArray(f[k]) &&
-      f[k].some((row: unknown) => visibleMedia(record(row) ?? {})))) dependencies.add('media')
+    if (visibleMedia(f, locale) || ['slides', 'items'].some(k => Array.isArray(f[k]) &&
+      f[k].some((row: unknown) => visibleMedia(record(row) ?? {}, locale)))) dependencies.add('media')
     blocks.push(data)
   }
   const first = blocks[0]
   // A text-only intro may title a finder (the P06 catalog starter). A separate hero never may.
   const firstTitle = first?.type === 'intro' && !!words(first.fields.title)
-  if (firstTitle && leadMode === 'finder' && (first.variant === 'split' || visibleMedia(first.fields))) {
+  if (firstTitle && leadMode === 'finder' && (first.variant === 'split' || visibleMedia(first.fields, locale))) {
     report('/layout/' + first.index + '/variant', 'LEAD_CONFLICT', '选材首屏不能再叠加图片主视觉。')
   }
   const leadKey = leadMode !== 'none' && (firstTitle || first?.type === 'heroSlider') ? first.key : undefined

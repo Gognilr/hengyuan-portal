@@ -7,11 +7,11 @@ export function canWriteSite(user: unknown, siteId: string | number, kind: 'site
   return kind === 'site' ? can(user, 'configure', siteId, 'sites', siteId) : can(user, 'edit', siteId, 'pages')
 }
 
-/** Directory membership, private inboxes and media uploads do not grant draft access. */
+/** Media duty opens the library only. Page access always uses canReadPage. */
 export function studioSites(user: unknown) {
   const pages = new Set(scopes(user, 'read', 'pages').map(scope => scope.site))
   return siteIds(user).filter(siteId =>
-    pages.has(siteId) ||
+    pages.has(siteId) || can(user, 'upload', siteId, 'media') ||
     canWriteSite(user, siteId, 'site') || can(user, 'publish', siteId, 'sites', siteId) ||
     can(user, 'restore', siteId, 'sites', siteId))
 }

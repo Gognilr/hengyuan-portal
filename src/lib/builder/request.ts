@@ -1,6 +1,7 @@
 import type { PayloadRequest } from 'payload'
 import { hasPlatform } from '../../access/policy'
 import { beginRequest, completeRequest } from './store'
+import { replayImage } from './image-command'
 import { requireDirectoryOperator } from './directory-command'
 import { fail, id, key, record, requireGrant, signature, type Kind, type Language, type Obj, type Reply, type StudioAction } from './command-utils'
 
@@ -28,7 +29,7 @@ function safeReceipt(scope: LockScope | null, result: Obj, body: Obj) {
   // No draft content, translated strings, tokens, client input or historical values in BuilderRequests.
   const { diff, issues } = result
   const base = Object.fromEntries(Object.entries(result).filter(([k]) =>
-    ['siteId','enterpriseId','state','revision','pageIds','editPath','eventId','visitorPath','objects'].includes(k)))
+    ['siteId','enterpriseId','state','revision','pageIds','editPath','eventId','visitorPath','objects','imageBasis'].includes(k)))
   const rows = scope?.kind === 'page' && Array.isArray(result.layoutRows) && Array.isArray(result.removedRows)
     ? { layoutRows: result.layoutRows.map(({blockKey,id,items}) => ({blockKey,id,items})),
         removedRows: result.removedRows.map(({id,ref}) => ({id,ref})) } : {}
@@ -40,6 +41,7 @@ function safeReceipt(scope: LockScope | null, result: Obj, body: Obj) {
 }
 export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   const stored = record(input)
+  if (stored.kind === 'image') return replayImage(req, siteId, stored)
   if (stored.kind === 'lifecycle') {
     const scope = record(stored.scope)
     if (scope.siteId !== siteId || !scope.lifecycle) fail('NOT_FOUND')

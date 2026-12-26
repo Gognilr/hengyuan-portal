@@ -8,7 +8,10 @@ import { encodeRouteSlug, pageRouteEnabled, readablePageSlug, reservedRoots, val
 import { assertPagePathAvailable, BuilderStoreError } from './store'
 import { paragraphs } from './compile'
 import { appearanceKeys } from './operation-scope'
-import { editorialImage } from './editorial-image'
+import { imageIds, imageIssues, prepareImageWrite, type ImageChange } from './page-images'
+import { recoverDraftRows } from './page-draft-effect'
+import { readSiteImageMap } from './media-picker'
+import { slotsOf } from './image-slots'
 import { supportedNavigationDraft } from './draft-effects'
 import { byType, canArrange, editableLayout, requireContentOnly, shared } from './editable-layout'
 import { validateFeature } from './page-feature'
@@ -34,20 +37,25 @@ function retainId(entry: Obj, old: Obj[], used: Set<unknown>) {
 }
 
 /** Scope every relationship, even when a read by a multi-site administrator succeeds. */
-export async function checkReferences(req: PayloadRequest, siteId: string, page: Obj, publicOnly = false, site?: Obj) {
+export async function checkReferences(req: PayloadRequest, siteId: string, page: Obj, publicOnly = false,
+  site?: Obj, mode: 'read'|'draft'|'publish' = 'publish', locale: Language = 'zh') {
   const pages = new Set<number>()
-  const media = new Set<number>()
-  for (const item of rows(page.layout ?? [], 24)) {
+  const layout = rows(page.layout ?? [], 24)
+  const media = imageIds(layout)
+  for (const item of layout) {
     if (item.targetPageId != null) pages.add(positive(item.targetPageId))
+    if (item.blockType === 'intro' && item.variant === 'locations') {
+      for (const location of rows(item.locations,2)) if (location.targetPageId != null) pages.add(positive(location.targetPageId))
+    }
     if (item.blockType === 'contentList') {
       for (const child of rows(item.items ?? [], 12)) pages.add(positive(child.pageId))
     }
-    for (const field of ['media','mobileMedia']) if (item[field] != null) media.add(positive(item[field]))
+    if (!slotsOf(item).length) for (const field of ['media','mobileMedia']) if (item[field] != null) media.add(positive(item[field]))
   }
   if (page.seo && record(page.seo).ogImage != null) media.add(positive(record(page.seo).ogImage))
   if (pages.size) {
     const docs = await req.payload.find({
-      ...scoped(req), collection: 'pages', draft: !publicOnly,
+      ...scoped(req,locale), collection: 'pages', draft: !publicOnly,
       where: { and: [{ site: { equals: +siteId } }, { id: { in: [...pages] } },
         ...(publicOnly ? [{ _status: { equals: 'published' } }] : [])] }, limit: pages.size,
     })
@@ -57,15 +65,15 @@ export async function checkReferences(req: PayloadRequest, siteId: string, page:
       fail('INVALID_PLAN', '/layout', '目标页面不在本站可用范围内，或所属模块已关闭')
     }
   }
-  if (media.size) {
-    const docs = await req.payload.find({
-      ...scoped(req), collection: 'media', where: { id: { in: [...media] } }, limit: media.size,
-    })
-    if (new Set(docs.docs.map(f => f.id)).size !== media.size ||
-        docs.docs.some(f => !media.has(f.id) || !editorialImage(f, siteId))) {
-      fail('INVALID_PLAN', '/layout', '图片不可用，请重新选择')
-    }
+  if (mode === 'read') return []
+  const available = await readSiteImageMap(req, siteId, locale, media)
+  const issues = imageIssues(layout,available,locale)
+  const og = page.seo && record(page.seo).ogImage
+  if (og != null && !available.has(positive(og))) fail('INVALID_PLAN','/seo/ogImage','分享图片不可用，请重新选择。')
+  if (mode === 'publish' && available.size !== media.size && !issues.length) {
+    issues.push({ code:'IMAGE_UNAVAILABLE', path:'/layout', message:'页面仍有失效图片，请核对其他语言与隐藏区段。', severity:'error' })
   }
+  return issues
 }
 
 function normalizeLayout(input: unknown, old: Obj[], restore: boolean, reinserts: Map<string, unknown>) {
@@ -124,9 +132,9 @@ function normalizeLayout(input: unknown, old: Obj[], restore: boolean, reinserts
   })
 }
 
-export function pageIssues(page: Obj, site: Obj): Issue[] {
+export function pageIssues(page: Obj, site: Obj, locale: Language = 'zh'): Issue[] {
   const r = planLayout({
-    layout: rows(page.layout ?? [], 24), enabledModules: record(site.enabledModules),
+    layout: rows(page.layout ?? [], 24), enabledModules: record(site.enabledModules), locale,
     pageRole: page.pageRole as 'home'|'standard'|'feature'|'contact',
     leadMode: page.leadMode as 'auto'|'story'|'finder'|'gallery'|'none'|'split',
   })
@@ -143,10 +151,12 @@ export function pageIssues(page: Obj, site: Obj): Issue[] {
 }
 
 export async function pageDraft(
-  req: PayloadRequest, site: Obj, page: Obj, input: unknown, locale: Language, restore = false,
+  req: PayloadRequest, site: Obj, page: Obj, input: unknown, locale: Language, restore = false, imageBasis?: unknown,
 ) {
   const changes = { ...fields(input, restore ? pageKeys : [...pageKeys,...featureKeys]) }
   const reinserts = new Map<string, unknown>()
+  let recovered = new Map<string, Obj>()
+  let imageChanges: ImageChange[] = []
   if (!Object.keys(changes).length) fail('FORMAT')
   if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('DENIED')
   short(changes.title, 120)
@@ -165,6 +175,8 @@ export async function pageDraft(
   if ('layout' in changes) {
     const previous = rows(page.layout ?? [], 24)
     const next = normalizeLayout(changes.layout, previous, restore, reinserts)
+    recovered = await recoverDraftRows(req,page,locale,reinserts,next)
+    imageChanges = await prepareImageWrite(req,site,page,next,locale,restore,imageBasis,!contentOnly,recovered)
     if (contentOnly) requireContentOnly(previous, next)
     changes.layout = next
   }
@@ -209,14 +221,14 @@ export async function pageDraft(
     }
   }
   if ('pageRole' in changes || 'slug' in changes) merged.isHome = changes.isHome = isHome
-  await checkReferences(req, String(site.id), merged, false, site)
-  const issues = pageIssues(merged, site)
+  const photos = await checkReferences(req, String(site.id), merged, false, site, 'draft',locale)
+  const issues = [...pageIssues(merged, site,locale),...photos]
   if ('layout' in changes || 'leadMode' in changes) {
     const conflict = issues.find(issue => issue.code === 'LEAD_CONFLICT' ||
       issue.severity === 'error' && /^\/layout\/\d+\/title$/.test(issue.path))
     if (conflict) fail('INVALID_PLAN', conflict.path, conflict.message)
   }
-  return { changes, issues, reinserts }
+  return { changes, issues, recovered, imageChanges }
 }
 
 export async function siteDraft(req: PayloadRequest, site: Obj, input: unknown) {

@@ -13,6 +13,7 @@ export const platformField = (action: Action): FieldAccess => async ({ req }) =>
 type StudioAction = 'publish' | 'withdraw' | 'restore' | 'directory'
 const commands = new WeakMap<PayloadRequest, StudioAction>()
 export const isDirectoryAction = (req: PayloadRequest) => commands.get(req) === 'directory'
+export const isRestoreAction = (req: PayloadRequest) => commands.get(req) === 'restore'
 export async function withStudioAction<T>(req: PayloadRequest, action: StudioAction, fn: () => Promise<T>): Promise<T> {
   if (!await isBuilderTransaction(req) || commands.has(req)) return forbidden()
   if (action === 'directory' && !hasPlatform(await currentAccount(req), 'directory')) return forbidden()
@@ -70,6 +71,11 @@ export function tenantScopedRead(options?: {
       if (slug === 'sites') {
         const all = new Set<number>()
         const live = new Set<number>()
+        // Only the bound studio transaction may read the summary of a staging
+        // site for its uploader. No native site, version or page grant follows.
+        if (await isBuilderTransaction(req)) {
+          for (const grant of scopes(user, 'upload', 'media')) if (!grant.objectId) all.add(grant.site)
+        }
         for (const grant of accountPolicy(user).grants) {
           if (!grant.site || !active(grant)) continue
           // A queue assignment must not turn a previously public-only site

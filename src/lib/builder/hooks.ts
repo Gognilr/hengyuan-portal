@@ -3,7 +3,8 @@ import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionBe
 import { APIError } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
 import { can, hasPlatform } from '../../access/policy'
-import { isDirectoryAction } from '../../access/tenantAccess'
+import { isDirectoryAction, isRestoreAction } from '../../access/tenantAccess'
+import { addressKey, placementsOf, slotsOf, validImageBlock } from './image-slots'
 import { checkSitePath, claimSitePath, guardSiteStatus } from './site-identity'
 import { moduleKeys } from '../site/context'
 import { decodeRoutePath, industryPagePath, readableAliasSlug, readablePageSlug, validOrdinarySlug, validSlug } from '../site/routes'
@@ -145,6 +146,22 @@ export const guardPage: CollectionBeforeChangeHook = async ({ req, data, origina
   await validateIndustryPage(req,page,originalDoc)
   const references = v === 'v1' ? { ...page } : data
   if (v === 'v1' && operation === 'update' && page._status === 'draft') {
+    // Only the exact existing address may retain a withdrawn reference. A
+    // server-resolved history restore is also draft-only. New references and
+    // every release still traverse the normal relationship guard below.
+    if (Array.isArray(page.layout)) references.layout = page.layout.map((block: Row) => {
+      if (!slotsOf(block).length) return block
+      if (!validImageBlock(block)) refuse()
+      const old = originalDoc?.layout?.find((b: Row) => b.blockKey === block.blockKey && b.blockType === block.blockType)
+      const prior = new Map((old ? placementsOf(old) : []).map(row => [addressKey(row),row.media]))
+      const copy = { ...block }
+      for (const key of ['media','mobileMedia']) {
+        if (isRestoreAction(req) || old?.[key] === block[key]) delete copy[key]
+      }
+      if (Array.isArray(block.imageSlots)) copy.imageSlots = placementsOf(block).filter(row =>
+        !isRestoreAction(req) && row.media && prior.get(addressKey(row)) !== row.media)
+      return copy
+    })
     // A text editor need not be able to enumerate unrelated product or document
     // collections. New references, changes and publication still recheck them.
     for (const field of ['relatedProducts', 'relatedDocuments'] as const) {

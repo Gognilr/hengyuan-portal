@@ -1,24 +1,56 @@
-import React from 'react'
+'use client'
+
+import React, { useState } from 'react'
+import { resolveImage, slotLabel, slotsOf, type ImageSlot } from '../../lib/builder/image-slots'
 import type { SitePlanV1 } from '../../lib/builder/site-plan-schema'
 import { blockRegistry, type BlockType } from '../../lib/design/registry'
 import { resolveDesign, type DesignTheme } from '../../lib/design/resolve'
 import { readingLines, record, records, words } from '../../lib/design/text'
+import { isPublicPath } from './links'
 import { palette } from './surface'
 
-// Local, inert miniatures for A03/A08. No anchors, form controls, image requests or database access.
+// A03 remains inert. A08 receives only the site's authorized projection, never
+// a URL from the editable block. The owning canvas button handles slot clicks.
 // A15 and the visitor view must render the real PortalPage with the proper server-side scope.
 function themeTokens(theme: DesignTheme) {
   const result = resolveDesign({ designVersion: 'v1', themeVersion: 1, theme })
   return result.kind === 'v1' ? result : null
 }
 
-function BlockContents({ block }: { block: unknown }) {
+type Thumbnail = { id: number; src: string; alt: string }
+type Canvas = { locale?: 'zh' | 'en'; viewport?: number; images?: readonly Thumbnail[] }
+
+function CanvasImage({ block, slot, locale, device, images }: {
+  block: Readonly<Record<string, unknown>>; slot: ImageSlot; locale: 'zh' | 'en'
+  device: 'desk' | 'tablet' | 'phone'; images?: readonly Thumbnail[]
+}) {
+  const [failed, setFailed] = useState<Thumbnail>()
+  const choice = resolveImage(block, slot, locale, device)
+  const image = !choice.unavailable && choice.media ? images?.find(asset => asset.id === choice.media) : undefined
+  const label = slotLabel(block, slot, locale)
+  const alt = words(choice.alt ?? image?.alt)
+  const src = image && isPublicPath(image.src) && /^\/api\/media\/file\/[^/?#]+$/.test(image.src) ? image.src : undefined
+  const available = src && image !== failed && !!alt
+  if (slot === 'media' && block.variant === 'text' && !choice.media && !choice.unavailable) return null
+  return <span className="hyp-thumb-media" data-image-slot={slot} data-device={device} data-loaded={available || undefined}>
+    {available && <img key={src} src={src} alt={alt} loading="lazy" draggable={false}
+      style={{ objectPosition: `${choice.x * 100}% ${choice.y * 100}%` }}
+      onError={() => setFailed(image)} onLoad={() => setFailed(undefined)} />}
+    {(!available || slot !== 'media') && <span>{label}</span>}
+    {!available && <span className="hyp-thumb-note">{choice.unavailable || (choice.media && images && !src) || (src && image === failed)
+      ? '图片不可用，请重新选择' : src && !alt ? '请补充替代文字' : choice.media ? '正在读取图片' : '选择图片'}</span>}
+  </span>
+}
+
+function BlockContents({ block, locale, viewport, images }: { block: unknown } & Canvas) {
   const f = record(block)
   const type = words(f?.blockType ?? f?.type)
   if (!f || !Object.hasOwn(blockRegistry, type)) {
     return <span className="hyp-thumb-note">未识别的区块，原内容保留</span>
   }
   const meta = blockRegistry[type as BlockType]
+  const slots = slotsOf(f)
+  const device = viewport == null ? undefined : viewport < 768 ? 'phone' : viewport < 1200 ? 'tablet' : 'desk'
   const slide = records(f.slides)[0]
   const title = words(f.title) || words(f.heading) || words(slide?.title)
   const copy = readingLines(f.body ?? f.description ?? slide?.subtitle).slice(0, 2)
@@ -36,20 +68,21 @@ function BlockContents({ block }: { block: unknown }) {
       {!title && !copy.length && !items.length &&
         <span className="hyp-thumb-note">{meta.label} · {meta.empty}</span>}
     </span>
-    {(f.media != null || f.mediaKey != null || f.image != null) &&
+    {locale && device && slots.length ? slots.map(slot => <CanvasImage key={slot} block={f} slot={slot}
+      locale={locale} device={device} images={images} />) : (f.media != null || f.mediaKey != null || f.image != null) &&
       <span className="hyp-thumb-media">{words(f.alt) || '图片位置'}</span>}
   </span>
 }
 
-export function BlockPreview({ block, theme = 'enterprise-navy' }: {
+export function BlockPreview({ block, theme = 'enterprise-navy', locale, viewport, images }: {
   block: unknown; theme?: DesignTheme
-}) {
+} & Canvas) {
   const design = themeTokens(theme)
   if (!design) return <span>主题版本不可用</span>
   return <span className="hyp-thumb" style={palette(design.surfaces[design.tone])}
     data-theme={theme} data-font={design.shell.fontPreset}>
     {record(block)?.hidden === true && <span className="hyp-thumb-note">已隐藏，不在访客页显示</span>}
-    <BlockContents block={block} />
+    <BlockContents block={block} locale={locale} viewport={viewport} images={images} />
   </span>
 }
 

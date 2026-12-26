@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { can } from '../../access/policy'
 import { validSlug } from '../site/routes'
 import { paragraphs } from './compile'
+import { validImageBlock } from './image-slots'
 import { fail, record, type Obj } from './command-utils'
 
 export function canArrange(user: unknown, siteId: string, pageId: string) {
@@ -24,9 +25,9 @@ export function editableText(body: unknown) {
 }
 
 export const shared = ['id','blockName','blockKey','blockType','version','variant','hidden','tone','density','motion']
-const mediaFields = ['media','mobileMedia','focalX','focalY','mobileFocalX','mobileFocalY']
+const mediaFields = ['media','mobileMedia','focalX','focalY','mobileFocalX','mobileFocalY','imageSlots']
 export const byType: Record<string, string[]> = {
-  intro: ['title','body','targetPageId',...mediaFields],
+  intro: ['title','body','targetPageId','locations',...mediaFields],
   mediaFigure: ['alt','body',...mediaFields],
   richText: ['title','body'],
   contactInfo: ['title','body'],
@@ -74,7 +75,7 @@ export function editableLayout(input: unknown) {
   for (const raw of input) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
     const row = record(raw)
-    const { motion, items, body, blockName: _label, ...scalar } = row
+    const { motion, items, body, imageSlots, locations, blockName: _label, ...scalar } = row
     if (typeof row.blockType !== 'string' || !Object.hasOwn(byType, row.blockType) ||
         !identity(row.id) || (_label != null && typeof _label !== 'string')) return
     const keys = new Set([...shared, ...byType[row.blockType]])
@@ -83,6 +84,14 @@ export function editableLayout(input: unknown) {
         !validSlug(next.blockKey) || seen.has(next.blockKey) || next.version !== 1 ||
         typeof next.variant !== 'string' || typeof next.hidden !== 'boolean') return
     seen.add(next.blockKey)
+    if (imageSlots != null) {
+      if (!keys.has('imageSlots') || !validImageBlock(row)) return
+      next.imageSlots = imageSlots
+    }
+    if (locations != null) {
+      if (!keys.has('locations') || !Array.isArray(locations) || locations.length !== 2) return
+      next.locations = locations
+    }
     if (body != null) {
       if (!keys.has('body') || (row.blockType !== 'richText' && typeof body !== 'string')) return
       next.body = editableText(body)

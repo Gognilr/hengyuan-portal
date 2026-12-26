@@ -79,6 +79,16 @@
   font-weight: 650;
 }
 .hyb-frame .hyb-figure:empty { display: none; }
+@media (width < 768px) {
+  .hyb-frame .hyb-figure picture[data-no-phone] { display: none; }
+}
+@media (768px <= width < 1200px) {
+  .hyb-frame .hyb-figure picture[data-no-tablet] { display: none; }
+  .hyb-frame .hyb-figure picture img { object-position: var(--hy-tablet-position, var(--hy-position)); }
+}
+@media (min-width: 1200px) {
+  .hyb-frame .hyb-figure picture[data-no-desk] { display: none; }
+}
 .hyb-frame .hyb-figure img {
   display: block;
   inline-size: 100%;

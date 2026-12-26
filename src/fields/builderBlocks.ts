@@ -10,6 +10,8 @@ const plain = (name: string, label: string, maxLength: number, required = false)
   return maxLength > 160 ? { ...common, type: 'textarea' } : { ...common, type: 'text' }
 }
 const image = (): Field[] => [
+  { name: 'imageSlots', type: 'json', label: '图位与取景', admin: { hidden: true },
+    access: { read: ({ req }) => req.payloadAPI === 'local' } },
   { name: 'media', label: '图片', type: 'upload', relationTo: 'media' },
   { name: 'mobileMedia', label: '窄屏图片', type: 'upload', relationTo: 'media' },
   ...['focalX', 'focalY', 'mobileFocalX', 'mobileFocalY'].map((name): Field => ({
@@ -41,8 +43,10 @@ function block(slug: string, label: string, variants: string[], content: Field[]
 }
 
 export const builderBlocks: Block[] = [
-  block('intro', '导语', ['text', 'split'], [
+  block('intro', '导语', ['text', 'split', 'locations'], [
     plain('title', '标题', 120, true), plain('body', '正文', 600), ...image(),
+    { name: 'locations', label: '两地位置', type: 'json', admin: { hidden: true },
+      access: { read: ({ req }) => req.payloadAPI === 'local' } },
     { name: 'targetPageId', label: '目标页面', type: 'relationship', relationTo: 'pages' },
   ]),
   block('richText', '正文', ['reading'], [

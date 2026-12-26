@@ -11,6 +11,7 @@ import { needsTranslationReview } from './offline/assist-command'
 import { history } from './history'
 import { checkReferences } from './draft'
 import { mediaPickerPage, readSiteImages } from './media-picker'
+import { imageUsage, projectPageImages } from './page-images'
 import { projectSiteTranslation } from './site-english-draft'
 import { readPreferences } from './site-preferences'
 import { platformSites } from './site-lifecycle'
@@ -57,7 +58,7 @@ async function context(req: PayloadRequest, site: Obj) {
     ...(directory && site._status === 'draft' &&
       typeof site.listed === 'boolean' && site.listed !== listed ? { draftListed: site.listed } : {}),
     ...(directoryGroupChange ? { directoryGroupChange } : {}),
-    permissionLabel: [manager && '站点管理', edit && '内容编辑', (publish || pagePublish.length > 0) && '发布',
+    permissionLabel: [manager && '站点管理', edit && '内容编辑', can(req.user,'upload',siteId,'media') && '素材管理', (publish || pagePublish.length > 0) && '发布',
       withdraw && '下架', history && '恢复'].filter(Boolean).join(' · ') || (previewLocale ? '预览' : '只读'),
     permissions: {
       edit, createPage: canWriteSite(req.user, siteId, 'page'), preview: !!previewLocale,
@@ -125,6 +126,9 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
   if (parts[0] === 'sites' && parts[2] === 'images' && parts.length === 5) {
     return readSiteImages(req,id(parts[1]),language(parts[3]),mediaPickerPage(parts[4]))
   }
+  if (parts[0] === 'sites' && parts[2] === 'images' && parts.length === 6 && parts[4] === 'usage') {
+    return imageUsage(req,id(parts[1]),language(parts[3]),Number(id(parts[5])))
+  }
   if (parts[0] === 'sites' && parts[2] === 'history' && parts.length === 5) {
     return history(req, id(parts[1]), parts[3], id(parts[4]))
   }
@@ -140,14 +144,16 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
     const page = await documentById(req, 'page', pageId, locale)
     if (String(page.site) !== siteId) fail('NOT_FOUND')
     const layout = editableLayout(page.layout)
-    if (layout) await checkReferences(req, siteId, page)
+    if (layout) await checkReferences(req, siteId, page, false, undefined, 'read',locale)
+    const { layout: editable, ...photos } = layout ? await projectPageImages(req,site,page,layout,locale) : { layout:[] }
     const feature = await projectFeature(req, site, page, locale)
     const hero = record(page.pageHero ?? {})
     const revision = await getRevision(req, 'page', pageId)
     const englishReviewRequired = locale === 'en' && await needsTranslationReview(req, pageId, revision, locale)
     return { id: pageId, siteId, locale, revision, englishReviewRequired,
       canArrange: canArrange(req.user, siteId, pageId), featureChoices: feature.featureChoices,
-      fields: { title: page.title ?? '', slug: page.slug, leadMode: page.leadMode, layout: layout ?? [],
+      ...photos,
+      fields: { title: page.title ?? '', slug: page.slug, leadMode: page.leadMode, layout: editable,
         ...feature.fields, ...(!page.isHome && { pageHero: {
           ...(typeof hero.eyebrow === 'string' && { eyebrow: hero.eyebrow }),
           ...(typeof hero.summary === 'string' && { summary: hero.summary }),

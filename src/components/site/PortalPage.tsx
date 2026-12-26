@@ -48,7 +48,7 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children 
       <RouteLink link={page.back || home} back />
     </div>
   </PortalFrame>
-  const plan = planLayout({ ...page, enabledModules: site.enabledModules })
+  const plan = planLayout({ ...page, locale: lang, enabledModules: site.enabledModules })
   const first = plan.blocks[0]
   const hasLead = first && first.key === plan.leadKey &&
     (first.type !== 'heroSlider' || records(first.fields.slides).some(row => words(row.title)))
@@ -69,6 +69,8 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children 
     const figures = candidates.slice(0, end === -1 ? candidates.length : end)
     const firstStill = figures.find(block => {
       const image = bindingOf(block.key).image
+      if (image && 'tablet' in image) return [image, image.tablet, image.phone].some(view =>
+        isPublicPath(view?.src) && view.src.startsWith('/') && !!words(view.alt))
       return isPublicPath(image?.src) && image.src.startsWith('/') && !!(words(block.fields.alt) || words(image.alt))
     })
     if (firstStill) {

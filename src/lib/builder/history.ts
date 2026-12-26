@@ -4,7 +4,7 @@ import { CommandError, documentById, fail, id, needsBilingualGuard, record, requ
 import { pageDraft, pageRestoreData, siteDraft } from './draft'
 import { restoreAppearance } from './operation-scope'
 import { getRevision } from './store'
-import { chineseRestore } from './chinese-restore'
+import { chineseRestore, imageRestore } from './chinese-restore'
 
 const labels: Record<string,string> = {
   title: '标题', slug: '路径', pageRole: '页面角色', leadMode: '首屏', layout: '页面区块',
@@ -60,12 +60,13 @@ export async function history(req: PayloadRequest, siteId: string, scope: string
     const historical = record(row.version)
     if (page ? String(historical.site) !== siteId : historical.designVersion !== 'v1') continue
     const zh = all ? chineseRestore(all, historical) : undefined
-    const patch = all ? zh?.changes ?? {} : page ? pageRestoreData(historical) : restoreAppearance(current, historical).changes
-    const fields = zh ? zh.fields.map(({ path, current, historical }) => ({
+    const pictures = all && !zh ? imageRestore(all,historical,current) : undefined
+    const patch = all ? zh?.changes ?? pictures?.changes ?? {} : page ? pageRestoreData(historical) : restoreAppearance(current, historical).changes
+    const fields = pictures ? pictures.fields : zh ? zh.fields.map(({ path, current, historical }) => ({
       label: '中文 · ' + (localizedLabels[path] ?? path), current, historical,
     })) : differences(current, patch)
     const unavailable: string[] = []
-    if (all && !zh) unavailable.push('英文、共享内容或未完整翻译的字段存在差异')
+    if (all && !zh && !pictures) unavailable.push('英文、共享内容或未完整翻译的字段存在差异')
     else if (!fields.length) unavailable.push('与当前草稿没有可恢复的差异')
     if (!unavailable.length) try {
       if (page) await pageDraft(req, site, current, patch, 'zh', true)
@@ -76,6 +77,7 @@ export async function history(req: PayloadRequest, siteId: string, scope: string
     }
     versions.push({
       ...(zh && !unavailable.length ? { restoreLocale: 'zh' } : {}),
+      ...(pictures && !unavailable.length ? { restoreImages: true } : {}),
       versionId: id(String(row.id)), siteId, objectId, scope, baseRevision, fields, unavailable,
       title: (page ? '页面' : '外观') + (historical._status === 'published' ? ' · 发布版' : ' · 草稿'),
       createdAt: row.createdAt, author: '原记录未注明',

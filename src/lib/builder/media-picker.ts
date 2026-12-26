@@ -1,19 +1,23 @@
-import { constants } from 'node:fs'
+import { constants, createReadStream } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { access, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { PayloadRequest } from 'payload'
+import { sql } from '@payloadcms/db-sqlite'
+import type { PayloadRequest, Where } from 'payload'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { can, hasAction, siteIds } from '../../access/policy'
 import { documentById, fail, record, scoped, type Language } from './command-utils'
-import { editorialImage } from './editorial-image'
+import { database } from './store'
+import {
+  editorialImage, isoExpiry, permittedPhotos, photoFileType, photoManagement, photoStatus, photoTypes, validPhotoText,
+  type PhotoRecord, type PhotoType,
+} from './editorial-image'
 
-const mimeTypes = ['image/jpeg','image/png','image/webp'] as const
-type MimeType = typeof mimeTypes[number]
-const categories = ['photo','brand'] as const
-type Category = typeof categories[number]
-const extension: Record<MimeType, RegExp> = {
-  'image/jpeg': /\.jpe?g$/i, 'image/png': /\.png$/i, 'image/webp': /\.webp$/i,
-}
+export const siteImageSelect = {
+  id: true, site: true, visibility: true, purpose: true, category: true, filename: true,
+  mimeType: true, alt: true, filesize: true, width: true, height: true, source: true, license: true,
+  expiresAt: true, authorized: true, revision: true, fileDigest: true,
+} as const
 const limit = 20
 const maxPage = 10_000
 
@@ -23,19 +27,29 @@ export function mediaPickerPage(value: unknown) {
   return Number(value)
 }
 
-type FileRow = Readonly<{
-  id?: unknown; site?: unknown; visibility?: unknown; purpose?: unknown; category?: unknown
-  filename?: unknown; mimeType?: unknown; alt?: unknown; filesize?: unknown; width?: unknown; height?: unknown
+type FileRow = Readonly<PhotoRecord & {
+  id?: unknown; filename?: unknown; alt?: unknown; filesize?: unknown; width?: unknown; height?: unknown
 }>
 
-export type SiteImageChoice = Readonly<{
+type ImageDetails = Readonly<{
   id: number
-  owner: { kind: 'site'; siteId: string }
-  usage: 'editorial'
-  mimeType: MimeType
-  category: Category
   label: string
   alt: string
+  source: string
+  license: string
+  expiresAt: string | null
+  revision: number
+}>
+
+export type ManagedSiteImage = ImageDetails & Readonly<{
+  status: ReturnType<typeof photoStatus> | 'missing'
+}>
+
+export type SiteImageChoice = ImageDetails & Readonly<{
+  owner: { kind: 'site'; siteId: string }
+  usage: 'editorial'
+  mimeType: PhotoType
+  category: 'photo'
   src: string
   width?: number
   height?: number
@@ -45,80 +59,151 @@ function positive(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
 }
 
-/** Stage 1: select and project the minimum from an access-filtered Media row.
- * This is neither a new licence grant nor a licence audit. Unassigned or shared
- * records are deliberately out of scope even if another feature may read them. */
-export function siteImageCandidate(file: FileRow, siteId: string, lang: Language) {
-  if (!positive(file.id) || !positive(file.site) || String(file.site) !== siteId ||
-      !editorialImage(file, siteId) || !positive(file.filesize)) return
-  const mimeType = mimeTypes.find(m => m === file.mimeType)
-  const category = categories.find(c => c === file.category)
-  const { filename } = file
-  if (!mimeType || !category || typeof filename !== 'string' || !filename || filename.length > 255 ||
-      filename !== filename.trim() || /[/\\%?#:<>|*\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(filename) ||
-      !extension[mimeType].test(filename) || /[\uD800-\uDFFF]/u.test(filename)) return
+function details(file: FileRow, siteId: string, lang: Language): ImageDetails | undefined {
+  if (!positive(file.id) || !positive(file.revision) || !positive(file.site) || String(file.site) !== siteId ||
+      file.purpose !== 'editorial' || file.category !== 'photo' || !photoTypes.some(m => m === file.mimeType)) return
   const alt = typeof file.alt === 'string' ? file.alt.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0,160) : ''
+  return {
+    id: file.id, alt, label: alt || (lang === 'en' ? 'Site image #' : '本站图片 #') + file.id,
+    source: typeof file.source === 'string' ? file.source : '',
+    license: typeof file.license === 'string' ? file.license : '',
+    expiresAt: isoExpiry(file.expiresAt) ? file.expiresAt : null, revision: file.revision,
+  }
+}
+
+/** Only a site-owned, authorized original may yield a URL. */
+export function siteImageCandidate(file: FileRow, siteId: string, lang: Language) {
+  const meta = details(file,siteId,lang)
+  const { filename } = file
+  const mimeType = photoFileType(filename,file.mimeType)
+  if (!meta || !mimeType || typeof filename !== 'string' || !positive(file.filesize) || !editorialImage(file,siteId)) return
   const choice: SiteImageChoice = {
-    id: file.id, owner:{kind:'site',siteId}, usage:'editorial', mimeType, category,
-    alt, label:alt || (lang === 'en' ? 'Site image #' : '本站图片 #') + file.id,
+    ...meta, owner:{kind:'site',siteId}, usage:'editorial', mimeType, category:'photo',
     src:'/api/media/file/' + encodeURIComponent(filename),
     ...(positive(file.width) && positive(file.height) ? {width:file.width,height:file.height} : {}),
   }
-  return { choice, filename, size: file.filesize }
+  return { choice, filename, size: file.filesize, digest: file.fileDigest }
 }
 
 type Candidate = NonNullable<ReturnType<typeof siteImageCandidate>>
 type FileInfo = { isFile(): boolean; isSymbolicLink(): boolean; size: number }
-const nativeFileCheck = { stat:lstat, read:(path: string) => access(path,constants.R_OK) }
+export async function originalDigest(path: string) {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(path)) hash.update(chunk)
+  return hash.digest('hex')
+}
+const nativeFileCheck = { stat:lstat, read:(path: string) => access(path,constants.R_OK), digest: originalDigest }
 
-/** Stage 2: a stale DB row, missing file, directory or symlink is not selectable.
- * Do not read content bytes or serve them from this endpoint. File requests still
- * pass Payload's media ACL, and changes revalidate the saved Media relationship. */
+/** Fail closed for an unreadable or substituted file, even at the same size. */
 export async function availableSiteImage(
   root: string,
   candidate: Candidate,
-  fs: { stat(path: string): Promise<FileInfo>; read(path: string): Promise<void> } = nativeFileCheck,
+  fs: { stat(path: string): Promise<FileInfo>; read(path: string): Promise<void>; digest?(path: string): Promise<string> } = nativeFileCheck,
 ) {
   try {
     const path = join(root,candidate.filename)
     const info = await fs.stat(path)
     if (!info.isFile() || info.isSymbolicLink() || info.size !== candidate.size) return
     await fs.read(path)
+    if (await (fs.digest ?? originalDigest)(path) !== candidate.digest ||
+        (candidate.choice.expiresAt && Date.parse(candidate.choice.expiresAt) <= Date.now())) return
     return candidate.choice
   } catch (e) {
     if (e && typeof e === 'object' && 'code' in e &&
-      (e.code === 'ENOENT' || e.code === 'ENOTDIR' || e.code === 'EACCES' || e.code === 'EPERM')) return
+        ['ENOENT','ENOTDIR','EACCES','EPERM','ELOOP','ENAMETOOLONG','EBUSY','EIO'].includes(String(e.code))) return
     throw e
   }
 }
 
-/** Caller already checked the live session and bound actor before dispatch.
- * Repeat normal site grant and Payload media permissions in the same txn. */
-export async function readSiteImages(req: PayloadRequest, siteId: string, locale: Language, page: number) {
+async function project(file: FileRow, siteId: string, locale: Language) {
+  const candidate = siteImageCandidate(file,siteId,locale)
+  if (candidate) return availableSiteImage(privateMediaDir(), candidate)
+}
+
+/** Page reads and publish checks share the exact same eligibility rules.
+ * The caller checks page permissions; this lookup preserves the Media ACL. */
+export async function readSiteImageMap(
+  req: PayloadRequest, siteId: string, locale: Language, mediaIds: Iterable<number>,
+) {
+  const images = new Map<number,SiteImageChoice>()
+  const ids = [...new Set(mediaIds)].filter(n => positive(n) && can(req.user,'read',siteId,'media',n))
+  for (let i = 0; i < ids.length; i += limit) {
+    const group = ids.slice(i,i+limit)
+    const { docs } = await req.payload.find({ ...scoped(req,locale), collection:'media',
+      select:siteImageSelect, limit:group.length, where:{ and:[
+        { id:{in:group} }, { site:{equals:+siteId} }, permittedPhotos(),
+      ] },
+    })
+    const choices = await Promise.all(docs.map(row => project(row,siteId,locale)))
+    for (const choice of choices) if (choice && group.includes(choice.id)) images.set(choice.id, choice)
+  }
+  const now = Date.now()
+  for (const [id,image] of images) if (image.expiresAt && Date.parse(image.expiresAt) <= now) images.delete(id)
+  return images
+}
+
+export async function readSiteImage(req: PayloadRequest, siteId: string, locale: Language, mediaId: number) {
+  return (await readSiteImageMap(req,siteId,locale,[mediaId])).get(mediaId)
+}
+
+/** Internal comparison only. Never return these rows, IDs or the map to the
+ * browser. A previously licensed photo keeps its clock after withdrawal. */
+export async function readImageRevisions(req: PayloadRequest, siteId: string, mediaIds: Iterable<number>) {
+  const revisions = new Map<number,number>()
+  const ids = [...new Set(mediaIds)].filter(n => positive(n) && can(req.user,'read',siteId,'media',n))
+  if (!ids.length) return revisions
+  const db = await database(req)
+  for (let i = 0; i < ids.length; i += 500) {
+    const group = ids.slice(i,i+500)
+    const rows = await db.all<{ id:number; revision:number }>(sql`
+      SELECT id,revision FROM media
+      WHERE site_id=${+siteId} AND purpose='editorial' AND category='photo'
+        AND mime_type IN ('image/jpeg','image/png','image/webp')
+        AND (visibility='public' OR (authorized=0 AND visibility='private' AND length(file_digest)=64))
+        AND id IN (${sql.join(group.map(n => sql`${n}`),sql`,`)})
+        AND NOT EXISTS (SELECT 1 FROM inquiries WHERE attachment_id=media.id)`)
+    for (const row of rows) {
+      if (!positive(row.revision)) fail('STALE')
+      revisions.set(row.id,row.revision)
+    }
+  }
+  return revisions
+}
+
+export async function readSiteImages(req: PayloadRequest, siteId: string, locale: Language, page: number, query?: unknown) {
   if (!siteIds(req.user).includes(+siteId)) fail('NOT_FOUND')
-  if (!hasAction(req.user, 'edit', siteId, 'pages') || !can(req.user, 'read', siteId, 'media')) fail('DENIED')
+  const manage = can(req.user,'upload',siteId,'media')
+  if (!manage && (!hasAction(req.user,'edit',siteId,'pages') || !can(req.user,'read',siteId,'media'))) fail('DENIED')
   const site = await documentById(req,'site',siteId)
   if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('NOT_FOUND')
+  const search: Where[] = []
+  if (query !== undefined) {
+    if (!validPhotoText(query,80) || query !== query.trim()) fail('FORMAT')
+    const number = /^#?[1-9]\d{0,15}$/.test(query) ? Number(query.replace(/^#/,'')) : undefined
+    const or: Where[] = [{alt:{contains:query}},{source:{contains:query}}]
+    if (positive(number)) or.push({id:{equals:number}})
+    search.push({or})
+  }
   const result = await req.payload.find({ ...scoped(req,locale), collection:'media', page, limit,
-    sort:'id', select:{ id:true, site:true, visibility:true, purpose:true, category:true, filename:true,
-      mimeType:true, alt:true, filesize:true, width:true, height:true },
+    sort:'-id', select:siteImageSelect, ...(manage && { context:photoManagement }),
     where:{ and:[
-      { site:{equals:+siteId} }, { visibility:{equals:'public'} }, { purpose:{equals:'editorial'} },
-      { category:{in:[...categories]} }, { mimeType:{in:[...mimeTypes]} },
+      { site:{equals:+siteId} }, { purpose:{equals:'editorial'} },
+      { category:{equals:'photo'} }, { mimeType:{in:[...photoTypes]} },
+      ...(!manage ? [permittedPhotos()] : []), ...search,
     ] },
   })
-  const candidates = result.docs.flatMap(row => {
-    const candidate = siteImageCandidate(row,siteId,locale)
-    return candidate ? [candidate] : []
-  })
-  let images: SiteImageChoice[] = []
-  if (candidates.length) {
-    const root = privateMediaDir()
-    const available = await Promise.all(candidates.map(candidate => availableSiteImage(root,candidate)))
-    images = available.filter((item): item is SiteImageChoice => !!item)
-  }
+  const choices = await Promise.all(result.docs.map(row => project(row,siteId,locale)))
+  const now = Date.now()
+  const images = choices.filter((item): item is SiteImageChoice =>
+    !!item && (!item.expiresAt || Date.parse(item.expiresAt) > now))
+  const managed = manage ? result.docs.flatMap((row,i): ManagedSiteImage[] => {
+    const meta = details(row,siteId,locale)
+    if (!meta || !can(req.user,'upload',siteId,'media',meta.id)) return []
+    const status = photoStatus(row,now)
+    return [{ ...meta, status: status === 'active' && !choices[i] ? 'missing' : status }]
+  }) : undefined
   // Skip unavailable rows without exposing their details/counts. Even an empty
   // page can have a next page. Never cache or scan the entire file library.
   const nextPage = result.hasNextPage && result.nextPage === page + 1 && page < maxPage ? result.nextPage : null
-  return { siteId,locale,page,nextPage,images }
+  return { siteId,locale,page,nextPage,images,...(managed && { managed }) }
 }

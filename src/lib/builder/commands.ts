@@ -6,10 +6,14 @@ import { studioPlatform, studioSites } from '../site/context'
 import { runAssistCommand } from './offline/assist-command'
 import { permission, replay, write, type LockScope, type Mutation } from './request'
 import { readStudio } from './reader'
+import { writeImage } from './image-command'
+import { mediaPickerPage, readSiteImages } from './media-picker'
+import { projectPageImages, retainRemovedPositions } from './page-images'
+import { editableLayout } from './editable-layout'
 import { publishDirectory, readDirectory } from './directory-release'
 import { directoryDraft, requireDirectoryOperator } from './directory-command'
 import { readSettings, saveSettings, publishSettings } from './site-settings'
-import { chineseRestore, matchesChineseRestore } from './chinese-restore'
+import { chineseRestore, imageRestore, matchesChineseRestore } from './chinese-restore'
 import { builderSessionScope, sessionMatches } from './session'
 import { issuePreview } from '../../access/preview'
 import { encodeRouteSlug, pageRouteEnabled, validSlug } from '../site/routes'
@@ -58,6 +62,7 @@ async function changeDraft(
   let source: unknown = body.changes
   let diff: unknown[] | undefined
   let expected: Obj | undefined
+  let restoringImages = false
   if (restore) {
     const bilingual = kind === 'page' && await needsBilingualGuard(req, site)
     const version = await req.payload.findVersionByID({
@@ -75,11 +80,12 @@ async function changeDraft(
       if (String(historical.site) !== siteId) fail('NOT_FOUND')
       if (bilingual) {
         const current = await documentById(req, 'page', objectId, 'all')
-        const patch = chineseRestore(current, historical)
-        if (!patch) fail('STALE', '/scope', '仅可恢复已核对的中文文字差异，英文与共享内容必须一致')
+        const patch = chineseRestore(current, historical) ?? imageRestore(current,historical,doc)
+        if (!patch) fail('STALE', '/scope', '当前差异超出中文文字或单独图位的恢复范围。')
         source = patch.changes
         diff = patch.fields.map(({ path }) => ({ path }))
-        expected = patch.expected
+        if ('expected' in patch) expected = patch.expected
+        else restoringImages = true
       } else {
         const patch = pageRestoreData(historical)
         source = patch
@@ -90,7 +96,7 @@ async function changeDraft(
     if (!diff.length) fail('INVALID_PLAN', '/versionId', '没有可恢复的差异')
   }
   const draft = kind === 'site' ? await siteDraft(req, site, source)
-    : await pageDraft(req, site, doc, source, locale, restore)
+    : await pageDraft(req, site, doc, source, locale, restore, body.imageBasis)
   const { changes, issues } = draft
   const reviewed = body.confirmEnglishTitle === true
   if (Object.hasOwn(body, 'confirmEnglishTitle') && (!reviewed || kind !== 'page' || restore ||
@@ -98,11 +104,22 @@ async function changeDraft(
   const effect = kind === 'page' ? await readDraftPathEffect(req,{siteId,site,pageId:objectId,page:doc,changes,locale}) : undefined
   const nav = kind === 'site' && Object.hasOwn(changes,'navigation')
     ? { wish: structuredClone(changes.navigation), live: await readLiveNavigation(req,siteId) } : undefined
-  const plan = !restore && 'reinserts' in draft
-    ? await planPageWrite(req, objectId, locale, changes, draft.reinserts) : undefined
+  const plan = (!restore || restoringImages) && 'recovered' in draft
+    ? await planPageWrite(req, objectId, locale, changes, draft.recovered) : undefined
   const revision = await save(req, kind, objectId, base, plan?.localized ?? changes, plan?.localized ? 'all' : locale)
   if (revision !== base + 1) fail('RETRY_LATER')
   const identities = plan ? await confirmPageWrite(req, objectId, plan, 'layout' in changes) : {}
+  if (kind === 'page' && 'layout' in changes) await retainRemovedPositions(req,siteId,objectId,doc,changes.layout)
+  let imageBasis: string | undefined
+  if (kind === 'page' && 'layout' in changes && !restore) {
+    const saved = await documentById(req,'page',objectId,locale)
+    const layout = editableLayout(saved.layout)
+    if (!layout) fail('RETRY_LATER')
+    const photos = await projectPageImages(req,site,saved,layout,locale)
+    imageBasis = photos.imageBasis
+    if ('imageChanges' in draft && draft.imageChanges.some(row => row.after != null &&
+        !photos.images.some(image => image.id === row.after))) fail('STALE','/layout','素材使用权已变化，请重新核对。')
+  }
   if (effect) await assertDraftPathEffect(req,siteId,objectId,effect)
   if (nav) await assertNavigationDraft(req,siteId,nav.wish,nav.live)
   // Before the transaction commits, re-read *every* locale and shared field.
@@ -113,7 +130,8 @@ async function changeDraft(
   await appendEvent(req, { actorId: req.user!.id, siteId, requestId, action: restore ? 'restore' : reviewed ? 'save-en-title' : 'save',
     objectKind: kind, objectId, fromRev: base, toRev: revision, outcome: 'success' })
   return { siteId, result: {
-    revision, ...identities, issues: [...issues,...(effect?.issues ?? [])], ...(diff ? { diff } : {}),
+    revision, ...identities, ...(imageBasis && {imageBasis}), ...('imageChanges' in draft && {imageChanges:draft.imageChanges}),
+    issues: [...issues,...(effect?.issues ?? [])], ...(diff ? { diff } : {}),
   } }
 }
 
@@ -140,7 +158,15 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     return { status: 200, body: { siteId, routes: await legacyRouteInventory(req, siteId) } }
   }
   if (method === 'GET') return { status: 200, body: await readStudio(req, parts) }
+  if (post && parts.length === 3 && resource === 'sites' && action === 'images') {
+    return writeImage(req, id(objectId), input)
+  }
   const body = record(input)
+  if (post && resource === 'sites' && action === 'images' && parts.length === 4 && parts[3] === 'search') {
+    fields(body,['locale','page','query'])
+    if (typeof body.query !== 'string') fail('FORMAT')
+    return {status:200,body:await readSiteImages(req,id(objectId),language(body.locale),mediaPickerPage(body.page),body.query)}
+  }
   if (post && parts.length === 2 && resource === 'assist' && (objectId === 'preview' || objectId === 'apply')) {
     return runAssistCommand(req, objectId, body)
   }
@@ -193,7 +219,7 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
       return { status: 200, body: { previewPath, expiresAt: new Date(now + 300000).toISOString() } }
     }
     if (method === 'PATCH' && action === 'draft') {
-      fields(body, ['requestId','baseRevision','locale','changes','confirmEnglishTitle'])
+      fields(body, ['requestId','baseRevision','locale','changes','confirmEnglishTitle','imageBasis'])
       return write(req, operation, body, scope, k => changeDraft(req, scope, objectId, body, k, false))
     }
   } else {

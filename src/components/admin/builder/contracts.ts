@@ -119,6 +119,8 @@ export type EditableBlock = {
   body?: string
   targetPageId?: number | null
   alt?: string
+  imageSlots?: import('../../../lib/builder/image-slots').ImagePlacement[]
+  locations?: import('../../../lib/builder/image-slots').ImageLocation[]
   media?: number | null
   mobileMedia?: number | null
   focalX?: number
@@ -152,6 +154,10 @@ export type PageSnapshot = {
   // The adapter must explicitly attest a lossless v1 round trip. Complex
   // Lexical content and unknown historical rows use the original editor.
   editableLayout: boolean
+  images?: MediaChoice[]
+  imageBasis?: string
+  imageIssues?: Issue[]
+  canEditShared?: boolean
   canArrange?: boolean
   featureChoices?: import('../../../lib/builder/feature-contract').FeatureChoices
   englishReviewRequired?: boolean
@@ -160,7 +166,10 @@ export type ReadPage = (target: {
   siteId: string; pageId: string; locale: Locale
 }, signal: AbortSignal) => Promise<PageSnapshot | 'denied'>
 export type PlanRenderer = (input: { plan: SitePlanV1; theme: Theme; pageKey: string }) => ReactNode
-export type BlockRenderer = (input: { block: EditableBlock; theme: Theme }) => ReactNode
+export type BlockRenderer = (input: {
+  block: EditableBlock; theme: Theme; locale?: Locale; viewport?: number
+  images?: readonly Pick<MediaChoice,'id'|'src'|'alt'>[]
+}) => ReactNode
 export type CreationReceipt = { siteId: string; enterpriseId?: string; eventId?: string; revision: number; pageIds: Record<string, string> }
 export type PageTarget = { kind: 'page' | 'site'; id: string }
 export type PublishScope = 'first' | 'page' | 'appearance'
@@ -179,6 +188,7 @@ export type PublicationReceipt = {
 export type HistoryVersion = {
   versionId: string
   restoreLocale?: 'zh'
+  restoreImages?: boolean
   siteId: string
   scope: 'page' | 'appearance'
   objectId: string

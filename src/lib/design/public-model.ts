@@ -4,7 +4,7 @@ import type { LeadMode, PageRole } from './registry'
 export type Locale = 'zh' | 'en'
 export type PortalLink = { label: string; href: string; current?: boolean }
 export type PortalMenu = PortalLink & { children?: readonly PortalLink[] }
-export type PortalImage = {
+export type ImageView = {
   src: string
   alt: string
   /** Intrinsic pixels from the same approved Media record; never infer a rendition. */
@@ -12,7 +12,15 @@ export type PortalImage = {
   height?: number
   focalX?: number
   focalY?: number
+}
+export type PortalImage = ImageView & {
   phone?: { src?: string; width?: number; height?: number; focalX?: number; focalY?: number }
+}
+/** Server-resolved views are final. A null view keeps the text on that device
+ * even when another view of the same slot is available. */
+export type PlacedImage = (ImageView | { src: null; alt: '' }) & {
+  tablet: ImageView | null
+  phone: ImageView | null
 }
 export interface PortalItem {
   title: string
@@ -26,7 +34,10 @@ export interface PortalItem {
 }
 export interface BlockBinding {
   /** Only public, approved references; absence is not an instruction to fall back to the raw ID/URL. */
-  image?: PortalImage | null
+  image?: PortalImage | PlacedImage | null
+  locations?: Readonly<Partial<Record<'left' | 'right', {
+    title: string; image?: PlacedImage; action?: PortalLink
+  }>>>
   action?: PortalLink
   secondary?: PortalLink
   items?: readonly PortalItem[]

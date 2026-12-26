@@ -93,6 +93,7 @@ export interface Config {
     'site-ownerships': SiteOwnership;
     'site-preferences': SitePreference;
     'site-intents': SiteIntent;
+    'image-checks': ImageCheck;
     'builder-events': BuilderEvent;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -127,6 +128,7 @@ export interface Config {
     'site-ownerships': SiteOwnershipsSelect<false> | SiteOwnershipsSelect<true>;
     'site-preferences': SitePreferencesSelect<false> | SitePreferencesSelect<true>;
     'site-intents': SiteIntentsSelect<false> | SiteIntentsSelect<true>;
+    'image-checks': ImageChecksSelect<false> | ImageChecksSelect<true>;
     'builder-events': BuilderEventsSelect<false> | BuilderEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -300,6 +302,12 @@ export interface Media {
   visibility?: ('private' | 'public') | null;
   purpose?: ('editorial' | 'career' | 'supplier' | 'complaint' | 'inquiry') | null;
   alt: string;
+  source?: string | null;
+  license?: string | null;
+  authorized?: boolean | null;
+  expiresAt?: string | null;
+  revision?: number | null;
+  fileDigest?: string | null;
   category?: ('photo' | 'tds' | 'notice' | 'brand') | null;
   updatedAt: string;
   createdAt: string;
@@ -598,12 +606,14 @@ export interface Page {
         | {
             blockKey: string;
             version: number;
-            variant?: ('text' | 'split') | null;
+            variant?: ('text' | 'split' | 'locations') | null;
             hidden?: boolean | null;
             title: string;
             body?: string | null;
             media?: (number | null) | Media;
             mobileMedia?: (number | null) | Media;
+            imageSlots?: { [k: string]: unknown } | unknown[] | string | number | boolean | null;
+            locations?: { [k: string]: unknown } | unknown[] | string | number | boolean | null;
             focalX?: number | null;
             focalY?: number | null;
             mobileFocalX?: number | null;
@@ -663,6 +673,7 @@ export interface Page {
             hidden?: boolean | null;
             media?: (number | null) | Media;
             mobileMedia?: (number | null) | Media;
+            imageSlots?: { [k: string]: unknown } | unknown[] | string | number | boolean | null;
             focalX?: number | null;
             focalY?: number | null;
             mobileFocalX?: number | null;
@@ -1857,6 +1868,8 @@ export interface PagesSelect<T extends boolean = true> {
               body?: T;
               media?: T;
               mobileMedia?: T;
+              imageSlots?: T;
+              locations?: T;
               focalX?: T;
               focalY?: T;
               mobileFocalX?: T;
@@ -1908,6 +1921,7 @@ export interface PagesSelect<T extends boolean = true> {
               hidden?: T;
               media?: T;
               mobileMedia?: T;
+              imageSlots?: T;
               focalX?: T;
               focalY?: T;
               mobileFocalX?: T;
@@ -2382,6 +2396,12 @@ export interface MediaSelect<T extends boolean = true> {
   visibility?: T;
   purpose?: T;
   alt?: T;
+  source?: T;
+  license?: T;
+  authorized?: T;
+  expiresAt?: T;
+  revision?: T;
+  fileDigest?: T;
   category?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2592,4 +2612,17 @@ export interface SiteIntentsSelect<T extends boolean = true> {
   inputHash?: T;
   expiresAt?: T;
   proposal?: T;
+}
+export interface ImageCheck {
+  id: number;
+  digest: string;
+  actorId: string;
+  siteId: string;
+  checkedAt: number;
+}
+export interface ImageChecksSelect<T extends boolean = true> {
+  digest?: T;
+  actorId?: T;
+  siteId?: T;
+  checkedAt?: T;
 }

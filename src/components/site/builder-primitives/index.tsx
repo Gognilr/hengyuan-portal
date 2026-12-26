@@ -1,7 +1,7 @@
 import React, { type ReactNode } from 'react'
 import { resolveSection, type DesignV1 } from '../../../lib/design/resolve'
-import type { PortalImage } from '../../../lib/design/public-model'
-import { Disclosure, Logo, Still } from './enhancements'
+import type { ImageView, PlacedImage, PortalImage } from '../../../lib/design/public-model'
+import { Disclosure, Logo, PlacedStill, Still } from './enhancements'
 import { isPublicPath, validLink as usable } from '../links'
 import { palette as colors } from '../surface'
 
@@ -112,9 +112,24 @@ function dimensions(value?: Readonly<{ width?: number; height?: number }>) {
     ? { width, height } : undefined
 }
 
+function approvedView(view?: ImageView | null) {
+  if (!view || !local(view.src) || view.src.includes(',') || !view.alt.trim()) return
+  return { src: view.src, alt: view.alt, ...dimensions(view),
+    position: `${focal(view.focalX) * 100}% ${focal(view.focalY) * 100}%` }
+}
+
 export function PublicFigure({ image, caption, lead = false }: {
-  image?: PublicStill | null; caption?: string; lead?: boolean
+  image?: PublicStill | PlacedImage | null; caption?: string; lead?: boolean
 }) {
+  if (image && 'tablet' in image) {
+    const desk = approvedView(image.src === null ? null : image)
+    const tablet = approvedView(image.tablet), phone = approvedView(image.phone)
+    if (!desk && !tablet && !phone) return caption?.trim() ? <p className="hyb-caption">{caption}</p> : null
+    return <figure className="hyb-figure">
+      <PlacedStill key={[desk?.src, tablet?.src, phone?.src].join('|')} views={{ desk, tablet, phone }} lead={lead} />
+      {caption?.trim() && <figcaption className="hyb-caption">{caption}</figcaption>}
+    </figure>
+  }
   if (!image || !local(image.src) || !image.alt.trim()) {
     return caption?.trim() ? <p className="hyb-caption">{caption}</p> : null
   }

@@ -1,0 +1,102 @@
+import React, { useEffect, useState } from 'react'
+import { ChevronRight, CircleCheck, Crop, PanelsTopLeft, ShieldCheck } from 'lucide-react'
+import type { BuilderAccess, Locale, SiteContext } from './contracts'
+import { accessLost, api, isObject, isRevision, numericId, validSegment } from './transport'
+import { Notice } from './ui'
+import s from './studio.module.css'
+import css from './image-library.module.css'
+
+export type LocateImage = (pageId: string, locale: Locale, blockKey: string, slot: string) => void
+type Usage = {
+  pageId: string; title: string; blockKey: string; slot: string; label: string
+  scope: Locale | 'shared'; device: 'common' | 'desk' | 'tablet' | 'phone'
+  hidden: boolean; editable: boolean; revision: number; stage: 'draft' | 'published'
+  devices?: ('desk' | 'tablet' | 'phone')[]
+}
+const device = { common: '通用', desk: '电脑', tablet: '平板', phone: '手机' }
+const scope = { zh: '中文', en: '英文', shared: '本站共用' }
+
+function readUses(body: unknown, siteId: string, locale: Locale, id: number): Usage[] | undefined {
+  if (!isObject(body) || body.siteId !== siteId || body.locale !== locale || body.mediaId !== id ||
+      !Array.isArray(body.uses) || !body.uses.every((item): item is Usage =>
+        isObject(item) && numericId(item.pageId) && isRevision(item.revision) &&
+        typeof item.title === 'string' && typeof item.label === 'string' &&
+        validSegment(item.blockKey) && (item.slot === 'media' ||
+          item.slot === 'locations.left.media' || item.slot === 'locations.right.media') &&
+        (item.scope === locale || item.scope === 'shared') &&
+        typeof item.device === 'string' && Object.hasOwn(device, item.device) &&
+        (item.devices === undefined || Array.isArray(item.devices) && item.devices.length <= 3 &&
+          item.devices.every(d => d === 'desk' || d === 'tablet' || d === 'phone')) &&
+        typeof item.hidden === 'boolean' && typeof item.editable === 'boolean' &&
+        (item.stage === 'draft' || item.stage === 'published'))) return
+  return body.uses
+}
+
+/** Each detail view is keyed by site, language, image and version. Never keep a
+ * previous image's locations on screen during a new read. */
+export function ImageUsage({ request, session, site, locale, id, locate, onCount }: BuilderAccess & {
+  site: SiteContext; locale: Locale; id: number; locate?: LocateImage; onCount: (id: number, count: number) => void
+}) {
+  const [uses, setUses] = useState<Usage[]>()
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [picked, setPicked] = useState(-1)
+  const { onAccessLost } = session
+  const siteId = site.id
+  useEffect(() => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => { controller.abort(); setFailed(true) }, 15000)
+    const path = api + '/sites/' + siteId + '/images/' + locale + '/usage/' + id
+    async function read() {
+      try {
+        const reply = await request({ method: 'GET', path }, controller.signal)
+        if (controller.signal.aborted) return
+        if (accessLost(reply.status) && reply.status !== 404) { onAccessLost(); return }
+        const rows = reply.status === 200 && readUses(reply.body, siteId, locale, id)
+        if (!rows) { setFailed(true); return }
+        setUses(rows)
+        setPicked(rows.findIndex(row => row.editable))
+        onCount(id, rows.length)
+      } catch {
+        if (!controller.signal.aborted) setFailed(true)
+      } finally { clearTimeout(timer) }
+    }
+    void read()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [attempt, id, locale, onAccessLost, onCount, request, siteId])
+  const selected = uses?.[picked]
+  return <section className={css.uses} aria-label="引用位置">
+    <div className={s.split}>
+      <h3>引用位置 {uses && <span className={css.count}>{uses.length}</span>}</h3>
+      <small>仅{site.name} · {locale === 'zh' ? '中文' : '英文'}可见页面</small>
+    </div>
+    {failed ? <Notice tone="warning">引用位置读取失败。
+      <button type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>重试</button>
+    </Notice> : !uses ? <small role="status">正在读取引用位置…</small> :
+      !uses.length ? <small>在可见页面中没有找到引用。</small> : uses.map((use, index) => {
+        const selected = index === picked
+        const text = <><PanelsTopLeft size={16} />
+          <span>{use.title || '页面 #' + use.pageId} · {use.label || use.slot}
+            <small>区段 {use.blockKey}</small>
+            <small>{scope[use.scope]} · {device[use.device]} · {use.stage === 'draft' ? '草稿' : '已发布'} v{use.revision}
+              {use.hidden ? ' · 隐藏区段' : ''}{!use.editable ? ' · 只读' : ''}</small>
+            {use.devices && <small>{use.devices.length ? '显示于' + use.devices.map(d => device[d]).join('、') : '当前各端均未采用'}</small>}
+          </span>
+        </>
+        return locate && use.editable ?
+          <button type="button" key={index} className={css.usage} aria-pressed={selected} onClick={() => setPicked(index)}>
+            {text}{selected ? <><b>已选</b><CircleCheck size={17} /></> : <ChevronRight size={16} />}
+          </button> : <div key={index} className={css.usage}>{text}</div>
+      })}
+    {locate && selected?.editable && <>
+      <div className={css.tip}><Notice>可单独调整手机焦点。保存到草稿后，先预览再发布。</Notice></div>
+      <div className={css.end}>
+        <small><ShieldCheck size={15} />仅替换选中位置，保留共享原图</small>
+        <button type="button" className={s.primary} onClick={() =>
+          locate(selected.pageId, locale, selected.blockKey, [selected.slot, selected.scope, selected.device].join('/'))}>
+          <Crop size={17} />裁切与替换
+        </button>
+      </div>
+    </>}
+  </section>
+}

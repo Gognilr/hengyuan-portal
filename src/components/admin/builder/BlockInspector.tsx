@@ -1,13 +1,14 @@
 'use client'
 
 import React, { useState } from 'react'
-import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Image as ImageIcon, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
 import { blockRegistry, type BlockType } from '../../../lib/design/registry'
 import { motionOptions, resolveMotion } from '../../../lib/motion/options'
 import type { BuilderTransport, EditableBlock, Locale, Motion, PageSummary, Session, SiteContext } from './contracts'
 import { requestKey } from './transport'
 import { Dialog, Notice } from './ui'
-import { ImageLibrary } from './ImageLibrary'
+import { ImageControls, type ImageControlsProps } from './ImageControls'
+import { hasPlacement, placementsOf } from '../../../lib/builder/image-slots'
 import s from './studio.module.css'
 
 const editableTypes = ['intro', 'richText', 'contentList', 'mediaFigure', 'contactInfo'] as const
@@ -40,7 +41,7 @@ function initialBlock(type: Core): EditableBlock {
   }
 }
 const variants: Record<string, string> = {
-  text: '纯文字', split: '分栏', reading: '阅读', wide: '横图', portrait: '竖图',
+  text: '纯文字', split: '分栏', locations: '双城首屏', reading: '阅读', wide: '横图', portrait: '竖图',
   rows: '列表', gallery: '图廊', inline: '行内', columns: '多列',
 }
 const hints: Record<Core, string> = {
@@ -70,7 +71,7 @@ export function BlockPicker({ insert, allowImage, selected, close }: {
   </Dialog>
 }
 
-type InspectorProps = {
+type InspectorProps = ImageControlsProps & {
   session: Session
   site: SiteContext
   block: EditableBlock
@@ -91,10 +92,8 @@ type InspectorProps = {
 }
 
 export function BlockInspector(props: InspectorProps) {
-  const { block, canArrange, patch, move, index, count, copy, remove, site, session, request, locale } = props
-  const [picker, setPicker] = useState<'media' | 'mobileMedia'>()
+  const { block, canArrange, patch, move, index, count, copy, remove, site, locale } = props
   const [confirmRemove, setConfirmRemove] = useState(false)
-  React.useEffect(() => { if (!props.imagePickerEnabled) setPicker(undefined) }, [props.imagePickerEnabled])
   React.useEffect(() => { if (!canArrange) setConfirmRemove(false) }, [canArrange])
   if (!supported(block)) return <Notice tone="warning">历史区块已保留，当前无法在这里编辑。</Notice>
   const pages = props.pages.filter(page => page.siteId === site.id &&
@@ -122,18 +121,34 @@ export function BlockInspector(props: InspectorProps) {
       {type !== 'contentList' && <label>{type === 'mediaFigure' ? '题注' : '正文'}
         <textarea data-field="body" rows={type === 'richText' ? 8 : 4} value={block.body ?? ''} maxLength={textLimit}
           onChange={e => patch({ body: e.target.value }, 'body')} /></label>}
-      {type === 'intro' && <label>站内目标
+      {type === 'intro' && block.variant !== 'locations' && <label>站内目标
         <select data-field="targetPageId" value={block.targetPageId ?? ''} onChange={e => patch({ targetPageId: Number(e.target.value) || null })}>
           <option value="">不设置</option>
           <PageOptions pages={pages} target={block.targetPageId} />
         </select>
       </label>}
+      {type === 'intro' && block.variant === 'locations' && block.locations?.map((item,i) =>
+        <fieldset key={item.key} disabled={!canArrange || !props.canEditShared}>
+          <legend>{item.key === 'left' ? '左侧位置' : '右侧位置'}</legend>
+          <label>名称<input data-field={'locations/' + i + '/title'} maxLength={80} value={item.title[locale] ?? ''}
+            onChange={e => patch({locations:block.locations?.map(row => row.key === item.key ?
+              {...row,title:{...row.title,[locale]:e.target.value}} : row)},item.key + '/title')} /></label>
+          <label>站内目标<select data-field={'locations/' + i + '/targetPageId'} value={item.targetPageId ?? ''}
+            onChange={e => patch({locations:block.locations?.map(row => row.key === item.key ?
+              {...row,targetPageId:Number(e.target.value) || undefined} : row)})}>
+            <option value="">不设置</option><PageOptions pages={pages} target={item.targetPageId} />
+          </select></label>
+        </fieldset>)}
       {type === 'contentList' && <ListFields {...props} pages={pages} />}
     </details>
     {canArrange && <details className={s.group}>
       <summary>排版</summary>
-      <label>布局<select data-field="variant" value={block.variant} onChange={e => patch({ variant: e.target.value })}>
-        {blockRegistry[type].variants.map(v => <option value={v} key={v}>{variants[v] ?? v}</option>)}
+      <label>布局<select data-field="variant" value={block.variant} disabled={block.variant === 'locations'}
+        onChange={e => patch(e.target.value === 'locations' ? {variant:'locations',
+          locations:[{key:'left',title:{}},{key:'right',title:{}}]} : { variant: e.target.value })}>
+        {blockRegistry[type].variants.filter(v => v !== 'locations' || block.variant === v ||
+          (props.page.role === 'home' && !index && props.canEditShared && !block.targetPageId && !placementsOf(block).some(hasPlacement)))
+          .map(v => <option value={v} key={v}>{variants[v] ?? v}</option>)}
       </select></label>
       <label>色面<select value={block.tone ?? 'inherit'} onChange={e => patch({ tone: e.target.value as EditableBlock['tone'] })}>
         <option value="inherit">跟随主题</option><option value="light">浅色</option><option value="dark">深色</option>
@@ -142,39 +157,7 @@ export function BlockInspector(props: InspectorProps) {
         <option value="inherit">跟随主题</option><option value="airy">宽松</option><option value="normal">标准</option><option value="compact">紧凑</option>
       </select></label>
     </details>}
-    {withMedia && <details className={s.group}>
-      <summary>图片</summary>
-      <p>仅修改 {props.page.title} 的当前图位，不替换库文件。</p>
-      <p>{block.media ? '默认图片 #' + block.media : '尚未配图'}</p>
-      {props.imagePickerEnabled ? <button type="button" data-field="media" onClick={() => setPicker('media')}>
-        <ImageIcon size={16} />选择本站图片
-      </button> : <small>当前未启用选图入口，原引用保持不变。</small>}
-      {site.permissions.upload && props.upload &&
-        <button type="button" onClick={props.upload}>前往素材库上传</button>}
-      {type === 'mediaFigure' && <label>替代文字<input value={block.alt ?? ''} maxLength={160} data-field="alt"
-        onChange={e => patch({ alt: e.target.value }, 'alt')} /></label>}
-      {!!block.media && <>
-        <Focal value={block.focalX ?? .5} label="桌面横向" change={focalX => patch({ focalX }, 'fx')} />
-        <Focal value={block.focalY ?? .5} label="桌面纵向" change={focalY => patch({ focalY }, 'fy')} />
-        {canArrange && type === 'intro' && <button type="button" onClick={() => patch({ variant: 'text', media: null, mobileMedia: null, mobileFocalX: null, mobileFocalY: null })}>
-          改为文字布局
-        </button>}
-      </>}
-    </details>}
-    {withMedia && <details className={s.group}>
-      <summary>设备 · 手机覆盖</summary>
-      <p>{block.mobileMedia ? '手机图片 #' + block.mobileMedia : block.media ? '沿用默认图片' : '请先选择默认图片'}</p>
-      {props.imagePickerEnabled && !!block.media &&
-        <button type="button" data-field="mobileMedia" onClick={() => setPicker('mobileMedia')}>另选手机图</button>}
-      {(block.media || block.mobileMedia) && <>
-        <Focal value={block.mobileFocalX ?? block.focalX ?? .5} label="手机横向" change={mobileFocalX => patch({ mobileFocalX }, 'mfx')} />
-        <Focal value={block.mobileFocalY ?? block.focalY ?? .5} label="手机纵向" change={mobileFocalY => patch({ mobileFocalY }, 'mfy')} />
-        <small>{block.mobileFocalX == null && block.mobileFocalY == null ? '焦点继承桌面' : '已单独设置手机焦点'}</small>
-        <button type="button" onClick={() => patch({ mobileMedia: null, mobileFocalX: null, mobileFocalY: null })}>
-          恢复继承
-        </button>
-      </>}
-    </details>}
+    {withMedia && <ImageControls {...props} enabled={!!props.imagePickerEnabled} pageTitle={props.page.title || '/' + props.page.slug} />}
     {canArrange && <details className={s.group}>
       <summary>动效</summary>
       <label>效果<select data-field="motion" value={motion.key} onChange={e => {
@@ -200,14 +183,6 @@ export function BlockInspector(props: InspectorProps) {
         {config.motion && props.renderMotion?.(config.motion)}
       </>}
     </details>}
-    {picker && props.imagePickerEnabled && <ImageLibrary {...{ request, session, site, locale }}
-      pageTitle={props.page.title || '/' + props.page.slug} current={block[picker]} existingAlt={block.alt}
-      position={picker === 'media' ? 'default' : 'phone'} figure={type === 'mediaFigure'}
-      close={() => setPicker(undefined)} apply={(media, alt) => {
-        if (picker === 'media') patch({ media: media.id, ...(type === 'mediaFigure' ? { alt } : {}) })
-        else patch({ mobileMedia: media.id })
-        setPicker(undefined)
-      }} />}
     {canArrange && confirmRemove && <Dialog title="移除这个区块？" close={() => setConfirmRemove(false)}>
       <p>仅从此页草稿移除“{blockTitle(block)}”，可撤销。引用的素材不会从库中删除。</p>
       <div className={s.row}>

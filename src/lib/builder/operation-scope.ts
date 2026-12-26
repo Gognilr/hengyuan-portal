@@ -11,7 +11,7 @@ type Patch = { changes: Record<string, unknown>; diff: Difference[] }
 export const appearanceKeys: readonly string[] = Object.freeze([
   'theme', 'themeVersion', 'colorMode', 'brandPrimary', 'brandAccent', 'shell', 'brandIdentity',
 ])
-const metadata = new Set(['createdAt', 'updatedAt', '_status', '_version'])
+const metadata = new Set(['updatedAt', '_status', '_version'])
 const shellKeys = new Set(['header', 'footer', 'density', 'fontPreset'])
 
 function group(value: unknown): value is Snapshot {
@@ -31,22 +31,57 @@ function visualField(key: string, value: unknown) {
   return value == null || typeof value === 'string'
 }
 
-/** Never promote navigation, contacts, site modules, translations, or an unknown future field. */
+export function changedSiteFields(a: Snapshot, b: Snapshot) {
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(key =>
+    !metadata.has(key) && (Object.hasOwn(a,key) !== Object.hasOwn(b,key) || !isDeepStrictEqual(a[key],b[key])))
+}
+
+export const siteFieldPath = (key: string) => '/' + key.replaceAll('~', '~0').replaceAll('/', '~1')
+
+/** Fields that prevent publishing the draft as a whole. */
 export function appearanceConflicts(draft: Snapshot, published: Snapshot): string[] {
-  const paths: string[] = []
-  for (const key of new Set([...Object.keys(draft), ...Object.keys(published)])) {
-    if (metadata.has(key)) continue
-    if (Object.hasOwn(draft, key) === Object.hasOwn(published, key) &&
-        isDeepStrictEqual(draft[key], published[key])) continue
-    if (appearanceKeys.includes(key) && visualField(key, draft[key]) &&
-        visualField(key, published[key])) continue
-    paths.push('/' + key.replaceAll('~', '~0').replaceAll('/', '~1'))
-  }
-  return paths.sort()
+  return changedSiteFields(draft,published).filter(key => !appearanceKeys.includes(key) ||
+    !visualField(key,draft[key]) || !visualField(key,published[key])).map(siteFieldPath).sort()
 }
 
 export function appearanceConflict(draft: Snapshot, published: Snapshot): boolean {
   return appearanceConflicts(draft, published).length !== 0
+}
+
+// Payload starts an update from the latest draft. Supply the public values of
+// unrelated fields explicitly and keep their originals for the next draft.
+// Never replay identity, lifecycle or an unrecognised future field this way.
+const reversible = new Set([...appearanceKeys, 'navigation', 'name', 'shortName', 'industrySector',
+  'tagline', 'overview', 'catalogMode', 'enabledModules', 'contact', 'footer', 'seo', 'filing',
+  'listed', 'directoryGroup'])
+
+export function siteReleaseProjection(live: Snapshot, latest: Snapshot,
+  release: { scope:'navigation'; navigation:Snapshot[] } | { scope:'appearance' }) {
+  const published = { ...live }
+  const retained = { ...latest }
+  const conflicts = new Set<string>()
+  if (release.scope === 'navigation') {
+    published.navigation = retained.navigation = release.navigation
+  } else {
+    for (const key of appearanceKeys) {
+      if (!Object.hasOwn(latest,key) && !Object.hasOwn(live,key)) continue
+      if (!Object.hasOwn(latest,key) || !visualField(key,latest[key]) || !visualField(key,live[key])) {
+        conflicts.add(key)
+      } else published[key] = latest[key]
+    }
+  }
+  const changes: Record<string,unknown> = {}
+  // Even when re-resolution left every URL unchanged, publish the reviewed
+  // rows in all locales. A default-locale-only update can lose moved labels.
+  if (release.scope === 'navigation') changes.navigation = release.navigation
+  for (const key of changedSiteFields(latest,published)) {
+    if (!reversible.has(key) || !Object.hasOwn(latest,key) || published[key] === undefined ||
+        (appearanceKeys.includes(key) && (!visualField(key,latest[key]) || !visualField(key,published[key])))) {
+      conflicts.add(key)
+    } else changes[key] = published[key]
+  }
+  const pending = changedSiteFields(published,retained)
+  return { published, retained, changes, pending, conflicts: [...conflicts] }
 }
 
 /**

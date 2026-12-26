@@ -15,6 +15,8 @@ type Entry = {
   original: string | null
   target: string | null
   version: number | null
+  statusCode: string | null
+  updatedAt: string | null
 }
 type Route = Entry & { key: string }
 
@@ -25,23 +27,23 @@ export async function siteRoutes(db: Db, site: Id): Promise<Route[]> {
     SELECT CASE WHEN p._status='published' THEN 'published' ELSE 'draft' END AS source,
       p.id, 'page/'||p.id AS owner,
       CASE WHEN p.is_home=1 OR p.slug='home' THEN '/' ELSE '/'||p.slug END AS path,
-      p.slug AS original, NULL AS target, NULL AS version
+      p.slug AS original, NULL AS target, NULL AS version, NULL AS statusCode, NULL AS updatedAt
     FROM pages p WHERE p.site_id=${site} AND
       (p._status='published' OR NOT EXISTS (
         SELECT 1 FROM _pages_v v WHERE v.parent_id=p.id AND v.version_site_id=p.site_id AND v.latest=1))
     UNION ALL
     SELECT 'draft', p.id, 'page/'||p.id,
       CASE WHEN v.version_is_home=1 OR v.version_slug='home' THEN '/' ELSE '/'||v.version_slug END,
-      v.version_slug, NULL, v.id
+      v.version_slug, NULL, v.id, NULL, NULL
     FROM _pages_v v JOIN pages p ON p.id=v.parent_id AND p.site_id=v.version_site_id
     WHERE v.version_site_id=${site} AND v.latest=1 AND
       (p._status IS NOT 'published' OR v.version__status IS NOT 'published'
         OR v.version_slug IS NOT p.slug OR v.version_is_home IS NOT p.is_home)
     UNION ALL
-    SELECT 'redirect', id, 'redirect/'||id, "from", "from", "to", NULL
+    SELECT 'redirect', id, 'redirect/'||id, "from", "from", "to", NULL, status_code, updated_at
     FROM redirects WHERE site_id=${site} AND active=1
     UNION ALL
-    SELECT 'claim', id, owner_key, path, NULL, NULL, NULL FROM route_claims
+    SELECT 'claim', id, owner_key, path, NULL, NULL, NULL, NULL, NULL FROM route_claims
     WHERE site_id=${String(site)} AND kind IN ('page','redirect')`)
   return rows.filter(row => row.path).map(row => ({ ...row, key: routeCollisionKey(row.path) }))
 }
@@ -51,9 +53,42 @@ export function available(routes: Route[], owner: string, path: string) {
   return !!key && !routes.some(row => row.key === key && (row.owner !== owner || row.path !== path))
 }
 
+// Same relative path and legacy fragment handling as the anonymous resolver.
+function destination(row: Route) {
+  if (!row.target || row.target.includes('?')) return null
+  const path = row.target.split('#')[0]
+  return path ? decodeRoutePath(path.startsWith('/') ? path : '/' + path) : null
+}
+
 export function hasIncomingAlias(routes: Route[], path: string, except?: string) {
-  return routes.some(r => r.source === 'redirect' && r.owner !== except &&
-    r.target != null && decodeRoutePath(r.target.split('#')[0]) === path)
+  return routes.some(r => r.source === 'redirect' && r.owner !== except && destination(r) === path)
+}
+
+/** Closest first. A withdrawal retires these in reverse order to avoid
+ * orphaning another rule, including when several aliases share one target. */
+export function aliasIndex(routes: Route[]) {
+  const parents = new Map<string,Route[]>()
+  for (const row of routes) {
+    if (row.source !== 'redirect') continue
+    const to = destination(row)
+    if (to) {
+      const group = parents.get(to) ?? []
+      group.push(row)
+      parents.set(to,group)
+    }
+  }
+  return (path: string) => {
+    const rows: Route[] = []
+    const queue = new Set([path])
+    for (const child of queue) {
+      for (const row of parents.get(child) ?? []) {
+        rows.push(row)
+        const from = decodeRoutePath(row.path)
+        if (from) queue.add(from)
+      }
+    }
+    return rows
+  }
 }
 
 /** Validate the changed chain in both directions. A previously valid long
@@ -63,10 +98,10 @@ export function redirectDestination(routes: Route[], owner: string, from: string
   let frontier = new Set([from])
   let hops = 1
   while (frontier.size) {
-    const parents = aliases.filter(r => r.target && frontier.has(decodeRoutePath(r.target) ?? ''))
+    const parents = aliases.filter(r => frontier.has(destination(r) ?? ''))
     if (!parents.length) break
     if (++hops >= 12) return null
-    frontier = new Set(parents.map(row => row.path))
+    frontier = new Set(parents.map(row => decodeRoutePath(row.path) ?? ''))
   }
   const seen = new Set([routeCollisionKey(from)])
   let path = decodeRoutePath(to)

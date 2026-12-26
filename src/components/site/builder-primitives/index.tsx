@@ -22,11 +22,24 @@ function local(url: string) {
   return isPublicPath(url) && url.startsWith('/')
 }
 
-function LinkText({ item, action }: { item: PublicLink; action?: boolean }) {
+// Only an explicitly approved navigation destination can leave the site.
+function external(item:MenuItem) {
+  if (!item.approvedExternal || item.disabledReason || !item.label.trim() || !/^https?:\/\//i.test(item.href)) return false
+  try {
+    const url = new URL(item.href)
+    return !url.username && !url.password && !url.port && url.href === item.href
+  } catch { return false }
+}
+const visibleMenu = (item:MenuItem) => usable(item) || external(item)
+
+function LinkText({ item, action }: { item: MenuItem; action?: boolean }) {
+  const text = <>{item.label}{item.badge && <small> {item.badge}</small>}
+    {item.description && <small> {item.description}</small>}</>
+  if (external(item)) return <a href={item.href} rel="noopener noreferrer" referrerPolicy="no-referrer">{text}</a>
   if (!usable(item)) return null
   return (
     <a {...linkAttributes(item)} aria-current={item.current ? 'page' : undefined}
-      className={action ? 'hyb-action' : undefined}>{item.label}</a>
+      className={action ? 'hyb-action' : undefined}>{text}</a>
   )
 }
 
@@ -34,7 +47,7 @@ function Menu({ items, top = false }: { items: readonly MenuItem[]; top?: boolea
   return (
     <ul className="hyb-menu">
       {items.map((item, index) => {
-        const children = item.children?.filter(usable)
+        const children = item.children?.filter(visibleMenu)
         const list = children?.length ? (
           <ul>{children.map((child, i) => <li key={i}><LinkText item={child} /></li>)}</ul>
         ) : null
@@ -72,8 +85,8 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
   children: ReactNode
 }) {
   const { shell } = design
-  const links = navigation.filter(usable)
-  const footer = shell.footer === 'directory' ? footerLinks.filter(usable) : []
+  const links = navigation.filter(visibleMenu)
+  const footer = shell.footer === 'directory' ? footerLinks.filter(visibleMenu) : []
   const utilities = tools.filter(usable)
   const brand = shortName?.trim() || name.trim()
   const menuLabel = lang === 'zh' ? '导航' : 'Navigation'

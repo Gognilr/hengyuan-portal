@@ -1,0 +1,67 @@
+.release,.history {
+  display:grid; gap:20px; align-items:start; padding:20px; min-width:0;
+  font:14px/1.5 Arial,"Noto Sans SC","Microsoft YaHei",sans-serif; color:#142c30;
+  background:linear-gradient(158deg,#eaf5f1,#f5f8f8 39%,#f2f6f7 80%);
+}
+.release { grid-template-columns:minmax(0,2.18fr) minmax(336px,1fr); }
+.release .scope,.timeline,.history .restore>div {
+  border-radius:14px; border:1px solid #dfe7e6; background:white;
+  box-shadow:0 2px 3px #1b334004,0 5px 15px #15312905;
+}
+.release .scope h2,.history h2 { font-size:17px; }
+.release .scope { margin:0; padding:22px; }
+.release .accept { margin-top:16px; font-size:14px; }
+.checklist>div { display:flex; gap:11px; justify-content:space-between; align-items:center; min-height:51px; }
+.checklist>div+div { border-top:1px solid #e6edec; }
+.checklist>div strong { color:#08765d; font-size:13px; }
+.menu { display:grid; align-content:start; background:#f3f7f7; border-radius:9px; padding:12px; }
+.menu>div { padding:6px; }
+.menu>div[data-nested="true"] { padding-left:22px; }
+.menu>div[data-hidden="true"] { color:#596d74; }
+.menu small { font-size:12px; }
+.versions { margin-block:0 16px; font-size:13px; color:#596d74; }
+.versions summary { color:#08765d; }
+.versions>div { margin-top:6px; }
+.history { grid-template-columns:minmax(290px,26%) minmax(0,1fr); }
+.timeline header { display:flex; align-items:center; justify-content:space-between; min-height:66px; padding:0 22px; }
+.trail { padding:0 16px 15px 20px; display:grid; }
+.history .timeline .trail button {
+  display:grid; justify-items:start; justify-content:stretch; text-align:left; margin:4px 0 4px 20px; padding:12px 15px;
+  border-radius:9px; border:1px solid transparent; position:relative; gap:5px; font-size:14px; font-weight:570;
+}
+.trail button::before { content:""; position:absolute; left:-13px; top:25px; height:calc(100% + 14px); width:1px; background:#d7e2df; }
+.trail button:last-child::before { display:none; }
+.trail button::after { content:""; position:absolute; top:20px; left:-17px; width:9px; height:9px; background:#fff;
+  border-radius:50%; border:1px solid #a1b5b1; box-shadow:0 0 0 3px white; }
+.history .timeline .trail button[aria-current="true"] { background:#edf8f4; border-color:#b5e2d4; color:#08644f; }
+.trail button[aria-current="true"]::after { background:#078368; border-color:#078368; box-shadow:0 0 0 3px #d5f1e8; }
+.trail b { font-size:16px; font-weight:660; }
+.trail small { font-size:13px; }
+.history .timeline .more { display:none; border:none; width:100%; color:#08765d; font-size:13px; }
+.history .restore { border:none; background:none; }
+.history .restore>div { padding:22px; margin:0; }
+.restore .diff { list-style:none; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px 0; }
+.restore .diff li { display:grid; align-content:start; padding:0 16px; margin:0; gap:6px; border-left:1px solid #e6edec; }
+.diff li:nth-child(3n+1) { padding-left:0; border-left:none; }
+.diff li span { color:#5d7076; font-size:14px; }
+.diff li span:last-child { color:#076c55; }
+@container workspace (max-width:1100px) {
+  .release,.history { grid-template-columns:minmax(0,1fr); padding:16px; gap:16px; }
+  .timeline header { min-height:51px; padding-inline:18px; }
+  .trail { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; padding:0 18px 12px; }
+  .history .timeline .trail button { margin:0; padding:11px; border-color:#dfe7e6; }
+  .trail button::before,.trail button::after,.history .timeline .trail[data-expanded="false"] button:nth-child(n+5) { display:none; }
+  .history .timeline .more[data-count="many"] { display:flex; }
+}
+@container workspace (max-width:680px) {
+  .release,.history { padding:12px; gap:14px; }
+  .release .scope,.history .restore>div { padding:16px; }
+  .menu { padding:6px; }
+  .menu>div[data-nested="true"] { padding-left:12px; }
+  .trail { grid-template-columns:repeat(2,minmax(0,1fr)); padding-bottom:3px; }
+  .history .timeline .trail[data-expanded="false"] button:nth-child(n+3) { display:none; }
+  .history .timeline .more { display:flex; }
+  .trail small { font-size:11px; }
+  .restore .diff { grid-template-columns:1fr; gap:0; }
+  .restore .diff li { padding:10px 0; border:none; border-top:1px solid #e6edec; }
+}

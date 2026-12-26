@@ -4,7 +4,8 @@ import { accessLost, api, isObject, isRevision, makeTransport, numericId, validS
 import { readablePageSlug, readableSegment } from '../../../lib/site/routes'
 import { openPublicationJournal, publicationSiteIds, type PublicationJournal } from './publication-journal'
 import { taskKeys, type TaskKey } from '../../../lib/builder/workbench-contract'
-import type { Appearance, NavItem } from './SiteSettings'
+import type { Appearance } from './SiteSettings'
+import { destinationKey, destinationKeys, type NavigationChoice, type NavigationRow } from '../../../lib/builder/navigation-contract'
 import { isBrandIdentity, isBrandKey, isBrandReview } from '../../../lib/design/brand-contract'
 import { pairLanguages, siteTranslation, type SiteLanguages, type SiteTranslation } from './site-translation'
 import { validReview } from '../../../lib/builder/settings-contract'
@@ -14,7 +15,8 @@ import { validImageBlock, validPlacement } from '../../../lib/builder/image-slot
 
 export type Identity = { actorId: string; role: string }
 export type SiteBook = {
-  site: SiteContext; pages: PageSummary[]; appearance?: Appearance; navigation?: NavItem[]; translation?: SiteTranslation
+  site: SiteContext; pages: PageSummary[]; appearance?: Appearance; translation?: SiteTranslation
+  navigation?: NavigationRow[]; navigationWarning?: string; navigationChoices?: NavigationChoice[]
 }
 export class AccessChanged extends Error {}
 const malformed = (): never => { throw new Error('Invalid builder projection') }
@@ -135,7 +137,11 @@ function isPage(p: unknown): p is PageSummary {
   if (![g.readable,g.edit,g.publish,g.withdraw,g.restore].every(v => typeof v === 'boolean') ||
       ![g.previewLocales,g.readLocales].every(list => Array.isArray(list) && list.every(v => oneOf(v,'zh','en')))) return false
   return isObject(p) && numericId(p.id) && numericId(p.siteId) && text(p.slug) && text(p.title) &&
+    [p.titleZh,p.titleEn,p.publishedSlug].every(v => v === undefined || text(v)) &&
+    (p.withdrawn === undefined || typeof p.withdrawn === 'boolean') &&
+    (p.oldPaths === undefined || Array.isArray(p.oldPaths) && p.oldPaths.every(text)) &&
     isRevision(p.revision) && oneOf(p.role, 'home','standard','contact','feature') && typeof p.draft === 'boolean' &&
+    (p.publicLocales === undefined || Array.isArray(p.publicLocales) && p.publicLocales.every(lang => oneOf(lang,'zh','en'))) &&
     typeof p.inNavigation === 'boolean' && (p.references === undefined || (Array.isArray(p.references) && p.references.every(text)))
 }
 
@@ -147,11 +153,28 @@ function isAppearance(a: unknown): a is Appearance {
     oneOf(a.shell.header, 'top','overlay','masthead','rail') && oneOf(a.shell.footer, 'simple','directory') &&
     oneOf(a.shell.fontPreset, 'inherit','sans','editorial') && oneOf(a.shell.density, 'normal','airy','compact')
 }
-function validNavigation(items: unknown, pages: PageSummary[], nested = false): items is NavItem[] {
-  return Array.isArray(items) && items.length <= (nested ? 8 : 12) && items.every(row => isObject(row) &&
-    text(row.label) && text(row.href) && row.targetKind === 'page' && isRevision(row.pageId) &&
-    pages.some(p => Number(p.id) === row.pageId) && (row.children === undefined ||
-      (!nested && validNavigation(row.children, pages, true))))
+function validDestination(row: Record<string,unknown>, pages: PageSummary[]) {
+  if (!text(row.href) || !text(row.targetKind) || !Object.hasOwn(destinationKeys,row.targetKind)) return false
+  const field = destinationKeys[row.targetKind as NavigationRow['targetKind']]
+  if (Object.values(destinationKeys).some(other => other !== field && row[other] !== undefined)) return false
+  if (field === 'pageId') return isRevision(row.pageId) && pages.some(page => Number(page.id) === row.pageId)
+  if (field === 'targetSiteId') return isRevision(row.targetSiteId)
+  return text(row[field]) && !!row[field].trim()
+}
+function validChoices(items: unknown, pages: PageSummary[]): items is NavigationChoice[] {
+  return Array.isArray(items) && items.every((row): row is NavigationChoice => isObject(row) &&
+    validDestination(row,pages) && text(row.title) && (row.titleEn === undefined || text(row.titleEn)) &&
+    typeof row.published === 'boolean') && new Set(items.map(destinationKey)).size === items.length
+}
+function validNavigation(items: unknown, pages: PageSummary[], nested = false, ids = new Set<string>()): items is NavigationRow[] {
+  return Array.isArray(items) && items.length <= (nested ? 8 : 12) && items.every(row => {
+    if (!isObject(row) || !text(row.id) || !/^[a-zA-Z0-9_-]{1,64}$/.test(row.id) || ids.has(row.id) || !validDestination(row,pages) ||
+        !text(row.label) || ![row.labelEn,row.badge,row.badgeEn,row.description,row.descriptionEn].every(v => v === undefined || text(v)) ||
+        (row.hidden !== undefined && typeof row.hidden !== 'boolean') ||
+        (nested ? row.badge || row.badgeEn : row.description || row.descriptionEn)) return false
+    ids.add(row.id)
+    return row.children === undefined || (!nested && validNavigation(row.children,pages,true,ids))
+  })
 }
 
 export async function readSite(request: BuilderTransport, siteId: string, locale: Locale, signal: AbortSignal): Promise<SiteBook> {
@@ -162,13 +185,15 @@ export async function readSite(request: BuilderTransport, siteId: string, locale
 
 export function siteBookFrom(input: unknown, siteId: string, locale: Locale): SiteBook {
   if (!isObject(input)) return malformed()
-  const { site, pages, appearance, navigation, siteTranslation: projection } = input
+  const { site, pages, appearance, navigation, navigationChoices, navigationWarning, siteTranslation: projection } = input
   if (!isSite(site) || !Array.isArray(pages) || !pages.every(isPage) || !uniqueIds(pages)) return malformed()
   if (site.id !== siteId || !site.locales.includes(locale) || pages.some(p => p.siteId !== siteId)) return unauthorized()
   return {
     site, pages: [...pages].sort((a, b) => Number(a.id) - Number(b.id)),
     appearance: isAppearance(appearance) ? appearance : undefined,
-    navigation: locale === 'zh' && validNavigation(navigation, pages) ? navigation : undefined,
+    navigation: site.permissions.configure && !navigationWarning && validNavigation(navigation, pages) ? navigation : undefined,
+    navigationChoices: site.permissions.configure && validChoices(navigationChoices,pages) ? navigationChoices : undefined,
+    navigationWarning: site.permissions.configure && text(navigationWarning) ? navigationWarning : undefined,
     translation: siteTranslation(projection, site, pages, locale),
   }
 }

@@ -1,6 +1,8 @@
 import type { PayloadRequest } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
 import { businessKeys, completeModules, type Switches } from '../site/module-catalog'
+import { records } from '../design/text'
+import { moduleKeys as navigationModules } from './navigation-destinations'
 import { appearanceKeys } from './operation-scope'
 import { publicCopyright } from './filing-contract'
 import { documentById, fail, fields, language, positive, record, requireGrant, save, scoped,
@@ -134,10 +136,18 @@ function releaseBlockers(live: Obj, draft: Obj) {
   return [...reasons].map(label => '还有未发布的' + label + '，请先单独处理。')
 }
 
-async function dependencies(req: PayloadRequest, siteId: string, openingEnglish: boolean) {
+async function dependencies(req: PayloadRequest, siteId: string, openingEnglish: boolean, navigation:unknown) {
   // Only counts leave the server. The configurator may have no page editing grant.
   const counts: SiteReview['dependencies'] = {}
   const add = (key: keyof Switches) => { counts[key] = (counts[key] ?? 0) + 1 }
+  for (const root of records(navigation)) {
+    if (root.hidden === true) continue
+    for (const row of [root,...records(root.children)]) {
+      if (row.hidden === true || row.targetKind !== 'module') continue
+      const key = navigationModules.find(k => k === row.moduleKey)
+      if (key) add(key)
+    }
+  }
   const pages = await req.payload.find({ ...scoped(req, openingEnglish ? 'en' : 'zh'), collection: 'pages',
     draft: false, where: { and: [{ site: { equals: +siteId } }, { _status: { equals: 'published' } }] },
     select: { site: true, _status: true, title: true, leadMode: true, layout: true, intakePlacement: true, slug: true },
@@ -175,7 +185,7 @@ async function review(req: PayloadRequest, siteId: string) {
   const blockers = current ? releaseBlockers(live,latest) : []
   const filing = await filingReview(req,live,latest)
   if (current) blockers.push(...filing.blockers)
-  const usage = await dependencies(req,siteId,!!current && !current.modules.bilingual && draft.modules.bilingual)
+  const usage = await dependencies(req,siteId,!!current && !current.modules.bilingual && draft.modules.bilingual,live.navigation)
   if (usage.missing) blockers.push('还有 ' + usage.missing + ' 个公开页面缺少英文内容，请先补译并发布页面。')
   if (current && draft.modules.bilingual) {
     const en = await documentById(req,'site',siteId,'en')

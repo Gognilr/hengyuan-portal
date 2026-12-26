@@ -32,7 +32,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
   if (studio && p.configure) {
     add('settings', '站点设置', () => open(id, 'settings'))
     add('appearance', '品牌与页眉页脚', () => open(id, 'appearance'))
-    add('navigation', '站名与导航', () => open(id, 'navigation'))
+    add('navigation', '页面与导航', () => open(id, 'navigation'))
   }
   for (const key of ['links','accounts'] as const) {
     if (studio && p[key]) add(key,channelTitles[key],() => open(id,key))

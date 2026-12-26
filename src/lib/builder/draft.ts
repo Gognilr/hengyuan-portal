@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { planLayout } from '../design/registry'
 import { resolveDesign } from '../design/resolve'
 import { moduleKeys } from '../site/context'
-import { encodeRouteSlug, pageRouteEnabled, readablePageSlug, reservedRoots, validOrdinarySlug, validSlug } from '../site/routes'
+import { pageRouteEnabled, readablePageSlug, reservedRoots, validOrdinarySlug, validSlug } from '../site/routes'
 import { assertPagePathAvailable, BuilderStoreError } from './store'
 import { paragraphs } from './compile'
 import { appearanceKeys } from './operation-scope'
@@ -13,11 +13,11 @@ import { imageIds, imageIssues, prepareImageWrite, type ImageChange } from './pa
 import { recoverDraftRows } from './page-draft-effect'
 import { readSiteImageMap } from './media-picker'
 import { slotsOf } from './image-slots'
-import { supportedNavigationDraft } from './draft-effects'
+import { planNavigationDraft } from './navigation-tree'
 import { byType, canArrange, editableLayout, requireContentOnly, shared } from './editable-layout'
 import { validateFeature } from './page-feature'
 import {
-  fail, fields, needsBilingualGuard, positive, record, scoped, type Issue, type Language, type Obj,
+  fail, fields, documentById, positive, record, scoped, type Issue, type Language, type Obj,
 } from './command-utils'
 
 const pageKeys = ['title','slug','pageRole','leadMode','layout','pageHero','seo','intakePlacement']
@@ -203,6 +203,9 @@ export async function pageDraft(
     fail('INVALID_PLAN','/pageRole','不能通过修改页面角色或恢复历史版本更换首页')
   }
   const moving = page.id == null || page.slug !== merged.slug
+  if (moving && page.id != null && (locale !== 'zh' || !canArrange(req.user,String(site.id),String(page.id)))) {
+    fail('SCOPE_VIOLATION','/slug','中英文共用访问路径，请由有页面设计权限的人员在中文稿中修改。')
+  }
   // An edit to unrelated text must not rewrite a historical address. Only a
   // newly allocated path, including one restored from history, uses new syntax.
   if (isHome && merged.slug !== 'home') fail('INVALID_PLAN','/slug','首页路径固定为 home，不能改作其他地址')
@@ -244,34 +247,8 @@ export async function siteDraft(req: PayloadRequest, site: Obj, input: unknown) 
     if (moduleKeys.some(k => typeof mods[k] !== 'boolean')) fail('FORMAT')
   }
   if ('navigation' in changes) {
-    if ((changes.enabledModules != null && record(changes.enabledModules).bilingual === true) ||
-        await needsBilingualGuard(req, site)) {
-      fail('INVALID_PLAN','/navigation','双语导航共享顺序与入口，当前不能单独保存中文版导航')
-    }
-    if (!supportedNavigationDraft(site.navigation)) {
-      fail('INVALID_PLAN','/navigation','原有导航含非本站页面入口或缺少稳定键，未覆盖原记录')
-    }
-    const old = rows(site.navigation ?? [], 12)
-    const used = new Set<unknown>()
-    async function links(value: unknown, originals: Obj[], child: boolean): Promise<Obj[]> {
-      const result: Obj[] = []
-      for (const item of rows(value, child ? 8 : 12)) {
-        fields(item, ['id','label','href','targetKind','pageId',...(child ? ['description'] : ['badge','children'])])
-        retainId(item, originals, used)
-        if (item.targetKind !== 'page' || typeof item.label !== 'string' || !item.label.trim()) fail('FORMAT')
-        short(item.label, 24); short(item.badge, 24); short(item.description, 240)
-        const page = await req.payload.findByID({ ...scoped(req), collection: 'pages',
-          id: positive(item.pageId), draft: true, disableErrors: true })
-        if (!page || String(page.site) !== String(site.id) ||
-            !pageRouteEnabled({ ...site,...changes },page.slug,!!page.isHome) ||
-            (page.pageRole === 'home') !== !!page.isHome) fail('INVALID_PLAN','/navigation','导航指向了不可访问的页面')
-        const row: Obj = { ...item, href: page.isHome ? '/' : '/' + encodeRouteSlug(page.slug) }
-        if (!child) row.children = await links(item.children ?? [], rows(originals.find(r => r.id === item.id)?.children ?? [], 8), true)
-        result.push(row)
-      }
-      return result
-    }
-    changes.navigation = await links(changes.navigation, old, false)
+    if (Object.keys(changes).length !== 1) fail('SCOPE_VIOLATION','/navigation','请单独保存导航。')
+    return planNavigationDraft(req,await documentById(req,'site',String(site.id),'all'),changes.navigation)
   }
   const combined = { ...site, ...changes }
   if ((combined.catalogMode !== 'standard' && combined.catalogMode !== 'compare') ||

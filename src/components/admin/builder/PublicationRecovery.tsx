@@ -8,7 +8,7 @@ import { api, isObject, publicationReceipt, targetKey } from './transport'
 import { Dialog, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
 import s from './studio.module.css'
 
-const names = { first: '首次发布', page: '单页发布', appearance: '仅发布外观' }
+const names = { first: '首次发布', page: '单页发布', appearance: '仅发布外观', navigation: '仅发布导航' }
 type Row = BuilderAccess & {
   site: SiteContext
   entry: PublicationAttempt

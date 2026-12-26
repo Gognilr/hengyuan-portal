@@ -1,0 +1,98 @@
+/* A09 uses the same B lockup, header, gutters and fields as the studio preview. */
+.editor h3 { margin:0; font:660 15px/1.34 Arial,"Noto Sans SC","Microsoft YaHei",sans-serif; color:inherit; }
+.editor small { display:block; font-size:12px; color:var(--muted); }
+.editor .grid { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(0,1fr); gap:var(--gap); }
+.editor .list>div:first-child { min-height:75px; font-size:13px; }
+.editor .list>div:first-child button { font-size:13px; }
+.editor .check,.editor .tools button,.editor .bottom button { color:var(--accent); }
+.columns,.entry { display:grid; align-items:center; grid-template-columns:45% 29% 1fr 26px; padding-inline:22px; }
+.editor [data-pages="true"] { grid-template-columns:39% minmax(0,1fr) 13% max(15%,80px) 26px; }
+.editor .entry[data-pages="true"] .open { grid-column:1/5; }
+.columns { height:40px; font-size:13px; color:var(--muted); background:#f4f7f7; }
+.entry { min-height:67px; border-top:1px solid #eaf0ed; }
+.entry[data-active="true"] { background:#eaf8f2; color:var(--accent); box-shadow:inset 3px 0 var(--accent); }
+.editor .entry .open {
+  display:grid; grid-column:1/4; grid-template-columns:subgrid; gap:0; align-self:stretch;
+  align-items:center; text-align:start; white-space:normal;
+}
+.editor .entry .more { min-height:44px; }
+.entry small { margin-top:2px; }
+.entry .wide { color:var(--muted); font-size:13px; padding-right:8px; }
+.entry .name { display:flex; align-items:center; gap:10px; padding:8px 8px 8px 0; }
+.grip { color:#9cadaa; margin-right:9px; }
+.elbow { margin-left:20px; flex:none; width:14px; height:14px; border-left:1px solid #75ac99; border-bottom:1px solid #75ac99;
+  border-radius:0 0 0 4px; transform:translateY(-5px); }
+.status { display:inline-flex; align-items:center; padding:3px 9px; border-radius:6px; color:#066c51; background:#e2f5ed;
+  font-size:12px; white-space:nowrap; font-weight:510; }
+.status[data-muted="true"] { background:#eef2f3; color:#526569; }
+.bottom,.line,.tools,.ref,.lang { display:flex; align-items:center; gap:8px; }
+.bottom,.line { justify-content:space-between; }
+.bottom,.tools { flex-wrap:wrap; }
+.bottom { border-top:1px solid var(--line); padding:16px var(--in); }
+.bottom,.ref,.lang { font-size:13px; color:var(--muted); }
+.bottom button,.editor .tools button { min-height:32px; }
+.editor .form { padding:0 var(--in) var(--in); display:grid; gap:18px; }
+.form label:not(.lang) { display:grid; gap:8px; font-size:13px; color:#354d50; font-weight:550; }
+.form label:not(.lang) :is(input,select) {
+  border:1px solid #d6dedd; background:white; border-radius:7px; padding:0 12px; width:100%; height:39px;
+  font-size:14px; font-weight:400; color:#243e44; text-overflow:ellipsis;
+}
+.form label:not(.lang) :is(input,select):disabled { background:#f4f7f7; color:var(--muted); cursor:not-allowed; }
+.half { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.half label:only-child { grid-column:1/-1; }
+.editor .toggle { flex:none; width:34px; height:20px; padding:3px; border-radius:15px; background:#ccd6d5; justify-content:flex-start; }
+.editor .toggle::before { content:""; width:14px; height:14px; background:white; box-shadow:0 1px 2px #0001; border-radius:100%; }
+.editor .toggle[aria-checked="true"] { background:var(--accent); justify-content:flex-end; }
+.editor .toggle:disabled { opacity:.65; }
+.divider { height:1px; background:var(--line); }
+.preview { min-height:144px; border:1px solid var(--line); border-radius:9px; padding:14px 18px; background:linear-gradient(#fff 54%,#f2f6f9 54%); }
+.preview img { width:77px; object-fit:contain; max-height:32px; }
+.preview [data-paper="dark"] { background:#142c30; }
+.preview .line svg { margin-left:auto; }
+.top,.sub { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:13px; }
+.top { justify-content:space-between; margin-top:14px; }
+.top b { display:flex; gap:5px; align-items:center; color:#115388; }
+.sub { background:#fff; margin:9px 0 0 17%; max-width:83%; width:fit-content; min-width:124px; padding:10px; border-radius:4px;
+  justify-content:center; color:#0d5593; box-shadow:0 4px 10px #24374b16; }
+.editor .tools { gap:6px 15px; font-size:13px; }
+.editor .tools button:disabled,.editor .bottom button:disabled { color:#697c80; }
+.editor .form>.tools:last-child button:first-child { width:100%; }
+.editor .mobile { display:none; }
+.editor .warning,.editor .success { display:flex; padding:12px 14px; margin-bottom:10px; border-radius:9px; line-height:1.65;
+  background:#fff3df; color:#925211; font-size:13px; white-space:normal; }
+.editor .success { background:#edf7f3; color:#286655; }
+.sr { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; white-space:nowrap; }
+@media(max-width:1100px) {
+  .editor .grid { display:flex; flex-direction:column; }
+  .entry { min-height:59px; }
+  .editor .form { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center; }
+  .divider { display:none; }
+  .form .line:has(h3) { grid-column:1/3; }
+  .preview { grid-row:span 2; }
+  .half { gap:7px; }
+  .form label:not(.lang) :is(input,select) { height:40px; }
+}
+@media(max-width:680px) {
+  .editor .wide,.editor .entry .wide { display:none; }
+  .editor .mobile { display:inline-flex; }
+  .columns,.entry { grid-template-columns:minmax(0,1fr) 86px 21px; padding-inline:14px; }
+  .editor .entry .open { grid-column:1/3; }
+  .editor [data-pages="true"] { grid-template-columns:minmax(0,1fr) 68px 78px 21px; }
+  .editor .entry[data-pages="true"] .open { grid-column:1/4; }
+  .entry .name { gap:7px; }
+  .grip { margin-right:1px; }
+  .elbow { margin-left:6px; width:10px; }
+  .editor .form { display:flex; flex-direction:column; align-items:stretch; gap:15px; }
+  .form label:not(.lang) :is(input,select) { height:42px; }
+  .top,.sub,.columns { font-size:12px; }
+  .editor .list>div:first-child { min-height:63px; }
+  .editor .list>div:first-child button { font-size:12px; }
+  .divider { display:block; }
+  .entry { min-height:63px; }
+  .status { padding:3px 7px; }
+}
+@media(max-width:350px) {
+  .editor [data-pages="true"] { grid-template-columns:minmax(0,1fr) 60px 66px 21px; padding-inline:8px; }
+  .entry .grip { display:none; }
+  .status { padding:3px; font-size:11px; }
+}

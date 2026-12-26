@@ -104,10 +104,11 @@ export async function save(
   const collection = kind === 'site' ? 'sites' : 'pages'
   await expectRevision(req, kind, objectId, base)
   const previous = req.locale
-  if (locale === 'all' && (publish || kind !== 'page')) fail('FORMAT')
+  if (locale === 'all' && (publish || kind === 'site' &&
+      (Object.keys(changes).length !== 1 || !Array.isArray(changes.navigation)))) fail('FORMAT')
   try {
     // The local API inherits the request locale when its single-language
-    // option is omitted. Only a server-built undo can provide locale maps.
+    // option is omitted. Only server-assembled row trees can supply locale maps.
     const { locale: _default, ...options } = scoped(req)
     if (locale === 'all') req.locale = locale
     const updated = await req.payload.update({

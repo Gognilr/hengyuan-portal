@@ -60,7 +60,8 @@ async function handle(req: Request, { params }: { params: Promise<{ segments: st
     const response = Response.json(result.body, { status: result.status, headers: privateHeaders })
     // Rotating the active studio preview also invalidates a copied old URL
     // in the same browser. Each thumbnail is independent of this selection.
-    if (segments[0] === 'pages' && segments[2] === 'preview' && 'previewPath' in result.body &&
+    if (((segments[0] === 'pages' && segments[2] === 'preview') ||
+        (segments[0] === 'sites' && segments[2] === 'navigation-preview')) && 'previewPath' in result.body &&
         typeof result.body.previewPath === 'string') {
       const token = new URL(result.body.previewPath,req.url).searchParams.get('preview')
       if (!token) fail('DENIED')

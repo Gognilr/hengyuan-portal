@@ -141,12 +141,13 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
   // Do not carry a stale module link onto a public route.
   function links(items: any[]): any[] {
     return items.filter(n => {
-      if (typeof n?.href !== 'string') return false
+      if (n?.hidden === true || typeof n?.href !== 'string') return false
       // V1 page relations are projected from the current published page ID,
       // so a previous slug stored in href cannot hide a newly renamed page.
       if (site.designVersion === 'v1' && n.targetKind === 'page' && n.pageId) return true
-      // v1 module links identify the shared listing, not an old product CTA.
-      if (site.designVersion === 'v1' && n.targetKind === 'module') return routeEnabled(site,n.href.replace(/^\//,''))
+      // V1 shell resolves typed destinations again from the public record,
+      // including both types that share the news and products lists.
+      if (site.designVersion === 'v1' && ['module','anchor','external','site'].includes(n.targetKind)) return true
       return available(n.href)
     })
       .map(n => ({...n, ...(Array.isArray(n.children) ? { children: links(n.children) } : {})}))

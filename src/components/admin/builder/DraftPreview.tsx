@@ -29,6 +29,8 @@ export type PreviewProps = BuilderAccess & {
   initialWidth?: number
   initialLocale: Locale
   expected?: Expected
+  navigation?: boolean
+  onReviewNavigation?: (candidateId:string)=>void
   blockKey?: string
   returnLabel?: string
   onClose: () => void
@@ -36,7 +38,7 @@ export type PreviewProps = BuilderAccess & {
   onCandidate?: (locale: Locale, expected: Expected) => void
   onStale?: () => void
 }
-type PreviewSource = Pick<PreviewProps, 'session' | 'request' | 'site' | 'page'>
+type PreviewSource = Pick<PreviewProps, 'session' | 'request' | 'site' | 'page' | 'navigation'>
 
 function permitted(site: SiteContext, page: PageSummary, locale: Locale) {
   const routing = { designVersion: 'v1', enabledModules: Object.fromEntries(site.modules.map(key => [key, true])) }
@@ -84,18 +86,18 @@ function sameCandidate(previous: Expected, next: PreviewGrant) {
 
 /** A08 和 A15 共用。每次打开或切换语言重新签发，调整视口不触发请求。
  * 续开只携带同一会话、站、页和语言的版本依据，不复用过期地址。 */
-export function usePagePreview({ session, request, site, page }: PreviewSource, locale: Locale,
+export function usePagePreview({ session, request, site, page, navigation }: PreviewSource, locale: Locale,
   enabled: boolean, expected?: Expected) {
   const [attempt, setAttempt] = useState(0)
   const reload = useCallback(() => setAttempt(value => value + 1), [])
   const allowed = permitted(site, page, locale)
-  const scope = JSON.stringify([session.scopeKey, site.id, site.slug, site.revision, page.id, page.slug, page.revision])
+  const scope = JSON.stringify([session.scopeKey, site.id, site.slug, site.revision, page.id, page.slug, page.revision, navigation])
   const saved = useRef<{ scope: string; versions: Partial<Record<Locale, Expected>> }>({ scope, versions: {} })
   const key = useMemo(() => ({
-    enabled, allowed, scope, attempt, locale, request, lost: session.onAccessLost,
+    enabled, allowed, scope, attempt, locale, request, navigation, lost: session.onAccessLost,
     slug: site.slug, page: page.slug, siteId: site.id, siteRevision: site.revision,
     pageId: page.id, baseRevision: page.revision, candidateId: expected?.candidateId, revisionSet: expected?.revisionSet,
-  }), [enabled, allowed, scope, attempt, locale, request, session.onAccessLost, site.slug, page.slug, site.id,
+  }), [enabled, allowed, scope, attempt, locale, request, navigation, session.onAccessLost, site.slug, page.slug, site.id,
     site.revision, page.id, page.revision, expected?.candidateId, expected?.revisionSet])
   const [result, setResult] = useState<{ key: typeof key; preview: PreviewState; stale: boolean }>()
 
@@ -105,7 +107,7 @@ export function usePagePreview({ session, request, site, page }: PreviewSource, 
     if (!key.enabled || !key.allowed) return
     const { locale, siteId, siteRevision, baseRevision } = key
     const previous = key.candidateId && key.revisionSet
-      ? { candidateId: key.candidateId, revisionSet: key.revisionSet } : saved.current.versions[locale]
+      ? { candidateId: key.candidateId, revisionSet: key.revisionSet } : saved.current.versions[locale] ?? (key.navigation ? saved.current.versions.zh ?? saved.current.versions.en : undefined)
     const controller = new AbortController()
     const { signal } = controller
     let expiry: ReturnType<typeof setTimeout> | undefined
@@ -121,13 +123,15 @@ export function usePagePreview({ session, request, site, page }: PreviewSource, 
       if (signal.aborted) return
       try {
         const reply = await key.request({
-          method: 'POST', path: api + '/pages/' + key.pageId + '/preview',
-          body: { locale, siteId, baseRevision, siteRevision, ...previous },
+          method:'POST', path:key.navigation ? api+'/sites/'+siteId+'/navigation-preview' : api+'/pages/'+key.pageId+'/preview',
+          body: { locale, siteId, baseRevision, siteRevision, ...(key.navigation && {pageId:key.pageId}), ...previous },
         }, signal)
         if (signal.aborted) return
         if (accessLost(reply.status)) { show('denied'); key.lost(); return }
         const grant = reply.status === 200 && parsePreview(reply.body, key)
-        if (!grant) { show('error', reply.status === 409); return }
+        if (!grant || key.navigation && grant.revisionSet['navigation/'+grant.candidateId] !== 1) {
+          show('error', reply.status === 409); return
+        }
         if (previous && !sameCandidate(previous, grant)) { show('error', true); return }
         saved.current.versions[locale] = { candidateId: grant.candidateId, revisionSet: grant.revisionSet }
         deadline = grant.expiresAt
@@ -199,7 +203,7 @@ function pageOutline(doc: Document) {
   const nav = doc.querySelector('header nav .hyb-menu') ?? doc.querySelector('header nav')
   const menu = Array.from(nav?.querySelectorAll('a,[aria-disabled="true"]') ?? [], node => {
     const href = node.getAttribute('href')
-    const target = href?.startsWith('/sites/') ? href.split(/[?#]/, 1)[0] : undefined
+    const target = href?.startsWith('/sites/') ? href : undefined
     return {
       label: node.textContent?.trim(), target,
       reason: node.getAttribute('title') || (href ? '仅供核对，不可跳转' : '目标尚未公开，不可跳转'),
@@ -455,7 +459,7 @@ function Frame(props: PreviewProps) {
         <div>
           {!full && <div className={s.crumb}>
             <span>工作台 <ChevronRight size={13} /></span><b>{site.name}</b>
-            <ChevronRight size={13} />{returnLabel === '返回编辑' ? '页面编辑' : '网站总览'}
+            <ChevronRight size={13} />{props.navigation ? '页面与导航' : returnLabel === '返回编辑' ? '页面编辑' : '网站总览'}
           </div>}
           <h1 tabIndex={-1} ref={heading} id={title}>设备预览</h1>
         </div>
@@ -463,6 +467,8 @@ function Frame(props: PreviewProps) {
           <button type="button" className={s.button} onClick={toggleFull} aria-label={full ? '退出全屏' : '全屏预览'}>
             {full ? <Minimize size={17} /> : <Maximize size={17} />}<span>{full ? '退出全屏' : '全屏预览'}</span>
           </button>
+          {grant && props.onReviewNavigation && !grant.issues.some(i => i.severity === 'error') &&
+            <button type="button" className={s.button} onClick={() => props.onReviewNavigation?.(grant.candidateId)}>核对导航发布</button>}
           <button type="button" className={s.primary} onClick={onClose}><ArrowLeft size={17} />{returnLabel}</button>
         </div>
       </div>
@@ -477,7 +483,7 @@ function Frame(props: PreviewProps) {
           <div className={s.paneHead}>
             <div className={s.caption}>
               <h2>{page.title || '/' + page.slug}</h2>
-              <span className={s.tag} title={'候选版本 ' + grant.candidateId}>{page.draft ? '草稿' : '当前版'} v{page.revision}</span>
+              <span className={s.tag} title={'候选版本 ' + grant.candidateId}>{props.navigation ? '导航草稿' : page.draft ? '草稿' : '当前版'} v{props.navigation ? site.revision : page.revision}</span>
               {!!outline?.blocks.length && <select aria-label="跳转楼层" value={target}
                 onChange={event => { positions.current.clear(); setTarget(event.target.value) }}>
                 <option value="">页面顶部</option>

@@ -4,7 +4,7 @@ import { canReadPage, canWriteSite, moduleKeys, studioPlatform, studioSites } fr
 import { can, hasAction, hasPlatform, scopes } from '../../access/policy'
 import { encodeRouteSlug, readablePageSlug, validSlug } from '../site/routes'
 import { resolveDesign } from '../design/resolve'
-import { canArrange, editableLayout, simpleFields } from './editable-layout'
+import { canArrange, editableLayout } from './editable-layout'
 import { getRevision } from './store'
 import { documentById, fail, id, language, record, scoped, type Obj } from './command-utils'
 import { needsTranslationReview } from './offline/assist-command'
@@ -12,6 +12,8 @@ import { history } from './history'
 import { checkReferences } from './draft'
 import { mediaPickerPage, readSiteImages } from './media-picker'
 import { imageUsage, projectPageImages } from './page-images'
+import { navigationEditor } from './navigation-tree'
+import { pageRouteSummaries } from './page-routes'
 import { projectSiteTranslation } from './site-english-draft'
 import { readPreferences } from './site-preferences'
 import { platformSites } from './site-lifecycle'
@@ -52,7 +54,7 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
   const publish = can(req.user, 'publish', siteId, 'sites', siteId)
   const restoreAppearance = can(req.user, 'restore', siteId, 'sites', siteId)
   const history = restoreAppearance || hasAction(req.user, 'restore', siteId, 'pages')
-  const withdraw = hasAction(req.user, 'withdraw', siteId, 'pages')
+  const withdraw = manager && hasAction(req.user, 'withdraw', siteId, 'pages')
   return {
     id: siteId, name: site.name, slug: site.slug,
     locales, previewLocale, readLocale,
@@ -78,25 +80,6 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
     revision: await getRevision(req, 'site', siteId), theme: site.theme,
     modules: moduleKeys.filter(k => k !== 'bilingual' && mods[k] === true),
   }
-}
-
-function editableNav(value: unknown, paths: ReadonlyMap<number, string>, child = false): Obj[] | undefined {
-  if (value == null) return []
-  if (!Array.isArray(value)) return
-  const items: Obj[] = []
-  for (const raw of value) {
-    const { children, ...rest } = record(raw)
-    const item = simpleFields(rest, new Set(['id','targetKind','pageId','label','href', child ? 'description' : 'badge']))
-    if (!item || item.targetKind !== 'page' || typeof item.pageId !== 'number' ||
-        typeof item.label !== 'string' || !paths.has(item.pageId)) return
-    item.href = paths.get(item.pageId)
-    if (!child) {
-      item.children = editableNav(children, paths, true)
-      if (!item.children) return
-    }
-    items.push(item)
-  }
-  return items
 }
 
 /** Called after login/role refresh and within the same transaction as revision reads. */
@@ -173,8 +156,11 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
   }
   const navIds = new Set<string>()
   if (Array.isArray(site.navigation)) for (const row of site.navigation) {
-    navIds.add(String(row.pageId))
-    if (Array.isArray(row.children)) for (const link of row.children) navIds.add(String(link.pageId))
+    if (row.hidden === true) continue
+    if (row.targetKind === 'page') navIds.add(String(row.pageId))
+    if (Array.isArray(row.children)) for (const link of row.children) {
+      if (link.hidden !== true && link.targetKind === 'page') navIds.add(String(link.pageId))
+    }
   }
   const configure = canWriteSite(req.user,siteId,'site')
   const canList = configure || scopes(req.user, 'read', 'pages')
@@ -195,7 +181,7 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
         readable, edit: can(req.user, 'edit', siteId, 'pages', pageId, locale), previewLocales,
         readLocales: locales.filter(lang => canReadPage(req.user, siteId, pageId, lang)),
         publish: can(req.user, 'publish', siteId, 'pages', pageId),
-        withdraw: can(req.user, 'withdraw', siteId, 'pages', pageId),
+        withdraw: configure && can(req.user, 'withdraw', siteId, 'pages', pageId),
         restore: can(req.user, 'restore', siteId, 'pages', pageId),
       },
       revision: await getRevision(req, 'page', pageId), draft: page._status === 'draft',
@@ -208,7 +194,18 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
       paths.set(+page.id, page.role === 'home' ? '/' : '/' + encodeRouteSlug(page.slug))
     }
   }
-  const navigation = configure && locale === 'zh' ? editableNav(site.navigation, paths) : undefined
+  const all = configure ? await documentById(req,'site',siteId,'all') : undefined
+  const editor = all ? await navigationEditor(req,all,await documentById(req,'site',siteId,'all',false)) : undefined
+  const titles = new Map(editor?.navigationChoices.filter(row => row.pageId).map(row => [row.pageId,row]))
+  const routes = await pageRouteSummaries(req,siteId,pages.map(page => page.id))
+  const summaries = pages.map(page => {
+    const choice = titles.get(+page.id)
+    const publicLocales = editor ? [
+      ...(editor.publicPages.has(+page.id) ? ['zh'] : []),
+      ...(editor.englishPages.has(+page.id) ? ['en'] : []),
+    ] : undefined
+    return {...page,...routes.get(page.id),publicLocales,...(choice && {titleZh:choice.title,titleEn:choice.titleEn})}
+  })
   const design = resolveDesign(site)
   const shell = site.shell ? record(site.shell) : {}
   const appearance = configure && design.kind === 'v1' && !design.issues.some(issue => issue.code !== 'low-contrast')
@@ -217,11 +214,12 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
         shell: { ...design.shell, fontPreset: shell.fontPreset ?? 'inherit' },
         ...await brandEditor(req,site),
       } : undefined
-  const siteTranslation = canWriteSite(req.user,siteId,'site') && record(site.enabledModules).bilingual === true
-    ? { ...projectSiteTranslation(await documentById(req,'site',siteId,'all'),locale,summary.revision,new Set(paths.keys())),
+  const siteTranslation = all && record(site.enabledModules).bilingual === true
+    ? { ...projectSiteTranslation(all,locale,summary.revision,new Set(paths.keys())),
         ...(locale === 'en' ? { terms: (await readPreferences(req,siteId)).terms } : {}) }
     : undefined
   return { site: { ...summary, hasDrafts: summary.hasDrafts || pages.some(page => page.draft) },
-    pages, appearance, navigation, siteTranslation }
+    pages:summaries, appearance, navigation:editor?.navigation, navigationChoices:editor?.navigationChoices,
+    navigationWarning:editor?.navigationWarning,siteTranslation }
 
 }

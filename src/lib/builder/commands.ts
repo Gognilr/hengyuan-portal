@@ -17,6 +17,7 @@ import { readSettings, saveSettings, publishSettings } from './site-settings'
 import { changeChannel, channelAction, readChannels } from './channel-command'
 import { chineseRestore, imageRestore, matchesChineseRestore } from './chinese-restore'
 import { builderSessionScope, sessionMatches } from './session'
+import { issueNavigationPreview } from './navigation-preview'
 import { issuePagePreview } from './page-preview'
 import {
   appendEvent, getRevision, legacyRouteInventory, readRequest, withBuilderTransaction,
@@ -25,7 +26,9 @@ import { checkPublication, publicationScope, publish } from './publication'
 import { createOrdinaryPage, withdrawOrdinaryPage } from './ordinary-page'
 import { pageDraft, pageRestoreData, siteDraft } from './draft'
 import { confirmPageWrite, planPageWrite } from './page-draft-effect'
-import { assertDraftPathEffect, assertNavigationDraft, readDraftPathEffect, readLiveNavigation } from './draft-effects'
+import { assertDraftPathEffect, readDraftPathEffect } from './draft-effects'
+import { assertNavigationWrite } from './navigation-tree'
+import { restoreNavigation } from './navigation-release'
 import { saveSiteEnglishDraft } from './site-english-draft'
 import { restoreAppearance } from './operation-scope'
 import { preflight } from './provision'
@@ -104,10 +107,11 @@ async function changeDraft(
       locale !== 'en' || typeof changes.title !== 'string' || !changes.title.trim())) fail('FORMAT')
   const effect = kind === 'page' ? await readDraftPathEffect(req,{siteId,site,pageId:objectId,page:doc,changes,locale}) : undefined
   const nav = kind === 'site' && Object.hasOwn(changes,'navigation')
-    ? { wish: structuredClone(changes.navigation), live: await readLiveNavigation(req,siteId) } : undefined
+    ? { wish:structuredClone(changes.navigation), before:await documentById(req,'site',siteId,'all'),
+        live:await documentById(req,'site',siteId,'all',false) } : undefined
   const plan = (!restore || restoringImages) && 'recovered' in draft
     ? await planPageWrite(req, objectId, locale, changes, draft.recovered) : undefined
-  const revision = await save(req, kind, objectId, base, plan?.localized ?? changes, plan?.localized ? 'all' : locale)
+  const revision = await save(req, kind, objectId, base, plan?.localized ?? changes, plan?.localized || nav ? 'all' : locale)
   if (revision !== base + 1) fail('RETRY_LATER')
   if (kind === 'site' && 'brandIdentity' in changes) {
     const actual = await documentById(req,'site',siteId)
@@ -126,7 +130,7 @@ async function changeDraft(
         !photos.images.some(image => image.id === row.after))) fail('STALE','/layout','素材使用权已变化，请重新核对。')
   }
   if (effect) await assertDraftPathEffect(req,siteId,objectId,effect)
-  if (nav) await assertNavigationDraft(req,siteId,nav.wish,nav.live)
+  if (nav) await assertNavigationWrite(req,siteId,nav.before,nav.live,nav.wish)
   // Before the transaction commits, re-read *every* locale and shared field.
   // A partial merge, changed block ID or lost translation rolls back the CAS too.
   if (expected && !matchesChineseRestore(await documentById(req, 'page', objectId, 'all'), expected)) {
@@ -218,7 +222,7 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     const siteId = id(String(doc.site))
     const scope: LockScope = { kind: 'page', siteId, objectId, locale }
     if (post && action === 'unpublish') {
-      return write(req, operation, body, { siteId, kind: 'page', action: 'withdraw', objectId }, k =>
+      return write(req, operation, body, { siteId, kind: 'page', action: 'withdraw', settings:true, objectId }, k =>
         withStudioAction(req, 'withdraw', () => withdrawOrdinaryPage(req, siteId, objectId, body, k)))
     }
     if (post && action === 'preview') {
@@ -258,23 +262,29 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
         ? saveSiteEnglishDraft(req,siteId,body,k)
         : changeDraft(req, site, siteId, body, k, false))
     }
+    if (post && action === 'navigation-preview') {
+      return {status:200,body:await issueNavigationPreview(req,siteId,body)}
+    }
     if (post && action === 'check') return { status: 200, body: await checkPublication(req, siteId, body) }
     if (post && action === 'publish') {
       const { scope, targets } = publicationScope(body, siteId)
       return write(req, operation, body,
         { kind: scope === 'page' ? 'page' : 'site', siteId, action: 'publish', first: scope === 'first',
+          ...(scope === 'navigation' && {settings:true as const}),
           objectId: scope === 'page' ? targets[0].id : siteId },
         k => withStudioAction(req, 'publish', () => publish(req, siteId, body, k)))
     }
     if (post && action === 'restore') {
       fields(body, ['requestId','baseRevision','objectId','scope','versionId'])
-      if (body.scope !== 'page' && body.scope !== 'appearance') fail('FORMAT')
+      if (body.scope !== 'page' && body.scope !== 'appearance' && body.scope !== 'navigation') fail('FORMAT')
       const kind = body.scope === 'page' ? 'page' : 'site'
       if (kind === 'site' && body.objectId !== siteId) fail('NOT_FOUND')
       const target = id(body.objectId)
-      const scope: LockScope = { kind, siteId, action: 'restore', objectId: target }
+      const scope: LockScope = { kind, siteId, action: 'restore', objectId:target,
+        ...(body.scope === 'navigation' && {settings:true as const}) }
       return write(req, operation, body, scope, k =>
-        withStudioAction(req, 'restore', () => changeDraft(req, scope, target, body, k, true)))
+        withStudioAction(req, 'restore', () => body.scope === 'navigation'
+          ? restoreNavigation(req,siteId,body,k) : changeDraft(req, scope, target, body, k, true)))
     }
   }
   fail('NOT_FOUND')

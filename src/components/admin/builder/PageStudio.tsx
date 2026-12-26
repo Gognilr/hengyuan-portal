@@ -18,7 +18,7 @@ import { chosenImage, type ImageControlsProps } from './ImageControls'
 import { addressKey, placementsOf, slotsOf } from '../../../lib/builder/image-slots'
 import { differences, type Selection } from './merge'
 import { numericId, requestKey } from './transport'
-import { readableAliasSlug, validOrdinarySlug } from '../../../lib/site/routes'
+import { encodeRouteSlug, readableAliasSlug, validOrdinarySlug } from '../../../lib/site/routes'
 import { DeviceSize, Dialog, IssueList, NoAccess, Notice, useLeaveWarning, Viewport } from './ui'
 import s from './studio.module.css'
 
@@ -26,7 +26,7 @@ export type Destination =
   | { kind: 'dashboard' | 'appearance' | 'settings' }
   | { kind: 'navigation'; locale?: Locale; focusPath?: string }
   | { kind: 'page'; id: string; locale: Locale; focusPath?: string }
-  | { kind: 'publish'; scope: 'page' | 'first' | 'appearance'; id: string; candidateId?:string }
+  | { kind: 'publish'; scope: 'page' | 'first' | 'appearance' | 'navigation'; id: string; candidateId?:string }
   | { kind: 'assist'; id: string; blockKey?: string; locale: Locale }
 
 export type StudioProps = BuilderAccess & {
@@ -394,18 +394,18 @@ function Editor(props: StudioProps) {
     setDrawer(undefined)
     setOrdinary(mode)
   }
-  const standard = live.role === 'standard' && validOrdinarySlug(live.slug)
+  const standard = live.role === 'standard' && readableAliasSlug(live.slug)
   const invalidPath = fields.slug !== base.fields.slug && !validOrdinarySlug(fields.slug)
   const tree = <div className={s.stack}>
     <div className={s.split}><h2>页面</h2>
       {manager && props.navigationEnabled && <button type="button" className={s.action}
-        onClick={() => navigate({ kind: 'navigation' })}>{site.locales.includes('en') ? '站名与导航' : '调整导航'}</button>}
+        onClick={() => navigate({ kind: 'navigation',locale:page.locale })}>页面与导航</button>}
     </div>
     {page.locale === 'zh' && site.state !== 'paused' && <div className={s.row}>
       {site.permissions.createPage && <button type="button" disabled={phase !== 'clean'} onClick={()=>openOrdinary('new')}>新建普通页</button>}
       {standard && site.permissions.createPage && <button type="button" disabled={phase !== 'clean'}
         onClick={()=>openOrdinary('copy')}>复制本页文字</button>}
-      {standard && details.permissions?.withdraw && site.published && !site.locales.includes('en') && !details.draft &&
+      {standard && manager && details.permissions?.withdraw && site.published && details.publishedSlug === live.slug && !live.draft &&
         details.revision === base.revision && <button type="button" disabled={phase !== 'clean'}
           className={s.danger} onClick={()=>openOrdinary('withdraw')}>下架本页</button>}
     </div>}
@@ -488,13 +488,18 @@ function Editor(props: StudioProps) {
         </>}
         <PageFeatureFields fields={fields} choices={base.featureChoices} disabled={locked} onChange={update} />
         <label>页面路径
-          <input data-field="slug" readOnly={live.role === 'home' || !readableAliasSlug(base.fields.slug) || page.locale !== 'zh'} value={fields.slug}
+          <input data-field="slug" readOnly={base.canArrange !== true || live.role === 'home' || !readableAliasSlug(base.fields.slug) || page.locale !== 'zh'} value={fields.slug}
             autoCapitalize="none" spellCheck={false} aria-invalid={invalidPath}
             onChange={e => update({ slug: e.target.value }, 'slug')} />
           {invalidPath && <small role="alert">请使用小写字母、数字和分隔短横线，最多四段。首页、业务入口及其子路径已保留。</small>}
         </label>
-        {live.role !== 'home' && <small>更改路径会影响所有语言。{details.references?.length
-          ? '引用：' + details.references.join('、') : '请先检查导航和已有链接。'}</small>}
+        {live.role !== 'home' && <>
+          <small>更改路径会影响所有语言。{details.references?.length
+            ? '现有引用包括' + details.references.join('、') + '。' : '请先检查导航和已有链接。'}</small>
+          {details.publishedSlug && details.publishedSlug !== fields.slug && !invalidPath &&
+            <small>单页发布后，原公开地址 /{encodeRouteSlug(details.publishedSlug)} 将跳转到 /{fields.slug}。</small>}
+          {!!details.oldPaths?.length && <small>已启用的旧址跳转包括 {details.oldPaths.join('、')}。</small>}
+        </>}
         {canArrange && <label>首屏布局
           <select data-field="leadMode" value={fields.leadMode} onChange={e => update({ leadMode: e.target.value as PageFields['leadMode'] })}>
             {Object.entries(modeNames).map(([key, name]) =>

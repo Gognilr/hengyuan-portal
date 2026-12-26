@@ -3,22 +3,25 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ShieldCheck } from 'lucide-react'
 import {
-  canPublish, language, type BuilderAccess, type Issue, type PageTarget,
+  canPublish, canRestoreNavigation, language, type BuilderAccess, type Issue, type PageTarget,
   type Locale, type PageSummary,
   type PublicationReceipt, type PublishScope, type SelectedTarget, type SiteContext,
 } from './contracts'
 import { api, failure, isObject, isRevision, issuesOf, numericId, publicationReceipt, requestKey, targetKey } from './transport'
 import { PublicationRecovery } from './PublicationRecovery'
 import { CandidateComparison, type CheckedPage } from './CandidateComparison'
+import { NavigationComparison, readNavigationComparison, type CheckedNavigation } from './NavigationComparison'
 import { pendingRelease, sameRelease, type PublicationAttempt } from './publication-journal'
 import type { ImageImpact } from '../../../lib/builder/image-release'
 import { devices, scopes } from '../../../lib/builder/image-slots'
+import { encodeRouteSlug } from '../../../lib/site/routes'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation, type IssueDestination } from './ui'
 import s from './studio.module.css'
+import n from './navigation-review.module.css'
 
 export type PublishProps = BuilderAccess & {
   site: SiteContext
-  /** All stored drafts selected for first publication, or one page / appearance. */
+  /** First publication, one page, or exactly one independent site domain. */
   scope: PublishScope
   targets: SelectedTarget[]
   pages?:PageSummary[]
@@ -32,7 +35,7 @@ export type PublishProps = BuilderAccess & {
   onClose: () => void
 }
 
-const names = { first: '首次发布', page: '发布此页', appearance: '仅发布外观' }
+const names = { first: '首次发布', page: '发布此页', appearance: '仅发布外观', navigation: '仅发布导航' }
 function readCandidates(input:unknown,site:SiteContext,targets:SelectedTarget[],versions:Record<string,unknown>) {
   if (!Array.isArray(input)) return
   const seen = new Set<string>()
@@ -95,7 +98,7 @@ export function PublishPanel(props: PublishProps) {
   const { site, scope, session, targets } = props
   if (!canPublish(site, scope, targets[0]?.id) || !matches(scope, site, targets)) return <NoAccess />
   // Any data change must discard the previous check and its confirmation.
-  return <Publication key={JSON.stringify([session.scopeKey, site.id, site.revision, site.locales, scope, targets, props.dirty])} {...props} />
+  return <Publication key={JSON.stringify([session.scopeKey, site.id, site.revision, site.locales, scope, targets, props.dirty, props.candidateId])} {...props} />
 }
 
 function Publication(props: PublishProps) {
@@ -108,8 +111,10 @@ function Publication(props: PublishProps) {
   const [issues, setIssues] = useState<Issue[]>([])
   const [message, setMessage] = useState('')
   const [confirmed, setConfirmed] = useState(false)
+  const [confirmedLocales,setConfirmedLocales] = useState<Locale[]>([])
   const [dialog, setDialog] = useState(false)
   const [checked, setChecked] = useState<Record<string, number>>()
+  const [navigation,setNavigation] = useState<CheckedNavigation>()
   const [candidates,setCandidates] = useState<CheckedPage[]>([])
   const [selection,setSelection] = useState(0)
   const active = candidates[selection]
@@ -130,6 +135,8 @@ function Publication(props: PublishProps) {
   }
   const root = api + '/sites/' + site.id
   const warnings = issues.some(i => i.severity === 'warning')
+  const needsConfirmation = (warnings && !confirmed) ||
+    (scope === 'navigation' && !affected.every(locale => confirmedLocales.includes(locale)))
 
   async function check() {
     if (busy || dirty || recovery || receipt) return
@@ -138,7 +145,7 @@ function Publication(props: PublishProps) {
       return
     }
     setChecked(undefined); setIssues([]); setConfirmed(false); setMessage(''); setImpacts([]); setAffected(site.locales)
-    setCandidates([]); setSelection(0)
+    setCandidates([]); setSelection(0); setNavigation(undefined); setConfirmedLocales([])
     const reply = await run({ method: 'POST', path: root + '/check',
       body: { ...data,...(props.candidateId && {candidateId:props.candidateId}) } }, false, 15_000)
     if (!reply) return
@@ -148,18 +155,32 @@ function Publication(props: PublishProps) {
     const revisions = reply.body.revisionSet
     const stamp = isObject(revisions) && Object.keys(revisions).find(key => /^photo\/[a-f0-9]{64}$/.test(key))
     const render = isObject(revisions) && Object.keys(revisions).find(key => /^render\/[a-f0-9]{64}$/.test(key))
+    const menu = isObject(revisions) && Object.keys(revisions).find(key => /^navigation\/[a-f0-9]{64}$/.test(key))
+    const route = isObject(revisions) && Object.keys(revisions).find(key => /^route\/[a-f0-9]{64}$/.test(key))
     if (!isObject(revisions) || !Object.entries(revisions).every(([key,value]) => isRevision(value) &&
-        (targets.some(t => targetKey(t) === key) || !!render && (key === render ||
+        (scope === 'navigation' ? key === 'site/' + site.id || key === 'links/' + site.id ||
+          /^(page|destination)\/[1-9]\d*$/.test(key) || key === menu && value === 1 :
+        targets.some(t => targetKey(t) === key) || scope === 'page' && key === route && value === 1 || !!render && (key === render ||
           /^candidate\/[1-9]\d*:(zh|en):[a-f0-9]{64}$/.test(key)) || !!stamp && (key === stamp ||
           /^(placement|asset|license|link)\/[a-z0-9.:-]+$/.test(key)))) ||
+      scope === 'navigation' && (!menu || props.candidateId && menu !== 'navigation/' + props.candidateId) ||
       !targets.every(t => revisions[targetKey(t)] === t.revision)) {
-      setIssues([])
       setMessage('检查结果与当前版本不一致。请重新载入变更，再执行检查。')
       return
     }
-    if (retry && (retry.imageCheck !== (stamp || undefined) || retry.renderCheck !== (render || undefined))) {
+    if (retry && (retry.imageCheck !== (stamp || undefined) || retry.renderCheck !== (render || undefined) ||
+        retry.navigationCheck !== (menu || undefined) || retry.routeCheck !== (route || undefined))) {
       setRetry(undefined); setRecovery(retry)
       return
+    }
+    if (scope === 'navigation') {
+      const comparison = readNavigationComparison(reply.body,site.locales)
+      if (!comparison) {
+        setMessage('未能核对完整的公开菜单、导航草稿或受影响语言。请重新读取后再检查。')
+        return
+      }
+      setNavigation(comparison)
+      setAffected(comparison.affectedLocales)
     }
     if (stamp) {
       const {imageImpacts,affectedLocales} = reply.body
@@ -175,7 +196,7 @@ function Publication(props: PublishProps) {
       setMessage('检查未通过。草稿仍保留，修正后请重新检查。')
       return
     }
-    if (scope !== 'appearance') {
+    if (scope === 'first' || scope === 'page') {
       const rows = render && readCandidates(reply.body.candidates,site,targets,revisions)
       if (!rows || !rows.length) { changed(); return }
       if (props.candidateId) {
@@ -188,12 +209,14 @@ function Publication(props: PublishProps) {
     setChecked(revisions as Record<string, number>)
   }
   async function publish() {
-    if (busy || lock.current || dirty || receipt || recovery || !checked || (warnings && !confirmed) || !dialog) return
+    if (busy || lock.current || dirty || receipt || recovery || !checked || needsConfirmation ||
+        (scope === 'navigation' && !navigation) || !dialog) return
     const controller = new AbortController()
     lock.current = controller
     setSending(true)
     const entry = retry ?? pendingRelease(site, scope, targets, requestKey(),
-      Object.keys(checked).find(key => key.startsWith('photo/')),Object.keys(checked).find(key => key.startsWith('render/')))
+      Object.keys(checked).find(key => key.startsWith('photo/')),Object.keys(checked).find(key => key.startsWith('render/')),
+      Object.keys(checked).find(key => key.startsWith('navigation/')),Object.keys(checked).find(key => key.startsWith('route/')))
     try {
       const saved = await journal?.save(entry, controller.signal, site)
       if (controller.signal.aborted) return
@@ -207,7 +230,7 @@ function Publication(props: PublishProps) {
       const reply = await run({ method: 'POST', path: root + '/publish',
         body: { ...data, locales:affected, requestId: entry.requestId, revisionSet: checked } }, false, 30_000)
       if (!reply || controller.signal.aborted) return
-      setDialog(false); setChecked(undefined); setConfirmed(false); setMessage(''); setIssues([])
+      setDialog(false); setChecked(undefined); setConfirmed(false); setMessage(''); setIssues([]); setNavigation(undefined)
       const result = publicationReceipt(reply, site.slug, data.targets, checked, scope === 'page' ? targets[0].slug : undefined)
       if (result) {
         journal?.forget(entry)
@@ -241,8 +264,7 @@ function Publication(props: PublishProps) {
         setMessage(''); setIssues([]); setChecked(undefined); setConfirmed(false)
       } : undefined} />
   </section>
-  return <section className={s.studio} aria-label="发布中心">
-    <div className={s.panel}>
+  const panel = <div className={s.panel + (navigation ? ' ' + n.scope : '')}>
       <div className={s.split}><h2>{names[scope]}</h2><small>{site.name} · {site.locales.map(language).join('、')} · {props.session.account}</small></div>
       {receipt ? <>
         <Notice tone="success">发布完成 · 事件 {receipt.eventId}</Notice>
@@ -254,7 +276,9 @@ function Publication(props: PublishProps) {
           <button type="button" className={s.primary} onClick={() => props.onPublished(receipt)}>返回并刷新</button>
         </div>
       </> : <>
-        <p>{scope === 'first' ? '完成全部页面与导航发布后，网站才会对访客开放。' : scope === 'appearance'
+        <p>{scope === 'first' ? '完成全部页面与导航发布后，网站才会对访客开放。' : scope === 'navigation'
+          ? '仅更新本站共用菜单和各语言文字。保留全站外观、联系方式、模块和页面草稿。'
+          : scope === 'appearance'
           ? '只更新主题、品牌色与外壳。其他未发字段若不能保留，将阻止本次发布。'
           : '只发布下方页面。检查时会列出图位变化和实际受影响的语言。'}</p>
         <ul className={s.summaryRows}>
@@ -264,6 +288,17 @@ function Publication(props: PublishProps) {
           </li>)}
         </ul>
         {dirty && <Notice tone="warning">还有未保存的输入。请先保存草稿。</Notice>}
+        {scope === 'page' && checked && selectedPage?.publishedSlug && selectedPage.publishedSlug !== selectedPage.slug &&
+          Object.keys(checked).some(key => key.startsWith('route/')) && <section aria-label="页面地址变化">
+          <h3>单页发布后，旧地址将永久跳转至新地址</h3>
+          <dl className={s.summary}>
+            <dt>原公开地址</dt><dd>/sites/{site.slug}/{encodeRouteSlug(selectedPage.publishedSlug)}</dd>
+            <dt>本次新地址</dt><dd>/sites/{site.slug}/{encodeRouteSlug(selectedPage.slug)}</dd>
+            <dt>跳转规则</dt><dd>301 · {affected.map(language).join('、')}</dd>
+            {!!selectedPage.oldPaths?.length && <><dt>其他旧地址</dt><dd>{selectedPage.oldPaths.join('、')}</dd></>}
+            {!!selectedPage.references?.length && <><dt>关联引用</dt><dd>{selectedPage.references.join('、')}</dd></>}
+          </dl>
+        </section>}
         {checked && active && selectedPage && <section aria-label="页面版本对照">
           <div className={s.split}>
             {candidates.length > 1 && <select aria-label="选择核对页面与语言" disabled={busy}
@@ -295,18 +330,25 @@ function Publication(props: PublishProps) {
         {retry && <Notice tone="warning">将以原请求编号 <code>{retry.requestId}</code> 续办，请重新检查并确认同一批版本。</Notice>}
         <IssueList issues={issues} onLocate={busy ? undefined : onLocate} describe={busy ? undefined : props.describeIssue} />
         {checked && <Notice tone="success">已核对目标与基础版本。确认提交后，服务器将再次检查。</Notice>}
+        {checked && navigation && <div className={n.checklist}><h3>发布前核对</h3>
+          {affected.map(lang => <div key={lang}><span>{language(lang)}菜单</span>
+            <strong>{confirmedLocales.includes(lang) ? '已核对' : '请在对比中核对'}</strong></div>)}
+        </div>}
         {checked && warnings && <label className={s.check}><input type="checkbox" checked={confirmed}
           disabled={busy} onChange={e => setConfirmed(e.target.checked)} />我已查看并接受以上提示</label>}
         <div className={s.row}>
           <button type="button" disabled={busy} onClick={onClose}>返回编辑</button>
           <button type="button" disabled={busy || dirty} className={!checked ? s.primary : ''}
             onClick={() => void check()}><ShieldCheck size={16} />{busy ? '检查中…' : checked ? '重新检查' : '发布前检查'}</button>
-          {checked && <button type="button" className={s.primary} disabled={busy || dirty || (warnings && !confirmed)}
+          {checked && <button type="button" className={s.primary} disabled={busy || dirty || needsConfirmation}
             onClick={() => setDialog(true)}>{retry ? '续办原请求' : '核对并发布'}</button>}
         </div>
       </>}
       {dialog && <Dialog title={'确认' + names[scope] + '？'} close={() => setDialog(false)} busy={busy}>
         <p>{site.name} · {affected.map(language).join('、')} · 共 {targets.length} 个目标</p>
+        {navigation && <p>仅发布导航，共 {navigation.navigationChanges.length} 处改动。
+          {navigation.navigation.draft.length ? '访客将看到本次确认的菜单。' : '访客菜单将清空。'}
+          外观、联系方式、模块和页面草稿保持不变。</p>}
         {!!impacts.length && <p>包含 {impacts.length} 处图位变更，其他位置保留当前版本。</p>}
         <ul>{targets.map(t => <li key={targetKey(t)}>{t.name} · v{t.revision}</li>)}</ul>
         <p>变更会对访客生效。需要恢复时将先创建新的草稿。</p>
@@ -318,6 +360,13 @@ function Publication(props: PublishProps) {
         </div>
       </Dialog>}
     </div>
+  return <section className={s.studio} aria-label="发布中心">
+    {navigation ? <div className={n.release}>
+      <NavigationComparison site={site} checked={navigation} revisions={checked} confirmed={confirmedLocales}
+        busy={busy} confirm={(locale,accepted) => setConfirmedLocales(list =>
+          [...list.filter(item => item !== locale),...(accepted ? [locale] : [])])} />
+      {panel}
+    </div> : panel}
   </section>
 }
 
@@ -332,8 +381,9 @@ export type RestoreProps = BuilderAccess & {
 export function RestorePanel(props: RestoreProps) {
   const { site, version, session } = props
   if (!site.permissions.history || (version.scope === 'appearance' && !site.permissions.restoreAppearance) ||
+    (version.scope === 'navigation' && (!canRestoreNavigation(site) || version.baseRevision !== site.revision)) ||
     version.siteId !== site.id || !numericId(site.id) || !numericId(version.objectId) ||
-    !isRevision(version.baseRevision) || (version.scope === 'appearance' && version.objectId !== site.id)) return <NoAccess />
+    !isRevision(version.baseRevision) || (version.scope !== 'page' && version.objectId !== site.id)) return <NoAccess />
   return <Restore key={JSON.stringify([session.scopeKey, version, props.dirty, site.revision])} {...props} />
 }
 
@@ -350,7 +400,9 @@ function Restore(props: RestoreProps) {
   const pictures = version.scope === 'page' && version.restoreImages === true
   const blocked = dirty || !!version.unavailable.length || !version.fields.length ||
     (bilingualPage && !chineseOnly && !pictures)
-  const scopeMessage = version.scope === 'appearance'
+  const scopeMessage = version.scope === 'navigation'
+    ? '只恢复本站共享菜单、目标及各语言文字到新草稿。公开导航、外观和其他草稿保持不变。'
+    : version.scope === 'appearance'
     ? '只恢复外观到草稿。导航、联系方式和业务内容不变。'
     : pictures ? '按记录恢复所列区段的图片、说明和取景到新草稿。包含共用或独立语言图位。失效图片需要另行修复。'
     : chineseOnly
@@ -378,12 +430,12 @@ function Restore(props: RestoreProps) {
     setMessage(failure(reply.status ? reply : undefined))
   }
   if (denied) return <NoAccess />
-  return <section className={s.studio} aria-label="恢复历史版本">
+  return <section className={version.scope === 'navigation' ? s.studio + ' ' + n.restore : s.studio} aria-label="恢复历史版本">
     <div className={s.panel}>
-      <h2>{version.scope === 'appearance' ? '恢复外观' : '恢复页面'} · {version.title}</h2>
+      <h2>{version.scope === 'navigation' ? '从版本 ' + version.versionId + ' 恢复' : version.scope === 'appearance' ? '恢复外观' : '恢复页面'} · {version.title}</h2>
       <p>{site.name} · {site.locales.map(language).join('、')} · 当前 v{version.baseRevision}</p>
       <p>历史版本 {version.versionId} · {version.createdAt} · {version.author}</p>
-      <ul className={s.summaryRows}>
+      <ul className={version.scope === 'navigation' ? n.diff : s.summaryRows}>
         {version.fields.map((field, index) => <li key={index}>
           <strong>{field.label}</strong><span>当前草稿：{field.current}</span><span>历史值：{field.historical}</span>
         </li>)}

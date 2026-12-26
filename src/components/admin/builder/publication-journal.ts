@@ -11,6 +11,8 @@ export type PublicationAttempt = {
   locales: Locale[]
   imageCheck?: string
   renderCheck?: string
+  navigationCheck?: string
+  routeCheck?: string
   objects: Revision[]
   expires: number
 }
@@ -28,9 +30,11 @@ export type PublicationJournal = {
 
 export function pendingRelease(
   site: SiteContext, scope: PublishScope, targets: Revision[], requestId: string, imageCheck?: string, renderCheck?:string,
+  navigationCheck?:string, routeCheck?:string,
 ): PublicationAttempt {
   return {
     siteId: site.id, requestId, scope, locales: [...site.locales], ...(imageCheck && {imageCheck}), ...(renderCheck && {renderCheck}),
+    ...(navigationCheck && {navigationCheck}), ...(routeCheck && {routeCheck}),
     objects: targets.map(({ kind, id, revision }) => ({ kind, id, revision })),
     expires: Date.now() + lifetime,
   }
@@ -53,7 +57,12 @@ function permitted(value: unknown, site: SiteContext, now: number): value is Pub
       !(value.locales.length === 1 || value.locales.length === 2 && value.locales[1] === 'en') ||
       !Array.isArray(value.objects) || !value.objects.length || value.objects.length > 25) return false
   const { scope, objects } = value
-  if (scope !== 'first' && scope !== 'page' && scope !== 'appearance') return false
+  if (scope !== 'first' && scope !== 'page' && scope !== 'appearance' && scope !== 'navigation') return false
+  if (scope === 'navigation' ? typeof value.navigationCheck !== 'string' ||
+      !/^navigation\/[a-f0-9]{64}$/.test(value.navigationCheck) || value.imageCheck || value.renderCheck :
+      value.navigationCheck !== undefined) return false
+  if (value.routeCheck !== undefined && (scope !== 'page' || typeof value.routeCheck !== 'string' ||
+      !/^route\/[a-f0-9]{64}$/.test(value.routeCheck))) return false
   if (!canPublish(site, scope, objects[0]?.id)) return false
   if (scope === 'first' ? objects.length < 2 : objects.length !== 1) return false
   const keys = new Set<string>()

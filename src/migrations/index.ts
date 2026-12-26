@@ -12,6 +12,8 @@ import * as workbench from './20261226_141500_qy12_workbench';
 import * as brandFiling from './20261226_143400_qy13_brand_filing';
 import * as channels from './20261226_150500_qy14_site_channels';
 
+import * as navigation from './20261226_155600_qy16_navigation';
+
 export const migrations = [
   {
     up: migration_20261209_101516_g0_initial.up,
@@ -45,4 +47,5 @@ export const migrations = [
   { up: workbench.up, down: workbench.down, name: '20261226_141500_qy12_workbench' },
   { up: brandFiling.up, down: brandFiling.down, name: '20261226_143400_qy13_brand_filing' },
   { up: channels.up, down: channels.down, name: '20261226_150500_qy14_site_channels' },
+  { up: navigation.up, down: navigation.down, name: '20261226_155600_qy16_navigation' },
 ];

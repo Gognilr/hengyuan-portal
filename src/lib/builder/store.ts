@@ -15,6 +15,7 @@ type SessionState = {
   created: Set<string>
   expected: Map<string, number>
   claims: Map<string, { inputHash: string; receipt?: string }>
+  move?: { site: string; owner: string; from: string; to: string; pending: boolean }
 }
 const sessions = new WeakMap<object, SessionState>()
 const activeRequests = new WeakSet<PayloadRequest>()
@@ -109,7 +110,7 @@ async function withSession<T>(req: PayloadRequest, fn: (tx: PayloadRequest) => P
         try {
           const value = await fn(req)
           const bound: object = await database(req)
-          if (poisoned || state.expected.size || req.transactionID !== id || registry[id] !== entry ||
+          if (poisoned || state.expected.size || state.move?.pending || req.transactionID !== id || registry[id] !== entry ||
               adapter.sessions !== registry || adapter.drizzle !== db || req.payload.db !== adapter ||
               bound !== tx) retry()
           for (const claim of state.claims.values()) if (claim.receipt == null) retry()
@@ -297,6 +298,21 @@ export async function legacyRouteInventory(req: PayloadRequest, site: Id) {
   return routeInventory(await database(req,true),site)
 }
 
+// Local to one checked single-page release. Once the page moves, the very
+// same transaction must claim the exact old path or be rolled back.
+export async function expectPageMove(req: PayloadRequest, site: string, page: string, from: string, to: string) {
+  const state = sessions.get(await database(req))
+  if (!state || state.move || !from.startsWith('/') || !to.startsWith('/') ||
+      !readableAliasSlug(from.slice(1)) || !validOrdinarySlug(to.slice(1)) ||
+      routeCollisionKey(from) === routeCollisionKey(to)) taken()
+  state.move = { site, owner: objectKey('page',page), from, to, pending:false }
+}
+
+export async function isPendingPageAlias(req: PayloadRequest, site: Id, from: string, to: string) {
+  const move = sessions.get(await database(req))?.move
+  return !!move?.pending && move.site === String(site) && move.from === from && move.to === to
+}
+
 export async function assertPagePathAvailable(req: PayloadRequest, site: Id, page: Id | null,
   slug: string, publishing = false, business?: Parameters<typeof industryPagePath>[1]) {
   const routes = await siteRoutes(await database(req,true),site)
@@ -307,10 +323,12 @@ export async function assertPagePathAvailable(req: PayloadRequest, site: Id, pag
   if (slug !== 'home' && !validOrdinarySlug(slug) && !(existing && readablePageSlug(slug,false)) &&
       !(business && industryPagePath(slug,business))) taken()
   if (current.some(r => (r.path === '/') !== (path === '/')) || !available(routes,owner,path)) taken()
-  // Draft renames keep the old address. Publishing cannot silently break an
-  // incoming alias or change another operator's redirection instructions.
-  if (publishing && current.some(r => r.source === 'published' && r.path !== path &&
-      hasIncomingAlias(routes,r.path))) taken()
+  const previous = publishing && current.find(r => r.source === 'published' && r.path !== path)
+  if (previous && hasIncomingAlias(routes,previous.path)) {
+    const move = sessions.get(await database(req,true))?.move
+    if (!move || move.owner !== owner || move.site !== String(site) || move.from !== previous.path ||
+        move.to !== path || redirectDestination(routes,'',move.from,move.to) !== path) taken()
+  }
 }
 
 async function reserveRoute(db: Awaited<ReturnType<typeof database>>, site: Id,
@@ -336,6 +354,11 @@ export async function claimPath(req: PayloadRequest, site: Id, page: Id, slug: s
   if (!available(routes,owner,path)) taken()
   const key = await reserveRoute(db,site,'page',owner,path)
   const live = routes.find(r => r.source === 'published' && r.owner === owner)
+  const move = sessions.get(db)?.move
+  if (move && move.owner === owner && move.site === String(site)) {
+    if (move.to !== path || live?.path !== path || move.pending) stale()
+    move.pending = true
+  }
   const liveKey = live && live.path !== path && available(routes,owner,live.path)
     ? await reserveRoute(db,site,'page',owner,live.path) : key
   await db.run(sql`DELETE FROM route_claims WHERE site_id=${String(site)} AND owner_key=${owner}
@@ -392,11 +415,13 @@ export async function claimRedirect(req: PayloadRequest, site: Id, id: Id,
   let key: string | null = null
   if (rule) {
     const {from,to} = rule
+    const moved = !previousFrom && await isPendingPageAlias(req,site,from,to)
     if (!from.startsWith('/') || !(validOrdinarySlug(from.slice(1)) ||
-        (previousFrom === from && readableAliasSlug(from.slice(1)))) || !available(routes,owner,from)) taken()
+        ((moved || previousFrom === from) && readableAliasSlug(from.slice(1)))) || !available(routes,owner,from)) taken()
     const target = redirectDestination(routes,owner,from,to)
     if (!target || !await reachableRedirectTarget(req.payload,site,target,'zh',req)) taken()
     key = await reserveRoute(db,site,'redirect',owner,from)
+    if (moved) delete sessions.get(db)!.move
   }
   await db.run(sql`DELETE FROM route_claims WHERE site_id=${String(site)} AND owner_key=${owner}
     AND normalized_key IS NOT ${key}`)

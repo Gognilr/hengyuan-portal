@@ -19,17 +19,16 @@ function missing(path: string, field: string, locale: Language): Issue {
   }
 }
 
-/** Sites.name and shortName are always localized and required. Only first
- * publication introduces the navigation graph, so only it checks all nav labels
- * here. Optional badges and descriptions are not promoted to required fields. */
-export function siteLanguageIssues(snapshot: Obj, locale: Language, first: boolean) {
+/** Settings also check labels before enabling English. First launch and
+ * independent navigation release validate the whole tree in reviewNavigation. */
+export function siteLanguageIssues(snapshot: Obj, locale: Language, checkLabels: boolean) {
   const issues: Issue[] = []
   function check(path: string, field: string, value: unknown) {
     if (!hasVisiblePublicationText(value)) issues.push(missing(path,field,locale))
   }
   check('/site/name','站点名称',snapshot.name)
   check('/site/shortName','站点简称',snapshot.shortName)
-  if (first && Array.isArray(snapshot.navigation)) {
+  if (checkLabels && Array.isArray(snapshot.navigation)) {
     for (const [i, item] of snapshot.navigation.entries()) {
       const row = record(item)
       if (!row) continue // Structural errors remain the layout/target validator's job.

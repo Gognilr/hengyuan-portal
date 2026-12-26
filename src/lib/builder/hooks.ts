@@ -12,7 +12,7 @@ import { decodeRoutePath, industryPagePath, readableAliasSlug, readablePageSlug,
 import { relId } from '../trust/records'
 import {
   assertPagePathAvailable, BuilderStoreError, claimPath, claimRedirect, guardPageRemoval,
-  isBuilderTransaction, pageOwner, recordDelete, recordWrite, versionOfSite,
+  isBuilderTransaction, isPendingPageAlias, pageOwner, recordDelete, recordWrite, versionOfSite,
 } from './store'
 
 type Row = Record<string, any>
@@ -226,8 +226,10 @@ export const indexRedirect: CollectionAfterChangeHook = async ({req,doc,previous
   }
   if (previousDoc?.active && previousDoc.from === doc.from && previousDoc.to === doc.to) return doc
   if (typeof doc.from !== 'string' || !doc.from.startsWith('/') ||
-      !(previousFrom === doc.from ? readableAliasSlug(doc.from.slice(1)) : validOrdinarySlug(doc.from.slice(1))) ||
       typeof doc.to !== 'string' || !decodeRoutePath(doc.to)) invalid()
+  const retained = previousFrom === doc.from ||
+    (!previousDoc?.id && await isPendingPageAlias(req,siteId,doc.from,doc.to))
+  if (!(retained ? readableAliasSlug(doc.from.slice(1)) : validOrdinarySlug(doc.from.slice(1)))) invalid()
   await routeWrite(req,claimRedirect(req,siteId,doc.id,{from:doc.from,to:doc.to},previousFrom))
   return doc
 }

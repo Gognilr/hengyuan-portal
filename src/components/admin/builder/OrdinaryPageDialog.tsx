@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react'
 import type { BuilderAccess, BuilderRequest, PageSummary, SiteContext } from './contracts'
-import { validOrdinarySlug } from '../../../lib/site/routes'
+import { encodeRouteSlug, readableAliasSlug, validOrdinarySlug } from '../../../lib/site/routes'
 import { api, creationReceipt, failure, isObject, issuesOf, numericId, requestKey } from './transport'
 import { Dialog, Notice, useOperation } from './ui'
 import s from './studio.module.css'
@@ -20,10 +20,12 @@ export function OrdinaryPageDialog(props:BuilderAccess & {
   const [unconfirmed,setUnconfirmed] = useState<BuilderRequest>()
   const { run,busy,denied } = useOperation(props)
   const withdraw = mode === 'withdraw'
-  const valid = withdraw ? slug === page.slug : !!title.trim() && validOrdinarySlug(slug)
+  const bilingual = withdraw ? site.liveEnglish ?? site.locales.includes('en') : site.locales.includes('en')
+  const references = page.references ?? []
+  const valid = withdraw ? slug === page.slug && !references.length : !!title.trim() && validOrdinarySlug(slug)
   if (denied || (!withdraw && !site.permissions.createPage) || site.id !== page.siteId || !numericId(site.id) ||
-      (mode !== 'new' && page.role !== 'standard') ||
-      (withdraw && (page.draft || !site.published || site.locales.includes('en') ||
+      (mode !== 'new' && (page.role !== 'standard' || !readableAliasSlug(page.slug))) ||
+      (withdraw && (page.draft || !site.published || !site.permissions.configure || page.publishedSlug !== page.slug ||
         !page.permissions?.withdraw))) return null
 
   async function submit() {
@@ -52,29 +54,34 @@ export function OrdinaryPageDialog(props:BuilderAccess & {
       setMessage('结果尚未确认。请使用原请求重试，或关闭后重新打开站点核对。')
     } else {
       setUnconfirmed(undefined)
-      setMessage(issuesOf(reply.body)?.[0]?.message ?? failure(reply))
+      setMessage(issuesOf(reply.body)?.map(issue=>issue.message).join(' ') || failure(reply))
     }
   }
 
   return <Dialog title={labels[mode]} close={close} busy={busy}>
     <div className={s.stack}>
-      <strong>{site.name} · 中文</strong>
+      <strong>{site.name} · {withdraw && bilingual ? '中文和英文' : '中文'}</strong>
       <fieldset className={s.stack} disabled={busy || !!unconfirmed}>
         {withdraw ? <>
-          <Notice tone="warning">下架后访客无法打开此页。草稿、路径和历史保留。不删除菜单或创建跳转；如仍有站内引用，会停止下架。</Notice>
-          <p>{page.title} · v{page.revision} · /sites/{site.slug}/{page.slug}</p>
-          <label>输入路径「{page.slug}」确认
-            <input value={slug} onChange={e=>setSlug(e.target.value)} autoComplete="off" />
-          </label>
+          <Notice tone="warning">下架后访客将无法打开此页。页面内容、当前路径和历史版本会保留。菜单需单独维护。</Notice>
+          <p>{page.titleZh || page.title} · v{page.revision} · /sites/{site.slug}/{encodeRouteSlug(page.slug)}</p>
+          {bilingual && <p>{page.titleEn || '英文版'} · /sites/{site.slug}/{encodeRouteSlug(page.slug)}?lang=en</p>}
+          {!!page.oldPaths?.length && <p>将同时停用以下旧址的自动跳转<br />{page.oldPaths.join('、')}</p>}
+          {references.length ? <Notice tone="warning">
+            请先处理以下引用，再重新打开此页。{references.some(label=>label.includes('导航')) && '导航入口需移除并单独发布。'}
+            <ul>{references.map(label=><li key={label}>{label}</li>)}</ul>
+          </Notice> : <label>输入路径「{page.slug}」确认
+            <input value={slug} onChange={e=>setSlug(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} />
+          </label>}
         </> : <>
-          {mode === 'copy' && <p>来源：{page.title} · v{page.revision}。只复制已保存、未隐藏的中文导语和简单纯文本正文。图片、链接、联系方式、业务资料及英文不复制。</p>}
+          {mode === 'copy' && <p>来源为{page.titleZh || page.title} · v{page.revision}。只复制已保存、未隐藏的中文导语和简单纯文本正文。图片、链接、联系方式、业务资料及英文不复制。</p>}
           <label>页面标题<input value={title} maxLength={120} onChange={e=>setTitle(e.target.value)} /></label>
           <label>页面路径<input value={slug} onChange={e=>setSlug(e.target.value)} autoCapitalize="none"
             aria-invalid={!!slug && !validOrdinarySlug(slug)} autoComplete="off" spellCheck={false} />
             <small>小写字母、数字和连接短横线，最多四段。例如 about/team。</small>
             {slug && !validOrdinarySlug(slug) && <small role="alert">路径格式有误或属于保留入口。不能占用首页、业务入口及其子路径。</small>}
           </label>
-          <small>/sites/{site.slug}/{slug} · 只保存为本站中文草稿，不加入导航或发布。</small>
+          <small>/sites/{site.slug}/{slug} · 只保存为本站中文草稿，不加入导航或发布。{bilingual && '中英文共用此路径，请在发布前补齐英文。'}</small>
         </>}
       </fieldset>
       {message && <Notice tone="warning">{message}</Notice>}

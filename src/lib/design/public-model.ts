@@ -4,7 +4,10 @@ import type { LeadMode, PageRole } from './registry'
 export type Locale = 'zh' | 'en'
 /** An unavailable preview target has no address. Only the server supplies the reason. */
 export type PortalLink = { label: string; href: string; current?: boolean; disabledReason?: string }
-export type PortalMenu = PortalLink & { children?: readonly PortalLink[]; contact?: boolean }
+export type PortalMenu = PortalLink & {
+  children?: readonly PortalMenu[]; contact?: boolean; approvedExternal?: true
+  badge?: string; description?: string
+}
 export type PublicContact = { phone?: string; email?: string; address?: string; hours?: string }
 export type ImageView = {
   src: string

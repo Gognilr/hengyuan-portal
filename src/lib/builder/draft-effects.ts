@@ -3,6 +3,7 @@ import type { PayloadRequest } from 'payload'
 import { record as entry } from '../design/text'
 import { encodeRouteSlug, readablePageSlug, validSlug } from '../site/routes'
 import { can } from '../../access/policy'
+import { destinationKeys, type NavigationRow } from './navigation-contract'
 import { documentById, fail, scoped, type Issue, type Language, type Obj } from './command-utils'
 
 const list = (v: unknown): readonly unknown[] => Array.isArray(v) ? v : []
@@ -122,7 +123,7 @@ export async function readDraftPathEffect(req: PayloadRequest, input: {
   }
   const issue = (code: string, message: string): Issue => ({ path:'/slug', code, message, severity:'warning' })
   const issues = [issue('DRAFT_PATH_CHANGED', live
-    ? '已改草稿路径，原公开地址尚未改变。发布前请核对旧链接和是否需要重定向，本次未创建重定向。'
+    ? '草稿路径已修改。原公开地址暂时不变，单页发布时将同步建立旧址跳转。'
     : '只调整草稿路径，不新增公开地址或重定向。')]
   for (const scan of scans) {
     const counts = pathReferences({
@@ -168,9 +169,12 @@ export function supportedNavigationDraft(value: unknown) {
     if (v == null) return true
     return Array.isArray(v) && v.length <= (child ? 8 : 12) && v.every(input => {
       const row = entry(input)
-      if (!row || row.targetKind !== 'page' || !positiveId(row.pageId) ||
+      if (!row || typeof row.targetKind !== 'string' || !Object.hasOwn(destinationKeys,row.targetKind) ||
           typeof row.label !== 'string' || !row.label.trim() ||
           typeof row.id !== 'string' || !row.id || seen.has(row.id)) return false
+      const field = destinationKeys[row.targetKind as NavigationRow['targetKind']]
+      if (Object.values(destinationKeys).some(k => k !== field && row[k] != null)) return false
+      if (field === 'pageId' || field === 'targetSiteId' ? !positiveId(row[field]) : !row[field]) return false
       seen.add(row.id)
       return child ? row.children == null : rows(row.children,true)
     })
@@ -188,7 +192,8 @@ export function matchesNavigationDraft(expected: unknown, saved: unknown) {
     return a.every((item,i) => {
       const e = entry(item), s = entry(b[i])
       return !!e && !!s && (e.id == null || e.id === s.id) && e.targetKind === s.targetKind &&
-        e.label === s.label && e.pageId === s.pageId && e.href === s.href &&
+        e.label === s.label && e.href === s.href && (e.hidden ?? false) === (s.hidden ?? false) &&
+        Object.values(destinationKeys).every(k => (e[k] ?? null) === (s[k] ?? null)) &&
         (e[child ? 'description' : 'badge'] ?? null) === (s[child ? 'description' : 'badge'] ?? null) &&
         (child || equal(e.children,s.children,true))
     })

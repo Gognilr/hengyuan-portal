@@ -94,6 +94,12 @@ export type PageSummary = {
   siteId: string
   slug: string
   title: string
+  titleZh?: string
+  titleEn?: string
+  publishedSlug?: string
+  withdrawn?: boolean
+  publicLocales?: Locale[]
+  oldPaths?: string[]
   role: 'home' | 'standard' | 'contact' | 'feature'
   revision: number
   draft: boolean
@@ -180,7 +186,7 @@ export type BlockRenderer = (input: {
 }) => ReactNode
 export type CreationReceipt = { siteId: string; enterpriseId?: string; eventId?: string; revision: number; pageIds: Record<string, string> }
 export type PageTarget = { kind: 'page' | 'site'; id: string }
-export type PublishScope = 'first' | 'page' | 'appearance'
+export type PublishScope = 'first' | 'page' | 'appearance' | 'navigation'
 export type SelectedTarget = PageTarget & {
   name: string
   slug?: string
@@ -198,7 +204,7 @@ export type HistoryVersion = {
   restoreLocale?: 'zh'
   restoreImages?: boolean
   siteId: string
-  scope: 'page' | 'appearance'
+  scope: 'page' | 'appearance' | 'navigation'
   objectId: string
   title: string
   createdAt: string
@@ -212,8 +218,11 @@ export function canPublish(site: SiteRow, scope: PublishScope, pageId?: string) 
   const grant = site.permissions
   if (scope === 'first') return grant.first === true
   if (scope === 'appearance') return grant.publish
+  if (scope === 'navigation') return grant.configure && grant.publish
   return grant.singlePage && !!pageId && (!grant.publishIds || grant.publishIds.includes(pageId))
 }
+export const canRestoreNavigation = (site: SiteRow) =>
+  site.permissions.configure && site.permissions.history && site.permissions.restoreAppearance === true
 export const language = (locale: Locale) => locale === 'zh' ? '中文' : '英文'
 export { themeNames }
 export const starterNames: Record<Starter, string> = {

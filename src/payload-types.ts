@@ -225,6 +225,11 @@ export interface Site {
     | {
         targetKind?: ('page' | 'module' | 'site' | 'external' | 'anchor') | null;
         pageId?: number | null;
+        moduleKey?: string | null;
+        targetSiteId?: number | null;
+        linkId?: string | null;
+        anchorKey?: string | null;
+        hidden?: boolean | null;
         label: string;
         href: string;
         badge?: string | null;
@@ -232,6 +237,11 @@ export interface Site {
           | {
               targetKind?: ('page' | 'module' | 'site' | 'external' | 'anchor') | null;
               pageId?: number | null;
+              moduleKey?: string | null;
+              targetSiteId?: number | null;
+              linkId?: string | null;
+              anchorKey?: string | null;
+              hidden?: boolean | null;
               label: string;
               href: string;
               description?: string | null;
@@ -1509,6 +1519,11 @@ export interface SitesSelect<T extends boolean = true> {
     | {
         targetKind?: T;
         pageId?: T;
+        moduleKey?: T;
+        targetSiteId?: T;
+        linkId?: T;
+        anchorKey?: T;
+        hidden?: T;
         label?: T;
         href?: T;
         badge?: T;
@@ -1517,6 +1532,11 @@ export interface SitesSelect<T extends boolean = true> {
           | {
               targetKind?: T;
               pageId?: T;
+              moduleKey?: T;
+              targetSiteId?: T;
+              linkId?: T;
+              anchorKey?: T;
+              hidden?: T;
               label?: T;
               href?: T;
               description?: T;

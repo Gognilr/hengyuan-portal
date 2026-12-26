@@ -12,6 +12,11 @@ export function navigationTarget(): Field[] {
   return [
     select('targetKind', '目标类型', 'page', 'module', 'site', 'external', 'anchor'),
     { type: 'number', name: 'pageId', min: 1, label: '本站页面编号' },
+    { type: 'text', name: 'moduleKey', label: '已启用模块' },
+    { type: 'number', name: 'targetSiteId', min: 1, label: '获准互链站点' },
+    { type: 'text', name: 'linkId', label: '已核对链接' },
+    { type: 'text', name: 'anchorKey', label: '首页区段' },
+    { type: 'checkbox', name: 'hidden', label: '从菜单隐藏', defaultValue: false },
   ]
 }
 export const siteSettings: Field[] = [

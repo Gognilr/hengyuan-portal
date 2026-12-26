@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
 import { record as entry } from '../design/text'
 import { documentById, fail, fields, positive, record, requireGrant, save, type Language, type Obj } from './command-utils'
+import { destinationKeys, type NavigationRow } from './navigation-contract'
+import { reviewNavigation } from './navigation-tree'
 import { hasVisiblePublicationText } from './publication-language'
 import { appendEvent, getRevision } from './store'
 import type { Mutation } from './request'
@@ -79,7 +81,7 @@ export function projectSiteTranslation(
 
 /** Build the only possible expected all-locale snapshot and the Payload en
  * write from the trusted current snapshots. Request rows carry IDs and optional
- * English labels only, never a target, order, locale map, HTML or child data. */
+ * English text only, never a target, order, locale map or arbitrary child data. */
 export function planSiteEnglishChange(all: Obj, en: Obj, input: unknown) {
   const draft = fields(input,['name','shortName','navigation'])
   const expected = structuredClone(versionContent(all))
@@ -113,10 +115,13 @@ export function planSiteEnglishChange(all: Obj, en: Obj, input: unknown) {
       return left.map((prior,i) => {
         const saved = right[i]
         const at = path + '/' + i
-        const sent = fields(patch[i],child ? ['id','label'] : ['id','label','children'])
+        const extra = child ? 'description' : 'badge'
+        const sent = fields(patch[i],child ? ['id','label',extra] : ['id','label',extra,'children'])
         if (!navId(prior.id) || seen.has(prior.id) || sent.id !== prior.id || saved.id !== prior.id ||
-            prior.targetKind !== 'page' || saved.targetKind !== prior.targetKind ||
-            !navPage(prior.pageId) || saved.pageId !== prior.pageId ||
+            typeof prior.targetKind !== 'string' || !Object.hasOwn(destinationKeys,prior.targetKind) ||
+            saved.targetKind !== prior.targetKind || saved.hidden !== prior.hidden ||
+            prior[destinationKeys[prior.targetKind as NavigationRow['targetKind']]] == null ||
+            Object.values(destinationKeys).some(k => (prior[k] ?? null) !== (saved[k] ?? null)) ||
             typeof prior.href !== 'string' || saved.href !== prior.href ||
             (child && (prior.children != null || saved.children != null))) {
           fail('STALE',at,'导航目标或行身份变化，请重新载入后再补译')
@@ -126,9 +131,19 @@ export function planSiteEnglishChange(all: Obj, en: Obj, input: unknown) {
         if ((saved.label ?? null) !== (pair.en ?? null)) fail('STALE',at,'英文导航与版本不一致，请重新载入')
         const next = { ...saved }
         if (changeText(prior,'label',next,sent,24,at+'/label')) changed = true
+        if (Object.hasOwn(sent,extra)) {
+          const original = prior[extra] == null ? {} : fields(prior[extra],['zh','en'])
+          if ((original.en ?? null) !== (saved[extra] ?? null)) fail('STALE',at+'/'+extra,'英文说明已变更，请重新载入。')
+          const value = sent[extra] === '' ? null : copyText(sent[extra],child ? 240 : 24,at+'/'+extra)
+          if ((original.en ?? null) !== value) {
+            prior[extra] = {...original,en:value}
+            next[extra] = value
+            changed = true
+          }
+        }
         if (!child) {
           const children = rows(prior.children,saved.children,sent.children,at+'/children',true)
-          if (children.length) next.children = children
+          next.children = children
         }
         return next
       })
@@ -196,6 +211,9 @@ export async function saveSiteEnglishDraft(req: PayloadRequest, siteId: string, 
   if (entry(all.enabledModules)?.bilingual !== true) fail('INVALID_PLAN','/locale','本站未启用英文')
   const en = await documentById(req,'site',siteId,'en')
   const { changes,expected } = planSiteEnglishChange(all,en,body.changes)
+  const review = changes.navigation ? await reviewNavigation(req,all,expected.navigation,'draft',{}) : undefined
+  const problem = review?.issues.find(row => row.severity === 'error')
+  if (problem) fail('INVALID_PLAN',problem.path,problem.message)
   const before = structuredClone(await documentById(req,'site',siteId,'all',false))
   const next = await save(req,'site',siteId,base,changes,'en')
   if (next !== base + 1) fail('RETRY_LATER')
@@ -208,5 +226,5 @@ export async function saveSiteEnglishDraft(req: PayloadRequest, siteId: string, 
   }
   await appendEvent(req,{ actorId:req.user!.id,siteId,requestId,action:'save-site-en',objectKind:'site',
     objectId:siteId,fromRev:base,toRev:next,outcome:'success' })
-  return { siteId,result:{revision:next,issues:[]} }
+  return { siteId,result:{revision:next,issues:review?.issues ?? []} }
 }

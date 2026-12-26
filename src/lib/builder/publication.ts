@@ -1,9 +1,12 @@
 import type { PayloadRequest } from 'payload'
 import { encodeRouteSlug, pageRouteEnabled, validOrdinarySlug, validSlug } from '../site/routes'
 import { resolveDesign } from '../design/resolve'
+import { record as entry } from '../design/text'
 import { appendEvent, assertPagePathAvailable, BuilderStoreError, getRevision } from './store'
 import { needsTranslationReview } from './offline/assist-command'
-import { appearanceConflicts } from './operation-scope'
+import { planSiteRelease, publishSiteProjection } from './navigation-release'
+import { reviewNavigation } from './navigation-tree'
+import { publishPageRoute, reviewPageRoute } from './page-routes'
 import { brandIssues } from './brand-identity'
 import { filingOpeningIssues } from './filing'
 import { isDeepStrictEqual } from 'node:util'
@@ -18,7 +21,7 @@ import {
 } from './command-utils'
 
 type ObjectRef = { kind: Kind; id: string }
-type Scope = 'first' | 'appearance' | 'page'
+type Scope = 'first' | 'appearance' | 'navigation' | 'page'
 const ref = (o: ObjectRef) => o.kind + '/' + o.id
 
 export function sameRevisions(expected: Record<string, number>, supplied: unknown) {
@@ -40,7 +43,7 @@ function parseTargets(input: unknown) {
 
 export function publicationScope(body: Obj, siteId: string) {
   const { scope } = body
-  if (scope !== 'first' && scope !== 'appearance' && scope !== 'page') fail('FORMAT')
+  if (scope !== 'first' && scope !== 'appearance' && scope !== 'navigation' && scope !== 'page') fail('FORMAT')
   if (!Array.isArray(body.locales) || !body.locales.length || body.locales.length > 2) fail('FORMAT')
   const locales = body.locales.map(language)
   if (new Set(locales).size !== locales.length) fail('FORMAT')
@@ -51,7 +54,7 @@ export function publicationScope(body: Obj, siteId: string) {
   return { scope: scope as Scope, targets, locales }
 }
 
-function siteProblems(site: Obj, first: boolean, pageIds: Set<string>): Issue[] {
+function siteProblems(site: Obj, first: boolean): Issue[] {
   const issues: Issue[] = []
   function error(path: string, message: string) {
     issues.push({ path, code: 'INVALID_SITE', message, severity: 'error' })
@@ -65,19 +68,6 @@ function siteProblems(site: Obj, first: boolean, pageIds: Set<string>): Issue[] 
     if (site.listed !== false || site.directoryGroup != null) {
       error('/site/listed', '首发不包含目录变更，请先由超管撤回目录草稿')
     }
-    const nav = (items: unknown, path: string, child = false) => {
-      if (items == null) return
-      if (!Array.isArray(items)) return error(path, '导航格式无效')
-      for (const [index,input] of items.entries()) {
-        const item = record(input)
-        const itemPath = path + '/' + index
-        if (item.targetKind !== 'page' || !pageIds.has(String(item.pageId))) {
-          error(itemPath + '/pageId', '导航目标未核准')
-        }
-        if (!child) nav(item.children, itemPath + '/children', true)
-      }
-    }
-    nav(site.navigation, '/site/navigation')
   }
   return issues
 }
@@ -89,26 +79,21 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
   requireGrant(req, siteId, scope === 'page' ? 'page' : 'site', 'publish', targets[0].id)
   const first = scope === 'first'
   if (first) requireGrant(req, siteId, 'page', 'publish')
-  const site = await documentById(req, 'site', siteId, 'zh', scope !== 'page')
+  if (scope === 'navigation') requireGrant(req,siteId,'site','configure')
   const live = await documentById(req, 'site', siteId, 'zh', false)
+  const issues: Issue[] = []
+  const revisionSet: Record<string,number> = {}
   if (live.siteStatus === 'paused') fail('PUBLISH_BLOCKED','/site/siteStatus','站点已暂停，请恢复访问后再发布')
-  if (first ? site.siteStatus !== 'staging' || live._status === 'published' :
+  const source = first ? await documentById(req,'site',siteId) : live
+  if (first ? source.siteStatus !== 'staging' || live._status === 'published' :
       live.siteStatus !== 'active' || live._status !== 'published') {
     fail('STALE', '/scope', '站点状态变化，请重新核对发布范围')
   }
-  if (scope === 'appearance') {
-    const paths = appearanceConflicts(
-      await documentById(req, 'site', siteId, 'all'),
-      await documentById(req, 'site', siteId, 'all', false),
-    )
-    if (paths.length) throw new CommandError('STALE', paths.map(path => ({
-      path, code: 'STALE', message: '站点还含其他未发布字段，请先处理', severity: 'error',
-    })))
-  }
-
-  const issues: Issue[] = []
+  const independent = scope === 'appearance' || scope === 'navigation'
+    ? await planSiteRelease(req,siteId,scope,revisionSet,issues,compare) : undefined
+  const site = independent?.projection.published ?? source
   const obj: ObjectRef[] = []
-  if (scope !== 'page') {
+  if (scope === 'appearance' || first) {
     issues.push(...await brandIssues(req,site))
     const design = resolveDesign(site)
     if (design.kind === 'v1' && design.issues.some(i => i.code === 'low-contrast')) issues.push({
@@ -127,14 +112,16 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
     const allowed = new Set(obj.map(ref))
     if (targets.some(t => !allowed.has(ref(t)))) fail('NOT_FOUND')
     if (obj.length !== targets.length) fail('STALE', '/targets', '页面范围发生变化，请重新检查')
+    const draft = await documentById(req,'site',siteId,'all')
+    const menu = await reviewNavigation(req,draft,draft.navigation ?? [],'first',revisionSet)
+    issues.push(...menu.issues)
   } else obj.push(...targets)
 
-  // A page release promotes the complete locale record. During a language
-  // transition both the live language and the pending one need confirmation.
+  // During a language transition the live and pending languages both count.
   const openingEnglish = scope === 'page' && record(live.enabledModules).bilingual !== true &&
     record((await documentById(req,'site',siteId)).enabledModules).bilingual === true
-  const required: Language[] = record(site.enabledModules).bilingual === true || openingEnglish ? ['zh','en'] : ['zh']
-  const revisionSet: Record<string,number> = {}
+  const required: Language[] = record(site.enabledModules).bilingual === true ||
+    openingEnglish || independent?.bilingual ? ['zh','en'] : ['zh']
   const photos = new Map<string,ImageReview>()
   let pageIndex = 0
   for (const target of obj) {
@@ -142,6 +129,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
     if (target.kind === 'page') {
       const page = await documentById(req, 'page', target.id)
       if (String(page.site) !== siteId) fail('NOT_FOUND')
+      if (scope === 'page') issues.push(...await reviewPageRoute(req,siteId,target.id,revisionSet))
       const review = await reviewImages(req,siteId,target.id,required,revisionSet,first)
       if (review) photos.set(target.id,review)
       const path = '/pages/' + pageIndex++ + '/slug'
@@ -181,14 +169,21 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
   let visitorPath = '/sites/' + site.slug
   const candidates: { pageId:string; locale:Language; candidateId:string; revisionSet:Record<string,number>
     changes: ReturnType<typeof previewDifferences> }[] = []
+  if (independent) issues.push(...siteProblems(site,false))
   for (const locale of required) {
+    if (independent) {
+      if (locale === 'en' && record(live.enabledModules).bilingual !== true) continue
+      const identity = { name:entry(site.name)?.[locale], shortName:entry(site.shortName)?.[locale] }
+      issues.push(...siteLanguageIssues(identity,locale,false))
+      continue
+    }
     // documentById uses scoped(fallbackLocale:false). Missing English text is
     // not substituted from Chinese; the same review is repeated inside publish.
     const localized = await documentById(req, 'site', siteId, locale, scope !== 'page')
     const stagedEnglish = openingEnglish && locale === 'en'
     // An English page may be prepared before enabling public English. The
     // settings release separately requires the site's translated identity.
-    issues.push(...[...siteProblems(localized, first, pageIds), ...(stagedEnglish ? [] : siteLanguageIssues(localized, locale, first))]
+    issues.push(...[...siteProblems(localized, first), ...(stagedEnglish ? [] : siteLanguageIssues(localized, locale, false))]
       .map(i => ({ ...i, message: locale + ' · ' + i.message })))
     for (const [index, objectId] of [...pageIds].entries()) {
       const page = await documentById(req, 'page', objectId, locale)
@@ -234,8 +229,9 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
   }
   const imageCheck = await bindImageReview(req,site,scope,effective,revisionSet,photos)
   if (pageIds.size) revisionSet['render/' + signature('render',{scope,siteId,effective,revisionSet})] = 1
-  return { scope, site, obj, visitorPath, required:effective, photos, imageCheck, checked: {
+  return { scope, site, obj, visitorPath, required:effective, photos, imageCheck, projection:independent?.projection, checked: {
     canPublish: !issues.some(i => i.severity === 'error'), issues, revisionSet,
+    ...(independent && {affectedLocales:effective,...independent.summary}),
     ...(compare && pageIds.size && {candidates}),
     ...(photos.size && {imageImpacts:[...photos.values()].flatMap(item => item.impacts),affectedLocales:effective}),
   } }
@@ -243,9 +239,11 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
 
 export async function checkPublication(req: PayloadRequest, siteId: string, body: Obj) {
   fields(body, ['scope','targets','locales','candidateId'])
-  const {checked,imageCheck} = await review(req, siteId, body, true)
+  const {checked,imageCheck,scope} = await review(req, siteId, body, true)
   if (body.candidateId !== undefined && checked.canPublish &&
-      !checked.candidates?.some(row => row.candidateId === body.candidateId)) {
+      !(scope === 'navigation'
+        ? typeof body.candidateId === 'string' && checked.revisionSet['navigation/' + body.candidateId] === 1
+        : checked.candidates?.some(row => row.candidateId === body.candidateId))) {
     fail('STALE','/revisionSet','本次发布与刚才查看的版本不一致，请回到原页面重新核对。')
   }
   if (imageCheck && checked.canPublish) await rememberImages(req,siteId,imageCheck)
@@ -254,7 +252,7 @@ export async function checkPublication(req: PayloadRequest, siteId: string, body
 
 export async function publish(req: PayloadRequest, siteId: string, body: Obj, requestId: string) {
   fields(body, ['scope','targets','locales','requestId','revisionSet'])
-  const { obj, scope, site, visitorPath, required, checked, photos, imageCheck } = await review(req, siteId, body)
+  const { obj, scope, site, visitorPath, required, checked, photos, imageCheck, projection } = await review(req, siteId, body)
   if (!sameRevisions(checked.revisionSet, body.revisionSet)) fail('STALE', '/revisionSet', '版本已变化，请重新检查')
   if (!checked.canPublish) throw new CommandError('PUBLISH_BLOCKED', checked.issues)
   if (imageCheck) await requireImages(req,siteId,imageCheck)
@@ -265,9 +263,14 @@ export async function publish(req: PayloadRequest, siteId: string, body: Obj, re
   for (const t of [...obj.filter(o => o.kind === 'page'), ...obj.filter(o => o.kind === 'site')]) {
     const base = checked.revisionSet[ref(t)]
     const changes = t.kind === 'site' && scope === 'first' ? { siteStatus: 'active' } : {}
-    const next = await save(req, t.kind, t.id, base, changes, 'zh', true)
+    const before = scope === 'page' ? await documentById(req,'page',t.id,'zh',false) : undefined
+    if (before && String(before.site) !== siteId) fail('NOT_FOUND')
+    const oldSlug = before?._status === 'published' && typeof before.slug === 'string' ? before.slug : ''
+    const next = projection ? await publishSiteProjection(req,siteId,base,projection)
+      : await save(req, t.kind, t.id, base, changes, 'zh', true)
     if (next !== base + 1) fail('RETRY_LATER')
-    if (t.kind === 'site') {
+    const route = scope === 'page' ? await publishPageRoute(req,siteId,t.id,oldSlug) : undefined
+    if (t.kind === 'site' && !projection) {
       const actual = await documentById(req,'site',siteId,'zh',false)
       if (!isDeepStrictEqual(actual.brandIdentity ?? null,site.brandIdentity ?? null) ||
           !isDeepStrictEqual(actual.filing ?? null,site.filing ?? null)) fail('RETRY_LATER')
@@ -277,7 +280,7 @@ export async function publish(req: PayloadRequest, siteId: string, body: Obj, re
     revisions.set(ref(t), next)
     eventId = await appendEvent(req, { actorId: req.user!.id, siteId, requestId, action: 'publish',
       objectKind: t.kind, objectId: t.id, fromRev: base, toRev: next, outcome: 'success',
-      details: JSON.stringify({ scope, locales: required, ...(photo && {imageCheck,
+      details: JSON.stringify({ scope, locales: required, ...(route && {route}), ...(photo && {imageCheck,
         positions:photo.impacts.map(({blockKey,slot,scope,device,revision}) => ({blockKey,slot,scope,device,revision}))}) }) })
   }
   const objects = obj.map(target => ({ ...target, state: 'published', revision: revisions.get(ref(target))! }))

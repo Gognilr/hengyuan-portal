@@ -18,6 +18,7 @@ type Props = BuilderAccess & {
   initialLocale: Locale
   focusPath?: string
   onBack: () => void
+  onNavigation?: () => void
 }
 type Attempt = { key: string; command: BuilderRequest }
 type Modal = 'save' | 'leave' | 'merge' | 'reload'
@@ -212,7 +213,7 @@ function LanguageEditor(props: Props) {
       </div>
       <div className={s.row}><LockKeyhole size={16} aria-hidden="true" />
         <small>{editing ? '请手工填写英文。未填项会保留为空，缺少必填译文时不能首次发布。' :
-          '中文仅供核对。切到英文填写，不会覆盖或丢失本页的英文输入。'} 菜单顺序、层级和目标已锁定。</small>
+          '中文仅供核对。切到英文填写，不会覆盖或丢失本页的英文输入。'} 菜单顺序、层级和目标在「页面与导航」中维护。</small>
       </div>
       {!unpublished && <Notice>此处只保存草稿。单页和外观发布均不包含站点名称或导航文字。</Notice>}
       {notice && <Notice tone={notice.success ? 'success' : 'danger'}>{notice.text}</Notice>}
@@ -242,7 +243,9 @@ function LanguageEditor(props: Props) {
       </section>
       <section className={s.panel}>
         <h2>导航文字</h2>
-        {!base.navigation ? <Notice tone="warning">未能逐项核对两种语言的菜单结构。导航未载入，保存仅涉及上方的站名与简称。</Notice> :
+        {props.onNavigation && <button type="button" disabled={busy || dirty || !!pending || !!receipt}
+          onClick={props.onNavigation}>页面与导航</button>}
+        {!base.navigation ? <Notice>此处只保存站名与简称。请在「页面与导航」中核对完整菜单、双语标签和去向。</Notice> :
           !base.navigation.length ? <p>此站尚未设置导航入口。</p> : base.rows.slice(2).map(field)}
       </section>
       {editing && <div className={s.split}><small>只保存英文文字，不改变公开页面或中文内容。</small>{submit(true)}</div>}

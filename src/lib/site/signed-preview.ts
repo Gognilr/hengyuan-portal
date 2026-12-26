@@ -8,6 +8,7 @@ import { currentAccount } from '../../access/current'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { previewBinding, previewCookie, readPreviewGrant, type PreviewTarget } from '../../access/preview'
 import { scoped } from '../builder/command-utils'
+import { navigationPreviewCandidate } from '../builder/navigation-preview'
 import { pageCandidate, type PageCandidate } from '../builder/page-preview'
 import { siteImageCandidate, siteImageSelect } from '../builder/media-picker'
 import { withPreviewRead } from '../builder/store'
@@ -29,14 +30,18 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
     const grant = readPreviewGrant(payload.secret,actor,token)
     if (!grant || (target && (grant.site !== target.site || grant.page !== target.page || grant.lang !== target.lang))) return null
     if (!grant.candidateId) return target ? { legacy:true } as const : null
-    if (grant.view === 'studio' && (await cookies()).get(previewCookie)?.value !== previewBinding(token)) return null
+    if ((grant.view === 'studio' || grant.view === 'navigation') && (await cookies()).get(previewCookie)?.value !== previewBinding(token)) return null
     if (grant.lang !== 'zh' && grant.lang !== 'en') return null
     const locale = grant.lang
     const result = await withPreviewRead(req,async tx => {
       const current = await currentAccount(tx)
       if (!current || !readPreviewGrant(payload.secret,current,token)) return null
       tx.user = current
-      const candidate = await pageCandidate(tx,String(grant.s),String(grant.p),locale)
+      const candidate = grant.view === 'navigation'
+        ? await navigationPreviewCandidate(tx,String(grant.s),String(grant.p),locale)
+        : await pageCandidate(tx,String(grant.s),String(grant.p),locale)
+      if (grant.view === 'navigation' && (!target || !grant.renderId ||
+          !('renderId' in candidate) || grant.renderId !== candidate.renderId)) return null
       if (candidate.candidateId !== grant.candidateId || candidate.target.site !== grant.site ||
           candidate.target.page !== grant.page) return null
       const value = await read(tx,candidate)

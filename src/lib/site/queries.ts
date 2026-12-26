@@ -12,7 +12,8 @@ import { record, records, words } from '../design/text'
 import { getSiteBySlug, getSitePage } from '../portal-data'
 import { relId } from '../trust/records'
 import { canReadPage, expandModules } from './context'
-import { dedicated, encodeRouteSlug, pageRouteEnabled, readablePageSlug, routeEnabled, validSlug } from './routes'
+import { visitorMenu } from './public-navigation'
+import { encodeRouteSlug, pageRouteEnabled, readablePageSlug, routeEnabled, validSlug } from './routes'
 import { publicModulePath } from './module-path'
 import { liveSite } from '../../access/publicSite'
 import { privateMediaDir } from '../../access/mediaStorage'
@@ -125,11 +126,20 @@ export async function getPublicSiteShell(slug: string, lang: Locale, path: strin
   return (await readPortalProjection(slug, path.slice(1), lang, true, strictModule))?.props.site ?? null
 }
 
+// The navigation preview overlays only a server-resolved menu on the public
+// home route. Neither the draft homepage nor its draft files are read here.
+type MenuPreview = { siteId:number; updatedAt:string; navigation:Record<string,unknown>[] }
+export async function projectNavigationPreview(slug:string,lang:Locale,overlay:MenuPreview) {
+  return readPortalProjection(slug,'home',lang,false,false,undefined,overlay)
+}
+
 async function readPortalProjection(slug: string, path: string, lang: Locale, moduleList: boolean,
-  strictModule = false, preview?:PreviewInput): Promise<(Projection & { pageId:number|null;publicVersion?:string }) | null> {
+  strictModule = false, preview?:PreviewInput, overlay?:MenuPreview): Promise<(Projection & { pageId:number|null;publicVersion?:string }) | null> {
   if (!validSlug(slug)) return null
   const loaded:ProjectedSite | null = preview ? preview.site : await getSiteBySlug(slug,lang,undefined,path)
   if (loaded?.designVersion !== 'v1' || loaded.slug !== slug || resolveDesign(loaded).kind !== 'v1' || !routeEnabled(loaded,path)) return null
+  if (overlay && (loaded.id !== overlay.siteId || loaded.updatedAt !== overlay.updatedAt ||
+      loaded.siteStatus !== 'active' || loaded._status !== 'published')) return null
   const site = loaded
   const page:Omit<Page,'id'|'updatedAt'|'createdAt'> & {id:number|null;updatedAt?:string} = moduleList
     ? { id: null, site: site.id, slug:path, title:'', pageRole:'standard', layout:[] }
@@ -193,7 +203,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     designVersion: 'v1', theme: site.theme, themeVersion: site.themeVersion, shell: site.shell,
     colorMode: site.colorMode, brandPrimary: site.brandPrimary, brandAccent: site.brandAccent,
     name: words(brand.name), shortName: words(brand.shortName), enabledModules,
-    searchScope: !preview && enabledModules.search === true ? slug : undefined,
+    searchScope: !overlay && !preview && enabledModules.search === true ? slug : undefined,
     identity:site.identity, registration:site.registration, filingPending:site.filingPending,
     channels:await publicChannels(payload,site,lang,moduleList || !hasVisiblePublicationText(page.title) ? undefined : page,!!preview,
       req ? {req,revisions:channels,media} : undefined),
@@ -212,13 +222,13 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     const id = num(value)
     if (Number.isSafeInteger(id) && id > 0) set.add(id)
   }
-  const navigation = records(brand.navigation)
+  const navigation = records(overlay?.navigation ?? brand.navigation).filter(row => row.hidden !== true)
   const contactPages = new Set<number>()
   for (const item of navigation) {
     if (!words(item.label)) continue
     if (item.targetKind === 'page') collect(references,item.pageId)
     for (const child of records(item.children)) {
-      if (child.targetKind === 'page' && words(child.label)) collect(references,child.pageId)
+      if (child.hidden !== true && child.targetKind === 'page' && words(child.label)) collect(references,child.pageId)
     }
   }
   const listLimits:Record<string,number> = Object.create(null)
@@ -373,24 +383,12 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     if (req) return { label:label || target?.title || (lang === 'en' ? 'Linked page' : '目标页面'),
       href:'',disabledReason }
   }
-  function link(item: Row): PortalMenu[] {
-    const label = words(item.label)
-    if (!label) return []
-    if (item.targetKind === 'page') {
-      const id = num(item.pageId)
-      const target = action(id,label)
-      return target ? [{...target,current:id===page.id,...(contactPages.has(id) && { contact:true })}] : []
-    }
-    if (item.targetKind === 'module') {
-      const name = words(item.href).replace(/^\//,'')
-      if (Object.hasOwn(dedicated,name) && routeEnabled(site,name)) {
-        if (req && (!visitor || !routeEnabled(visitor,name))) return [{label,href:'',disabledReason}]
-        return [{label,href:href('/'+name),current:moduleList && name===path}]
-      }
-    }
-    return []
-  }
-  const menu = navigation.flatMap(n => link(n).map(row=>({...row,children:records(n.children).flatMap(link)})))
+  const menu = await visitorMenu({payload,site:{...site},slug,lang,path,pageId:page.id,req,
+    visitor:visitor ? {...visitor} : null,navigation,contacts:contactPages,disabledReason,action,preview:!!overlay})
+  const parent = page.isHome ? undefined : menu.find(item => !item.current && !item.disabledReason &&
+    !item.approvedExternal && item.href !== href('') && item.children.some(child => child.current))
+  const breadcrumbs = parent ? [{label:lang === 'en' ? 'Home' : '首页',href:href('')},
+    {label:parent.label,href:parent.href},{label:words(page.title),href:href(currentPath),current:true}] : undefined
   // The directory uses the same published target projection as the header,
   // including localized labels, renamed paths and disabled-module filtering.
   const chrome = { ...shell,navigation:menu,footerLinks:menu,
@@ -404,7 +402,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const bindings: Record<string,BlockBinding> = Object.create(null)
   const layout = plan.blocks.map(b => {
     const f = b.fields
-    const out: BlockBinding = {}
+    const out: BlockBinding = page.isHome && validSlug(b.key) ? {anchor:'section-'+b.key} : {}
     for (const selected of selections.get(b.key) ?? []) {
       const image = placedImage(selected,views,used)
       if (selected.location) {
@@ -440,11 +438,11 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   }
   const alternateLanguage = lang === 'zh' ? 'en' : 'zh'
   let alternate: PortalMenu | undefined
-  if (req && enabledModules.bilingual) {
+  if ((req || overlay) && enabledModules.bilingual) {
     alternate = {label:lang === 'zh' ? 'English' : '中文',href:'',
       disabledReason:lang === 'en' ? 'Switch languages in the studio to open a new preview.' : '请在工作室切换语言并重新获取预览。'}
   }
-  if (!preview && enabledModules.bilingual) {
+  if (!preview && !overlay && enabledModules.bilingual) {
     const translated = moduleList ? null : await getSitePage(site.id,path,alternateLanguage,undefined,slug,true)
     const ready = (!strictModule && alternateLanguage === 'zh') || await publishedBrand(alternateLanguage)
     if (ready && (moduleList || (translated?.id === page.id && hasVisiblePublicationText(translated.title)))) {
@@ -452,11 +450,11 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         href:root+currentPath+(lang==='zh'?'?lang=en':'')}
     }
   }
-  const finder = req && plan.finder
+  const finder = (req || overlay) && plan.finder
     ? { action:'',label:lang === 'en' ? 'Product or grade' : '产品名称或牌号',
         disabledReason:!visitor?.enabledModules?.products ? disabledReason :
           lang === 'en' ? 'Search is unavailable in read-only preview.' : '只读预览不可提交查询。' } : undefined
   return result({lang,site:{...chrome,alternate},
-    page:{title:words(page.title),pageRole:page.pageRole,leadMode:page.leadMode??'auto',layout,
+    page:{title:words(page.title),breadcrumbs,pageRole:page.pageRole,leadMode:page.leadMode??'auto',layout,
       ...(finder && {finder}),description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings})
 }

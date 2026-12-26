@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react'
 import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
-import { blockRegistry, type BlockType } from '../../../lib/design/registry'
+import { blockRegistry, editableVariant, registeredType, type EditableType as Core } from '../../../lib/design/registry'
 import { motionOptions, resolveMotion } from '../../../lib/motion/options'
 import type { BuilderTransport, EditableBlock, Locale, Motion, PageSummary, Session, SiteContext } from './contracts'
 import { requestKey } from './transport'
@@ -11,13 +11,11 @@ import { ImageControls, type ImageControlsProps } from './ImageControls'
 import { hasPlacement, placementsOf } from '../../../lib/builder/image-slots'
 import s from './studio.module.css'
 
-const editableTypes = ['intro', 'richText', 'contentList', 'mediaFigure', 'contactInfo'] as const
-type Core = typeof editableTypes[number]
 export function supported(block: EditableBlock) {
-  return block.version === 1 && editableTypes.some(t => t === block.blockType)
+  return block.version === 1 && editableVariant(block.blockType,block.variant)
 }
 export function blockName(block: EditableBlock) {
-  return Object.hasOwn(blockRegistry, block.blockType) ? blockRegistry[block.blockType as BlockType].label : '历史区块'
+  return registeredType(block.blockType) ? blockRegistry[block.blockType].label : '历史区块'
 }
 export const blockTitle = (block: EditableBlock) => block.title || block.alt || blockName(block)
 export function cloneBlock(block: EditableBlock): EditableBlock {
@@ -26,49 +24,9 @@ export function cloneBlock(block: EditableBlock): EditableBlock {
   if (block.items) copy.items = block.items.map(({ label, pageId }) => ({ label, pageId }))
   return copy
 }
-function initialBlock(type: Core): EditableBlock {
-  const shared: EditableBlock = {
-    blockType: type, blockKey: 'b-' + requestKey(), version: 1,
-    variant: blockRegistry[type].variants[0], hidden: false,
-    motion: { key: 'off', version: 1 },
-  }
-  switch (type) {
-    case 'intro': return { ...shared, title: '' }
-    case 'richText': return { ...shared, body: '' }
-    case 'contentList': return { ...shared, title: '', source: 'pages', limit: 3 }
-    case 'mediaFigure': return { ...shared, alt: '' }
-    case 'contactInfo': return { ...shared, title: '', body: '' }
-  }
-}
-const variants: Record<string, string> = {
+export const variants: Record<string, string> = {
   text: '纯文字', split: '分栏', locations: '双城首屏', reading: '阅读', wide: '横图', portrait: '竖图',
   rows: '列表', gallery: '图廊', inline: '行内', columns: '多列',
-}
-const hints: Record<Core, string> = {
-  intro: '标题、说明和一个站内入口', richText: '正文段落，可选小标题',
-  contentList: '本站页面、产品、新闻、招采或手工索引',
-  mediaFigure: '本站已公开的编辑图片、替代文字和题注', contactInfo: '已核对的联系方式',
-}
-export function BlockPicker({ insert, allowImage, selected, close }: {
-  insert: (block: EditableBlock, before: boolean) => void
-  allowImage: boolean; selected: boolean; close: () => void
-}) {
-  const [before, setBefore] = useState(false)
-  return <Dialog title="添加区块" close={close}>
-    {selected && <fieldset><legend>插入位置</legend><div className={s.row}>
-      <button type="button" aria-pressed={before} onClick={() => setBefore(true)}>选中区块前</button>
-      <button type="button" aria-pressed={!before} onClick={() => setBefore(false)}>选中区块后</button>
-    </div></fieldset>}
-    <div className={s.choices}>
-      {editableTypes.map(key => <button type="button" key={key} className={s.choice}
-        disabled={key === 'mediaFigure' && !allowImage} onClick={() => insert(initialBlock(key), before)}>
-        <span aria-hidden="true" className={s.glyph} data-kind={key}><i /><i /><i /></span>
-        <strong>{blockRegistry[key].label}</strong><span>{hints[key]}</span>
-        <small>{key === 'mediaFigure' && !allowImage ? '选图入口未启用，可选文字引言。' : blockRegistry[key].empty}</small>
-      </button>)}
-    </div>
-    <small>已有专业区块保留原稿，这里不自动转换。</small>
-  </Dialog>
 }
 
 type InspectorProps = ImageControlsProps & {
@@ -86,6 +44,7 @@ type InspectorProps = ImageControlsProps & {
   patch: (patch: Partial<EditableBlock>, group?: string) => void
   move: (offset: number) => void
   copy: () => void
+  replace: () => void
   remove: () => void
   renderMotion?: (value: NonNullable<ReturnType<typeof resolveMotion>['motion']>) => React.ReactNode
 }
@@ -108,6 +67,7 @@ export function BlockInspector(props: InspectorProps) {
       <button type="button" className={s.icon} title="上移" aria-label="上移" disabled={!index} onClick={() => move(-1)}><ArrowUp size={18} /></button>
       <button type="button" className={s.icon} title="下移" aria-label="下移" disabled={index === count - 1} onClick={() => move(1)}><ArrowDown size={18} /></button>
       <button type="button" className={s.icon} title="复制" aria-label="复制区块" disabled={count >= 24} onClick={copy}><Copy size={18} /></button>
+      <button type="button" onClick={props.replace}>替换</button>
       <button type="button" className={s.icon} aria-label={block.hidden ? '显示区块' : '隐藏区块'} title={block.hidden ? '显示' : '隐藏'}
         onClick={() => patch({ hidden: !block.hidden })}>{block.hidden ? <EyeOff size={18} /> : <Eye size={18} />}</button>
       <button type="button" className={s.icon} title="移除" aria-label="移除区块" onClick={() => setConfirmRemove(true)}><Trash2 size={18} /></button>

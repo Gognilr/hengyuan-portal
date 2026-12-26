@@ -1,7 +1,7 @@
 import type { PayloadRequest } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
 import { randomBytes } from 'node:crypto'
-import { planLayout } from '../design/registry'
+import { editableVariant, planLayout } from '../design/registry'
 import { resolveDesign } from '../design/resolve'
 import { moduleKeys } from '../site/context'
 import { pageRouteEnabled, readablePageSlug, reservedRoots, specialPage, validOrdinarySlug, validSlug } from '../site/routes'
@@ -94,7 +94,7 @@ function normalizeLayout(input: unknown, old: Obj[], restore: boolean, reinserts
   return rows(input, 24).map(b => {
     const type = b.blockType
     if (typeof type !== 'string' || !Object.hasOwn(byType, type) || !validSlug(b.blockKey) ||
-        keys.has(b.blockKey) || b.version !== 1) fail('FORMAT')
+        keys.has(b.blockKey) || b.version !== 1 || !editableVariant(type,b.variant)) fail('FORMAT')
     keys.add(b.blockKey)
     const allowed = [...shared,...byType[type]]
     const row = restore ? Object.fromEntries(Object.entries(b).filter(([k]) => allowed.includes(k))) : { ...fields(b, [...allowed,'reinsert']) }
@@ -231,7 +231,8 @@ export async function pageDraft(
   const photos = await checkReferences(req, String(site.id), merged, false, site, 'draft',locale)
   const issues = [...pageIssues(merged, site,locale),...photos]
   if ('layout' in changes || 'leadMode' in changes) {
-    const conflict = issues.find(issue => issue.code === 'LEAD_CONFLICT' ||
+    const conflict = issues.find(issue => issue.code === 'LEAD_CONFLICT' || issue.code === 'BAD_PLACEMENT' ||
+      issue.code === 'MODULE_OFF' && issue.path !== '/slug' ||
       issue.severity === 'error' && /^\/layout\/\d+\/title$/.test(issue.path))
     if (conflict) fail('INVALID_PLAN', conflict.path, conflict.message)
   }

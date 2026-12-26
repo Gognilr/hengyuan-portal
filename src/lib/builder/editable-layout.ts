@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { can } from '../../access/policy'
 import { validSlug } from '../site/routes'
+import { editableVariant, type EditableType } from '../design/registry'
 import { paragraphs } from './compile'
-import { validImageBlock } from './image-slots'
+import { editableLocations, validImageBlock } from './image-slots'
 import { fail, record, type Obj } from './command-utils'
 
 export function canArrange(user: unknown, siteId: string, pageId: string) {
@@ -32,7 +33,7 @@ export const byType: Record<string, string[]> = {
   richText: ['title','body'],
   contactInfo: ['title','body'],
   contentList: ['title','limit','source','items'],
-}
+} satisfies Record<EditableType, string[]>
 
 // Check structure independently of content, also for callers bypassing the UI.
 function structure(rows: Obj[]) {
@@ -82,16 +83,14 @@ export function editableLayout(input: unknown) {
     const next = simpleFields(scalar, keys)
     if (!next ||
         !validSlug(next.blockKey) || seen.has(next.blockKey) || next.version !== 1 ||
-        typeof next.variant !== 'string' || typeof next.hidden !== 'boolean') return
+        !editableVariant(next.blockType, next.variant) || typeof next.hidden !== 'boolean') return
     seen.add(next.blockKey)
     if (imageSlots != null) {
       if (!keys.has('imageSlots') || !validImageBlock(row)) return
       next.imageSlots = imageSlots
     }
-    if (locations != null) {
-      if (!keys.has('locations') || !Array.isArray(locations) || locations.length !== 2) return
-      next.locations = locations
-    }
+    if (!editableLocations(row)) return
+    if (locations != null) next.locations = locations
     if (body != null) {
       if (!keys.has('body') || (row.blockType !== 'richText' && typeof body !== 'string')) return
       next.body = editableText(body)

@@ -29,6 +29,7 @@ import { ReleaseDeskPanel, type ReleaseSection } from './ReleaseDesk'
 import { scopeLabels, validReleaseDesk } from './release-view'
 import type { ReleaseDesk, ReleaseField } from '../../../lib/builder/publication-contract'
 import { SiteSettings } from './SiteSettings'
+import { ThemeTrial } from './ThemeTrial'
 import { SiteManagement } from './SiteManagement'
 import { ChannelManagement } from './ChannelManagement'
 import { FootageManagement } from './FootageManagement'
@@ -66,6 +67,7 @@ type Route =
   | { kind: 'assist'; blockKey?: string }
   | { kind: 'appearance' | 'navigation' | 'translation' | 'settings'; focusPath?: string }
   | { kind: 'navigationPreview' }
+  | { kind: 'trial'; blockKey?: string }
   | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string }
   | { kind: 'images' }
   | { kind: 'footage' | 'documents' | 'qualifications' | 'profiles' | 'units' | 'sharing' | 'delivery' | 'supply' }
@@ -297,6 +299,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         (route.kind === 'edit' && first(candidates.filter(p => p.permissions?.edit))) || first(candidates)
       if ((route.kind === 'edit' && route.newPage && (!grant.createPage || locale !== 'zh' || site.state === 'paused')) ||
           (route.kind === 'preview' && (!grant.preview || !current)) ||
+          (route.kind === 'trial' && (!grant.preview || !grant.edit || !current?.permissions?.previewLocales.includes(locale))) ||
           (route.kind === 'images' && !grant.edit && !grant.upload) ||
           ((route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications' ||
             route.kind === 'profiles' || route.kind === 'units' || route.kind === 'sharing' ||
@@ -571,9 +574,12 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       else if (to.kind === 'publish') enter({ kind: 'publish', scope: to.scope,candidateId:to.candidateId }, to.id, locale)
       else if (to.kind === 'navigation') enter({ kind: siteField(to.focusPath) ? 'translation' : 'navigation',
         focusPath:to.focusPath }, current?.id, to.locale ?? locale)
-      else if (to.kind === 'appearance') enter({ kind: 'appearance' })
+      else if (to.kind === 'appearance') enter({ kind:'appearance', focusPath:'/site/theme' },current?.id,locale)
+      else if (to.kind === 'trial') enter({ kind:'trial', blockKey:to.blockKey }, current?.id, locale)
       else if (to.kind === 'settings') enter({ kind: 'settings' })
     }
+    if (route.kind === 'trial' && current) return <ThemeTrial {...access} site={site} pages={pages}
+      initialLocale={locale} onBack={() => edit(current.id,locale,route.blockKey ? '/blocks/' + route.blockKey + '/title' : undefined)} />
     if (route.kind === 'assist' && assistEnabled && snapshot && current) {
       const resume = () => edit(current.id, locale, route.blockKey && locale === 'zh'
         ? '/blocks/' + route.blockKey + '/variant' : '/title')
@@ -732,7 +738,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       rememberPosition={screen.writer?.remember} resumeNotice={screen.resumeNotice} expected={route.expected}
       readLatest={readSnapshot(access.request)} onNavigate={navigate} focusPath={route.focusPath} imagePickerEnabled
       appearanceEnabled={!!book.appearance} navigationEnabled={site.permissions.configure} assistEnabled={assistEnabled}
-      renderBlock={input => <BlockPreview {...input} />}
+      appearance={book.appearance}
       renderMotion={motion => <MotionStage motion={motion} lang={locale} />} />
     return null
   }

@@ -2,28 +2,31 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, Eye, GripVertical, PanelLeft, Plus, Redo2, Save, SlidersHorizontal, Undo2 } from 'lucide-react'
-import { canCheckRelease, language, type BlockRenderer, type BuilderAccess, type EditableBlock, type MediaChoice,
+import { canCheckRelease, language, type BuilderAccess, type EditableBlock, type MediaChoice,
   type Locale, type PageFields, type PageSnapshot, type PageSummary, type ReadPage,
   type SiteContext } from './contracts'
-import { BlockInspector, BlockPicker, blockName, blockTitle, cloneBlock, supported } from './BlockInspector'
+import { BlockInspector, blockName, blockTitle, cloneBlock, supported } from './BlockInspector'
+import { BlockPicker, place, type Position } from './BlockPicker'
+import { LiveCanvas, type CanvasData } from './LiveCanvas'
+import type { Appearance } from './SiteSettings'
 import { OrdinaryPageDialog, type OrdinaryAction } from './OrdinaryPageDialog'
 import { PageFeatureFields } from './PageFeatureFields'
 import { featureKinds, isFeatureKind } from '../../../lib/builder/feature-contract'
-import { planLayout } from '../../../lib/design/registry'
+import { blockRegistry, planLayout } from '../../../lib/design/registry'
 import { DraftQueue } from './draft-queue'
 import { DraftPreview, usePagePreview, type PreviewProps } from './DraftPreview'
 import { CanvasFrame, type CanvasPosition } from './CanvasFrame'
-import { ImageLibrary } from './ImageLibrary'
 import { chosenImage, type ImageControlsProps } from './ImageControls'
 import { addressKey, placementsOf, slotsOf } from '../../../lib/builder/image-slots'
 import { differences, type Selection } from './merge'
 import { numericId, requestKey } from './transport'
 import { encodeRouteSlug, readableAliasSlug, validOrdinarySlug } from '../../../lib/site/routes'
-import { DeviceSize, Dialog, IssueList, NoAccess, Notice, useLeaveWarning, Viewport } from './ui'
+import { DeviceSize, Dialog, IssueList, NoAccess, Notice, useLeaveWarning } from './ui'
 import s from './studio.module.css'
 
 export type Destination =
   | { kind: 'dashboard' | 'appearance' | 'settings' }
+  | { kind:'trial'; blockKey?:string }
   | { kind: 'navigation'; locale?: Locale; focusPath?: string }
   | { kind: 'page'; id: string; locale: Locale; focusPath?: string }
   | { kind: 'publish'; scope: 'page' | 'first' | 'appearance' | 'navigation'; id: string; candidateId?:string }
@@ -36,7 +39,7 @@ export type StudioProps = BuilderAccess & {
   imagePickerEnabled?: boolean
   readLatest: ReadPage
   onNavigate: (next: Destination) => void
-  renderBlock: BlockRenderer
+  appearance?: Appearance
   renderMotion?: React.ComponentProps<typeof BlockInspector>['renderMotion']
   startNewPage?: boolean
   navigationEnabled?: boolean
@@ -94,18 +97,18 @@ export function PageStudio(props: StudioProps) {
 }
 
 function Editor(props: StudioProps) {
-  const { page, site, session, pages, request, onNavigate, renderBlock } = props
+  const { page, site, session, pages, request, onNavigate } = props
   const details = pages.find(p => p.id === page.id)!
   const [queue] = useState(() => new DraftQueue(page, props, props.readLatest, requestKey))
   const state = useSyncExternalStore(queue.subscribe, queue.current, queue.current)
   const { fields, selection, base, phase } = state
-  const [viewport, setViewport] = useState(1280)
+  const [viewport, setViewport] = useState(1440)
+  const manualWidth = useRef(false)
   const [actual, setActual] = useState(false)
   const [outlines, setOutlines] = useState(true)
   const [drawer, setDrawer] = useState<'tree' | 'properties'>()
   const [narrow, setNarrow] = useState(false)
-  const [picker, setPicker] = useState(false)
-  const [newImage, setNewImage] = useState<{ block: EditableBlock; before: boolean }>()
+  const [picker, setPicker] = useState<Position>()
   const [imageFocus,setImageFocus] = useState<ImageControlsProps['imageFocus']>()
   const [selectedImages,setSelectedImages] = useState<MediaChoice[]>([])
   const basis = JSON.stringify([base.revision,base.imageBasis])
@@ -150,6 +153,8 @@ function Editor(props: StudioProps) {
     slug: fields.slug, revision: base.revision, draft: details.draft || base.revision > details.revision,
     untranslated: !fields.title.trim() })
   const live = visible.get(page.id)!
+  const canvasData: CanvasData = { site, fields, pages:[...visible.values()], role:live.role,
+    appearance:props.appearance, images, locale:page.locale }
   const canPreview = site.permissions.preview && details.permissions?.previewLocales.includes(page.locale) === true
   const showSaved = canPreview && phase === 'clean' && !preview
   function forVersion(candidate: PreviewProps['expected'], revision: number) {
@@ -177,12 +182,15 @@ function Editor(props: StudioProps) {
     }, 450)
     return () => { current = false; clearTimeout(timer) }
   }, [props.rememberPosition, editable, phase, base.revision, selection])
-  useEffect(() => { if (locked) { setPicker(false); setNewImage(undefined) } }, [locked])
+  useEffect(() => { if (locked || !canArrange) setPicker(undefined) }, [locked,canArrange])
   useLayoutEffect(() => {
     const el = root.current
     if (!el) return
     function resize() {
-      const compact = el!.clientWidth <= 1100
+      const available = el!.clientWidth
+      const compact = available <= 1100
+      if (!manualWidth.current && available) setViewport(available <= 680 ?
+        Math.max(320, Math.min(390, window.innerWidth)) : compact ? 768 : 1440)
       setNarrow(compact)
       if (!compact) setDrawer(undefined)
     }
@@ -218,10 +226,14 @@ function Editor(props: StudioProps) {
     if (props.focusPath) locate(props.focusPath)
     // The host remounts on a new deep link, page, language or account.
   }, [props.focusPath])
+  useLayoutEffect(() => {
+    const active = root.current?.querySelector<HTMLElement>('[data-studio-tree] [aria-pressed=true]')
+    active?.scrollIntoView({ block:'nearest', inline:'nearest' })
+  }, [selection,current,drawer])
   function select(key?: string, inspect = false) {
     queue.select(key)
     if (narrow) setDrawer(inspect ? 'properties' : undefined)
-    if (inspect) setFocus('title')
+    if (inspect) setFocus(fields.layout.find(row => row.blockKey === key)?.blockType === 'mediaFigure' ? 'alt' : 'title')
   }
   function locate(path: string) {
     // Published issue paths use array positions. Editor links use the durable
@@ -290,15 +302,17 @@ function Editor(props: StudioProps) {
     if (next.layout !== fields.layout || next.leadMode !== fields.leadMode) {
       const plan = planLayout({ layout: next.layout, pageRole: live.role, leadMode: next.leadMode, locale:page.locale,
         enabledModules: Object.fromEntries(site.modules.map(name => [name, true])) })
-      const conflict = plan.issues.find(issue => issue.code === 'LEAD_CONFLICT')
+      const conflict = plan.issues.find(issue => issue.code === 'LEAD_CONFLICT' || issue.code === 'BAD_PLACEMENT' ||
+        issue.code === 'MODULE_OFF')
       if (conflict) {
         setPlacement(conflict.message)
-        setPicker(false)
-        const block = next.layout[Number(conflict.path.split('/')[2])]
+        setPicker(undefined)
+        const source = next.layout[Number(conflict.path.split('/')[2])]
+        const block = source && !fields.layout.some(row => row.blockKey === source.blockKey) ? selected : source
         if (block && fields.layout.some(b => b.blockKey === block.blockKey)) {
           queue.select(block.blockKey)
           if (narrow) setDrawer('properties')
-          setFocus('variant')
+          setFocus(conflict.code === 'MODULE_OFF' ? 'source' : 'variant')
         } else locate('/leadMode')
         return false
       }
@@ -342,26 +356,28 @@ function Editor(props: StudioProps) {
     if (!edit({ ...fields, layout }, key)) return
     setAnnounce(blockTitle(moved) + ' 移至第 ' + (to + 1) + ' 位。')
   }
-  function insert(block: EditableBlock, before = false) {
-    if (!canArrange || fields.layout.length >= 24 || locked || fields.layout.some(b => b.blockKey === block.blockKey)) return
-    const layout = [...fields.layout]
-    layout.splice(current < 0 ? layout.length : current + (before ? 0 : 1), 0, block)
+  function insert(block: EditableBlock, position: Position = 'after', media?: MediaChoice) {
+    const latest = queue.current()
+    if (!canArrange || locked || !queue.editable() || latest.fields !== fields || latest.base !== base ||
+        latest.selection !== selection || !supported(block) || media && media.owner.siteId !== site.id) return
+    if (position === 'replace') {
+      if (!selected || block.blockKey !== selected.blockKey || block.blockType !== selected.blockType || block.id !== selected.id) return
+    } else if (fields.layout.length >= 24 || fields.layout.some(b => b.blockKey === block.blockKey)) return
+    const layout = place(fields.layout,current,block,position)
     if (!edit({ ...fields, layout }, block.blockKey)) return
-    setPicker(false); select(block.blockKey, true)
-  }
-  function prepareInsert(block: EditableBlock, before: boolean) {
-    if (block.blockType !== 'mediaFigure') return insert(block, before)
-    if (!props.imagePickerEnabled || locked) return
-    // Don't let the autosave queue see an incomplete image block.
-    setPicker(false)
-    setNewImage({ block, before })
+    if (media) rememberImage(media)
+    setPicker(undefined)
+    setImageFocus(undefined)
+    if (narrow) setDrawer('properties')
+    setFocus(block.blockType === 'mediaFigure' ? 'alt' : 'title')
+    setAnnounce((position === 'replace' ? '已原位替换' : '已插入') + blockTitle(block))
   }
   function remove() {
     if (!canArrange || current < 0) return
     const layout = fields.layout.filter(b => b.blockKey !== selection)
     const key = layout[current]?.blockKey ?? layout.at(-1)?.blockKey
     if (!edit({ ...fields, layout }, key)) return
-    setFocus('title')
+    setFocus(layout.find(row => row.blockKey === key)?.blockType === 'mediaFigure' ? 'alt' : 'title')
   }
   function leave(destination: Destination) {
     const saved = queue.current()
@@ -417,7 +433,16 @@ function Editor(props: StudioProps) {
   }
   const standard = live.role === 'standard' && readableAliasSlug(live.slug)
   const invalidPath = fields.slug !== base.fields.slug && !validOrdinarySlug(fields.slug)
+  const saveDraft = editable && <button type="button" disabled={!pending || locked || phase === 'saving'}
+    onClick={() => void queue.save()} aria-label={phase === 'retry' ? '重试保存' : '保存草稿'}>
+    <Save size={16} />{phase === 'retry' ? '重试' : narrow ? '保存' : '保存草稿'}
+  </button>
+  const release = canCheckRelease(site,releaseScope,props.pages,page.id) &&
+    <button type="button" className={s.primary} disabled={stale || editable && locked}
+      onClick={() => navigate({ kind:'publish', id:page.id, scope:releaseScope })}>{canPublish ? '发布检查' : '提交核对'}</button>
   const tree = <div className={s.stack}>
+    <details className={s.group} open={!allowLayout || !fields.layout.length}>
+    <summary>页面与导航</summary>
     <div className={s.split}><h2>页面</h2>
       {manager && props.navigationEnabled && <button type="button" className={s.action}
         onClick={() => navigate({ kind: 'navigation',locale:page.locale })}>页面与导航</button>}
@@ -442,13 +467,20 @@ function Editor(props: StudioProps) {
       </li>)}
     </ul>
     <small>移出导航只移除菜单入口，不等于下架页面。</small>
+    </details>
     <div className={s.split}><h2>{live.role === 'home' ? '首页楼层' : '页面章节'}</h2>
       {canArrange && <button type="button" aria-label="添加区块" className={s.icon} disabled={locked || fields.layout.length >= 24}
-        onClick={() => setPicker(true)}><Plus size={18} /></button>}</div>
-    {!allowLayout ? <Notice tone="warning">此页含无法安全转换的历史区块或富文本。布局已保留，只能编辑页面级字段。</Notice> :
+        onClick={() => setPicker('after')}><Plus size={18} /></button>}</div>
+    {!allowLayout ? <>
+      <Notice tone="warning">此页含无法安全转换的历史区块或富文本。布局已保留，只能编辑页面级字段。</Notice>
+      {!!base.lockedBlocks?.length && <ol>{base.lockedBlocks.map((row,index) => <li key={index}>
+        {row.type ? blockRegistry[row.type].label : '未知历史区块'} · {row.version ? 'v' + row.version : '旧版'}
+        {row.hidden && ' · 已隐藏'} · 只读
+      </li>)}</ol>}
+    </> :
       !fields.layout.length ? <p>本页还没有区块。</p> : <>
         {canArrange && <small>拖动排序，或聚焦区块后按 Alt + ↑ / ↓。</small>}
-        <ol className={s.tree}>
+        <ol className={s.tree} data-studio-tree>
           {fields.layout.map((block, i) => <li key={block.blockKey} draggable={canArrange && !locked}
             onDragStart={event => {
               moving.current = block.blockKey
@@ -476,8 +508,11 @@ function Editor(props: StudioProps) {
       </>}
     {manager && <button type="button" onClick={() => navigate({ kind: 'settings' })}>站点设置</button>}
     {manager && props.appearanceEnabled && <button type="button" onClick={() => navigate({ kind: 'appearance' })}>
-      品牌与页眉页脚
+      主题与品牌
     </button>}
+    {!manager && site.permissions.edit && canPreview && <button type="button"
+      onClick={() => navigate({ kind:'trial',blockKey:selection })}>试用主题</button>}
+    {narrow && release}
   </div>
 
   const inspector = <div ref={properties} className={s.stack} tabIndex={-1}>
@@ -489,7 +524,7 @@ function Editor(props: StudioProps) {
         site={site} session={session} index={current} count={fields.layout.length}
         request={request} locale={page.locale} imagePickerEnabled={props.imagePickerEnabled && !locked}
         move={delta => move(selected.blockKey, current + delta)}
-        copy={() => insert(cloneBlock(selected))} remove={remove}
+        copy={() => insert(cloneBlock(selected))} remove={remove} replace={() => setPicker('replace')}
         patch={(patch, key) => update({ layout: fields.layout.map(b => b.blockKey === selected.blockKey
           ? { ...b, ...patch } : b) }, key && selected.blockKey + '/' + key)}
         renderMotion={props.renderMotion} /> : <>
@@ -574,7 +609,7 @@ function Editor(props: StudioProps) {
         history(event.shiftKey || event.key.toLowerCase() === 'y' ? 'redo' : 'undo')
       } else if (event.key === 'Escape') { event.preventDefault(); escape() }
     }}>
-    <header className={s.topbar}>
+    <header className={s.topbar} data-page-toolbar>
       <button type="button" title="返回工作台或切换站点" aria-label="返回工作台或切换站点" className={s.icon}
         onClick={() => navigate({ kind: 'dashboard' })}><ArrowLeft size={18} /></button>
       <div className={s.grow}><strong>{site.name} / {fields.title || '标题待填写'}</strong>
@@ -587,14 +622,10 @@ function Editor(props: StudioProps) {
         onClick={() => history('undo')}><Undo2 size={18} /></button>
       <button type="button" className={s.icon} title="重做" aria-label="重做" disabled={locked || !state.canRedo}
         onClick={() => history('redo')}><Redo2 size={18} /></button>
-      <DeviceSize value={viewport} onChange={setViewport} label="编辑画布宽度" />
-      <button type="button" disabled={!pending || locked || phase === 'saving'} onClick={() => void queue.save()}>
-        <Save size={16} />{phase === 'retry' ? '重试' : '保存草稿'}
-      </button>
+      {saveDraft}
       {canPreview && <button type="button" onClick={() => void openPreview()} disabled={(editable && locked) || phase === 'saving' || stale}>
         <Eye size={16} />预览</button>}
-      {canCheckRelease(site,releaseScope,props.pages,page.id) && <button type="button" className={s.primary} disabled={stale || editable && locked}
-        onClick={() => navigate({ kind: 'publish', id: page.id, scope: releaseScope })}>{canPublish ? '发布检查' : '提交核对'}</button>}
+      {!narrow && release}
     </header>
     <div className={s.statusArea} aria-live="polite">
       <span className={s.sr}>{announce}</span>
@@ -616,15 +647,16 @@ function Editor(props: StudioProps) {
     <div className={s.editor} data-narrow={narrow}>
       {!narrow && <aside className={s.leftPane}>{tree}</aside>}
       <div className={s.artboard} tabIndex={-1} ref={canvas}>
-        <div className={s.row}>
+        <div className={s.row} data-canvas-tools>
           {narrow && <button type="button" onClick={() => setDrawer('tree')}><PanelLeft size={17} />页面</button>}
+          <DeviceSize value={viewport} onChange={width => { manualWidth.current = true; setViewport(width) }} label="编辑画布宽度" />
           <button type="button" aria-pressed={outlines} onClick={() => setOutlines(!outlines)}>轮廓</button>
           <button type="button" aria-pressed={actual} onClick={() => setActual(!actual)}>100%</button>
           {narrow && <button type="button" onClick={() => setDrawer('properties')}><SlidersHorizontal size={17} />编辑</button>}
         </div>
         <div className={s.split}>
           <span>{fields.title || '本页'}{selected && ' / ' + blockTitle(selected)}</span>
-          <small>{preview ? '设备预览' : showSaved ? '草稿画布' : pending ? '本地编辑示意 · 未保存' : '本地编辑示意'} · {viewport} px</small>
+          <small>{preview ? '设备预览' : showSaved ? '草稿画布' : pending ? '编辑画布 · 未保存' : '编辑画布'} · {viewport} px</small>
         </div>
         {preview ? <div aria-hidden="true" /> : showSaved ? (
           typeof grant === 'object' ? <CanvasFrame key={grant.candidateId + ':' + grant.expiresAt} grant={grant} width={viewport}
@@ -637,46 +669,26 @@ function Editor(props: StudioProps) {
           <Notice tone="warning">{grant === 'expired' ? '画布预览已到期。' : '暂时无法读取已保存的页面。'}
             <button type="button" onClick={reload}>重新获取</button>
           </Notice>
-        ) : <Viewport width={viewport} actual={actual} label="区块编辑画布">
-          <div className={s.canvas} data-outlines={outlines}>
-            <button type="button" className={s.canvasTitle} aria-pressed={!selection} onClick={() => select(undefined, true)}>
-              {fields.title || '填写页面标题'}
-            </button>
-            {fields.layout.map(block => <button key={block.blockKey} data-block-key={block.blockKey} type="button" className={s.block}
-              aria-label={'编辑' + blockName(block) + '：' + blockTitle(block)}
-              aria-pressed={selection === block.blockKey} onClick={event => {
-                const node = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-image-slot]') : null
-                const slot = slotsOf(block).find(key => key === node?.dataset.imageSlot)
-                if (slot) locate('/blocks/' + block.blockKey + '/' + slot)
-                else select(block.blockKey,true)
-              }}>
-              {renderBlock({ block, theme: site.theme, locale:page.locale, viewport, images })}
-            </button>)}
-          </div>
-        </Viewport>}
+        ) : allowLayout ? <LiveCanvas data={canvasData} width={viewport} locale={page.locale}
+          layout={fields.layout} {...{ actual, outlines, selection, bookmark, locate }} />
+          : <Notice>原布局只读，可在获准的设备预览中查看。</Notice>}
         {canArrange && <button type="button" className={s.add} disabled={locked || fields.layout.length >= 24}
-          onClick={() => setPicker(true)}><Plus size={16} />添加区块</button>}
+          onClick={() => setPicker('after')}><Plus size={16} />添加区块</button>}
         <small>{!editable ? '当前页面只读。' : allowLayout ? '停输 2 秒后自动保存草稿，不会发布。' : '布局不可在此改写，签名预览可查看已存页面。'}</small>
       </div>
       {!narrow && <aside className={s.rightPane}>{inspector}</aside>}
     </div>
     {narrow && drawer && <Dialog title={drawer === 'tree' ? '页面与区块' : '编辑'}
+      actions={drawer === 'properties' ? saveDraft : null}
       size={drawer === 'tree' ? 'start' : 'end'} close={() => setDrawer(undefined)}>
       {drawer === 'tree' ? tree : inspector}
     </Dialog>}
     {ordinary && phase === 'clean' && <OrdinaryPageDialog {...{site,session,request}} page={live}
       mode={ordinary} close={()=>setOrdinary(undefined)}
       done={id=>{ setOrdinary(undefined); navigate({kind:'page',id,locale:'zh'}) }} />}
-    {picker && <BlockPicker allowImage={!!props.imagePickerEnabled} selected={!!selected} insert={prepareInsert} close={() => setPicker(false)} />}
-    {newImage && !locked && props.imagePickerEnabled && <ImageLibrary
-      {...{ session, request, site }} pageTitle={fields.title || '/' + fields.slug} locale={page.locale}
-      position="insert" basis={basis} figure close={() => { setNewImage(undefined); setPicker(true) }}
-      apply={(media, alt) => {
-        if (queue.current().fields !== fields || queue.current().base !== base || !queue.editable()) return
-        rememberImage(media)
-        insert(chosenImage(newImage.block,{slot:'media',scope:page.locale,device:'common'},media,alt),newImage.before)
-        setNewImage(undefined)
-      }} />}
+    {picker && canArrange && !locked && <BlockPicker data={canvasData} access={{session,request}}
+      basis={basis} index={current} start={picker} allowImage={!!props.imagePickerEnabled}
+      apply={insert} close={() => setPicker(undefined)} />}
     {preview && canPreview && <DraftPreview request={request} session={session} site={site} page={live}
       initialLocale={page.locale} initialWidth={viewport} blockKey={selection} expected={preview.expected}
       onCandidate={rememberCandidate} onLocate={locatePreviewIssue} onClose={closePreview} />}

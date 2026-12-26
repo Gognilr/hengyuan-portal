@@ -44,6 +44,19 @@ export function addresses(block: Block): ImageAddress[] {
 const axis = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? v : undefined
 const identifier = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
 
+// The reader projects just one language. Reject extensions or reordered
+// positions that would be lost when the editor posts that projection back.
+export function editableLocations(block: Block) {
+  if (block.variant !== 'locations') return block.locations == null
+  const rows = block.locations
+  return block.blockType === 'intro' && Array.isArray(rows) && rows.length === 2 && rows.every((row,index) =>
+    row && typeof row === 'object' && !Array.isArray(row) && row.key === (index ? 'right' : 'left') &&
+    Object.keys(row).every(key => ['key','title','targetPageId'].includes(key)) &&
+    row.title && typeof row.title === 'object' && !Array.isArray(row.title) &&
+    Object.entries(row.title).every(([key,value]) => (key === 'zh' || key === 'en') && typeof value === 'string') &&
+    (row.targetPageId == null || identifier(row.targetPageId)))
+}
+
 export function validPlacement(input: unknown, editor: boolean): input is ImagePlacement {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return false
   const row = input as ImagePlacement

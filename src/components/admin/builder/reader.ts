@@ -14,7 +14,8 @@ import { validReview } from '../../../lib/builder/settings-contract'
 import { validFeatureProjection } from '../../../lib/builder/feature-contract'
 import { draftRedo } from './draft-redo'
 import { workbenchReturn } from './workbench-return'
-import { validImageBlock, validPlacement } from '../../../lib/builder/image-slots'
+import { editableLocations, validImageBlock, validPlacement } from '../../../lib/builder/image-slots'
+import { editableVariant, registeredType } from '../../../lib/design/registry'
 
 export type Identity = { actorId: string; role: string }
 export type SiteBook = {
@@ -265,6 +266,10 @@ function isSnapshot(value: unknown): value is PageSnapshot {
       !Array.isArray(layout) || layout.length > 24 || (!value.editableLayout && layout.length)) return false
   const keys = new Set<string>()
   const ids = new Set<string>()
+  if (value.lockedBlocks !== undefined && (value.editableLayout || !Array.isArray(value.lockedBlocks) ||
+      value.lockedBlocks.length > 24 || !value.lockedBlocks.every(row => isObject(row) &&
+        (row.type === null || registeredType(row.type)) && (row.version === null || isRevision(row.version)) &&
+        typeof row.hidden === 'boolean'))) return false
   function acceptId(id: unknown) {
     if (!text(id) || !id.trim() || ids.has(id)) return false
     ids.add(id)
@@ -272,7 +277,7 @@ function isSnapshot(value: unknown): value is PageSnapshot {
   }
   for (const b of layout) {
     if (!isObject(b) || !text(b.blockKey) || !validSegment(b.blockKey) || keys.has(b.blockKey) ||
-        !acceptId(b.id) || !oneOf(b.blockType, 'intro','richText','mediaFigure','contactInfo','contentList') ||
+        !acceptId(b.id) || !editableVariant(b.blockType,b.variant) || !editableLocations(b) ||
         !text(b.variant) || b.version !== 1 || typeof b.hidden !== 'boolean' || !validImageBlock(b) ||
         Array.isArray(b.imageSlots) && !b.imageSlots.every(row => validPlacement(row,true)) ||
         ![b.title, b.body, b.alt].every(x => x === undefined || text(x)) ||

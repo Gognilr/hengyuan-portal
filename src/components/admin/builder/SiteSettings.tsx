@@ -4,7 +4,8 @@ import React, { useState } from 'react'
 import { resolveDesign } from '../../../lib/design/resolve'
 import type { BrandIdentity, BrandReview } from '../../../lib/design/brand-contract'
 import { BrandPanel, requiresMarkSelection } from './BrandPanel'
-import { language, themeKeys, themeNames, type BuilderAccess, type Issue, type PageSummary, type SiteContext, type Theme } from './contracts'
+import { language, themeNames, type BuilderAccess, type Issue, type PageSummary, type SiteContext, type Theme } from './contracts'
+import { ThemeTrial } from './ThemeTrial'
 import { api, failure, issuesOf, requestKey, savedRevision } from './transport'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
 import { same } from './merge'
@@ -91,6 +92,7 @@ export function SiteSettings(props: SiteSettingsProps) {
 function Settings(props: SiteSettingsProps) {
   const { site, session, pages, onBack } = props
   const [theme, setTheme] = useState<Theme>(site.theme)
+  const [trial, setTrial] = useState(!!props.focusPath?.startsWith('/site/theme') && site.permissions.preview)
   const [style, setStyle] = useState(props.appearance)
   const [pending, setPending] = useState<string>()
   const [completed, setCompleted] = useState<number>()
@@ -112,6 +114,10 @@ function Settings(props: SiteSettingsProps) {
   const dirty = Object.keys(changes).length > 0 && !completed
   const lookup = resolveDesign({ designVersion: 'v1', themeVersion: 1, theme, ...style })
   const invalid = lookup.kind !== 'v1' || !!lookup.issues.length || !!style && requiresMarkSelection(style)
+  function cancelConfirmation() {
+    if (confirm === 'save' && theme !== site.theme && !pending) setTheme(site.theme)
+    setConfirm(undefined)
+  }
   useLeaveWarning(dirty && !denied)
   async function save() {
     if (busy || invalid || !dirty || stale || confirm !== 'save') return
@@ -129,11 +135,21 @@ function Settings(props: SiteSettingsProps) {
     setMessage(failure(reply.status ? reply : undefined))
   }
   if (denied) return <NoAccess />
+  if (trial && site.permissions.preview && !dirty && !busy && !pending && !completed && !stale) {
+    return <ThemeTrial {...props} appearance={style} onBack={() => setTrial(false)}
+      onAdopt={style && !requiresMarkSelection(style) ? value => {
+        setTheme(value)
+        setTrial(false)
+        setConfirm('save')
+      } : undefined} />
+  }
   return <section className={s.studio} aria-label="品牌与页眉页脚">
     <div className={s.topbar}>
       <button type="button" disabled={busy} onClick={() => dirty ? setConfirm('leave') : onBack()}>返回编辑</button>
       <strong className={s.grow}>{site.name} · 品牌与页眉页脚</strong>
       <span>{site.locales.map(language).join(' / ')} · v{completed ?? site.revision} · {session.account}</span>
+      {site.permissions.preview && <button type="button" disabled={dirty || busy || !!pending || !!completed || stale}
+        onClick={() => setTrial(true)}>主题管理 · {themeNames[theme]}</button>}
     </div>
     <div className={s.content}>
       {completed && <Notice tone="success">已保存 v{completed} 草稿，公开内容尚未改变。</Notice>}
@@ -147,20 +163,6 @@ function Settings(props: SiteSettingsProps) {
             select={brandIdentity => setStyle({ ...style, brandIdentity })}
             reset={() => { setStyle(props.appearance); setTheme(site.theme) }}
             dirty={dirty} onProfile={props.onProfile} onFiling={props.onFiling} onImages={props.onImages} onChannels={props.onChannels}>
-          <details className={s.panel} open={props.focusPath?.startsWith('/site/theme') || undefined}>
-            <summary>比较外观 · {themeNames[theme]}</summary>
-            <p>下方为同一内容的无图排版示意。选择仅试用，保存外观草稿后可在页面预览中查看实际效果。</p>
-            <div className={s.two}>
-              {[site.theme, ...themeKeys.filter(key => key !== site.theme)].map(key => <div key={key} className={s.theme} data-theme={key}>
-                <div className={s.sample}><small>{site.name}</small><strong>{pages.find(p => p.role === 'home')?.title}</strong>
-                  <span>{pages.slice(0, 5).map(p => p.title).join(' · ')}</span></div>
-                <button type="button" aria-pressed={key === theme} autoFocus={props.focusPath?.startsWith('/site/theme') && key === theme}
-                  onClick={() => setTheme(key)}>
-                  {themeNames[key]}{key === site.theme ? ' · 原主题' : key === theme ? ' · 试用中' : ''}
-                </button>
-              </div>)}
-            </div>
-          </details>
           <section className={s.stack}>
             <h3>网站配色</h3>
             <div className={s.two}>
@@ -211,14 +213,16 @@ function Settings(props: SiteSettingsProps) {
         {!dirty && props.onPublishAppearance && <button type="button" disabled={invalid} onClick={props.onPublishAppearance}>仅检查外观发布</button>}
         {!dirty && props.onRestoreAppearance && <button type="button" onClick={props.onRestoreAppearance}>查看外观历史</button>}
       </div>
-      {confirm && <Dialog title={confirm === 'save' ? '核对草稿改动' : '离开本页？'} busy={busy} close={() => setConfirm(undefined)}>
+      {confirm && <Dialog title={confirm === 'save' ? '核对草稿改动' : '离开本页？'} busy={busy} close={cancelConfirmation}>
         <p>{site.name} · v{site.revision} · 仅外观</p>
         {confirm === 'save' ? <>
+          {theme !== site.theme && <p>{themeNames[site.theme]} v1 改为 {themeNames[theme]} v1。保留当前导航和页面内容。</p>}
           <ul>{Object.keys(changes).map(k => <li key={k}>{fieldNames[k] ?? k}</li>)}</ul>
           <p>不会更新公开网站。不会同时修改其他站点、页面、图片或业务记录。</p>
         </> : <p>{pending ? '上次请求尚未确认，请核对服务器版本。' : '未保存的输入将丢失，公开页面不会改变。'}</p>}
         <div className={s.row}>
-          <button type="button" disabled={busy} onClick={() => setConfirm(undefined)}>继续核对</button>
+          <button type="button" disabled={busy} onClick={cancelConfirmation}>
+            {confirm === 'save' && theme !== site.theme && !pending ? '取消采用' : '继续核对'}</button>
           <button type="button" className={confirm === 'save' ? s.primary : s.danger}
             disabled={busy} onClick={() => { if (confirm === 'save') void save(); else onBack() }}>
             {confirm === 'save' ? '确认保存草稿' : '放弃本次输入并返回'}

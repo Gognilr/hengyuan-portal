@@ -4,13 +4,13 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { slotLabel, slotsOf } from '../../../lib/builder/image-slots'
 import { blockName, blockTitle } from './BlockInspector'
-import type { EditableBlock, Locale } from './contracts'
+import type { EditableBlock, Locale, PageFields } from './contracts'
 import { applyPreviewAlt, deviceHeight, readPreviewDocument, type PreviewGrant } from './DraftPreview'
 import { Notice, Viewport } from './ui'
 import s from './studio.module.css'
 
 export type CanvasPosition = {
-  candidateId: string; width: number; selection?: string
+  candidateId: string; width: number; selection?: string; position: number
   left: number; top: number; outerLeft: number; outerTop: number
 }
 
@@ -49,7 +49,7 @@ export function CanvasFrame(props: Props) {
       style={{ visibility: page ? 'visible' : 'hidden' }}
       onLoad={event => setPage(readPreviewDocument(event.currentTarget, grant))}
       onError={() => setPage(null)} />
-    {page && <CanvasControls {...props} page={page} />}
+    {page && <CanvasControls {...props} page={page} candidateId={grant.candidateId} />}
   </Viewport>
 }
 
@@ -58,12 +58,13 @@ type Region = {
 }
 const pageFields = { title:'页面标题', 'pageHero.eyebrow':'栏目眉标', 'pageHero.summary':'页面导语' }
 
-/** Only editor controls live in this layer. Images, text and all responsive
- * layout remain in the server-rendered page. Native scrolling and keyboard
- * traversal work inside the same viewport, including at 100% zoom. */
-function CanvasControls({ page, grant, width, layout, locale, bookmark, selection, outlines, locate }: Props & { page: Document }) {
+/** The signed page and the local edit surface share the same selection layer. */
+export type ControlProps = Omit<Props, 'grant' | 'reload'>
+export function CanvasControls({ page, candidateId, width, layout, locale, bookmark, selection, outlines, locate, fields }:
+  ControlProps & { page: Document; candidateId: string; fields?: PageFields }) {
   const layer = useRef<HTMLDivElement>(null)
   const [regions, setRegions] = useState<Region[]>([])
+  const position = layout.findIndex(row => row.blockKey === selection && !row.hidden)
   useLayoutEffect(() => {
     const plane = layer.current!
     page.documentElement.style.scrollbarWidth = 'none'
@@ -114,14 +115,15 @@ function CanvasControls({ page, grant, width, layout, locale, bookmark, selectio
       page.defaultView?.removeEventListener('resize', measure)
       content.forEach(node => node.removeAttribute('inert'))
     }
-  }, [page, layout, locale, width])
+  }, [page, layout, locale, width, fields])
 
   useLayoutEffect(() => {
     const view = page.defaultView
     if (!view) return
     const viewport = view.frameElement?.closest<HTMLElement>('[role="region"]')
     const saved = bookmark.current
-    if (saved?.candidateId === grant.candidateId && saved.width === width && saved.selection === selection) {
+    if (saved?.candidateId === candidateId && saved.width === width && saved.selection === selection &&
+        saved.position === position) {
       view.scrollTo({ left:saved.left, top:saved.top, behavior:'instant' })
       viewport?.scrollTo({ left:saved.outerLeft, top:saved.outerTop, behavior:'instant' })
     } else if (selection) {
@@ -137,7 +139,7 @@ function CanvasControls({ page, grant, width, layout, locale, bookmark, selectio
       }
     }
     const remember = () => {
-      bookmark.current = { candidateId:grant.candidateId, width, selection, left:view.scrollX, top:view.scrollY,
+      bookmark.current = { candidateId, width, selection, position, left:view.scrollX, top:view.scrollY,
         outerLeft:viewport?.scrollLeft ?? 0, outerTop:viewport?.scrollTop ?? 0 }
     }
     remember()
@@ -147,7 +149,7 @@ function CanvasControls({ page, grant, width, layout, locale, bookmark, selectio
       view.removeEventListener('scroll', remember)
       viewport?.removeEventListener('scroll', remember)
     }
-  }, [page, grant.candidateId, width, selection, bookmark])
+  }, [page, candidateId, width, selection, position, bookmark])
 
   return createPortal(<div ref={layer} data-qy-canvas="" data-outlines={outlines}>
     <style>{canvasStyles}</style>

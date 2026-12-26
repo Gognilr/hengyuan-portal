@@ -352,7 +352,7 @@ function Frame(props: PreviewProps) {
   const positions = useRef(new Map<string, Position>())
   const [locale, setLocale] = useState(initialLocale)
   const [width, setWidth] = useState(() => validWidth(initialWidth) ? initialWidth :
-    window.innerWidth <= 680 ? 390 : window.innerWidth <= 1100 ? 768 : 1440)
+    window.innerWidth <= 680 ? Math.max(320,Math.min(390,window.innerWidth)) : window.innerWidth <= 1100 ? 768 : 1440)
   const [arrangement, setArrangement] = useState<Arrangement>(width >= 1200 && window.innerWidth > 680 ? 'pair' : 'single')
   const [custom, setCustom] = useState(!presets.includes(width))
   const [raw, setRaw] = useState(String(width))

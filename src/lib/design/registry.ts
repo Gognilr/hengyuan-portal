@@ -64,7 +64,18 @@ export interface LayoutPlan {
   finder: boolean
   leadKey?: string
 }
-const core = new Set<BlockType>(['intro', 'richText', 'mediaFigure', 'contentList', 'contactInfo'])
+// A visitor renderer alone never makes a row safe for a studio write.
+export const editableTypes = ['intro', 'richText', 'contentList', 'mediaFigure', 'contactInfo'] as const satisfies readonly BlockType[]
+export type EditableType = typeof editableTypes[number]
+export function editableType(type: unknown): type is EditableType {
+  return editableTypes.some(key => key === type)
+}
+export function registeredType(type: unknown): type is BlockType {
+  return typeof type === 'string' && Object.hasOwn(blockRegistry, type)
+}
+export function editableVariant(type: unknown, variant: unknown) {
+  return editableType(type) && blockRegistry[type].variants.some(value => value === variant)
+}
 const listSources = ['manual', 'products', 'news', 'procurement', 'pages'] as const
 function member<T extends string>(keys: readonly T[], value: unknown): value is T {
   return keys.some(key => key === value)
@@ -109,16 +120,16 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
     const f = record(input)
     if (!f) { report(path, 'FORMAT', '区块格式错误。'); continue }
     const name = f.blockType ?? f.type
-    if (typeof name !== 'string' || !Object.hasOwn(blockRegistry, name)) {
+    if (!registeredType(name)) {
       report(path + '/blockType', 'UNKNOWN_BLOCK', legacy ? '未识别的历史区块保留原值。' : '未知区块不能发布。', legacy)
       continue
     }
-    const type = name as BlockType
+    const type = name
     const descriptor = blockRegistry[type]
     const native = f.blockType != null
     const ref = f.blockKey ?? f.key ?? f.id
     const key = words(ref) || (typeof ref === 'number' && Number.isSafeInteger(ref) ? String(ref) : '')
-    if (!key && core.has(type) && !legacy) { report(path + '/blockKey', 'FORMAT', '区块缺少稳定标识。'); continue }
+    if (!key && editableType(type) && !legacy) { report(path + '/blockKey', 'FORMAT', '区块缺少稳定标识。'); continue }
     const stable = key || 'legacy:' + index
     if (seen.has(stable)) { report(path + '/blockKey', 'DUPLICATE_KEY', '区块标识重复。'); continue }
     seen.add(stable)
@@ -144,6 +155,10 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
       report(path + '/imageSlots', 'FORMAT', '图片位置或取景设置无效，请检查后重新选择。')
     }
     if (type === 'intro' && variant === 'locations') {
+      if (hero || leadMode === 'finder') {
+        report(path + '/blockType', 'LEAD_CONFLICT', '整页仅允许一个主视觉，请检查首屏模式和轮播。')
+        continue
+      }
       if (pageRole !== 'home' || blocks.length || leadMode === 'none' || leadMode === 'finder') {
         report(path + '/variant', 'BAD_PLACEMENT', '双城图位只能用于首页首屏。')
         continue

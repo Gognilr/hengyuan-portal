@@ -87,6 +87,7 @@ function fields(input: Row) {
 type ProjectedSite = Site & Pick<PortalSite,'identity'|'registration'|'filingPending'>
 type PreviewInput = { req:PayloadRequest; site:ProjectedSite; page:Page }
 type Projection = {
+  layoutProblems?: string[]
   props:PortalPageProps
   dependencies:unknown
   pageRevisions:Record<string,number>
@@ -171,7 +172,6 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const dependencies = {channels, references:referencesUsed}
   const publicVersion = !preview && page.id && page.updatedAt
     ? publicPageStamp(site,{id:page.id,updatedAt:page.updatedAt},lang) : undefined
-  const result = (props:PortalPageProps) => ({ props,pageId:page.id,publicVersion,media,pageRevisions,dependencies,imageLanguageIssues })
   const root = '/sites/' + slug
   const currentPath = path === 'home' ? '' : '/' + encodeRouteSlug(path)
   const href = (relative: string) => root + relative + (lang === 'en' ? '?lang=en' : '')
@@ -229,6 +229,10 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const permitted: Where = { and: [{site:{equals:site.id}},{_status:{equals:'published'}}] }
   const plan = planLayout({ layout: missing ? [] : page.layout ?? [], pageRole:page.pageRole, locale:lang,
     leadMode:page.leadMode ?? 'auto', enabledModules })
+  // Check the original rows once. The visitor DTO intentionally omits IDs,
+  // manual targets and media placement records needed for this preflight.
+  const result = (props:PortalPageProps) => ({ props,pageId:page.id,publicVersion,media,pageRevisions,dependencies,imageLanguageIssues,
+    ...(preview && {layoutProblems:plan.issues.filter(issue => issue.severity === 'error').map(issue => issue.message)}) })
   const references = new Set<number>()
   const images = new Set<number>()
   const selections = new Map<string, Selection[]>()

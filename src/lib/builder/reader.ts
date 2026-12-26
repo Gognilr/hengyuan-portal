@@ -4,6 +4,7 @@ import { canReadPage, canWriteSite, libraryPermissions, moduleKeys, studioPlatfo
 import { can, hasAction, hasPlatform, pageHistoryAccess, scopes, siteHistoryAccess } from '../../access/policy'
 import { withHistoryRead } from '../../access/tenantAccess'
 import { encodeRouteSlug, readablePageSlug, validSlug } from '../site/routes'
+import { registeredType } from '../design/registry'
 import { resolveDesign } from '../design/resolve'
 import { canArrange, editableLayout } from './editable-layout'
 import { getRevision } from './store'
@@ -175,6 +176,11 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
       ...(page.pageRole === 'contact' && Array.isArray(page.layout) &&
         page.layout.some(block => block?.blockType === 'embeddedForm' && block.hidden !== true) && { embeddedIntake: true }),
       canArrange: canArrange(req.user, siteId, pageId), featureChoices: feature.featureChoices,
+      ...(!layout && Array.isArray(page.layout) && { lockedBlocks: page.layout.slice(0,24).map(row => ({
+        type: registeredType(row?.blockType) ? row.blockType : null,
+        version: Number.isSafeInteger(row?.version) && row.version > 0 ? row.version : null,
+        hidden: row?.hidden === true,
+      })) }),
       ...photos,
       fields: { title: page.title ?? '', slug: page.slug, leadMode: page.leadMode, layout: editable,
         ...(page.pageRole === 'contact' && { intakePlacement: page.intakePlacement ?? 'none' }),

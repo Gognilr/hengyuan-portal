@@ -187,6 +187,8 @@ export type PageSnapshot = {
   // The adapter must explicitly attest a lossless v1 round trip. Complex
   // Lexical content and unknown historical rows use the original editor.
   editableLayout: boolean
+  // Deliberately outside fields. The draft queue cannot serialize these as a layout.
+  lockedBlocks?: { type: import('../../../lib/design/registry').BlockType | null; version: number | null; hidden: boolean }[]
   images?: MediaChoice[]
   imageBasis?: string
   imageIssues?: Issue[]

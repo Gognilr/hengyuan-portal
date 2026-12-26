@@ -113,6 +113,7 @@ export async function pageCandidate(req: PayloadRequest, siteId: string, pageId:
   const contentStamp = createHmac('sha256',req.payload.secret).update('qy/release-page/v1\0')
     .update(canonical(input)).digest('hex')
   return { candidateId, contentStamp, revisionSet, props, media, issues, path,
+    ...(result.layoutProblems && { layoutProblems:result.layoutProblems }),
     publicVersion:comparable && published ? publicPageStamp(live,published,locale) : undefined,
     target:{site:site.slug,page:page.slug,lang:locale}, publicPath:comparable ? path + '?lang=' + locale : undefined }
 }

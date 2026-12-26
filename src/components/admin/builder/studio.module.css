@@ -124,7 +124,7 @@
   background: #f0f8f6;
   border-color: #8bb8af;
 }
-.studio button:is([aria-current="page"],[aria-pressed="true"]):not(.block,.canvasTitle) {
+.studio button:is([aria-current="page"],[aria-pressed="true"]) {
   color: var(--studio-dark);
   background-color: var(--studio-chip);
   border-color: var(--studio-brand);
@@ -359,22 +359,6 @@
 }
 .choice strong { font-size: 17px; }
 .choice svg { color: var(--studio-brand); }
-.glyph {
-  display: grid;
-  grid-template-columns: 30% 1fr;
-  grid-template-rows: 6px 6px 6px;
-  gap: 4px;
-  background: #eff5f4;
-  padding: 12px;
-  inline-size: 100%;
-  border-radius: 6px;
-}
-.glyph i { background: #a3bbb9; border-radius: 2px; }
-.glyph i:first-child { grid-column: 1 / -1; background: #347871; }
-.glyph[data-kind="richText"] i { grid-column: 1 / -1; }
-.glyph[data-kind="mediaFigure"] i:first-child { grid-row: span 2; }
-.glyph[data-kind="intro"] i:first-child { grid-column: 1; grid-row: 1 / -1; }
-.glyph[data-kind="contactInfo"] i:last-child { grid-column: 2; }
 .theme {
   display: grid;
   grid-template-rows: 1fr auto;
@@ -496,11 +480,26 @@
 /* A08. The centre retains its own width at 100%; the shell never scrolls horizontally. */
 .editor {
   display: grid;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   grid-template-columns: 218px minmax(0,1fr) 295px;
   gap: 16px;
   align-items: stretch;
 }
 .editor[data-narrow="true"] { grid-template-columns: minmax(0,1fr); }
+.studio [data-page-toolbar] > .grow > :is(strong,small) {
+  display:block;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.editor[data-narrow="true"] [data-canvas-tools] { gap:6px; }
+.editor[data-narrow="true"] [data-canvas-tools] button { padding-inline:8px; }
+.studio [data-studio-tree] button[aria-pressed="true"] {
+  background:#e1f4ed;
+  color:#08765d;
+  font-weight:640;
+}
 .editor > :is(.leftPane,.rightPane,.artboard) {
   background: white;
   border-radius: 14px;
@@ -530,11 +529,6 @@
   border-color: transparent;
 }
 .tree button span { display: inline-flex; align-items: center; gap: 4px; }
-.studio .editor .tree button[aria-pressed="true"] {
-  background: #e1f4ed;
-  color: #08765d;
-  font-weight: 640;
-}
 .artboard {
   display: grid;
   grid-template-columns: minmax(0,1fr);
@@ -572,33 +566,6 @@
 .viewportBox { position: relative; margin-inline: auto; overflow: clip; background: white; }
 .viewportContent { position: relative; transform-origin: 0 0; background: white; }
 .frame { display: block; border: 0; background: white; }
-.canvas { display: grid; background: white; }
-.studio .canvas > :is(.canvasTitle,.block) {
-  display: block;
-  padding: 0;
-  inline-size: 100%;
-  min-block-size: max(88px,var(--studio-tap,44px));
-  text-align: left;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  background: white;
-  overflow: clip;
-  position: relative;
-}
-.studio .canvas > .canvasTitle { padding: 32px; font-size: 28px; }
-.studio .canvas > .block::after, .studio .canvas > .canvasTitle::after {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  border: 2px solid transparent;
-  pointer-events: none;
-}
-.canvas[data-outlines="true"] > button:is(.block,.canvasTitle)::after { border-color: #849d9b; border-style: dashed; }
-.studio .canvas > button:is(.block,.canvasTitle):is([aria-pressed="true"],:hover)::after {
-  border: 2px solid #0f9878;
-}
-.studio .canvas button:focus-visible { outline-offset: -8px; }
 
 /* A16: real, tenant-scoped, existing editorial images. */
 .imageGrid {
@@ -765,6 +732,19 @@
   .studio .navRow { padding: 8px; }
   .studio .notice { flex-wrap: wrap; }
   .studio .notice button { margin: 8px 0 0; }
+}
+@container workspace (max-width:680px) {
+  .studio .topbar[data-page-toolbar] { padding:6px 8px; gap:4px; align-items:center; }
+  .studio .topbar[data-page-toolbar] > .grow { flex:1 1 calc(100% - 144px); }
+  .studio .topbar[data-page-toolbar] > select { inline-size:78px; padding-inline:6px; }
+  .studio .topbar[data-page-toolbar] > button:not(.icon) { gap:4px; padding-inline:6px; }
+  .studio .editor .artboard { padding:10px 0; gap:10px; }
+  .editor[data-narrow="true"] .artboard > :not(.viewport) { margin-inline:8px; }
+  .editor[data-narrow="true"] [data-canvas-tools] > .row { max-inline-size:100%; }
+  .editor[data-narrow="true"] [data-canvas-tools] select { inline-size:105px; }
+  .studio .dialog[data-size="end"] .dialogHeading { padding-block:5px; min-block-size:54px; }
+  .studio .dialog[data-size="end"] .dialogContent { padding-block-end:max(20px,env(safe-area-inset-bottom)); }
+  .studio .dialog[data-size="end"] :is(input,textarea,select) { scroll-margin-block:72px; font-size:16px; }
 }
 @container dialog (max-width: 760px) {
   .studio .merge { grid-template-columns: minmax(0,1fr); }

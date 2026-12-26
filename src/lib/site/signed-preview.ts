@@ -5,6 +5,7 @@ import { cookies, headers } from 'next/headers'
 import { createLocalReq, getPayload, type PayloadRequest } from 'payload'
 import config from '@payload-config'
 import { currentAccount } from '../../access/current'
+import { can, hasAction } from '../../access/policy'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { previewBinding, previewCookie, readPreviewGrant, type PreviewTarget } from '../../access/preview'
 import { scoped } from '../builder/command-utils'
@@ -18,7 +19,7 @@ import type { PortalPageProps } from '../design/public-model'
 // Neither a preview query nor a logged-in Payload cookie alone authorizes a
 // draft. A request for an image passes through this same candidate check.
 async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
-  read:(req:PayloadRequest, candidate:PageCandidate) => Promise<T>) {
+  read:(req:PayloadRequest, candidate:PageCandidate) => Promise<T>, purpose?:'theme') {
   if (typeof token !== 'string' || !token || token.length > 2048) return null
   try {
     const incoming = await headers()
@@ -30,6 +31,8 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
     const actor = await currentAccount(req)
     const grant = readPreviewGrant(payload.secret,actor,token)
     if (!grant || (target && (grant.site !== target.site || grant.page !== target.page || grant.lang !== target.lang))) return null
+    if (purpose === 'theme' && (grant.view !== 'studio' ||
+        !(can(actor,'configure',grant.s,'sites',grant.s) || hasAction(actor,'edit',grant.s,'pages')))) return null
     if (!grant.candidateId) return target ? { legacy:true } as const : null
     if ((grant.view === 'studio' || grant.view === 'navigation') && (await cookies()).get(previewCookie)?.value !== previewBinding(token)) return null
     if (grant.view === 'recovery' && (!grant.renderId || (await cookies()).get(previewCookie)?.value !== previewBinding(grant.renderId))) return null
@@ -60,7 +63,7 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
   }
 }
 
-export async function signedPage(token:string, target:PreviewTarget) {
+export async function signedPage(token:string, target:PreviewTarget, purpose?:'theme') {
   return resolveGrant(token,target,async (_req,candidate) => {
     const sources = new Map([...candidate.media].map(([key,image]) =>
       [image.src,'/api/site-preview/' + key + '?grant=' + token] as const))
@@ -68,8 +71,9 @@ export async function signedPage(token:string, target:PreviewTarget) {
     // or copy the capability onto a navigation or form target.
     const props: PortalPageProps = JSON.parse(JSON.stringify(candidate.props,(k,v) =>
       (k === 'src' || k === 'icon') && typeof v === 'string' ? sources.get(v) ?? v : v))
-    return { props, candidateId:candidate.candidateId }
-  })
+    return { props, candidateId:candidate.candidateId,
+      ...(purpose === 'theme' && { layoutProblems:candidate.layoutProblems }) }
+  },purpose)
 }
 
 export async function signedOriginal(token:string, id:number) {

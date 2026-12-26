@@ -1,0 +1,180 @@
+'use client'
+
+import React, { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { planLayout } from '../../../lib/design/registry'
+import { resolveDesign } from '../../../lib/design/resolve'
+import type { BlockBinding, PlacedImage } from '../../../lib/design/public-model'
+import { imageSources, resolveImage, type ImageSlot } from '../../../lib/builder/image-slots'
+import { PortalBlock } from '../../blocks/PortalBlocks'
+import { SiteFrame } from '../../site/builder-primitives'
+import { isImagePath } from '../../site/links'
+import { palette } from '../../site/surface'
+import { CanvasControls, type ControlProps } from './CanvasFrame'
+import type { EditableBlock, Locale, MediaChoice, PageFields, PageSummary, SiteContext } from './contracts'
+import { deviceHeight } from './DraftPreview'
+import type { Appearance } from './SiteSettings'
+import { Viewport } from './ui'
+import s from './studio.module.css'
+
+export type CanvasData = {
+  site: SiteContext
+  appearance?: Appearance
+  fields: PageFields
+  role: PageSummary['role']
+  pages: PageSummary[]
+  images: MediaChoice[]
+  locale: Locale
+}
+
+// No template, user markup, preview URL or script enters srcDoc. React renders
+// the authorized local draft into a separate layout viewport.
+const sheet = '<!doctype html><html><head><meta name="referrer" content="no-referrer"></head><body></body></html>'
+
+function siteStyles() {
+  const rules: string[] = ['body{margin:0}html{scrollbar-width:none}']
+  function collect(source: CSSStyleSheet) {
+    if (source.href && new URL(source.href).origin !== location.origin) return
+    for (const rule of Array.from(source.cssRules)) {
+      if (rule instanceof CSSImportRule) {
+        if (rule.styleSheet) collect(rule.styleSheet)
+      } else if (/\.hy[bpn]-|--hy-/.test(rule.cssText)) rules.push(rule.cssText)
+    }
+  }
+  for (const source of Array.from(document.styleSheets)) {
+    try { collect(source) } catch { /* Cross-origin stylesheets are not site styles. */ }
+  }
+  return rules.join('\n')
+}
+
+function Surface({ width, height, children, sample = false }: {
+  width: number; height: number; sample?: boolean; children: (doc: Document) => React.ReactNode
+}) {
+  const [doc, setDoc] = useState<Document>()
+  return <>
+    <iframe className={s.frame} title={sample ? '本站组件示例' : '正在编辑的页面画布'}
+      width={width} height={height} srcDoc={sheet} sandbox="allow-same-origin"
+      tabIndex={sample ? -1 : undefined} aria-hidden={sample || undefined}
+      referrerPolicy="no-referrer" onLoad={event => {
+        const page = event.currentTarget.contentDocument
+        if (!page || page.URL !== 'about:srcdoc') return
+        const style = page.createElement('style')
+        style.textContent = siteStyles()
+        page.head.append(style)
+        setDoc(page)
+      }} />
+    {doc && children(doc)}
+  </>
+}
+
+// Resolve from the page reader and image picker only. A draft never borrows
+// an image from a different tenant, language, stale version or unrelated slot.
+function bind(data: CanvasData, block: EditableBlock, width: number): BlockBinding {
+  const { site, locale } = data
+  const pages = data.pages.filter(page => page.siteId === site.id && page.permissions?.readable &&
+    page.permissions.readLocales.includes(locale))
+  function picture(slot: ImageSlot): PlacedImage | undefined {
+    const device = width < 768 ? 'phone' : width < 1200 ? 'tablet' : 'desk'
+    const resolved = resolveImage(block, slot, locale, device)
+    const source = imageSources(block, slot, locale, device).file
+    const media = data.images.find(row => row.id === resolved.media && row.owner.siteId === site.id &&
+      row.revision === source?.mediaVersion)
+    if (!media || resolved.unavailable || !isImagePath(media.src)) return
+    const alt = (resolved.alt ?? media.alt).trim()
+    if (!alt) return
+    // React is hosted in the outer window. All three native picture sources
+    // use the choice resolved for this specific inner viewport.
+    const view = { src:media.src, alt, width:media.width, height:media.height, focalX:resolved.x, focalY:resolved.y }
+    return { ...view, phone:view, tablet:view }
+  }
+  function action(id?: number | null) {
+    const target = pages.find(page => page.id === String(id))
+    return target?.title ? { label:target.title, href:'', disabledReason:'编辑画布内不跳转' } : undefined
+  }
+  if (block.variant === 'locations') {
+    const locations = Object.fromEntries((block.locations ?? []).map(row => [row.key, {
+      title:row.title?.[locale] ?? '', action:action(row.targetPageId),
+      image:picture(row.key === 'left' ? 'locations.left.media' : 'locations.right.media'),
+    }]))
+    return { locations }
+  }
+  if (block.blockType === 'intro' || block.blockType === 'mediaFigure') {
+    return { image:picture('media'), action:action(block.targetPageId) }
+  }
+  if (block.blockType !== 'contentList') return {}
+  if (block.source === 'manual') return { items:block.items?.flatMap(row =>
+    action(row.pageId) && row.label ? [{ title:row.label }] : []) }
+  if (block.source === 'pages') return { items:pages.filter(page =>
+    page.publicLocales?.includes(locale) && !page.withdrawn).map(page => ({ title:page.title })) }
+  // Business collections are bound only by the signed server renderer.
+  return {}
+}
+
+function designOf({ site, appearance }: CanvasData) {
+  return resolveDesign({ ...appearance, theme:site.theme, designVersion:'v1', themeVersion:1 })
+}
+
+function plan(data: CanvasData, layout: EditableBlock[]) {
+  return planLayout({ layout, pageRole:data.role, leadMode:data.fields.leadMode, locale:data.locale,
+    enabledModules:Object.fromEntries(data.site.modules.map(key => [key,true])) })
+}
+
+export function BlockExample({ data, block, width }: { data: CanvasData; block: EditableBlock; width: number }) {
+  const design = designOf(data)
+  const view = plan(data,[{ ...block, hidden:false }]).blocks[0]
+  if (design.kind !== 'v1' || !view) return null
+  const height = Math.round(width * 0.52)
+  const binding = bind(data,block,width)
+  if (view.type === 'richText' && !block.title && !block.body ||
+      view.type === 'contentList' && !binding.items?.length ||
+      view.type === 'mediaFigure' && !binding.image && !block.body) return null
+  return <Viewport width={width} height={height} actual={false} label="组件版式">
+    <Surface sample width={width} height={height}>{doc => createPortal(
+      <div inert className="hyb-frame hyp-portal" data-font={design.shell.fontPreset} data-theme={design.theme}
+        data-density={design.shell.density} style={palette(design.surfaces[design.tone])}>
+        <PortalBlock block={{ ...view, motion:null }} binding={binding} design={design} lang={data.locale} isLead={false} />
+      </div>, doc.body)}
+    </Surface>
+  </Viewport>
+}
+
+export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasData }) {
+  const { layout, width, actual } = controls
+  const { fields, site, locale } = data
+  const height = deviceHeight(width)
+  const design = designOf(data)
+  if (design.kind !== 'v1') return <p>当前主题版本无法在画布编辑。</p>
+  const { blocks, leadKey } = plan(data,layout)
+  const mode = fields.leadMode
+  return <Viewport width={width} actual={actual} label="区块编辑画布" height={height}>
+    <Surface width={width} height={height}>{doc => <>
+      {createPortal(<div inert>
+        <SiteFrame design={design} lang={locale} name={site.name} home="" portal>
+          {!leadKey && <header className="hyb-wrap hyp-title">
+            {fields.pageHero?.eyebrow && <p className="hyp-eyebrow" data-page-field="pageHero.eyebrow">{fields.pageHero.eyebrow}</p>}
+            <h1 data-page-field="title">{fields.title || '填写页面标题'}</h1>
+            {fields.pageHero?.summary && <p data-page-field="pageHero.summary">{fields.pageHero.summary}</p>}
+          </header>}
+          {blocks.map(view => {
+            const block = layout[view.index]
+            const binding = bind(data, block, width)
+            const lead = view.key === leadKey
+            if (view.type === 'contentList' && !binding.items?.length ||
+                view.type === 'mediaFigure' && !binding.image && !block.body ||
+                view.type === 'richText' && !block.title && !block.body) {
+              return <section key={view.key} data-block-key={view.key} className="hyb-section hyb-wrap">
+                <h2>{block.title}</h2>
+                <p>{view.type === 'contentList' ? '保存后按本站来源预览，空推荐自动收起。' :
+                  view.type === 'mediaFigure' ? '当前设备缺图，请核对图片和替代文字。' : '请填写正文。'}</p>
+              </section>
+            }
+            return <PortalBlock key={view.key} block={{ ...view, motion:null }} binding={binding}
+              design={design} lang={locale} isLead={lead}
+              leadMode={lead && (mode === 'split' || mode === 'story' || mode === 'gallery') ? mode : undefined} />
+          })}
+        </SiteFrame>
+      </div>, doc.body)}
+      <CanvasControls {...controls} page={doc} candidateId="local" fields={fields} />
+    </>}</Surface>
+  </Viewport>
+}

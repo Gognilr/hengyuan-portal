@@ -43,8 +43,8 @@ export function NoAccess() {
 }
 
 /** Native modality: inert background, standard keyboard traversal, no focusable backdrop. */
-export function Dialog({ title, children, close, size = 'standard', busy = false }: {
-  title: string; children: ReactNode; close: () => void
+export function Dialog({ title, children, close, size = 'standard', busy = false, actions }: {
+  title: string; children: ReactNode; close: () => void; actions?: ReactNode
   size?: 'standard' | 'wide' | 'preview' | 'start' | 'end'; busy?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -71,6 +71,7 @@ export function Dialog({ title, children, close, size = 'standard', busy = false
     onCancel={e => { e.preventDefault(); if (!busy && !composing.current) close() }}>
     <header className={s.dialogHeading}>
       <h2 tabIndex={-1} id={label} ref={heading}>{title}</h2>
+      {actions}
       <button type="button" className={s.icon} aria-label="关闭" disabled={busy} onClick={close}>
         <X size={20} aria-hidden="true" />
       </button>
@@ -150,8 +151,9 @@ export function DeviceSize({ value, onChange, label = '预览宽度' }: {
     </select>
     {(custom || !named.includes(value)) && <>
       <input className={s.numberInput} aria-label="自定义宽度（像素）" inputMode="numeric"
-        value={raw} aria-invalid={invalid} onChange={e => {
+        value={custom ? raw : String(value)} aria-invalid={invalid} onChange={e => {
           const n = e.target.value
+          setCustom(true)
           setRaw(n)
           if (/^[0-9]{3,4}$/.test(n) && Number(n) >= 320 && Number(n) <= 3840) onChange(Number(n))
         }} />

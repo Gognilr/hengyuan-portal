@@ -12,15 +12,18 @@ export function middleware(req: NextRequest) {
   const directory = errorRoute(req.nextUrl.pathname,req.nextUrl.searchParams)
   if (directory) requestHeaders.set(errorRouteHeader,directory)
   const response = NextResponse.next({request:{headers:requestHeaders}})
-  if (req.nextUrl.searchParams.has('preview')) {
+  const trial = req.nextUrl.pathname === '/theme-trial' || req.nextUrl.pathname.startsWith('/theme-trial/')
+  if (trial || req.nextUrl.searchParams.has('preview')) {
     const query = req.nextUrl.searchParams
     const lang = query.get('lang')
     const segments = decodeRoutePath(req.nextUrl.pathname)?.slice(1).split('/')
-    if (!segments || segments.length < 2 || segments[0] !== 'sites' ||
-        segments.length > 2 && !readablePageSlug(segments.slice(2).join('/'),false) ||
+    const start = trial ? 4 : 2
+    if (!segments || segments.length < start || segments[0] !== (trial ? 'theme-trial' : 'sites') ||
+        segments.length > start && !readablePageSlug(segments.slice(start).join('/'),false) ||
         '/' + encodeRouteSlug(segments.join('/')) !== req.nextUrl.pathname ||
         !query.get('preview') || query.getAll('preview').length !== 1 || query.getAll('lang').length !== 1 ||
-        (lang !== 'zh' && lang !== 'en') || [...query.keys()].some(key => !['preview','lang','_rsc'].includes(key))) {
+        (lang !== 'zh' && lang !== 'en') || query.getAll('style').length > 1 ||
+        [...query.keys()].some(key => !['preview','lang','_rsc'].includes(key) && !(trial && key === 'style'))) {
       return new NextResponse(null,{status:404,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
     }
     response.headers.set('Cache-Control', 'private, no-store')
@@ -30,4 +33,4 @@ export function middleware(req: NextRequest) {
   }
   return response
 }
-export const config = { matcher: ['/', '/media/:path*', '/sites/:path*'] }
+export const config = { matcher: ['/', '/media/:path*', '/sites/:path*', '/theme-trial/:path*'] }

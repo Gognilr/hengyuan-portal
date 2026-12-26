@@ -1,6 +1,6 @@
 // Internal copy-only fixture. No database argument, no access to the original seed via Payload.
 import assert from 'node:assert/strict'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -31,22 +31,85 @@ try {
   assert.deepEqual(input.prepare('SELECT email FROM users').all().map(s => s.email), ['g0-admin@example.invalid'])
 } finally { input.close() }
 
-const { getPayload } = await import('payload')
+const { createLocalReq, getPayload } = await import('payload')
 const { default:config } = await import('../../../src/payload.config.ts')
+const { accountView, changeAccount } = await import('../../../src/access/accounts.ts')
 const payload = await getPayload({config})
 try {
-  const admin = (await payload.find({collection:'users',limit:1})).docs[0]
-  assert.equal(admin.role,'super_admin')
-  const actor = {user:admin, overrideAccess:false, depth:0}
-  const list = async collection => (await payload.find({collection,...actor, pagination:false, limit:0})).docs
-  const sites = await list('sites')
+  async function login(data) {
+    const {token} = await payload.login({collection:'users',data})
+    assert.ok(token)
+    const {user} = await payload.auth({headers:new Headers({authorization:'JWT '+token})})
+    assert.ok(user?._sid && user.email===data.email)
+    return {token,actor:{user,overrideAccess:false,depth:0}}
+  }
+  const {actor:admin} = await login({email:'g0-admin@example.invalid',password:env.PORTAL_DEMO_ADMIN_PASSWORD})
+  delete env.PORTAL_DEMO_ADMIN_PASSWORD
+  const local = () => createLocalReq({user:admin.user},payload)
+  const directory = async () => accountView(await local())
+  const initial = await directory()
+  assert.equal(initial.actorId,admin.user.id)
+  assert.equal(initial.accounts.length,1)
+  assert.equal(initial.accounts[0].legacyRole,'super_admin')
+  assert.ok(initial.manage && initial.security)
+  const list = async (collection,as) => (await payload.find({collection,...as,pagination:false,limit:0})).docs
+  await assert.rejects(list('sites',admin),{status:403})
+  const visitor = {overrideAccess:false,depth:0}
+  const sites = await list('sites',visitor)
+  assert.deepEqual(sites.map(s=>s.slug).sort(),['g0-carbon','g0-materials'])
+  assert.deepEqual(sites.map(s=>s.id).sort(),initial.sites.map(s=>s.id).sort())
   const site = sites.find(s => s.slug === 'g0-carbon').id
   const summary = {
     sites:sites.map(s => ({slug:s.slug, status:s.siteStatus, state:s._status,
       theme:s.theme, modules:s.enabledModules})),
-    pages:(await list('pages')).map(p => ({site:p.site, path:p.slug, state:p._status,
+    pages:(await list('pages',visitor)).map(p => ({site:p.site, path:p.slug, state:p._status,
       blocks:(p.layout ?? []).map(b => b.blockType)})),
   }
+  assert.deepEqual(summary.pages.map(p=>p.site).sort(),sites.map(s=>s.id).sort())
+  // An invitation has no effective role. Bind each duty through the live
+  // administrator's versioned account service, then log in as the grantee.
+  async function invite(role, grants) {
+    const data = {email:role+'@example.invalid',password:randomBytes(28).toString('hex')}
+    const invited = await payload.create({collection:'users',...admin,
+      data:{...data,displayName:'合成角色 '+role,role,sites:[site]}})
+    const snapshot = async () => {
+      const view = await directory()
+      const row = view.accounts.find(u=>u.id===invited.id)
+      assert.ok(row && row.email===data.email && !row.legacyRole && !row.frozen)
+      return {row,sessionScope:view.sessionScope}
+    }
+    let current = await snapshot()
+    assert.equal(current.row.version,1)
+    assert.deepEqual(current.row.grants,[])
+    const expected = []
+    for (const fields of grants) {
+      const grant = {site,...fields}
+      await changeAccount(await local(),{sessionScope:current.sessionScope,action:'bind',grant,
+        target:invited.id,version:current.row.version,requestId:randomUUID(),reason:'E01 隔离站点角色样本'})
+      expected.push(grant)
+      current = await snapshot()
+      assert.equal(current.row.version,expected.length+1)
+      assert.deepEqual(current.row.grants.map(({id,...scope})=>{assert.ok(id);return scope}),expected)
+    }
+    const principal = await login(data)
+    assert.equal(principal.actor.user.id,invited.id)
+    assert.equal(current.row.grants[0].duty,role)
+    return {...principal,role:current.row.grants[0].duty}
+  }
+  const manager = await invite('site_admin',[
+    {duty:'site_admin',actions:['read','configure']},
+    {duty:'site_editor',resource:'pages',actions:['read','edit']},
+    {duty:'publisher',resource:'pages',actions:['publish']},
+    ...(mode==='z2' ? [
+      {duty:'site_editor',resource:'posts',actions:['read','edit']},
+      {duty:'site_editor',resource:'products',actions:['read','edit']},
+      {duty:'publisher',resource:'products',actions:['publish']},
+      {duty:'uploader',actions:['read','upload']},
+    ] : []),
+  ])
+  const {actor} = manager
+  assert.deepEqual((await list('sites',actor)).map(s=>s.id),[site])
+  assert.deepEqual((await list('pages',actor)).map(p=>p.site),[site])
   if (mode === 'about') {
     const article = await payload.create({collection:'pages',...actor,locale:'zh',
       data:{site,title:'关于样本',slug:'about',isHome:false,_status:'published',layout:[
@@ -55,11 +118,17 @@ try {
     summary.about = {slug:article.slug, blocks:article.layout.map(b => b.blockType)}
   } else {
     const roles = ['site_admin','site_editor','business','hr','procurement','compliance']
-    for (const role of roles) {
-      await payload.create({collection:'users',...actor,data:{role,sites:[site],
-        email:role+'@example.invalid',displayName:'合成角色 '+role,password:randomBytes(28).toString('hex')}})
+    const business = await invite('business',[{duty:'business',actions:['receive','claim','process','attachment']}])
+    const members = [manager,business]
+    for (const duty of ['site_editor','hr','procurement','compliance']) {
+      members.push(await invite(duty,duty==='site_editor'
+        ? ['pages','posts','products'].map(resource=>({duty,resource,actions:['read','edit','preview']}))
+        : [{duty,actions:duty==='procurement' ? ['receive','process','attachment']
+          : ['receive','process','claim','attachment']}]))
     }
-    summary.roles = (await list('users')).map(u => u.role).sort()
+    const final = await directory()
+    assert.deepEqual(final.accounts.map(u=>u.id).sort(),[admin.user.id,...members.map(m=>m.actor.user.id)].sort())
+    summary.roles = final.accounts.map(u=>u.legacyRole ?? u.grants[0].duty).sort()
     assert.deepEqual(summary.roles,[...roles,'super_admin'].sort())
     await payload.create({collection:'posts',...actor,draft:true,data:{site,title:'合成草稿',
       category:'company_news',slug:'synthetic-draft',summary:'仅供测试',content:'草稿，不公开。',
@@ -82,7 +151,7 @@ try {
     const {downloadOriginal} = await import('../../../src/lib/trust/download.ts')
     const read = () => downloadOriginal(new Request(env.NEXT_PUBLIC_APP_URL+
       '/fixture?site=g0-carbon'),'products','g0-sample')
-    const product = (await list('products')).find(p=>p.site===site && p.slug==='g0-sample')
+    const product = (await list('products',actor)).find(p=>p.site===site && p.slug==='g0-sample')
     const revise = data=>payload.update({collection:'products',id:product.id,...actor,
       data:{...data,_status:'published'}})
     await revise({tdsFile:original.id})
@@ -99,18 +168,20 @@ try {
       receiptNo:'',contactName:'合成样本',phone:'00000000000',message:'隔离测试'}})
     const old = await receipt('processing')
     const fresh = await receipt('new')
-    const password = randomBytes(28).toString('hex')
-    // Use a synthetic scoped business actor through the existing claim service.
-    const business = (await list('users')).find(u=>u.role==='business')
-    await payload.update({collection:'users',id:business.id,...actor,data:{password}})
-    const {token} = await payload.login({collection:'users',data:{email:business.email,password}})
+    await assert.rejects(list('inquiries',admin),{status:403})
+    await assert.rejects(list('inquiries',actor),{status:403})
+    const {token} = business
     const {POST} = await import('../../../src/app/(frontend)/api/inquiries/[id]/claim/route.ts')
     const response = await POST(new Request(env.NEXT_PUBLIC_APP_URL+'/api/inquiries/'+fresh.id+'/claim',{
       method:'POST', headers:{origin:env.NEXT_PUBLIC_APP_URL,'X-Portal-Action':'claim',authorization:'JWT '+token},
     }),{params:Promise.resolve({id:String(fresh.id)})})
     assert.equal(response.status,200)
-    const claimed = await payload.findByID({collection:'inquiries',id:fresh.id,...actor})
-    assert.equal(claimed.claimedBy,business.id)
+    const claimed = await payload.findByID({collection:'inquiries',id:fresh.id,...business.actor})
+    assert.equal(claimed.claimedBy,business.actor.user.id)
+    assert.equal(claimed.status,'processing')
+    const historical = await payload.findByID({collection:'inquiries',id:old.id,...business.actor})
+    assert.equal(historical.status,'processing')
+    assert.equal(historical.claimedBy,null)
     summary.receipts = {historical:old.status, wasClaimed:old.claimedBy != null, current:claimed.status,
       claimedByRole:business.role}
   }

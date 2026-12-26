@@ -108,11 +108,13 @@ def fixture(name, demo=False):
     if demo:
         env.update(PORTAL_DEMO_DIR=str(folder), PORTAL_DEMO_ADMIN_PASSWORD=secrets.token_hex(24))
         command(name, ['node','--import','tsx','src/seed.ts'], env, marker='PORTAL_DEMO_COMPLETE')
-        del env['PORTAL_DEMO_ADMIN_PASSWORD']
+        demo_password = env.pop('PORTAL_DEMO_ADMIN_PASSWORD')
     else:
         command(name, ['node','--import','tsx','scripts/init-production.ts'], env, marker='PORTAL_INIT_COMPLETE')
     require(db.is_file() and not db.is_symlink() and db.stat().st_nlink == 1, 'bad fixture')
     env['NODE_ENV'] = 'production'
+    if demo:
+        return db, env, demo_password
     return db, env
 
 
@@ -139,7 +141,7 @@ def empty():
 
 
 def sample(name):
-    db, env = fixture(name, True)
+    db, env, demo_password = fixture(name, True)
     with read(db) as c:
         sites = c.execute('SELECT slug,site_status,_status,theme FROM sites ORDER BY slug').fetchall()
         products = c.execute('SELECT s.slug,p.slug FROM products p JOIN sites s ON p.site_id=s.id ORDER BY 1').fetchall()
@@ -150,10 +152,10 @@ def sample(name):
             'unexpected demo sites or status')
     require(products == [(s,'g0-sample') for s in slugs] and pages == [(s,'home') for s in slugs],
             'unexpected seed paths')
-    return db, env
+    return db, env, demo_password
 
 
-def enrich(name, db, env):
+def enrich(name, db, env, demo_password):
     base = sha(db)
     folder = work / name
     folder.mkdir(mode=0o700)
@@ -164,7 +166,8 @@ def enrich(name, db, env):
                  DATABASE_URI=target.as_uri(), E01_COPY_SHA=sha(target))
     if name == 'z2':
         command('source-pdf', ['python','-B','tests/t1/make-pdf.py', str(folder)], local)
-    command(name + '-factory', ['node','--import','tsx',str(HERE/'copy.mjs'), name], local,
+    command(name + '-factory', ['node','--import','tsx',str(HERE/'copy.mjs'), name],
+            dict(local, PORTAL_DEMO_ADMIN_PASSWORD=demo_password),
             marker='E01_COPY_DONE')
     require(base == sha(db), 'seed was modified')
     save(name + '-sample.json', json.loads((folder/'summary.json').read_text()))
@@ -172,8 +175,8 @@ def enrich(name, db, env):
 
 
 def compatibility():
-    original, env = sample('z2-base')
-    db, _ = enrich('z2', original, env)
+    original, env, demo_password = sample('z2-base')
+    db, _ = enrich('z2', original, env, demo_password)
     names = re.findall(r"""\bname:\s*['"]([^'"]+)['"]""", (ROOT/'src/migrations/index.ts').read_text())
     with read(db) as c:
         installed = [r[0] for r in c.execute('SELECT name FROM payload_migrations ORDER BY id')]
@@ -264,9 +267,9 @@ def screens(mode):
         save('persisted-roles.json', roles)
         require(roles == [(role,)] == [('super_admin',)], 'first-user DB and session roles differ')
     else:
-        db, env = sample(mode + '-base')
+        db, env, demo_password = sample(mode + '-base')
         if mode == 'perf':
-            db, env = enrich('about', db, env)
+            db, env = enrich('about', db, env, demo_password)
         with serve(db, env) as (origin, counts):
             browser.capture(mode, origin, report, counts, head)
 

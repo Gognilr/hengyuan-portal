@@ -86,8 +86,23 @@ def account_permissions(page, origin, out, response_status, filename, status_key
     page.wait_for_url(origin + '/admin', wait_until='domcontentloaded')
     me = page.request.get(origin+'/api/users/me', max_redirects=0)
     access = page.request.get(origin+'/api/access', max_redirects=0)
-    check(me.ok and access.ok, 'authenticated permissions missing')
+    accounts = page.request.get(origin+'/api/account-access', max_redirects=0)
+    check(me.ok and access.ok and accounts.status == 200, 'authenticated permissions missing')
     user = me.json()['user']
+    directory = accounts.json()
+    check(user['id'] == directory['actorId'] and directory['manage'] is True
+          and directory['security'] is True, 'account management session does not match login')
+    check(directory['strong'] == 'unconfigured', 'fresh installation misreports strong verification')
+    check(not user.get('role') and not user.get('sites'), 'legacy fields exposed in session')
+    owner, = directory['accounts']
+    check(owner['id'] == user['id'] and owner['version'] == 0 and owner['frozen'] is False,
+          'first administrator missing or not in legacy mode')
+    role = owner['legacyRole']
+    grants = owner['grants']
+    sites = {g['site'] for g in grants if 'site' in g}
+    check(not sites and not directory['sites'] and sorted(a for g in grants for a in g['actions']) ==
+          ['accounts', 'assistant', 'directory', 'security', 'site.create', 'site.lifecycle'],
+          'unexpected initial platform or site assignments')
     policy = access.json()['collections']
     check(isinstance(policy, dict) and 'users' in policy, 'missing permission response')
     # Payload 3.94 sanitizePermissions removes denied operations. Missing is never allowed.
@@ -101,12 +116,16 @@ def account_permissions(page, origin, out, response_status, filename, status_key
         return None
     summary = {name:{op:operation(name,op) for op in ['create','read','update','delete']}
                for name in ['users','sites','pages']}
-    write(out, filename, dict(role=user.get('role'), scopeCount=len(user.get('sites') or []),
+    write(out, filename, dict(role=role, scopeCount=len(sites),
                               permissions=summary, **{status_key: response_status}))
-    check(user['role'] and all(isinstance(v.get('create'),bool) for v in summary.values()),
+    check(role and all(isinstance(v.get('create'),bool) for v in summary.values()),
           'incomplete permissions')
+    check(summary['users'] == dict(create=True, read=True, update='scoped', delete=False)
+          and summary['sites']['create'] is True and summary['sites']['read'] is False
+          and summary['sites']['update'] is False and all(v is False for v in summary['pages'].values()),
+          'platform account permissions out of scope')
     page.context.close()
-    return user['role']
+    return role
 
 
 def registration_refused(browser, origin, out):
@@ -128,6 +147,8 @@ def registration_refused(browser, origin, out):
     me = page.request.get(origin+'/api/users/me', max_redirects=0)
     check(me.status in (401, 403) or (me.ok and me.json().get('user') is None),
           'denied setup unexpectedly created an authenticated session')
+    accounts = page.request.get(origin+'/api/account-access', max_redirects=0)
+    check(accounts.status == 401 and 'accounts' not in accounts.json(), 'anonymous account directory')
     write(out, 'registration-denial.json', dict(status=denied.status, meStatus=me.status, authenticated=False))
     page.context.close()
 

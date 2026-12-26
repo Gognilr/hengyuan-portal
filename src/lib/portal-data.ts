@@ -15,7 +15,8 @@ import { completeModuleLocale } from './site/module-locale'
 import { jobWindow } from './site/job-window'
 import { expandModules } from './site/context'
 import { publicDocuments } from './trust/document-read'
-import { decodeRoutePath, encodeRouteSlug, isDedicated, publishedActionEnabled, readableAliasSlug, routeCollisionKey, routeEnabled } from './site/routes'
+import { decodeRoutePath, encodeRouteSlug, isDedicated, publishedActionEnabled, readableAliasSlug, readableSegment, routeCollisionKey, routeEnabled } from './site/routes'
+import { relId } from './trust/records'
 import { publishedRouteKeys, reachableRedirectTarget } from './site/redirect-target'
 import { addressableProducts, productPath } from './site/product-routes'
 import { liveSite, moduleEnabled, postEnabled } from '../access/publicSite'
@@ -225,12 +226,15 @@ export const getSitePage = cache(async function getSitePage(
     locale,
     draft: Boolean(preview), user,
     where,
-    limit: 1,
+    limit: preview ? 1 : 2,
     ...(strict || preview ? { fallbackLocale:false as const } : {}),
     depth: strict ? 0 : 2,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
   const page = res.docs[0]
+  // The metadata and the page must agree on a single published owner.
+  if (!preview && (res.docs.length !== 1 || !page || page._status !== 'published' ||
+      String(relId(page.site)) !== String(siteId) || (pageSlug !== 'home' && page.slug !== pageSlug))) return null
   if (preview && (!page || !siteSlug ||
       !permitsPreview(payload.secret, user, preview, { site: siteSlug, page: pageSlug, lang: locale },
         siteId, Date.now(), page.id))) return null
@@ -433,6 +437,7 @@ export async function getPostBySlug(
   postSlug: string,
   locale: LocaleCode = 'zh',
 ) {
+  if (!readableSegment(postSlug)) return null
   const policy = await localizedRead(siteId,locale)
   if (!policy) return null
   const payload = await getPayload({ config })
@@ -446,12 +451,14 @@ export async function getPostBySlug(
         { _status: { equals: 'published' } },
       ],
     },
-    limit: 1,
+    draft: false, limit: 2,
     depth: 2,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
-  if (policy.fallbackLocale === false && !res.docs[0]?.title?.trim()) return null
-  return (res.docs[0] as any) || null
+  const post = res.docs[0]
+  if (res.docs.length !== 1 || !post || post.slug !== postSlug || post._status !== 'published' ||
+      String(relId(post.site)) !== String(siteId) || !hasVisiblePublicationText(post.title)) return null
+  return post as any
 }
 
 export async function getSiteJobs(siteId: string | number, locale: LocaleCode = 'zh') {

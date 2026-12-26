@@ -106,7 +106,8 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
       ? <a className="hyb-brand" {...linkAttributes({ label:title,href:home,disabledReason:homeDisabledReason },true)}
           data-background={file?.background ?? 'text'}
           data-combined={file?.combined || undefined}>{content}</a>
-      : <span className="hyb-brand">{brand}</span>
+      : <span className="hyb-brand" data-background={file?.background ?? 'text'}
+          data-combined={file?.combined || undefined}>{content}</span>
   }
   const languageLinks = utilities.map((item,index) => <a className="hyb-language" key={index}
     {...linkAttributes(item,true)} hrefLang={lang === 'zh' ? 'en' : 'zh-CN'}>

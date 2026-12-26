@@ -22,6 +22,8 @@ interface SiteHeaderProps {
   site: any
   allSites: any[]
   lang: LocaleCode
+  /** A failed address has no translated counterpart. Use the verified home. */
+  alternateHref?: string
   /** Resolved against this product before limiting the query to two codes. */
   selectedGrades?: readonly string[]
   /** Provided only by the server after resolving a published product form. */
@@ -32,7 +34,7 @@ interface SiteHeaderProps {
   overlayHero?: boolean
 }
 
-export function SiteHeader({ site, allSites, lang, selectedGrades, selectedForm, department, overlayHero = true }: SiteHeaderProps) {
+export function SiteHeader({ site, allSites, lang, selectedGrades, selectedForm, department, alternateHref, overlayHero = true }: SiteHeaderProps) {
   const tokens = getThemeTokens(site.theme)
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -286,7 +288,7 @@ export function SiteHeader({ site, allSites, lang, selectedGrades, selectedForm,
 
             {mods.bilingual !== false && department !== null && !searchParams?.has('preview') && (
               <Link
-                href={buildLangSwitchHref(lang === 'zh' ? 'en' : 'zh')}
+                href={alternateHref ?? buildLangSwitchHref(lang === 'zh' ? 'en' : 'zh')}
                 className="inline-flex h-9 items-center gap-1.5 border border-current/20 px-3 text-[12px] font-semibold tracking-wider transition-colors hover:border-current/50"
               >
                 <Globe className="h-3.5 w-3.5" />

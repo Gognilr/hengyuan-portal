@@ -29,7 +29,7 @@ export async function operationSite(slug: string, lang: Locale, route: ModulePat
   return site
 }
 
-function legacyHeader(site: Site, lang: Locale) {
+export function legacyHeader(site: Site, lang: Locale) {
   const root = '/sites/' + site.slug
   function item(row: Readonly<Record<string, unknown>>) {
     const label = words(row.label)

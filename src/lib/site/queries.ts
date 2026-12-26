@@ -128,6 +128,12 @@ export async function getPublicSiteShell(slug: string, lang: Locale, path: strin
   return (await readPortalProjection(slug, path.slice(1), lang, true, strictModule))?.props.site ?? null
 }
 
+/** No Page (including the failed resource) can authorize error-page chrome.
+ * The empty path is reserved for this anonymous, shell-only projection. */
+export async function getPublicErrorShell(slug:string, lang:Locale): Promise<PortalSite | null> {
+  return (await readPortalProjection(slug,'',lang,true,true))?.props.site ?? null
+}
+
 // The navigation preview overlays only a server-resolved menu on the public
 // home route. Neither the draft homepage nor its draft files are read here.
 type MenuPreview = { siteId:number; updatedAt:string; navigation:Record<string,unknown>[] }
@@ -138,7 +144,9 @@ export async function projectNavigationPreview(slug:string,lang:Locale,overlay:M
 async function readPortalProjection(slug: string, path: string, lang: Locale, moduleList: boolean,
   strictModule = false, preview?:PreviewInput, overlay?:MenuPreview): Promise<(Projection & { pageId:number|null;publicVersion?:string }) | null> {
   if (!validSlug(slug)) return null
-  const loaded:ProjectedSite | null = preview ? preview.site : await getSiteBySlug(slug,lang,undefined,path)
+  const errorShell = moduleList && path === ''
+  const loaded:ProjectedSite | null = preview ? preview.site : errorShell
+    ? await getSiteBySlug(slug,lang) : await getSiteBySlug(slug,lang,undefined,path)
   if (loaded?.designVersion !== 'v1' || loaded.slug !== slug || resolveDesign(loaded).kind !== 'v1' || !routeEnabled(loaded,path)) return null
   if (overlay && (loaded.id !== overlay.siteId || loaded.updatedAt !== overlay.updatedAt ||
       loaded.siteStatus !== 'active' || loaded._status !== 'published')) return null
@@ -224,7 +232,9 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     const id = num(value)
     if (Number.isSafeInteger(id) && id > 0) set.add(id)
   }
-  const navigation = records(overlay?.navigation ?? brand.navigation).filter(row => row.hidden !== true)
+  const local = (row:Row) => row.targetKind !== 'external' && row.targetKind !== 'site'
+  const navigation = records(overlay?.navigation ?? brand.navigation).filter(row => row.hidden !== true && (!errorShell || local(row)))
+    .map<Row>(row => errorShell ? {...row,children:records(row.children).filter(local)} : row)
   const contactPages = new Set<number>()
   for (const item of navigation) {
     if (!words(item.label)) continue
@@ -260,16 +270,19 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const lists: Record<string,PortalItem[]> = Object.create(null)
   const pageLimit = listLimits.pages ?? 0
   const pageSelect = {site:true,slug:true,isHome:true,pageRole:true,title:true,_status:true,updatedAt:true} as const
-  let publicHome = !req
-  if (visitor && (req || references.size || pageLimit)) {
+  let publicHome = !req && !errorShell
+  if (visitor && (req || references.size || pageLimit || errorShell)) {
     const requested:Where[] = []
     if (references.size) requested.push({id:{in:[...references]}})
-    if (req) requested.push({isHome:{equals:true}})
+    if (req || errorShell) requested.push({isHome:{equals:true}})
+    if (errorShell) requested.push({slug:{equals:'home'}})
     const {docs} = await payload.find({...anonymous(),...base,collection:'pages',
       where:pageLimit ? permitted : {and:[permitted,{or:requested}]},
       limit:0,pagination:false,sort:'id',select:pageSelect})
     lists.pages = []
+    const ambiguousHome = errorShell && docs.filter(doc => doc.isHome || doc.slug === 'home').length !== 1
     for (const doc of docs) {
+      if (errorShell && (!doc.pageRole || (ambiguousHome && doc.isHome))) continue
       if (num(doc.site) !== site.id || doc._status !== 'published' || !hasVisiblePublicationText(doc.title) ||
           (doc.pageRole === 'home') !== !!doc.isHome || !pageRouteEnabled(site,doc.slug,!!doc.isHome) ||
           !pageRouteEnabled(visitor,doc.slug,!!doc.isHome)) continue
@@ -396,7 +409,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   // The directory uses the same published target projection as the header,
   // including localized labels, renamed paths and disabled-module filtering.
   const chrome = { ...shell,navigation:menu,footerLinks:menu,
-    home:publicHome ? href('') : '', ...(!publicHome && {homeDisabledReason:disabledReason}) }
+    home:publicHome ? href('') : '', ...(!publicHome && !errorShell && {homeDisabledReason:disabledReason}) }
   if (missing) return result({
     lang,site:chrome,page:{ pageRole:page.pageRole,title:'',layout:[],
       state:'missing-translation',back:req ? {label:'查看中文版',href:'',disabledReason:'请在工作室重新打开中文预览。'}
@@ -451,7 +464,14 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     alternate = {label:lang === 'zh' ? 'English' : '中文',href:'',
       disabledReason:lang === 'en' ? 'Switch languages in the studio to open a new preview.' : '请在工作室切换语言并重新获取预览。'}
   }
-  if (!preview && !overlay && enabledModules.bilingual) {
+  if (errorShell && enabledModules.bilingual) {
+    // A missing resource has no translated URL. Offer only a verified home.
+    const home = await getSitePage(site.id,'home',alternateLanguage,undefined,slug,true)
+    if (home?.isHome && home.slug === 'home' && home.pageRole === 'home' &&
+        hasVisiblePublicationText(home.title) && await publishedBrand(alternateLanguage)) {
+      alternate = {label:lang === 'zh' ? 'English' : '中文',href:root + (lang === 'zh' ? '?lang=en' : '')}
+    }
+  } else if (!preview && !overlay && enabledModules.bilingual) {
     const translated = moduleList ? null : await getSitePage(site.id,path,alternateLanguage,undefined,slug,true)
     const ready = (!strictModule && alternateLanguage === 'zh') || await publishedBrand(alternateLanguage)
     if (ready && (moduleList || (translated?.id === page.id && hasVisiblePublicationText(translated.title)))) {

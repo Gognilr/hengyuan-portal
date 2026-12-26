@@ -1,0 +1,21 @@
+临邑与波德申双城地球（group-globe-r14.png）
+
+Made with Natural Earth.
+地形与聚落图层来自 Natural Earth。
+使用条款  https://www.naturalearthdata.com/about/terms-of-use/
+聚落  https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_populated_places_simple.zip
+陆地  https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_land.zip
+湖泊  https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_lakes.zip
+
+城镇代表点由 GeoNames 提供，按 Creative Commons 署名许可（CC BY）使用。
+数据与许可  https://www.geonames.org/export/
+署名许可  https://creativecommons.org/licenses/by/4.0/
+临邑  https://www.geonames.org/9616490/linyi.html
+波德申  https://www.geonames.org/1734815
+图中将两地的代表点投影到球面上。光点为艺术化示意，不表示实际厂址、实测灯光或运输路线。
+
+接头焦（carbon-csample-10-r14.jpg）
+
+图片来源为恒源碳材官网产品目录。
+产品页面  https://www.hytcl.cn/SALE/PRODUCT/zzj2/
+原图  https://ezs2022.wl369.com/uploadfile/2025/0425/20250425023252374.jpg

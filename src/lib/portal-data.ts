@@ -4,6 +4,7 @@ import { hasVisiblePublicationText } from './builder/publication-language'
 import { brandProjection, photoProjection } from './builder/editorial-image'
 import { publicBrand } from './builder/brand-identity'
 import { publicFiling, previewFiling } from './builder/filing'
+import { publicChannels } from './builder/channel-public'
 import { publicCopyright } from './builder/filing-contract'
 import { availableSiteImage, siteImageCandidate, siteImageSelect } from './builder/media-picker'
 import { privateMediaDir } from '../access/mediaStorage'
@@ -165,8 +166,9 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
   }
   const identity = site.designVersion === 'v1' ? await publicBrand(payload,{ ...site }) : undefined
   const registration = preview ? await previewFiling(payload,site) : { filing:await publicFiling(payload,site), pending:false }
+  const channels = isLegacySite(site) ? await publicChannels(payload,site,locale,undefined,!!preview) : undefined
   const { brandIdentity: _privateIdentity, filing: _review, footer, ...publicSite } = site
-  return { ...publicSite, logo, identity, footer:{ copyright:publicCopyright(footer?.copyright) },
+  return { ...publicSite, logo, identity, channels, footer:{ copyright:publicCopyright(footer?.copyright) },
     registration:registration.filing, filingPending:registration.pending, enabledModules, navigation:links(site.navigation ?? []) }
 })
 

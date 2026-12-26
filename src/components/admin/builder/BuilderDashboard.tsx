@@ -158,7 +158,11 @@ export function BuilderDashboard(props: DashboardProps) {
     manage: onManage, create: onCreate, resumeCreation: resume, example: onExample,
     profile: () => setModal('profile'), records: showRecords, panels: props.panels,
     directory: session.platform?.directory ? () => window.open('/', '_blank', 'noopener,noreferrer') : undefined,
-    primary: site => actions(site).primary, preview: site => actions(site).preview,
+    primary: site => {
+      const item = /公众号|抖音|视频号|企业微信|二维码|社交账号|官方账号/.test(query.search) ? 'accounts'
+        : /友链|友情链接|页脚链接/.test(query.search) ? 'links' : ''
+      return actions(site).actions.get(item) ?? actions(site).primary
+    }, preview: site => actions(site).preview,
     inbox: site => actions(site).actions.get('inbox'),
     publication: site => actions(site).publication, more: setModal, favoriteBusy: busy, toggleFavorite,
     shortcuts: site => available(site).filter(t => !tasks.hidden.includes(t.key)).map(({ key, item }) => ({ ...item, key })),

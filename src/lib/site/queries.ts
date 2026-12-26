@@ -1,5 +1,6 @@
 import { getPayload, type Where } from 'payload'
 import { publicCopyright } from '../builder/filing-contract'
+import { publicChannels } from '../builder/channel-public'
 import config from '@payload-config'
 import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
 import { planLayout } from '../design/registry'
@@ -124,6 +125,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     name: words(brand.name), shortName: words(brand.shortName), enabledModules, home,
     searchScope: !preview && enabledModules.search === true ? slug : undefined,
     identity:site.identity, registration:site.registration, filingPending:site.filingPending,
+    channels:await publicChannels(payload,site,lang,moduleList || !words(page.title) ? undefined : page,!!preview),
     contact: { phone:words(brand.contact?.phone), email:words(brand.contact?.email),
       address:words(brand.contact?.address), hours:words(brand.contact?.workHours) },
     footerText:publicCopyright(brand.footer?.copyright),

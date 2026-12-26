@@ -71,10 +71,13 @@ export function tenantScopedRead(options?: {
       if (slug === 'sites') {
         const all = new Set<number>()
         const live = new Set<number>()
-        // Only the bound studio transaction may read the summary of a staging
-        // site for its uploader. No native site, version or page grant follows.
+        // Only the bound studio transaction may read a site summary for
+        // these duties. No native site, version or page grant follows.
         if (await isBuilderTransaction(req)) {
           for (const grant of scopes(user, 'upload', 'media')) if (!grant.objectId) all.add(grant.site)
+          for (const kind of ['links','accounts']) {
+            for (const grant of scopes(user,'edit',kind)) if (!grant.objectId) all.add(grant.site)
+          }
         }
         for (const grant of accountPolicy(user).grants) {
           if (!grant.site || !active(grant)) continue

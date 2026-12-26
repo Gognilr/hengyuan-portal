@@ -1,10 +1,11 @@
 import { readableSegment } from '../../../lib/site/routes'
+import { channelTitles } from '../../../lib/builder/channels-contract'
 import type { WorkPosition } from '../../../lib/builder/workbench-contract'
 import { canPublish, type Locale } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
 
 export type WorkAction = 'edit' | 'preview' | 'history' | 'appearance' | 'navigation' | 'settings' | 'images' |
-  'first' | 'page' | 'publishAppearance'
+  'first' | 'page' | 'publishAppearance' | 'links' | 'accounts'
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition) => void
 
 export function actionsFor(site: WorkbenchSite, open: OpenWork) {
@@ -32,6 +33,9 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
     add('appearance', '品牌与页眉页脚', () => open(id, 'appearance'))
     add('navigation', '站名与导航', () => open(id, 'navigation'))
   }
+  for (const key of ['links','accounts'] as const) {
+    if (studio && p[key]) add(key,channelTitles[key],() => open(id,key))
+  }
   if (studio && (p.upload || p.edit)) {
     add('images', p.upload ? '上传素材' : '素材与使用位置', () => open(id, 'images', site.readLocale))
   } else if (native.media) collection('images', '素材库', 'media')
@@ -57,7 +61,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
     collection('reports', '实名举报', 'inquiries', '&where[sourcePage][like]=%2Fsuppliers&where[isAnonymous][equals]=false')
   }
   const first = (...keys: string[]) => keys.map(key => actions.get(key)).find(Boolean)
-  const fallback = first('resume', 'edit', 'settings', 'images', 'pages', 'site', 'inbox', 'suppliers', 'forms',
+  const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'images', 'pages', 'site', 'inbox', 'suppliers', 'forms',
     'anonymous', 'posts', 'products', 'history', 'publishAppearance', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
   return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page') }

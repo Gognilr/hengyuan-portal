@@ -4,6 +4,8 @@ import type { ImageView, PlacedImage, PortalImage, PortalMenu, PortalSite } from
 import type { BrandMark } from '../../../lib/design/brand-contract'
 import { brandAssets } from '../../../lib/design/brand-assets'
 import { contactLines, FilingArea } from '../FooterDetails'
+import { OfficialAccounts, PartnerLinks } from '../FooterChannels'
+import channelStyles from '../FooterChannels.module.css'
 import '../shell.css'
 import '../brand-shell.css'
 import { Disclosure, Logo, PlacedStill, Still } from './enhancements'
@@ -51,8 +53,8 @@ function Menu({ items, top = false }: { items: readonly MenuItem[]; top?: boolea
 }
 
 export function SiteFrame({ design, lang, name, shortName, home, navigation = [], footerLinks = [],
-  footerText, children, identity, contact, registration, filingPending, tools = [], searchControl, portal = false,
-  imageLead = false }: Pick<PortalSite,'identity' | 'contact' | 'registration' | 'filingPending'> & {
+  footerText, children, identity, contact, registration, filingPending, channels, tools = [], searchControl, portal = false,
+  imageLead = false }: Pick<PortalSite,'identity' | 'contact' | 'registration' | 'filingPending' | 'channels'> & {
   design: DesignV1
   lang: 'zh' | 'en'
   name: string
@@ -79,9 +81,10 @@ export function SiteFrame({ design, lang, name, shortName, home, navigation = []
   const header = shell.header === 'overlay' && !imageLead ||
     pack && (shell.header === 'rail' || shell.header === 'masthead') ? 'top' : shell.header
   const contacts = contactLines(contact)
-  const showMain = !!(footer.length || contacts.address || identity?.footer)
+  const showMain = !!(footer.length || contacts.address || identity?.footer || channels?.footer.length)
   const copyright = footerText?.trim()
-  const showFooter = !!(showMain || copyright || registration?.icp || registration?.police || filingPending)
+  const showFooter = !!(showMain || channels?.groups.some(group => group.links.length) ||
+    copyright || registration?.icp || registration?.police || filingPending)
   const title = name.trim() && name.trim() !== brand ? `${brand} · ${name.trim()}` : brand
   function lockup(mark?: BrandMark) {
     if (!brand) return null
@@ -125,7 +128,8 @@ export function SiteFrame({ design, lang, name, shortName, home, navigation = []
       </header>
       <main id="hyb-main" tabIndex={-1}>{children}</main>
       {showFooter && (
-        <footer id="site-footer" tabIndex={-1} className="hyb-foot" data-footer={shell.footer}>
+        <footer id="site-footer" tabIndex={-1} className={channels ? 'hyb-foot ' + channelStyles.footer : 'hyb-foot'}
+          data-footer={shell.footer}>
           {pack && contacts.hasActions && <div className="hyb-contact-band"><div className="hyb-wrap">
             <span>{lang === 'zh' ? '联系我们' : 'Contact us'}</span>
             <div>{contacts.actions}</div>
@@ -139,7 +143,9 @@ export function SiteFrame({ design, lang, name, shortName, home, navigation = []
               </div>}
               {footer.length > 0 && <Menu items={footer} />}
               {contacts.address}
+              {!!channels?.footer.length && <OfficialAccounts lang={lang} accounts={channels.footer} placement="footer" />}
             </div>}
+            {!!channels?.groups.length && <PartnerLinks lang={lang} groups={channels.groups} brand={identity?.key} />}
             {copyright && <p className="hyb-copyright">{copyright}</p>}
             <FilingArea lang={lang} registration={registration} filingPending={filingPending} />
           </div>

@@ -9,6 +9,7 @@ export const actionLabels = {
 }
 export type Action = keyof typeof actionLabels
 export const resourceLabels = {
+  links: '友情链接', accounts: '官方账号与二维码',
   sites: '站点', pages: '页面', posts: '新闻与公告', products: '产品', 'product-categories': '产品分类',
   documents: '文档', certificates: '证书', prices: '报价', jobs: '岗位', faqs: '常见问题',
   'ir-reports': '投资者报告', redirects: '重定向', 'custom-forms': '表单定义', media: '素材',
@@ -20,6 +21,7 @@ const content: Resource[] = ['pages', 'posts', 'products', 'product-categories',
 const template = (actions: Action[], resources: Resource[] = []) => ({ actions, resources, platform: !resources.length })
 const queue = (resource: Resource) => template(['receive', 'process', 'claim', 'attachment'], [resource])
 export const grantTemplates = {
+  link_editor: template(['edit'], ['links']), channel_editor: template(['edit'], ['accounts']),
   designer: template(['arrange'], ['pages']),
   site_admin: template(['read', 'configure', 'people', 'handover'], ['sites', 'redirects']),
   site_editor: template(['read', 'edit', 'preview'], content),
@@ -33,6 +35,7 @@ export const grantTemplates = {
 }
 export type Duty = keyof typeof grantTemplates
 export const dutyLabels: Record<Duty, string> = {
+  link_editor: '链接编辑', channel_editor: '渠道编辑',
   designer: '页面设计（需同时有页面编辑权）',
   site_admin: '网站管理员', site_editor: '内容编辑', publisher: '发布负责人', uploader: '素材管理员',
   business: '商务专员', hr: '招聘专员', compliance: '投诉专员', procurement: '供方专员',

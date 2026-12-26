@@ -43,6 +43,7 @@ export type SiteSettingsProps = BuilderAccess & {
   onRestoreAppearance?: () => void
   onProfile?: () => void
   onFiling?: () => void
+  onChannels?: (kind: 'links' | 'accounts') => void
   onImages?: () => void
 }
 const fieldNames: Record<string, string> = {
@@ -144,7 +145,7 @@ function Settings(props: SiteSettingsProps) {
             focusMark={props.focusPath === '/site/brandIdentity'}
             select={brandIdentity => setStyle({ ...style, brandIdentity })}
             reset={() => { setStyle(props.appearance); setTheme(site.theme) }}
-            dirty={dirty} onProfile={props.onProfile} onFiling={props.onFiling} onImages={props.onImages}>
+            dirty={dirty} onProfile={props.onProfile} onFiling={props.onFiling} onImages={props.onImages} onChannels={props.onChannels}>
           <details className={s.panel}>
             <summary>比较外观 · {themeNames[theme]}</summary>
             <p>下方为同一内容的无图排版示意。选择仅试用，保存外观草稿后可在页面预览中查看实际效果。</p>

@@ -28,13 +28,13 @@ function Mark({ option, text }: { option?: BrandOption; text: string }) {
   </span>
 }
 
-type Props = Pick<SiteSettingsProps,'onProfile'|'onFiling'|'onImages'> & {
+type Props = Pick<SiteSettingsProps,'onProfile'|'onFiling'|'onImages'|'onChannels'> & {
   style: Appearance; design?: DesignV1; children: React.ReactNode; name: string; title?: string
   select: (value: BrandIdentity) => void; reset: () => void; dirty: boolean; focusMark: boolean
 }
 
 export function BrandPanel({ style, design, children, name, title, select, reset, dirty, focusMark,
-  onProfile, onFiling, onImages }: Props) {
+  onProfile, onFiling, onImages, onChannels }: Props) {
   const { brandReview: review, brandIdentity } = style
   const invalid = requiresMarkSelection(style)
   const [marks, showMarks] = useState(focusMark || invalid)
@@ -92,6 +92,10 @@ export function BrandPanel({ style, design, children, name, title, select, reset
         {children}
       </>}
       {onFiling && <button type="button" disabled={dirty} onClick={onFiling}>备案与版权</button>}
+      {onChannels && <div className={s.row}>
+        <button type="button" disabled={dirty} onClick={() => onChannels('links')}>管理友情链接</button>
+        <button type="button" disabled={dirty} onClick={() => onChannels('accounts')}>社交账号与二维码</button>
+      </div>}
       {waiting && <small>{waiting}</small>}
     </section>
     <section className={s.panel}>

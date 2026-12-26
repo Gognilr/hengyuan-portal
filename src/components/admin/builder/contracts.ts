@@ -65,6 +65,8 @@ export type SiteRow = {
   issueCount?: number
   // Server-projected capabilities for this exact account + site.
   permissions: {
+    links?: boolean
+    accounts?: boolean
     edit: boolean
     createPage?: boolean
     withdraw?: boolean

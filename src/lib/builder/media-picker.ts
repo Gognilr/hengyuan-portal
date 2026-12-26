@@ -8,6 +8,7 @@ import { privateMediaDir } from '../../access/mediaStorage'
 import { can, hasAction, siteIds } from '../../access/policy'
 import { documentById, fail, record, scoped, type Language } from './command-utils'
 import { database } from './store'
+import { channelFlags } from './channel-access'
 import {
   editorialImage, isoExpiry, permittedPhotos, photoFileType, photoManagement, photoStatus, photoTypes, validPhotoText,
   type PhotoRecord, type PhotoType,
@@ -176,7 +177,11 @@ export async function readImageRevisions(req: PayloadRequest, siteId: string, me
 export async function readSiteImages(req: PayloadRequest, siteId: string, locale: Language, page: number, query?: unknown) {
   if (!siteIds(req.user).includes(+siteId)) fail('NOT_FOUND')
   const manage = can(req.user,'upload',siteId,'media')
-  if (!manage && (!hasAction(req.user,'edit',siteId,'pages') || !can(req.user,'read',siteId,'media'))) fail('DENIED')
+  if (!manage) {
+    const allowed = hasAction(req.user,'edit',siteId,'pages') || can(req.user,'configure',siteId,'sites',siteId) ||
+      can(req.user,'edit',siteId,'accounts') && (await channelFlags(req,[+siteId])).get(+siteId)?.accounts
+    if (!allowed || !can(req.user,'read',siteId,'media')) fail('DENIED')
+  }
   const site = await documentById(req,'site',siteId)
   if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('NOT_FOUND')
   const search: Where[] = []

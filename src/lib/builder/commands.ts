@@ -14,6 +14,7 @@ import { editableLayout } from './editable-layout'
 import { publishDirectory, readDirectory } from './directory-release'
 import { directoryDraft, requireDirectoryOperator } from './directory-command'
 import { readSettings, saveSettings, publishSettings } from './site-settings'
+import { changeChannel, channelAction, readChannels } from './channel-command'
 import { chineseRestore, imageRestore, matchesChineseRestore } from './chinese-restore'
 import { builderSessionScope, sessionMatches } from './session'
 import { issuePreview } from '../../access/preview'
@@ -144,6 +145,16 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   const [resource, objectId, action] = parts
   if (resource === 'workbench') return { status: 200, body: await workbenchCommand(req, method, parts, input) }
   const post = method === 'POST'
+  if (parts.length === 4 && resource === 'sites' && action === 'channels') {
+    const siteId = id(objectId)
+    const kind = parts[3]
+    if (kind !== 'links' && kind !== 'accounts') fail('NOT_FOUND')
+    if (method === 'GET') return { status:200,body:await readChannels(req,siteId,kind) }
+    if (!post) fail('NOT_FOUND')
+    const body = record(input)
+    const scope: LockScope = { kind:'site',siteId,channel:{ kind,action:channelAction(body.operation) } }
+    return write(req,parts.join('/'),body,scope,k => changeChannel(req,siteId,kind,body,k))
+  }
   if (method === 'GET' && parts.length === 2 && resource === 'requests') {
     const row = await readRequest(req, { actorId: req.user!.id, requestId: key(objectId) })
     if (!row) return preparedStatus(req, objectId)

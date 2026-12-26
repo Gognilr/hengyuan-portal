@@ -32,6 +32,7 @@ function site(item: unknown): item is WorkbenchSite {
   const p = item.permissions
   return ['edit', 'preview', 'configure', 'singlePage', 'publish', 'history', 'upload', 'copy']
     .every(key => typeof p[key] === 'boolean') &&
+    [p.links,p.accounts].every(v => v === undefined || typeof v === 'boolean') &&
     (p.publishIds === undefined || Array.isArray(p.publishIds) && p.publishIds.every(numericId)) &&
     (item.readLocale === undefined || item.locales.includes(item.readLocale)) &&
     (item.previewLocale === undefined || item.locales.includes(item.previewLocale))

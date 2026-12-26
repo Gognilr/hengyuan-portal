@@ -3,14 +3,23 @@ import { hasPlatform } from '../../access/policy'
 import { beginRequest, completeRequest } from './store'
 import { replayImage } from './image-command'
 import { requireDirectoryOperator } from './directory-command'
+import { requireChannel, type ChannelAction } from './channel-access'
+import type { ChannelKind } from './channels-contract'
 import { fail, id, key, record, requireGrant, signature, type Kind, type Language, type Obj, type Reply, type StudioAction } from './command-utils'
 
 export type LockScope = {
+  channel?: { kind: ChannelKind; action: ChannelAction }
   siteId: string; kind: Kind; directory?: true; lifecycle?: true; settings?: true; action?: StudioAction
   objectId?: string; locale?: Language; first?: boolean
 }
 export type Mutation = { siteId: string; result: Obj }
 export function permission(req: PayloadRequest, scope: LockScope | null) {
+  if (scope?.channel) {
+    if (scope.kind !== 'site' || (scope.channel.kind !== 'links' && scope.channel.kind !== 'accounts') ||
+        !['edit','configure','publish','restore'].includes(scope.channel.action)) fail('DENIED')
+    requireChannel(req,scope.siteId,scope.channel.kind,scope.channel.action)
+    return
+  }
   if (scope?.lifecycle) {
     if (!hasPlatform(req.user, 'site.lifecycle')) fail('DENIED')
     return

@@ -15,6 +15,9 @@ type Usage = {
 }
 const device = { common: '通用', desk: '电脑', tablet: '平板', phone: '手机' }
 const scope = { zh: '中文', en: '英文', shared: '本站共用' }
+type AccountUse = {
+  label: string; position: string; revision: number; enabled: boolean; stage: 'draft' | 'published'
+}
 
 function readUses(body: unknown, siteId: string, locale: Locale, id: number): Usage[] | undefined {
   if (!isObject(body) || body.siteId !== siteId || body.locale !== locale || body.mediaId !== id ||
@@ -38,6 +41,7 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
   site: SiteContext; locale: Locale; id: number; locate?: LocateImage; onCount: (id: number, count: number) => void
 }) {
   const [uses, setUses] = useState<Usage[]>()
+  const [accounts,setAccounts] = useState<AccountUse[]>([])
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [picked, setPicked] = useState(-1)
@@ -54,9 +58,17 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
         if (accessLost(reply.status) && reply.status !== 404) { onAccessLost(); return }
         const rows = reply.status === 200 && readUses(reply.body, siteId, locale, id)
         if (!rows) { setFailed(true); return }
+        const refs = isObject(reply.body) ? reply.body.accounts ?? [] : []
+        if (!Array.isArray(refs) || !refs.every((ref): ref is AccountUse => isObject(ref) &&
+            typeof ref.label === 'string' && typeof ref.position === 'string' && isRevision(ref.revision) &&
+            typeof ref.enabled === 'boolean' && (ref.stage === 'draft' || ref.stage === 'published'))) {
+          setFailed(true)
+          return
+        }
+        setAccounts(refs)
         setUses(rows)
         setPicked(rows.findIndex(row => row.editable))
-        onCount(id, rows.length)
+        onCount(id, rows.length + refs.length)
       } catch {
         if (!controller.signal.aborted) setFailed(true)
       } finally { clearTimeout(timer) }
@@ -67,13 +79,20 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
   const selected = uses?.[picked]
   return <section className={css.uses} aria-label="引用位置">
     <div className={s.split}>
-      <h3>引用位置 {uses && <span className={css.count}>{uses.length}</span>}</h3>
+      <h3>引用位置 {uses && <span className={css.count}>{uses.length + accounts.length}</span>}</h3>
       <small>仅{site.name} · {locale === 'zh' ? '中文' : '英文'}可见页面</small>
     </div>
+    {!failed && accounts.map((ref,index) => <div className={css.usage} key={index}>
+      <ShieldCheck size={16} /><span>官方原码 · {ref.label}
+        <small>{ref.position === 'footer' ? '全站页脚' : ref.position.replace('contact:','联系页 #').replace('sidebar:','侧栏 · 页面 #')}
+          {' · '}{ref.stage === 'draft' ? '草稿' : '已发布'} · 原件 v{ref.revision}{!ref.enabled && ' · 已关闭'}</small>
+        <small>请在“社交账号与二维码”按位置换码，保留完整原件。</small>
+      </span>
+    </div>)}
     {failed ? <Notice tone="warning">引用位置读取失败。
       <button type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>重试</button>
     </Notice> : !uses ? <small role="status">正在读取引用位置…</small> :
-      !uses.length ? <small>在可见页面中没有找到引用。</small> : uses.map((use, index) => {
+      !uses.length && !accounts.length ? <small>在可见页面中没有找到引用。</small> : uses.map((use, index) => {
         const selected = index === picked
         const text = <><PanelsTopLeft size={16} />
           <span>{use.title || '页面 #' + use.pageId} · {use.label || use.slot}

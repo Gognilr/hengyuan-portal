@@ -22,6 +22,9 @@ import { PublicationInbox } from './PublicationRecovery'
 import { PublishPanel, RestorePanel } from './PublishPanel'
 import { SiteSettings } from './SiteSettings'
 import { SiteManagement } from './SiteManagement'
+import { ChannelManagement } from './ChannelManagement'
+import { validChannelReview } from './channel-view'
+import type { ChannelReview } from '../../../lib/builder/channels-contract'
 import type { SiteReview } from '../../../lib/builder/settings-contract'
 import {
   canPublish, type BuilderAccess, type CreationReceipt, type HistoryVersion, type Issue, type Locale, type PageSnapshot,
@@ -41,6 +44,7 @@ type Route =
   | { kind: 'appearance' | 'navigation' | 'settings'; focusPath?: string }
   | { kind: 'preview' }
   | { kind: 'images' }
+  | { kind: 'links' | 'accounts'; fromBrand?: boolean }
   | { kind: 'publish'; scope: PublishScope }
   | { kind: 'history'; filter?: HistoryTarget }
 type Location = { siteId: string; pageId?: string; locale: Locale; route: Route }
@@ -54,7 +58,7 @@ type Scene =
   | { kind: 'generate'; access: BuilderAccess; mode: Purpose }
   | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
       snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview
-      resumeNotice?: string; writer?: ReturnType<typeof workPosition> }
+      channels?: ChannelReview; resumeNotice?: string; writer?: ReturnType<typeof workPosition> }
 
 /** Only the server-projected identity is passed through the RSC boundary. The
  * transport is built here, and the session binding never goes into a URL,
@@ -266,6 +270,13 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           if (original.revision !== snapshot.revision) throw new Error('Changed during read')
           scene.sourceTitle = original.fields.title
         }
+      } else if (route.kind === 'links' || route.kind === 'accounts') {
+        if (!grant[route.kind]) return deny()
+        const reply = await access.request({ method:'GET',path:api + '/sites/' + siteId + '/channels/' + route.kind },signal)
+        if (signal.aborted) return
+        if (accessLost(reply.status)) return deny()
+        if (reply.status !== 200 || !validChannelReview(reply.body,siteId,route.kind)) throw new Error('Invalid channel review')
+        scene.channels = reply.body
       } else if (route.kind === 'settings') {
         scene.settings = await readSettings(access.request, site, signal)
       } else if (route.kind === 'navigation' && site.locales.includes('en')) {
@@ -359,6 +370,11 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     const enter = (next: Route, pageId = current?.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
     const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
     const back = () => current?.permissions?.readable ? edit() : dashboard()
+    if ((route.kind === 'links' || route.kind === 'accounts') && screen.channels) {
+      return <ChannelManagement {...access} site={site} initial={screen.channels}
+        onBack={route.fromBrand ? () => enter({ kind:'appearance',focusPath:'/site/brandIdentity' }) : dashboard}
+        backLabel={route.fromBrand ? '品牌与页眉页脚' : '多站中心'} onReload={() => enter(route)} />
+    }
     if (route.kind === 'images') return <ImageLibrary {...access} site={site} locale={locale}
       position="manage" pageTitle="素材与使用位置" figure={false} close={dashboard} apply={() => {}}
       onLocale={lang => launch(site.id,{kind:'images'},undefined,lang)}
@@ -472,6 +488,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     if (route.kind === 'appearance' || route.kind === 'navigation') return <SiteSettings {...access} {...book} mode={route.kind} focusPath={route.focusPath}
       initialLocale={locale} languages={screen.languages}
       onFiling={() => enter({ kind: 'settings', focusPath: '/site/filing' })}
+      onChannels={kind => enter({ kind,fromBrand:true })}
       onProfile={() => enter({ kind: 'settings' })}
       onImages={site.permissions.upload || site.permissions.edit ? () => enter({ kind: 'images' }) : undefined}
       onBack={back} onPublishAppearance={site.state === 'active' && site.published && site.permissions.publish

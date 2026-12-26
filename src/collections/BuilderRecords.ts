@@ -43,6 +43,10 @@ export const BuilderRecords = [
     key('markKey'), { name: 'actorId', type: 'text', required: true, index: true }, text('siteId'), text('value'),
     text('changedAt'), text('requestId'), { name: 'version', type: 'number', required: true, min: 1 },
   ]),
+  record('site-channels', [
+    key('channelKey'), text('siteId'), text('kind'), text('ownerKey'), text('content'),
+    { name: 'version', type: 'number', required: true, min: 1 },
+  ]),
   record('builder-events', [
     text('actorId'), text('siteId'), text('action'), text('objectKind'), text('objectId'),
     revision('fromRev'), revision('toRev'), text('time'), text('details', false), text('outcome'), text('requestId'),

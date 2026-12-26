@@ -30,7 +30,7 @@ export function validGrant(value: unknown): value is GrantInput {
       g.duty === 'accounts' || g.duty === 'security' || g.duty === 'creator')) return false
   if (template.platform) return g.site === undefined && g.resource === undefined && g.objectId === undefined && g.locale === undefined
   if (!positiveId(g.site) || (g.resource !== undefined && !template.resources.includes(g.resource))) return false
-  if (g.objectId !== undefined && (!positiveId(g.objectId) || !g.resource || g.resource === 'sites')) return false
+  if (g.objectId !== undefined && (!positiveId(g.objectId) || !g.resource || ['sites','links','accounts'].includes(g.resource))) return false
   if (g.duty === 'forms' && (g.resource !== 'form' || !g.objectId)) return false
   if (g.locale !== undefined && (!['zh', 'en'].includes(g.locale) ||
       !['pages', 'posts', 'products'].includes(g.resource ?? '') ||
@@ -122,7 +122,7 @@ export function scopes(user: unknown, action: Action, resource: string): Scope[]
     if (action === 'read' && resource === 'sites') {
       result.push({ site: g.site })
     } else if (action === 'read' && resource === 'media' &&
-        (g.duty === 'site_editor' || g.duty === 'publisher' || g.duty === 'site_admin') &&
+        (g.duty === 'site_editor' || g.duty === 'publisher' || g.duty === 'site_admin' || g.duty === 'channel_editor') &&
         g.actions.some(a => ['edit', 'publish', 'configure', 'preview', 'restore'].includes(a))) {
       result.push({ site: g.site })
     } else if (matchesResource(g, resource) && (g.actions.includes(action) ||

@@ -4,6 +4,9 @@ import { Mail, MapPin, Phone } from 'lucide-react'
 import { getThemeTokens, resolveSiteHref } from '@/lib/themes'
 import { LegacyMark } from './site/LegacyMark'
 import { FilingArea } from './site/FooterDetails'
+import { OfficialAccounts, PartnerLinks } from './site/FooterChannels'
+import channelStyles from './site/FooterChannels.module.css'
+import type { PublicChannels } from '@/lib/builder/channels-contract'
 import styles from './SiteHeader.module.css'
 import './site/shell.css'
 import type { LocaleCode } from '@/lib/portal-data'
@@ -17,6 +20,7 @@ interface SiteFooterProps {
 export function SiteFooter({ site, lang }: SiteFooterProps) {
   const tokens = getThemeTokens(site.theme)
   const navItems: any[] = Array.isArray(site.navigation) ? site.navigation : []
+  const channels: PublicChannels | undefined = site.channels
 
   return (
     <footer id="site-footer" tabIndex={-1}
@@ -28,7 +32,7 @@ export function SiteFooter({ site, lang }: SiteFooterProps) {
       }}
     >
       <div className="mx-auto max-w-[1440px] px-6 py-16 lg:px-10 lg:py-20">
-        <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
+        <div className={'grid grid-cols-1 gap-12 lg:grid-cols-12 ' + channelStyles.legacy}>
           {/* 品牌信息 */}
           <div className="lg:col-span-5 space-y-5">
             <div className="flex flex-wrap items-center gap-3.5">
@@ -160,7 +164,9 @@ export function SiteFooter({ site, lang }: SiteFooterProps) {
               </ul>
             </div>}
           </div>
+          {!!channels?.footer.length && <OfficialAccounts lang={lang} accounts={channels.footer} placement="footer" />}
         </div>
+        {!!channels?.groups.length && <PartnerLinks lang={lang} groups={channels.groups} brand={site.identity?.key} />}
         {site.footer?.copyright?.trim() && (
           <p className="mt-14 border-t border-white/15 pt-7 text-center text-base text-slate-300">
             {site.footer.copyright}

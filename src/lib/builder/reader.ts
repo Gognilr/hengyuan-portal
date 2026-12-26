@@ -17,6 +17,7 @@ import { readPreferences } from './site-preferences'
 import { platformSites } from './site-lifecycle'
 import { positionVersion } from './workbench-marks'
 import { brandEditor } from './brand-identity'
+import { channelFlags, type ChannelFlags } from './channel-access'
 
 export { editableLayout, editableText } from './editable-layout'
 
@@ -25,9 +26,10 @@ function directoryGroupKey(value: unknown) {
   return value == null ? null : validSlug(value) ? value : undefined
 }
 
-export async function studioContext(req: PayloadRequest, site: Obj, publishedSite?: Obj) {
+export async function studioContext(req: PayloadRequest, site: Obj, publishedSite?: Obj, flags?: ChannelFlags) {
   const siteId = id(String(site.id))
   const manager = canWriteSite(req.user, siteId, 'site')
+  const channels = flags ?? (await channelFlags(req,[+siteId])).get(+siteId)
   const live = publishedSite ?? await documentById(req, 'site', siteId, 'zh', false)
   if (String(live.id) !== siteId) fail('NOT_FOUND')
   const published = live._status === 'published' && live.siteStatus === 'active'
@@ -57,13 +59,16 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
     liveEnglish: live._status === 'published' && record(live.enabledModules ?? {}).bilingual === true,
     state: live.siteStatus, published,
     // Directory draft values are not proof that the visitor directory changed.
-    listed, hasDrafts: site._status === 'draft', updatedAt: site.updatedAt,
+    listed, hasDrafts: site._status === 'draft' || !!channels?.pending, updatedAt: site.updatedAt,
     ...(directory && site._status === 'draft' &&
       typeof site.listed === 'boolean' && site.listed !== listed ? { draftListed: site.listed } : {}),
     ...(directoryGroupChange ? { directoryGroupChange } : {}),
     permissionLabel: [manager && '站点管理', edit && '内容编辑', can(req.user,'upload',siteId,'media') && '素材管理', (publish || pagePublish.length > 0) && '发布',
+      channels?.links && can(req.user,'edit',siteId,'links') && '链接编辑',
+      channels?.accounts && can(req.user,'edit',siteId,'accounts') && '渠道编辑',
       withdraw && '下架', history && '恢复'].filter(Boolean).join(' · ') || (previewLocale ? '预览' : '只读'),
     permissions: {
+      links:!!channels?.links, accounts:!!channels?.accounts,
       edit, createPage: canWriteSite(req.user, siteId, 'page'), preview: !!previewLocale,
       configure: manager, publish, singlePage: pagePublish.length > 0, withdraw,
       first: publish && can(req.user, 'publish', siteId, 'pages'), history, restoreAppearance,
@@ -116,8 +121,9 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
       }
     }
     const sites = []
+    const flags = await channelFlags(req,docs.docs.map(site => site.id))
     for (const site of docs.docs) {
-      const summary = await studioContext(req, record(site))
+      const summary = await studioContext(req, record(site),undefined,flags.get(site.id))
       sites.push({ ...summary, hasDrafts: summary.hasDrafts || withDrafts.has(summary.id) })
     }
     // The directory duty cannot enumerate additional tenants. All eligible

@@ -12,6 +12,7 @@ export function studioSites(user: unknown) {
   const pages = new Set(scopes(user, 'read', 'pages').map(scope => scope.site))
   return siteIds(user).filter(siteId =>
     pages.has(siteId) || can(user, 'upload', siteId, 'media') ||
+    can(user, 'edit', siteId, 'links') || can(user, 'edit', siteId, 'accounts') ||
     canWriteSite(user, siteId, 'site') || can(user, 'publish', siteId, 'sites', siteId) ||
     can(user, 'restore', siteId, 'sites', siteId))
 }

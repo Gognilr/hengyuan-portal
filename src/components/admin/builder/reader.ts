@@ -52,6 +52,7 @@ function isSite(s: unknown): s is SiteContext {
   const grants = s.permissions
   return (s.previewLocale === undefined || s.locales.includes(s.previewLocale)) &&
     (s.readLocale === undefined || s.locales.includes(s.readLocale)) && isObject(grants) &&
+    [grants.links,grants.accounts].every(v => v === undefined || typeof v === 'boolean') &&
     (grants.publishIds === undefined || (Array.isArray(grants.publishIds) && grants.publishIds.every(numericId))) &&
     ['edit','preview','configure','singlePage','publish','history','upload','copy','withdraw','first','createPage','restoreAppearance']
     .every(key => typeof grants[key] === 'boolean')

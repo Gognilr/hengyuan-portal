@@ -7,6 +7,8 @@ import { PortalBlock } from '../blocks/PortalBlocks'
 import { SiteFrame } from './builder-primitives'
 import { Comparison } from './Comparison'
 import { Directory, SearchForm } from './Directory'
+import { OfficialAccounts } from './FooterChannels'
+import channelStyles from './FooterChannels.module.css'
 import { isPublicPath, RouteLink, validLink } from './links'
 import { SiteSearch } from './SiteSearch'
 import { validSearchScope } from './search-model'
@@ -31,6 +33,7 @@ export function PortalFrame({ lang, site, children, imageLead = false }: {
   return <SiteFrame design={design} lang={lang} portal name={site.name} shortName={site.shortName ?? undefined}
     imageLead={imageLead} identity={site.identity} home={site.home} navigation={site.navigation}
     footerLinks={site.footerLinks} registration={site.registration} filingPending={site.filingPending} contact={site.contact}
+    channels={site.channels}
     footerText={site.footerText} tools={tools} searchControl={search}>{children}</SiteFrame>
 }
 
@@ -96,6 +99,25 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children 
     ((first.type === 'intro' && first.variant !== 'locations' || first.type === 'editorialSplit' || first.type === 'ctaBanner') &&
       !!bindingOf(first.key).image || first.type === 'heroSlider' && !!bindingOf(first.key).rows?.[
         String(records(first.fields.slides).find(row => words(row.title))?.id)]?.image)
+  // Only a projected page reference may create a sidebar. Leave the lead in
+  // its original full-width slot, including the overlay header relationship.
+  const sidebar = page.pageRole === 'home' ? undefined : site.channels?.sidebar
+  const contact = page.pageRole === 'contact' ? site.channels?.contact : undefined
+  const separateLead = !!sidebar?.length && hasLead && !page.directory && !page.comparison
+  const content = <>
+    {page.directory && <Directory data={page.directory} lang={lang} />}
+    {page.comparison && site.enabledModules?.products === true &&
+      <Comparison model={page.comparison} lang={lang} />}
+    {plan.blocks.map((block, index) => {
+      if (!index && separateLead) return null
+      if (!galleryLength || index < galleryStart || index >= galleryStart + galleryLength) return renderBlock(block, index)
+      return index === galleryStart ? <div key={block.key} className="hyb-wrap hyp-lead-gallery" data-lead-mode="gallery">
+        {plan.blocks.slice(index, index + galleryLength).map((figure, offset) => renderBlock(figure, index + offset))}
+      </div> : null
+    })}
+    {children}
+    {!!contact?.length && <OfficialAccounts lang={lang} placement="contact" accounts={contact} />}
+  </>
   return <PortalFrame lang={lang} site={site} imageLead={imageLead}>
     {crumbs && crumbs.length > 0 && <nav className="hyb-wrap hyp-crumbs" aria-label={en ? 'Breadcrumbs' : '面包屑'}>
       {crumbs.map((item, i) => <a key={i} href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a>)}
@@ -108,16 +130,11 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children 
       {page.description && <p>{page.description}</p>}
       {finder && <SearchForm lang={lang} search={finder} />}
     </header>}
-    {page.directory && <Directory data={page.directory} lang={lang} />}
-    {page.comparison && site.enabledModules?.products === true &&
-      <Comparison model={page.comparison} lang={lang} />}
-    {plan.blocks.map((block, index) => {
-      if (!galleryLength || index < galleryStart || index >= galleryStart + galleryLength) return renderBlock(block, index)
-      return index === galleryStart ? <div key={block.key} className="hyb-wrap hyp-lead-gallery" data-lead-mode="gallery">
-        {plan.blocks.slice(index, index + galleryLength).map((figure, offset) => renderBlock(figure, index + offset))}
-      </div> : null
-    })}
-    {children}
+    {separateLead && renderBlock(first, 0)}
+    {sidebar?.length ? <div className={channelStyles.withSidebar}>
+      <div>{content}</div>
+      <OfficialAccounts lang={lang} placement="sidebar" accounts={sidebar} />
+    </div> : content}
     {validLink(page.back) && <div className="hyb-wrap hyp-return"><RouteLink link={page.back} back /></div>}
   </PortalFrame>
 }

@@ -53,7 +53,7 @@ function hasInfo(value: Record<string, unknown>) {
     typeof value.license === 'string' && value.license.length <= 300 &&
     (value.expiresAt === null || isoExpiry(value.expiresAt))
 }
-function isChoice(value: unknown, siteId: string): value is MediaChoice {
+export function isChoice(value: unknown, siteId: string): value is MediaChoice {
   if (!isObject(value) || !hasInfo(value) || !isObject(value.owner) ||
       value.owner.kind !== 'site' || value.owner.siteId !== siteId || value.usage !== 'editorial' ||
       (value.mimeType !== 'image/jpeg' && value.mimeType !== 'image/png' && value.mimeType !== 'image/webp') ||
@@ -104,7 +104,8 @@ const numberOf = (id: number | null | undefined) => id ? '#' + id : '未单独�
 export function ImageLibrary(props: ImageProps) {
   const { session, site, locale, position, current, targets, positionLabel, basis } = props
   if (!numericId(site.id) || !site.locales.includes(locale) ||
-      !(site.permissions.edit || position === 'manage' && site.permissions.upload)) return <NoAccess />
+      !(site.permissions.edit || position === 'manage' && site.permissions.upload ||
+        position !== 'manage' && props.shared && (site.permissions.configure || site.permissions.accounts))) return <NoAccess />
   const scope = [session.scopeKey, site.id, site.permissions.upload, site.permissions.edit, locale, position]
   // A new placement basis invalidates the confirmation, including an in-flight recheck.
   const selection = JSON.stringify([basis, positionLabel, current, props.existingAlt, props.shared, targets])

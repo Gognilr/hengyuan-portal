@@ -14,6 +14,7 @@ import { database } from './store'
 import { themeLabel, type WorkbenchPage, type WorkbenchQuery, type WorkbenchSite } from './workbench-contract'
 import { publicDestinations, workbenchCovers } from './workbench-cover'
 import { readMarks } from './workbench-marks'
+import { channelFlags } from './channel-access'
 
 const siteFields = {
   name: true, shortName: true, slug: true, domain: true, designVersion: true, theme: true,
@@ -171,6 +172,8 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
   const products = coverage(req, entries, 'products')
   const posts = coverage(req, entries, 'posts')
   const drafts = new Set(rows.filter(row => row.draft).map(row => row.id))
+  const channels = await channelFlags(req,rows.filter(row => row.site.designVersion === 'v1').map(row => row.id))
+  for (const [id,flags] of channels) if (flags.pending) drafts.add(id)
   const keyword = query.search.trim().normalize('NFKC').toLowerCase()
   const candidates = rows.flatMap(entry => {
     const { id, live, site, name, locales } = entry
@@ -178,7 +181,9 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
     const mark = marks.get(String(id))
     if ((query.enterprise && owner?.id !== query.enterprise) || (query.locale && !locales.includes(query.locale)) ||
         (query.favorite && !mark?.favorite)) return []
-    if (keyword && ![name, site.shortName, owner?.name, live.name, live.shortName, live.domain, '/sites/' + live.slug]
+    const flags = channels.get(id)
+    if (keyword && ![name, site.shortName, owner?.name, live.name, live.shortName, live.domain, '/sites/' + live.slug,
+      flags?.links ? '友情链接 友链 页脚链接' : '', flags?.accounts ? '官方账号 社交账号 二维码 微信公众号 抖音号 视频号 企业微信' : '']
       .some(text => words(text).normalize('NFKC').toLowerCase().includes(keyword))) return []
     const position = site.designVersion === 'v1' && mark?.position && locales.includes(mark.position.locale)
       ? mark.position : undefined
@@ -218,9 +223,10 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
     const pageCount = await countContent(req, 'pages', pages, id)
     const productCount = await countContent(req, 'products', products, id)
     const studio = resolveDesign(site).kind === 'v1' && validSlug(site.slug) &&
-      (pageCount !== undefined || can(req.user, 'upload', id, 'media') || can(req.user, 'configure', id, 'sites') ||
+      (channels.get(id)?.links || channels.get(id)?.accounts ||
+        pageCount !== undefined || can(req.user, 'upload', id, 'media') || can(req.user, 'configure', id, 'sites') ||
         can(req.user, 'publish', id, 'sites') || can(req.user, 'restore', id, 'sites'))
-    const context = studio ? await studioContext(req, { ...site }, { ...live }) : undefined
+    const context = studio ? await studioContext(req, { ...site }, { ...live }, channels.get(id)) : undefined
     const published = destinations.has(id)
     const duties = new Set(grants.filter(g => g.site === id).map(g => dutyLabels[g.duty]))
     sites.push({

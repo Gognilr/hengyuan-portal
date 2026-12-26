@@ -96,6 +96,7 @@ export interface PortalSite extends DesignInput {
   identity?: import('./brand-contract').PublicBrand
   contact?: PublicContact
   registration?: import('../builder/filing').PublicFiling
+  channels?: import('../builder/channels-contract').PublicChannels
   filingPending?: boolean
   navigation?: readonly PortalMenu[]
   footerLinks?: readonly PortalMenu[]

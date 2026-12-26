@@ -11,6 +11,8 @@ import { isLegacySite, usesComparison } from '@/lib/builder/legacy'
 import { getSitePrices, getSiteProducts, parseLocale } from '@/lib/portal-data'
 import { readIndustryCatalogue } from '@/lib/site/industry-read'
 import { getThemeTokens } from '@/lib/themes'
+import { publicIntake } from '@/lib/intake/public'
+import { inquirySite, visitorIntake } from '@/lib/site/intake'
 import '@/components/site/portal.css'
 
 export const dynamic = 'force-dynamic'
@@ -41,12 +43,15 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
   const path = '/sites/' + slug + '/products'
   const hasProducts = moduleEnabled(site, 'products')
   const compare = hasProducts && usesComparison(site)
-  const canInquire = isLegacySite(site) && hasProducts && !compare && moduleEnabled(site, 'inquiries')
+  const eligible = isLegacySite(site) && hasProducts && !compare && moduleEnabled(site, 'inquiries')
   // Independent gates. A prices-only listing must not fetch products/categories (or vice versa).
-  const [inventory, prices] = await Promise.all([
+  const [inventory, prices, channel] = await Promise.all([
     hasProducts ? getSiteProducts(site.id, lang) : null,
     moduleEnabled(site, 'prices') ? getSitePrices(site.id, lang) : null,
+    eligible ? publicIntake(site.id, lang, 'catalogue') : null,
   ])
+  const intake = channel?.kind === 'inquiry' ? visitorIntake(channel) : null
+  const canInquire = !!intake?.open && intake.optional.includes('productInterest')
   const targets = inventory && await readIndustryCatalogue(site,lang,inventory.products)
   const data = inventory && catalogue(site.id, inventory.categories, inventory.products, path, sp,targets ?? [])
 
@@ -54,11 +59,7 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
     filters={data?.filters ?? {}} page={data?.result.page ?? 1} finder={compare}
     lead={compare ? (en ? 'Select an application, then open a material to compare its grades.' :
       '选择所需用途，再进入材料档案并排核对牌号。') : undefined}
-    afterLegacy={canInquire && <InquirySection site={{
-      id: site.id, slug, shortName: site.shortName, theme: site.theme,
-      contact: { phone: site.contact?.phone, email: site.contact?.email,
-        address: site.contact?.address, workHours: site.contact?.workHours },
-    }} lang={lang} sourcePage={path} />}>
+    afterLegacy={intake && <InquirySection site={inquirySite(site)} intake={intake} lang={lang} sourcePage={path} />}>
     {data && <Catalogue data={data} lang={lang} compare={compare} siteSlug={slug} path={path}
       downloads={moduleEnabled(site, 'downloads')} />}
     {prices && <QuoteLedger prices={prices} siteId={site.id} lang={lang} standalone={!hasProducts}

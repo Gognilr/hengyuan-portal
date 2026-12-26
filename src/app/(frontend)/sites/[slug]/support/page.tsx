@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import {
   getSiteBySlug,
-  getSiteCustomForms,
   getSiteFaqs,
   parseLocale,
 } from '@/lib/portal-data'
@@ -11,6 +10,8 @@ import { modulePresentation } from '@/lib/design/module-presentation'
 import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { SubpageHero } from '@/components/SubpageHero'
 import { SupportCenterClient } from '@/components/SupportCenterClient'
+import { publicSupportIntakes } from '@/lib/intake/public'
+import { visitorIntake } from '@/lib/site/intake'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,7 +40,7 @@ export default async function SiteSupportPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string }>
+  searchParams: Promise<{ lang?: string; form?: string | string[] }>
 }) {
   const { slug } = await params
   const sp = await searchParams
@@ -47,15 +48,20 @@ export default async function SiteSupportPage({
 
   const site = await getSiteBySlug(slug, lang)
 
-  if (!site || site.enabledModules?.selfService === false) notFound()
+  if (!site?.enabledModules?.selfService) notFound()
   const presentation = modulePresentation(site)
 
-  const [faqs, customForms] = await Promise.all([
+  const [faqs, intakes] = await Promise.all([
     getSiteFaqs(site.id, lang),
-    site.enabledModules?.customForms !== false
-      ? getSiteCustomForms(site.id, lang)
+    site.enabledModules?.customForms
+      ? publicSupportIntakes(site.id, lang)
       : Promise.resolve([]),
   ])
+  const forms = intakes.flatMap(row => row.kind === 'form' && row.form && row.locale === lang
+    ? [{ id:row.form.id, title:row.form.title }] : [])
+  // A withdrawn link must not open a different form in its place.
+  const selected = sp.form === undefined ? forms[0]?.id : forms.find(item => String(item.id) === sp.form)?.id
+  const intake = selected && intakes.find(row => row.form?.id === selected)
 
   return (
     <PublicModuleFrame site={site} lang={lang} path="/support"
@@ -72,17 +78,19 @@ export default async function SiteSupportPage({
           }
           summary={
             lang === 'en'
-              ? 'Track commercial inquiries, supplier registrations, job applications, and compliance reports in real time, or browse technical & logistics answers.'
-              : '凭官方回执编号实时查验询价、供方入库、招聘及合规举报办理进度，并查阅高频产品技术、物流交付与商务问答。'
+              ? 'Check eligible receipts and browse answers about products, shipping and business services.'
+              : '凭支持查询的回执查看办理进度，并查阅产品技术、物流交付与商务问答。'
           }
           imageUrl="/images/hero-rd-lab.jpg"
           breadcrumbs={[{ label: lang === 'en' ? 'Self-Service & FAQ' : '自助查询与 FAQ' }]}
         />
       }>
       <SupportCenterClient
-        site={presentation ? { id: site.id, slug: site.slug, theme: site.theme, enabledModules: { customForms: site.enabledModules?.customForms } } : site} presentation={presentation}
-        faqs={faqs}
-        customForms={customForms}
+        site={{ slug:site.slug, theme:site.theme, enabledModules:{customForms:site.enabledModules.customForms} }}
+        presentation={presentation}
+        faqs={faqs.map(({ id, category, question, answer }) => ({ id, category, question, answer }))}
+        customForms={forms}
+        intake={intake ? visitorIntake(intake) : undefined}
         lang={lang}
       />
     </PublicModuleFrame>

@@ -153,9 +153,12 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
     return { id: pageId, siteId, locale, revision, englishReviewRequired,
       ...(can(req.user, 'edit', siteId, 'pages', pageId, locale) &&
         { positionVersion: await positionVersion(req, siteId, pageId, locale) }),
+      ...(page.pageRole === 'contact' && Array.isArray(page.layout) &&
+        page.layout.some(block => block?.blockType === 'embeddedForm' && block.hidden !== true) && { embeddedIntake: true }),
       canArrange: canArrange(req.user, siteId, pageId), featureChoices: feature.featureChoices,
       ...photos,
       fields: { title: page.title ?? '', slug: page.slug, leadMode: page.leadMode, layout: editable,
+        ...(page.pageRole === 'contact' && { intakePlacement: page.intakePlacement ?? 'none' }),
         ...feature.fields, ...(!page.isHome && { pageHero: {
           ...(typeof hero.eyebrow === 'string' && { eyebrow: hero.eyebrow }),
           ...(typeof hero.summary === 'string' && { summary: hero.summary }),

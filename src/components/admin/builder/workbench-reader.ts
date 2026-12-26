@@ -19,6 +19,8 @@ function site(item: unknown): item is WorkbenchSite {
   if (!isObject(item) || !numericId(item.id) || typeof item.name !== 'string' ||
       typeof item.slug !== 'string' || typeof item.updatedAt !== 'string' ||
       !isObject(item.permissions) || !isObject(item.native) || !totals(item) ||
+      (item.intake !== undefined && (!isObject(item.intake) ||
+        !Object.values(item.intake).every(v => typeof v === 'boolean'))) ||
       !Object.values(item.native).every(v => typeof v === 'boolean') ||
       !['active', 'staging', 'paused'].includes(String(item.state)) ||
       !count(item.favoriteVersion) || typeof item.permissionLabel !== 'string' || typeof item.themeLabel !== 'string' ||

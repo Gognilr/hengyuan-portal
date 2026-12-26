@@ -429,6 +429,11 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       }
     }
     bindings[b.key] = out
+    // Retain the planned slot through PortalPage's second layout pass. Its
+    // relationship is resolved separately against the current intake policy.
+    if (b.type === 'embeddedForm') return {
+      ...fields(f), blockKey:b.key, eyebrow:words(f.eyebrow), heading:words(f.heading),
+    }
     return fields(f)
   })
   // Missing alt text, suppressed views, hidden blocks and unused overrides

@@ -11,7 +11,7 @@ import { Dialog, Notice, useOperation } from './ui'
 import { SiteCenter } from './SiteCenter'
 import { WorkbenchHome } from './WorkbenchHome'
 import { WorkRecords } from './WorkRecords'
-import { actionsFor, type OpenWork } from './workbench-actions'
+import { actionsFor, type OpenIntake, type OpenWork } from './workbench-actions'
 import { searchSites } from './workbench-reader'
 import type { SiteAction, WorkbenchPage, WorkbenchQuery, WorkbenchSite, WorkbenchView } from './workbench-view'
 import s from './studio.module.css'
@@ -22,6 +22,7 @@ export type DashboardProps = BuilderAccess & {
   startOverview?: boolean
   remember: (query: WorkbenchQuery) => void
   onOpen: OpenWork
+  onIntake?: OpenIntake
   onCreate?: () => void
   onManage?: (addEnterprise?: boolean) => void
   onExample?: () => void
@@ -42,12 +43,12 @@ function Counts({ data }: { data: Pick<WorkbenchPage, 'pageCount' | 'productCoun
 }
 
 export function BuilderDashboard(props: DashboardProps) {
-  const { session, request, onOpen, onManage, onCreate, onExample } = props
+  const { session, request, onOpen, onIntake, onManage, onCreate, onExample } = props
   const [query, setQuery] = useState(props.initial ?? initial)
   const [selected, setSelected] = useState(props.selectedId)
   const [result, setResult] = useState<{ query: WorkbenchQuery; data: WorkbenchPage }>()
   const [error, setError] = useState<string>()
-  const [modal, setModal] = useState<'profile' | 'records' | WorkbenchSite>()
+  const [modal, setModal] = useState<'profile' | 'records' | WorkbenchSite | { inbox: WorkbenchSite }>()
   const [resume, setResume] = useState(false)
   const [tasks, setTasks] = useState(session.tasks ?? { hidden: [], version: 0 })
   const [preferenceError, setPreferenceError] = useState('')
@@ -86,10 +87,10 @@ export function BuilderDashboard(props: DashboardProps) {
         // including when an account has a pending release or creation to resume.
         if (!props.startOverview && !props.initial && query === initial && next.total === 1 && !props.receipts && !onCreate && !onManage) {
           const site = next.sites[0]
-          const { actions, primary } = actionsFor(site, onOpen)
+          const { actions, primary } = actionsFor(site, onOpen, onIntake)
           const duties = [...actions.keys()].filter(key => key !== 'visit')
           if (primary && site.studio && ['resume', 'edit', 'images', 'settings'].includes(primary.key)) primary.run()
-          else if (primary && duties.length === 1 && ['inbox', 'suppliers', 'forms'].includes(primary.key) &&
+          else if (primary && duties.length === 1 && ['inquiry', 'form', 'inbox', 'suppliers', 'forms'].includes(primary.key) &&
             performance.getEntriesByType('navigation').every(item =>
               (item as PerformanceNavigationTiming).type !== 'back_forward')) primary.run()
         }
@@ -139,13 +140,19 @@ export function BuilderDashboard(props: DashboardProps) {
     const hidden = tasks.hidden.includes(key) ? tasks.hidden.filter(k => k !== key) : [...tasks.hidden, key]
     if (await savePreference('tasks', tasks.version, { hidden })) setTasks({ hidden, version: tasks.version + 1 })
   }
-  const entries = new Map(data.sites.map(site => [site.id, actionsFor(site, onOpen)]))
-  const actions = (site: WorkbenchSite) => entries.get(site.id) ?? actionsFor(site, onOpen)
+  const entries = new Map(data.sites.map(site => [site.id, actionsFor(site, onOpen, onIntake)]))
+  const actions = (site: WorkbenchSite) => entries.get(site.id) ?? actionsFor(site, onOpen, onIntake)
+  const queues = (site: WorkbenchSite) => [...actions(site).actions.values()]
+    .filter(item => ['inquiry', 'form', 'inbox', 'forms'].includes(item.key))
+  function inbox(site: WorkbenchSite): SiteAction | undefined {
+    const list = queues(site)
+    return list.length > 1 ? { key: 'inbox', label: '本站收件', run: () => setModal({ inbox: site }) } : list[0]
+  }
   function available(site: WorkbenchSite) {
     const { actions: items } = actions(site)
     const tasks: { key: TaskKey; item: SiteAction }[] = []
     for (const key of taskKeys) {
-      const item = items.get(key) ?? (key === 'edit' ? items.get('pages') : undefined)
+      const item = key === 'inbox' ? inbox(site) : items.get(key) ?? (key === 'edit' ? items.get('pages') : undefined)
       if (item) tasks.push({ key, item })
     }
     return tasks
@@ -170,11 +177,16 @@ export function BuilderDashboard(props: DashboardProps) {
         : /供应|供货|可供|生产状态|生产记录/.test(query.search) ? 'supply'
         : /形态|包装|物质|CAS/i.test(query.search) ? 'delivery'
         : /应用|选型/.test(query.search) ? 'application'
+        : /联系|电话|工作时间|部门|常见问题|答复|问答|faq/i.test(query.search) ? 'contacts'
+        : /商务|咨询|询盘|询价/.test(query.search) ? 'inquiry'
+        : /其他表单|表单收件|报名/.test(query.search) ? 'form'
+        : /表单|渠道|隐私|收件去向|停收|保留规则|到期清理/.test(query.search) ?
+          (site.intake?.routes ? 'routes' : 'definitions')
         : /资料|文件|原件|下载|撤回/.test(query.search) ? 'documents'
         : /资质|荣誉|证书|续证|到期/.test(query.search) ? 'qualifications' : ''
       return actions(site).actions.get(item) ?? actions(site).primary
     }, preview: site => actions(site).preview,
-    inbox: site => actions(site).actions.get('inbox'),
+    inbox,
     publication: site => actions(site).publication, more: setModal, favoriteBusy: busy, toggleFavorite,
     shortcuts: site => available(site).filter(t => !tasks.hidden.includes(t.key)).map(({ key, item }) => ({ ...item, key })),
     receipts: props.receipts && <div className={s.studio}>{props.receipts}</div>,
@@ -197,6 +209,10 @@ export function BuilderDashboard(props: DashboardProps) {
         <div className={s.row}><a href="/admin?native=1#account-access">账号与授权</a>
           <a href="/admin?native=1">原后台</a><a href="/admin/logout">退出登录</a></div>
       </Dialog> : modal === 'records' ? <WorkRecords session={session} request={request} open={onOpen} close={close} /> :
+        'inbox' in modal ? <Dialog title={modal.inbox.name + ' · 业务收件'} close={close}>
+          <div className={s.row}>{queues(modal.inbox).map(action =>
+            <button type="button" key={action.key} onClick={action.run}>{action.label}</button>)}</div>
+        </Dialog> :
         <Dialog title={modal.name} close={close} busy={busy}>
           <p>{modal.themeLabel} · {modal.permissionLabel}</p>
           <Counts data={modal} />

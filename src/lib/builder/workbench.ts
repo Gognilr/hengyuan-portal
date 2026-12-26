@@ -2,7 +2,7 @@ import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest, Where } from 'payload'
 import { dutyLabels } from '../../access/account-contract'
 import { ordinaryQueues } from '../../access/inbox'
-import { accountPolicy, active, can, hasAction, scopes, siteIds } from '../../access/policy'
+import { accountPolicy, active, can, hasAction, intakeRights, scopes, siteIds } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import { resolveDesign } from '../design/resolve'
 import { words } from '../design/text'
@@ -12,7 +12,7 @@ import { fail, scoped, type Language } from './command-utils'
 import { directoryVisible, isLegacySite } from './legacy'
 import { studioContext } from './reader'
 import { database } from './store'
-import { themeLabel, type WorkbenchPage, type WorkbenchQuery, type WorkbenchSite } from './workbench-contract'
+import { themeLabel, type IntakeAccess, type WorkbenchPage, type WorkbenchQuery, type WorkbenchSite } from './workbench-contract'
 import { publicDestinations, workbenchCovers, workbenchThumbnail } from './workbench-cover'
 import { readMarks } from './workbench-marks'
 import { channelFlags } from './channel-access'
@@ -136,6 +136,17 @@ async function addDrafts(req: PayloadRequest, collection: Resource, allowed: Cov
   }
 }
 
+// 停收仅影响新提交。经办人保留原授权，进入分箱无需页面草稿权限。
+function intakeAccess(req: PayloadRequest, id: number): IntakeAccess {
+  return {
+    ...intakeRights(req.user,id),
+    inquiry: hasAction(req.user, 'receive', id, 'inquiry'),
+    form: hasAction(req.user, 'receive', id, 'form'),
+    faqs: scopes(req.user, 'read', 'faqs').some(grant => grant.site === id),
+    definitions: scopes(req.user, 'read', 'custom-forms').some(grant => grant.site === id),
+  }
+}
+
 function nativeActions(req: PayloadRequest, entry: Entry, hasPages: boolean, hasProducts: boolean, posts: Coverage) {
   const { live, site, id } = entry
   const legacy = isLegacySite(live)
@@ -149,10 +160,9 @@ function nativeActions(req: PayloadRequest, entry: Entry, hasPages: boolean, has
   if (hasProducts && moduleEnabled(site, 'products')) native.products = true
   if (native.products && can(req.user, 'edit', id, 'products')) native.editProduct = true
   if (hasAction(req.user, 'read', id, 'media') || legacy && hasAction(req.user, 'upload', id, 'media')) native.media = true
-  if (ordinaryQueues.some(queue => receives(queue) &&
+  if (ordinaryQueues.some(queue => queue !== 'inquiry' && receives(queue) &&
       moduleEnabled(live, queue === 'career' ? 'careers' : 'inquiries'))) native.inbox = true
   if (receives('supplier') && moduleEnabled(live, 'suppliers')) native.suppliers = true
-  if (receives('form') && moduleEnabled(live, 'customForms')) native.forms = true
   if (receives('report') && moduleEnabled(live, 'suppliers')) native.reports = true
   return native
 }
@@ -183,6 +193,7 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
     if ((query.enterprise && owner?.id !== query.enterprise) || (query.locale && !locales.includes(query.locale)) ||
         (query.favorite && !mark?.favorite)) return []
     const flags = channels.get(id)
+    const intake = intakeAccess(req, id)
     const libraries = site.designVersion === 'v1' && libraryPermissions(req.user,id)
     if (keyword && ![name, site.shortName, owner?.name, live.name, live.shortName, live.domain, '/sites/' + live.slug,
       libraries && libraries.footage ? '相册与视频 影像 海报 字幕 文字稿' : '',
@@ -196,12 +207,18 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
       libraries && libraries.delivery ? '物质、形态与包装 CAS 交付形态' : '',
       libraries && libraries.application ? '应用与选型指南 应用专题' : '',
       libraries && libraries.supply ? '生产与供应状态 生产记录 供应核实 可供 供货' : '',
+      intake.routes ? '渠道、表单与隐私 收件去向 停收 保留规则 到期清理' : '',
+      intake.contacts ? '联系与常见问题 联系方式 部门 电话 工作时间' : '',
+      intake.faqs ? '常见问题 答复 问答 FAQ' : '',
+      intake.definitions ? '自定义表单 表单定义' : '',
+      intake.inquiry ? '商务咨询 商务询盘 询价 来件 收件' : '',
+      intake.form ? '其他表单收件 报名 来件' : '',
       flags?.links ? '友情链接 友链 页脚链接' : '', flags?.accounts ? '官方账号 社交账号 二维码 微信公众号 抖音号 视频号 企业微信' : '']
       .some(text => words(text).normalize('NFKC').toLowerCase().includes(keyword))) return []
     const position = site.designVersion === 'v1' && mark?.position && locales.includes(mark.position.locale)
       ? mark.position : undefined
     const updatedAt = site.updatedAt || live.updatedAt
-    return [{ ...entry, owner, mark, position, updatedAt }]
+    return [{ ...entry, owner, mark, position, updatedAt, intake }]
   })
   // A public-state filter needs eligibility before paging. Otherwise resolve
   // landing pages and originals only for the rows that will leave the server.
@@ -266,6 +283,7 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
         edit: false, preview: false, configure: false, publish: false, singlePage: false, history: false,
         upload: false, copy: false,
       },
+      intake: entry.intake,
       native: nativeActions(req, entry, pageCount !== undefined, productCount !== undefined, posts),
     })
   }

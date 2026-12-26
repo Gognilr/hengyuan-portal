@@ -101,6 +101,9 @@ export interface Config {
     'site-sharing': SiteSharing;
     substances: Substance;
     'site-supply-evidence': SiteSupplyEvidence;
+    'intake-rules': IntakeRule;
+    'intake-cases': IntakeCase;
+    'intake-attempts': IntakeAttempt;
     'certificate-drafts': CertificateDraft;
     'builder-events': BuilderEvent;
     'payload-kv': PayloadKv;
@@ -144,6 +147,9 @@ export interface Config {
     'site-sharing': SiteSharingSelect<false> | SiteSharingSelect<true>;
     substances: SubstancesSelect<false> | SubstancesSelect<true>;
     'site-supply-evidence': SiteSupplyEvidenceSelect<false> | SiteSupplyEvidenceSelect<true>;
+    'intake-rules': IntakeRulesSelect<false> | IntakeRulesSelect<true>;
+    'intake-cases': IntakeCasesSelect<false> | IntakeCasesSelect<true>;
+    'intake-attempts': IntakeAttemptsSelect<false> | IntakeAttemptsSelect<true>;
     'certificate-drafts': CertificateDraftsSelect<false> | CertificateDraftsSelect<true>;
     'builder-events': BuilderEventsSelect<false> | BuilderEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -1186,7 +1192,7 @@ export interface Job {
   createdAt: string;
 }
 /**
- * 全平台统一线索池：自动承接各子公司前台的商务询价、合规投诉与招聘简历投递，支持回执编号追踪、状态流转与多租户隔离处理。
+ * 本站历史线索、投诉与招聘投递。请在工作台的“商务咨询”查看和办理渠道来件。
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "inquiries".
@@ -1292,7 +1298,7 @@ export interface Faq {
   createdAt: string;
 }
 /**
- * 自动汇集所有通过「零代码表单引擎」收集到的前台业务数据，支持状态跟进与回执号进度查询。
+ * 历史表单提交记录。请在工作台的“其他表单收件”查看和办理渠道来件。
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "form-submissions".
@@ -1583,6 +1589,54 @@ export interface SiteSupplyEvidence {
   formKey: string;
   content: string;
   version: number;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "intake-rules".
+ */
+export interface IntakeRule {
+  id: number;
+  scopeKey: string;
+  content: string;
+  version: number;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "intake-cases".
+ */
+export interface IntakeCase {
+  id: number;
+  siteId: number;
+  kind: string;
+  recordId: number;
+  formId?: number | null;
+  recipientId?: number | null;
+  requestKey?: string | null;
+  inputHash?: string | null;
+  snapshot: string;
+  expiresAt?: string | null;
+  clearedAt?: string | null;
+  notification: string;
+  attempts: number;
+  notifiedAt?: string | null;
+  assignedTo?: number | null;
+  claimedBy?: number | null;
+  claimedAt?: string | null;
+  state?: string | null;
+  notes?: string | null;
+  version: number;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "intake-attempts".
+ */
+export interface IntakeAttempt {
+  id: number;
+  caseId: number;
+  attempt: number;
+  at: string;
+  outcome: string;
+  reason: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -2956,6 +3010,51 @@ export interface SiteSupplyEvidenceSelect<T extends boolean = true> {
   formKey?: T;
   content?: T;
   version?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "intake-rules_select".
+ */
+export interface IntakeRulesSelect<T extends boolean = true> {
+  scopeKey?: T;
+  content?: T;
+  version?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "intake-cases_select".
+ */
+export interface IntakeCasesSelect<T extends boolean = true> {
+  siteId?: T;
+  kind?: T;
+  recordId?: T;
+  formId?: T;
+  recipientId?: T;
+  requestKey?: T;
+  inputHash?: T;
+  snapshot?: T;
+  expiresAt?: T;
+  clearedAt?: T;
+  notification?: T;
+  attempts?: T;
+  notifiedAt?: T;
+  assignedTo?: T;
+  claimedBy?: T;
+  claimedAt?: T;
+  state?: T;
+  notes?: T;
+  version?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "intake-attempts_select".
+ */
+export interface IntakeAttemptsSelect<T extends boolean = true> {
+  caseId?: T;
+  attempt?: T;
+  at?: T;
+  outcome?: T;
+  reason?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

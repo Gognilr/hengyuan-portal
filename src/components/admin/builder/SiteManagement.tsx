@@ -18,6 +18,7 @@ type Props = BuilderAccess & {
   site: SiteContext
   initial: SiteReview
   startFiling?: boolean
+  startContact?: boolean
   onBack: () => void
   onReload: () => void
   onTranslate: () => void
@@ -211,6 +212,7 @@ export function SiteManagement(props: Props) {
                     {key === 'overview' ? <textarea rows={4} readOnly={stale} maxLength={limit} value={value}
                       onChange={e => setField(key,e.target.value)} /> :
                       <input type={key === 'contact.email' ? 'email' : 'text'} value={value} maxLength={limit}
+                        autoFocus={props.startContact && key === 'contact.phone' && locale === 'zh'}
                         readOnly={stale} onChange={e => setField(key,e.target.value)} />}
                   </label>
                   {suggestion && suggestion !== value && suggestion.length <= limit && <button type="button" disabled={locked}

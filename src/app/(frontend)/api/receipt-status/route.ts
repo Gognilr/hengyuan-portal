@@ -2,6 +2,7 @@ import {withinBudget,slowDown} from '@/access/traffic'
 import {readJson} from '@/access/intake'
 import {verifyReceipt,privateHeaders,hiddenReceipt} from '@/access/receipt'
 import {resolvePublicSite} from '@/access/publicSite'
+import {receiptProgress} from '@/lib/intake/progress'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
@@ -76,19 +77,10 @@ export async function POST(req: Request) {
     }
 
     // 2. 查询零代码自定义表单记录 (FM-)
+    const doc = await receiptProgress(payload,site.id,receiptNo)
+    if (!doc) return hiddenReceipt()
     if (receiptNo.startsWith('FM-')) {
-      const res = await payload.find({
-        collection: 'form-submissions',
-        where: { and:[{receiptNo:{equals:receiptNo}},{site:{equals:site.id}}] },
-        limit: 1,
-        depth: 0,
-        overrideAccess: true,
-      })
-      const doc = res.docs[0] as any
-      if (!doc) {
-        return hiddenReceipt()
-      }
-      if (doc.contactPhone && !phoneMatches(doc.contactPhone, phoneLast4)) {
+      if (doc.phone && !phoneMatches(doc.phone, phoneLast4)) {
         return hiddenReceipt()
       }
       const st = INQUIRY_STATUS_LABEL[doc.status] || INQUIRY_STATUS_LABEL.new
@@ -100,11 +92,11 @@ export async function POST(req: Request) {
           typeLabelZh: '专项业务登记表单',
           typeLabelEn: 'Custom Business Form',
           companySite: site.shortName || site.name,
-          subject: typeof doc.form === 'object' ? doc.form?.title : '专项登记',
+          subject: doc.subject || '专项登记',
           statusZh: st.zh,
           statusEn: st.en,
           step: st.step,
-          reply: doc.publicReply || '您的专项登记信息已成功入库并分派相关部门。',
+          reply: doc.publicReply || '您的登记已接收，请凭本回执查看办理进度。',
           createdAt: doc.createdAt,
           updatedAt: doc.updatedAt,
         },
@@ -112,18 +104,6 @@ export async function POST(req: Request) {
     }
 
     // 3. 查询商务询价 / 廉洁投诉 / 招聘投递 (XJ- / TS- / ZP-)
-    const res = await payload.find({
-      collection: 'inquiries',
-      where: { and:[{receiptNo:{equals:receiptNo}},{site:{equals:site.id}}] },
-      limit: 1,
-      depth: 0,
-      overrideAccess: true,
-    })
-    const doc = res.docs[0] as any
-    if (!doc) {
-      return hiddenReceipt()
-    }
-
     // 匿名廉洁举报允许凭唯一回执号直接查询（无需手机校验），实名线索需核验手机号后 4 位
     if (!doc.isAnonymous && !phoneMatches(doc.phone, phoneLast4)) {
       return hiddenReceipt()

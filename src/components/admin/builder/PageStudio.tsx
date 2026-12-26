@@ -487,6 +487,25 @@ function Editor(props: StudioProps) {
           </label>
         </>}
         <PageFeatureFields fields={fields} choices={base.featureChoices} disabled={locked} onChange={update} />
+        {live.role === 'contact' && base.embeddedIntake && <Notice>
+          本页已指定自定义表单。仅使用首个未隐藏的表单，停用或未核准时不转为商务咨询。
+        </Notice>}
+        {live.role === 'contact' && !base.embeddedIntake && fields.intakePlacement && <label>受理入口
+          <select data-field="intakePlacement" value={fields.intakePlacement}
+            disabled={base.canArrange !== true || page.locale !== 'zh'}
+            onChange={event => {
+              const value = event.target.value
+              if (value === 'none' || value === 'contact') update({ intakePlacement: value })
+            }}>
+            {fields.intakePlacement === 'legacy' && <option value="legacy" disabled>保留原设置</option>}
+            <option value="none">仅展示联系说明</option>
+            <option value="contact">在联系页受理商务咨询</option>
+          </select>
+          <small>{page.locale !== 'zh' ? '中英文共用受理位置，请在中文草稿中修改。' :
+            base.canArrange !== true ? '调整受理位置需要页面设计权限。' :
+            !site.modules.includes('inquiries') ? '咨询受理模块已关闭，页面只展示联系说明。' :
+            '发布后由「渠道、表单与隐私」核准收件人和告知内容，未核准前不会收件。'}</small>
+        </label>}
         <label>页面路径
           <input data-field="slug" readOnly={base.canArrange !== true || live.role === 'home' || !readableAliasSlug(base.fields.slug) || page.locale !== 'zh'} value={fields.slug}
             autoCapitalize="none" spellCheck={false} aria-invalid={invalidPath}
@@ -704,6 +723,8 @@ function displayValue(value: unknown, field: string, page: PageSnapshot): string
     return value.map(id => options.find(item => item.id === id)?.label ?? '原记录不可用').join('、') || '未关联'
   }
   if (field === 'featureKind' && isFeatureKind(value)) return featureKinds[value]
+  if (field === 'intakePlacement') return value === 'contact' ? '在联系页受理商务咨询' :
+    value === 'legacy' ? '保留原设置' : '仅展示联系说明'
   if (field === 'pageRole') {
     if (typeof value === 'string' && Object.hasOwn(roleNames, value)) return roleNames[value as keyof typeof roleNames]
     if (value && typeof value === 'object' && 'pageRole' in value && 'featureKind' in value) {

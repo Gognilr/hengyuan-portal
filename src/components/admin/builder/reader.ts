@@ -241,6 +241,9 @@ function isSnapshot(value: unknown): value is PageSnapshot {
         isObject(image.owner) && image.owner.siteId === value.siteId && typeof image.alt === 'string' &&
         typeof image.src === 'string' && /^\/api\/media\/file\/[^/\\?#]+$/.test(image.src)))) return false
   if (value.canArrange !== undefined && typeof value.canArrange !== 'boolean' ||
+      value.embeddedIntake !== undefined && (typeof value.embeddedIntake !== 'boolean' || value.fields.pageRole !== 'contact') ||
+      value.fields.intakePlacement !== undefined && (value.fields.pageRole !== 'contact' ||
+        !oneOf(value.fields.intakePlacement, 'none', 'contact', 'legacy')) ||
       !validFeatureProjection(value.fields, value.featureChoices) ||
       pageHero !== undefined && (!isObject(pageHero) ||
         !Object.entries(pageHero).every(([k,v]) => oneOf(k, 'eyebrow', 'summary') && text(v)))) return false

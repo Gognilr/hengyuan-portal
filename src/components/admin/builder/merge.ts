@@ -19,6 +19,7 @@ export type Difference = {
 
 const pageLabels = {
   title: '页面标题', slug: '页面路径', leadMode: '首屏布局', pageRole: '页面类型', featureKind: '专题类型',
+  intakePlacement: '联系页受理入口',
   relatedProducts: '关联产品（整组选取）', relatedDocuments: '关联资料（整组选取）',
 }
 const pageKeys = Object.keys(pageLabels) as (keyof typeof pageLabels)[]

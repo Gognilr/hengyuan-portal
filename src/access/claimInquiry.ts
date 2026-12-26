@@ -1,6 +1,7 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
 import { database, firstRow, withBuilderTransaction } from '../lib/builder/store'
+import { liveCase, moveCase } from '../lib/intake/desk-history'
 import { currentAccount } from './current'
 import { inquiryQueue, needsHandler } from './inbox'
 import { can, hasAction, policyVersion } from './policy'
@@ -12,6 +13,7 @@ type Claim = {
   claimedAt: string | null
 }
 type RecordScope = Claim & {
+  caseId: number | null
   site: number
   category: string
   isAnonymous: number | null
@@ -30,7 +32,10 @@ const receipt = (row: Claim, replayed: boolean) => ({
 /** The session, current grants, queue and assignment belong to the same SQLite
  * write transaction. A repeat by the current assignee returns the original receipt. */
 export async function claimInquiry(req: PayloadRequest, id: number) {
-  return withBuilderTransaction(req, async tx => {
+  return withBuilderTransaction(req, tx => claimInTransaction(tx,id))
+}
+
+export async function claimInTransaction(tx: PayloadRequest, id: number) {
     const actor = await currentAccount(tx)
     if (!actor?._sid) return denied(401, 'LOGIN_REQUIRED')
     const binding = tx.headers.get('x-portal-account')
@@ -38,9 +43,10 @@ export async function claimInquiry(req: PayloadRequest, id: number) {
     if (!hasAction(actor, 'claim')) return denied(403, 'DENIED')
     const db = await database(tx)
     const row = await firstRow<RecordScope>(db, sql`
-      SELECT site_id AS site, category, is_anonymous AS isAnonymous, source_page AS sourcePage,
-        status, claimed_by AS claimedBy, assigned_to AS assignedTo, claimed_at AS claimedAt
-      FROM inquiries WHERE id = ${id}`)
+      SELECT i.site_id AS site, i.category, i.is_anonymous AS isAnonymous, i.source_page AS sourcePage,
+        i.status, i.claimed_by AS claimedBy, i.assigned_to AS assignedTo, i.claimed_at AS claimedAt, c.id AS caseId
+      FROM inquiries i LEFT JOIN intake_cases c ON c.kind='inquiry' AND c.record_id=i.id
+      WHERE i.id = ${id} AND (c.id IS NULL OR (i.category='inquiry' AND c.site_id=i.site_id AND ${liveCase}))`)
     const queue = row && inquiryQueue(row)
     if (!row || !queue || !can(actor, 'receive', row.site, queue, id)) return denied(404, 'NOT_FOUND')
     if (!can(actor, 'claim', row.site, queue, id)) return denied(403, 'DENIED')
@@ -52,16 +58,19 @@ export async function claimInquiry(req: PayloadRequest, id: number) {
       assigned_to AS assignedTo, claimed_at AS claimedAt`
     const now = sql`strftime('%Y-%m-%dT%H:%M:%fZ','now')`
     const previous = row.assignedTo ?? row.claimedBy
-    const reassign = row.status === 'processing' && await needsHandler(tx, previous, row.site, queue, id)
+    const reassign = row.status === 'processing' && ((previous == null && queue === 'inquiry') ||
+      await needsHandler(tx, previous, row.site, queue, id))
     const change = reassign
       ? sql`UPDATE inquiries SET assigned_to = ${actor.id}, updated_at = ${now}
-          WHERE id = ${id} AND status = 'processing' AND COALESCE(assigned_to, claimed_by) = ${previous} ${returning}`
+          WHERE id = ${id} AND status = 'processing' AND COALESCE(assigned_to, claimed_by) IS ${previous} ${returning}`
       : sql`UPDATE inquiries SET status = 'processing', claimed_by = ${actor.id},
           claimed_by_name = ${actor.displayName}, assigned_to = ${actor.id},
           claimed_at = ${now}, updated_at = ${now}
           WHERE id = ${id} AND status = 'new' AND claimed_by IS NULL
           AND assigned_to IS NULL AND claimed_at IS NULL ${returning}`
     const updated = await firstRow<Claim>(db, change)
+    if (updated && row.caseId && !await moveCase(tx,row.site,'inquiry',id,{
+      action:'claim',at:new Date().toISOString(),actor:actor.id,from:previous,to:actor.id,
+    },actor.id)) throw new Error('INTAKE_CLAIM_CONFLICT')
     return updated ? receipt(updated, false) : denied(409, 'NOT_CLAIMABLE')
-  })
 }

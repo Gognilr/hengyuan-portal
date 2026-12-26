@@ -1,6 +1,6 @@
 import { readableSegment } from '../../../lib/site/routes'
 import { channelTitles } from '../../../lib/builder/channels-contract'
-import type { WorkPosition } from '../../../lib/builder/workbench-contract'
+import type { IntakeView, WorkPosition } from '../../../lib/builder/workbench-contract'
 import { canPublish, type Locale } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
 
@@ -10,7 +10,8 @@ export type WorkAction = 'edit' | 'preview' | 'history' | 'appearance' | 'naviga
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
 
-export function actionsFor(site: WorkbenchSite, open: OpenWork) {
+export type OpenIntake = (site: WorkbenchSite, view: IntakeView) => void
+export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: OpenIntake) {
   const { id, studio, native, permissions: p, position, published, state } = site
   const actions = new Map<string, SiteAction>()
   function add(key: string, label: string, run: () => void) {
@@ -51,6 +52,15 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
   if (studio && p.delivery) add('delivery','物质、形态与包装',() => open(id,'delivery'))
   if (studio && p.application) add('application','应用与选型指南',() => open(id,'application'))
   if (studio && p.supply) add('supply','生产与供应状态',() => open(id,'supply'))
+  if (openIntake) {
+    const access = site.intake
+    if (access?.contacts) add('contacts', '联系与常见问题', () => openIntake(site, 'contacts'))
+    else if (access?.faqs) collection('contacts', '常见问题', 'faqs')
+    if (access?.routes) add('routes', '渠道、表单与隐私', () => openIntake(site, 'routes'))
+    else if (access?.definitions) collection('definitions', '自定义表单', 'custom-forms')
+    if (access?.inquiry) add('inquiry', '商务咨询', () => openIntake(site, 'inquiry'))
+    if (access?.form) add('form', '其他表单收件', () => openIntake(site, 'form'))
+  }
   if (studio && p.sharing) add('sharing','互链与资料许可',() => open(id,'sharing'))
   if (studio && p.history) add('history', '查看版本', () => open(id, 'history', site.readLocale))
   if (studio && state === 'staging' && !published && canPublish(site, 'first') && site.pageCount) {
@@ -67,7 +77,8 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
   if (native.site) add('site', '原后台站点', () => window.location.assign('/admin/collections/sites/' + id))
   if (native.posts) collection('posts', native.writePost ? '写新闻' : '新闻与招采', 'posts')
   if (native.products) collection('products', native.editProduct ? '更新产品' : '产品', 'products')
-  if (native.inbox) add('inbox', '本站收件', () => window.location.assign('/admin?inboxSite=' + id + '#inbox'))
+  if (native.inbox) add('inbox', site.intake?.inquiry || site.intake?.form ? '其他业务收件' : '本站收件',
+    () => window.location.assign('/admin?inboxSite=' + id + '#inbox'))
   if (native.suppliers) collection('suppliers', '供方入库', 'suppliers')
   if (native.forms) collection('forms', '表单来件', 'form-submissions')
   if (native.reports) {
@@ -77,7 +88,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork) {
   const first = (...keys: string[]) => keys.map(key => actions.get(key)).find(Boolean)
   const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'images', 'footage', 'documents', 'qualifications',
     'profiles','units','sharing','journal','tour','delivery','application','supply',
-    'pages', 'site', 'inbox', 'suppliers', 'forms',
+    'contacts', 'routes', 'definitions', 'pages', 'site', 'inquiry', 'form', 'inbox', 'suppliers', 'forms',
     'anonymous', 'posts', 'products', 'history', 'publishAppearance', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
   return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page') }

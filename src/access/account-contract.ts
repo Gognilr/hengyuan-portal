@@ -3,12 +3,13 @@ export const actionLabels = {
   arrange: '编排页面区段',
   read: '查看', edit: '编辑', preview: '预览', upload: '上传', publish: '发布', withdraw: '撤回',
   restore: '恢复为草稿', configure: '管理设置', people: '查看人员', handover: '交接',
-  receive: '查看来件', process: '处理来件', claim: '领取', attachment: '查看私件',
+  receive: '查看来件', process: '处理来件', claim: '领取', assign: '转派商务咨询', attachment: '查看私件',
   'site.create': '新建站点', 'site.lifecycle': '站点生命周期', directory: '公开目录',
   accounts: '管理授权', security: '账号安全', assistant: '助手配置',
 }
 export type Action = keyof typeof actionLabels
 export const resourceLabels = {
+  intake: '渠道、表单与隐私', contacts: '部门联系卡',
   delivery: '物质、形态与包装', supply: '生产与供应状态',
   profiles: '企业资料与文化', units: '成员与业务单位', sharing: '互链与资料许可',
   links: '友情链接', accounts: '官方账号与二维码',
@@ -23,6 +24,8 @@ const content: Resource[] = ['pages', 'posts', 'products', 'product-categories',
 const template = (actions: Action[], resources: Resource[] = []) => ({ actions, resources, platform: !resources.length })
 const queue = (resource: Resource) => template(['receive', 'process', 'claim', 'attachment'], [resource])
 export const grantTemplates = {
+  intake_manager: template(['configure'], ['intake']),
+  contact_editor: template(['edit'], ['contacts']),
   delivery_editor: template(['read', 'edit', 'restore'], ['delivery']),
   delivery_publisher: template(['read', 'publish', 'withdraw'], ['delivery']),
   supply_editor: template(['read', 'edit'], ['supply']),
@@ -34,14 +37,16 @@ export const grantTemplates = {
   site_editor: template(['read', 'edit', 'preview'], content),
   publisher: template(['read', 'publish', 'withdraw', 'restore'], ['sites', ...content, 'redirects']),
   uploader: template(['read', 'upload'], ['media']),
-  business: queue('inquiry'), hr: queue('career'), compliance: queue('complaint'),
+  business: template(['receive', 'process', 'claim', 'assign', 'attachment'], ['inquiry']),
+  hr: queue('career'), compliance: queue('complaint'),
   procurement: template(['receive', 'process', 'attachment'], ['supplier']),
-  reporter: queue('report'), forms: template(['receive', 'process'], ['form']),
+  reporter: queue('report'), forms: template(['receive', 'process', 'claim'], ['form']),
   creator: template(['site.create']), lifecycle: template(['site.lifecycle']), directory: template(['directory']),
   accounts: template(['accounts']), security: template(['security']), assistant: template(['assistant']),
 }
 export type Duty = keyof typeof grantTemplates
 export const dutyLabels: Record<Duty, string> = {
+  intake_manager: '渠道管理员', contact_editor: '联系资料维护人',
   delivery_editor: '形态维护人', delivery_publisher: '形态发布人',
   supply_editor: '供应依据登记人', supply_reviewer: '供应核实人',
   sharing_manager: '资源负责人',

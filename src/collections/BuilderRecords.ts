@@ -70,6 +70,32 @@ export const BuilderRecords = [
     ]),
     indexes:[{ fields:['siteId','productId','formKey','version'] }],
   },
+  record('intake-rules', [
+    key('scopeKey'), text('content'), { name:'version',type:'number',required:true,min:1 },
+  ]),
+  {
+    ...record('intake-cases', [
+      { name:'siteId',type:'number',required:true }, text('kind'),
+      { name:'recordId',type:'number',required:true }, revision('formId'), revision('recipientId'),
+      text('requestKey',false), text('inputHash',false), text('snapshot'),
+      text('expiresAt',false), text('clearedAt',false), text('notification'),
+      { name:'attempts',type:'number',required:true }, text('notifiedAt',false),
+      { name:'assignedTo',type:'number' }, revision('claimedBy'), text('claimedAt',false),
+      text('state',false), text('notes',false), { name:'version',type:'number',required:true,min:1 },
+    ]),
+    indexes:[
+      { fields:['kind','recordId'], unique:true },
+      { fields:['siteId','requestKey'], unique:true },
+      { fields:['siteId','clearedAt','expiresAt'] },
+    ],
+  },
+  {
+    ...record('intake-attempts', [
+      { name:'caseId',type:'number',required:true }, { name:'attempt',type:'number',required:true },
+      text('at'), text('outcome'), text('reason'),
+    ]),
+    indexes:[{ fields:['caseId','attempt'], unique:true }],
+  },
   record('certificate-drafts', [
     { name:'siteId', type:'number', required:true, min:1 },
     { name:'certificateId', type:'number', required:true, min:1, unique:true }, text('content'),

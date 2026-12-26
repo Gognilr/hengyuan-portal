@@ -2,8 +2,12 @@
 import { useRef } from 'react'
 // Keep only the active attempt in memory. A retry after a dropped response reuses its key.
 export function useIntakeFetch() {
+  return useIntakeRequest().send
+}
+
+export function useIntakeRequest() {
   const attempt = useRef<{ body: string; url: string; key: string } | null>(null)
-  return async (url: string, options: RequestInit) => {
+  const send = async (url: string, options: RequestInit) => {
     const body = String(options.body || '')
     if (attempt.current?.body !== body || attempt.current.url !== url) {
       const bytes = crypto.getRandomValues(new Uint8Array(16))
@@ -21,7 +25,7 @@ export function useIntakeFetch() {
     const current = attempt.current
     const headers = new Headers(options.headers)
     headers.set('Idempotency-Key', current.key)
-    const response = await fetch(url, { ...options, headers })
-    return response
+    return fetch(url, { ...options, headers })
   }
+  return { send, clear: () => { attempt.current = null } }
 }

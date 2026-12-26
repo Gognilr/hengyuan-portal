@@ -23,6 +23,8 @@ export type WorkPosition = {
 export type WorkRecord = WorkPosition & { siteId: string; siteName: string }
 export const taskKeys = ['posts', 'products', 'images', 'edit', 'inbox'] as const
 export type TaskKey = typeof taskKeys[number]
+export type IntakeView = 'inquiry' | 'form' | 'routes' | 'contacts'
+export type IntakeAccess = Partial<Record<IntakeView | 'faqs' | 'definitions', boolean>>
 export type WorkbenchQuery = {
   page: number
   size: 3 | 5
@@ -51,6 +53,7 @@ export type WorkbenchSite = SiteRow & {
   favoriteVersion: number
   pageCount?: number
   productCount?: number
+  intake?: IntakeAccess
   native: {
     site?: boolean
     pages?: boolean

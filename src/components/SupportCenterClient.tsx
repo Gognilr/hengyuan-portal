@@ -6,6 +6,7 @@ import { getThemeTokens } from '@/lib/themes'
 import type { ModulePresentation } from '@/lib/design/module-presentation'
 import { formatDateStr, type LocaleCode } from '@/lib/format'
 import { EmbeddedCustomForm } from './EmbeddedCustomForm'
+import type { VisitorIntake } from '@/lib/site/intake'
 
 const FAQ_CATS: Record<string, { zh: string; en: string }> = {
   product: { zh: '产品指标与选型', en: 'Products & Specs' },
@@ -18,12 +19,14 @@ export function SupportCenterClient({
   site,
   faqs,
   customForms,
+  intake,
   lang,
   presentation,
 }: {
   site: any
   faqs: any[]
-  customForms: any[]
+  customForms: { id: number; title: string }[]
+  intake?: VisitorIntake
   lang: LocaleCode
   presentation?: ModulePresentation
 }) {
@@ -56,17 +59,19 @@ export function SupportCenterClient({
     try {
       const res = await fetch('/api/receipt-status', {
         method: 'POST',
+        cache: 'no-store', redirect: 'error',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ siteSlug:site.slug,receiptNo, phoneLast4 }),
       })
       const data = await res.json()
-      if (!res.ok) {
-        setErr(data?.error || '查询失败')
+      if (!res.ok || !data?.ok || !data.record) {
+        setErr(lang === 'en' ? 'Unable to verify this receipt. Check the site and your credentials.'
+          : data?.error || '无法核验该回执，请检查站点和凭据。')
         return
       }
       setRecord(data.record)
     } catch {
-      setErr('网络异常，请稍后重试。')
+      setErr(lang === 'en' ? 'Network error. Please try again later.' : '网络异常，请稍后重试。')
     } finally {
       setLoading(false)
     }
@@ -105,8 +110,8 @@ export function SupportCenterClient({
               </h2>
               <p className="mt-3 text-[14px] leading-[1.8]" style={{ color: mutedText }}>
                 {lang === 'en'
-                  ? 'Supports all official receipt codes: XJ (Inquiry), SRM (Supplier), ZP (Careers), TS (Compliance), and FM (Custom Form).'
-                  : '支持凭官方回执编号查询：商务询价（XJ-）、供方入库（SRM-）、招聘投递（ZP-）、合规举报（TS-）及专项表单（FM-）。实名记录需核验预留手机号后 4 位，匿名举报凭回执号直接查询。'}
+                  ? 'Use a receipt that supports tracking. If you provided a phone number, enter its last four digits.'
+                  : '请使用支持查询的完整回执。留有联系电话的记录还需核验号码后四位。'}
               </p>
               <div className="mt-4 font-mono text-[12px]" style={{ color: mutedText }}>
                 {lang === 'en'
@@ -125,10 +130,13 @@ export function SupportCenterClient({
               >
                 <form onSubmit={handleTrack} className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                   <div className="sm:col-span-6">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: mutedText }}>
+                    <label htmlFor="support-receipt" className="block text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: mutedText }}>
                       {lang === 'en' ? 'Receipt Number *' : '官方回执编号 *'}
                     </label>
                     <input
+                      id="support-receipt"
+                      autoComplete="off"
+                      maxLength={100}
                       type="text"
                       required
                       value={receiptNo}
@@ -139,10 +147,13 @@ export function SupportCenterClient({
                     />
                   </div>
                   <div className="sm:col-span-3">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: mutedText }}>
+                    <label htmlFor="support-phone-digits" className="block text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: mutedText }}>
                       {lang === 'en' ? 'Phone Last 4' : '手机号后 4 位'}
                     </label>
                     <input
+                      id="support-phone-digits"
+                      inputMode="numeric"
+                      autoComplete="off"
                       type="text"
                       maxLength={4}
                       value={phoneLast4}
@@ -166,7 +177,7 @@ export function SupportCenterClient({
                 </form>
 
                 {err && (
-                  <div className="mt-4 flex items-center gap-2 border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-500">
+                  <div role="alert" className="mt-4 flex items-center gap-2 border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-500">
                     <ShieldAlert className="h-4 w-4 shrink-0" />
                     <span>{err}</span>
                   </div>
@@ -244,7 +255,7 @@ export function SupportCenterClient({
       </section>
 
       {/* 板块二：分类技术与商务 FAQ 知识库 */}
-      <section className="py-16 lg:py-24 border-b" style={{ borderColor: borderCol }}>
+      <section id="faq" className="py-16 lg:py-24 border-b scroll-mt-28" style={{ borderColor: borderCol }}>
         <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
             <div>
@@ -307,6 +318,7 @@ export function SupportCenterClient({
                 <div key={idStr} style={{ borderColor: borderCol }}>
                   <button
                     type="button"
+                    aria-expanded={isOpen}
                     onClick={() => setOpenFaq(isOpen ? null : idStr)}
                     className="w-full flex items-center justify-between gap-4 py-6 text-left"
                   >
@@ -354,7 +366,7 @@ export function SupportCenterClient({
         </p>
       )}
       {site.enabledModules?.customForms !== false && customForms.length > 0 && (
-        <section className="py-16 lg:py-24">
+        <section id="forms" className="py-16 lg:py-24 scroll-mt-28">
           <div className="mx-auto max-w-[1440px] px-6 lg:px-10 space-y-10">
             <div>
               <div className="flex items-center gap-3 mb-3">
@@ -363,7 +375,7 @@ export function SupportCenterClient({
                   className="text-[12px] font-semibold uppercase tracking-[0.2em]"
                   style={{ color: mutedText }}
                 >
-                  {lang === 'en' ? 'ZERO-CODE DYNAMIC FORMS' : '零代码动态业务表单引擎'}
+                  {lang === 'en' ? 'Service forms' : '服务表单'}
                 </span>
               </div>
               <h2 className="text-[28px] lg:text-[34px] font-bold">
@@ -371,17 +383,19 @@ export function SupportCenterClient({
               </h2>
             </div>
 
-            {customForms.map((cf) => (
-              <EmbeddedCustomForm
-                key={cf.id}
-                form={cf}
-                siteSlug={site.slug}
-                theme={site.theme}
-                presentation={presentation}
-                lang={lang}
-                eyebrow={lang === 'en' ? 'CONFIGURED IN CMS' : '后台零代码编排生成'}
-              />
-            ))}
+            {(customForms.length > 1 || !intake) && <nav className="flex flex-wrap gap-5"
+              aria-label={lang === 'en' ? 'Choose a form' : '选择表单'}>
+              {customForms.map(form => <a key={form.id}
+                aria-current={intake?.form?.id === form.id ? 'page' : undefined}
+                className="inline-flex items-center min-h-11 underline underline-offset-4 aria-[current=page]:font-bold"
+                href={'/sites/' + site.slug + '/support?' + (lang === 'en' ? 'lang=en&' : '') + 'form=' + form.id + '#forms'}>
+                {form.title}
+              </a>)}
+            </nav>}
+            {intake ? <EmbeddedCustomForm intake={intake} siteSlug={site.slug} theme={site.theme}
+              presentation={presentation} lang={lang} /> : <p role="status">
+              {lang === 'en' ? 'The requested form is unavailable. Choose another form.' : '原表单已不可用，请重新选择。'}
+            </p>}
           </div>
         </section>
       )}

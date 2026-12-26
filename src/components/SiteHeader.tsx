@@ -26,11 +26,13 @@ interface SiteHeaderProps {
   selectedGrades?: readonly string[]
   /** Provided only by the server after resolving a published product form. */
   selectedForm?: string
+  /** Only a department verified in both languages may be carried across. */
+  department?: { key:string; anchor:string } | null
   /** 是否覆盖在 100vh 首屏大图上方（默认 true） */
   overlayHero?: boolean
 }
 
-export function SiteHeader({ site, allSites, lang, selectedGrades, selectedForm, overlayHero = true }: SiteHeaderProps) {
+export function SiteHeader({ site, allSites, lang, selectedGrades, selectedForm, department, overlayHero = true }: SiteHeaderProps) {
   const tokens = getThemeTokens(site.theme)
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -103,13 +105,15 @@ export function SiteHeader({ site, allSites, lang, selectedGrades, selectedForm,
       }
     }
     if (selectedForm) params.set('form',selectedForm)
+    if (department) params.set('dept', department.key)
     if (targetLang === 'en') {
       params.set('lang', 'en')
     } else {
       params.delete('lang')
     }
     const qs = params.toString()
-    return qs ? `${pathname}?${qs}` : pathname || `/sites/${site.slug}`
+    const path = qs ? `${pathname}?${qs}` : pathname || `/sites/${site.slug}`
+    return department ? path + '#' + department.anchor : path
   }
 
   const navItems: any[] = Array.isArray(site.navigation) ? site.navigation : []
@@ -280,7 +284,7 @@ export function SiteHeader({ site, allSites, lang, selectedGrades, selectedForm,
               </button>
             )}
 
-            {mods.bilingual !== false && !searchParams?.has('preview') && (
+            {mods.bilingual !== false && department !== null && !searchParams?.has('preview') && (
               <Link
                 href={buildLangSwitchHref(lang === 'zh' ? 'en' : 'zh')}
                 className="inline-flex h-9 items-center gap-1.5 border border-current/20 px-3 text-[12px] font-semibold tracking-wider transition-colors hover:border-current/50"

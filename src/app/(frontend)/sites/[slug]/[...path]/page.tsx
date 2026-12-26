@@ -25,6 +25,12 @@ import { SiteHeader } from '@/components/SiteHeader'
 import { SubpageHero } from '@/components/SubpageHero'
 import { BlockRenderer } from '@/components/BlockRenderer'
 import { InquirySection } from '@/components/InquirySection'
+import { EmbeddedCustomForm } from '@/components/EmbeddedCustomForm'
+import { ContactDetails, contactScope, type ContactQuery } from '@/components/site/ContactDetails'
+import { modulePresentation } from '@/lib/design/module-presentation'
+import { records, words } from '@/lib/design/text'
+import { publicIntake } from '@/lib/intake/public'
+import { inquirySite, visitorIntake } from '@/lib/site/intake'
 import { SiteFooter } from '@/components/SiteFooter'
 import { LivePreviewListener } from '@/components/LivePreviewListener'
 
@@ -67,7 +73,7 @@ export default async function CustomSiteSubpage({
   searchParams,
 }: {
   params: Promise<{ slug: string; path: string[] }>
-  searchParams: Promise<{ lang?: string; preview?: string; year?: string | string[]; total?:string | string[] }>
+  searchParams: Promise<ContactQuery & { lang?: string; preview?: string; year?: string | string[]; total?:string | string[] }>
 }) {
   const { slug, path } = await params
   const sp = await searchParams
@@ -100,10 +106,19 @@ export default async function CustomSiteSubpage({
   const entry = preview ? null : await readIndustryPage(site,pageSlug,lang,sp.year,sp.total)
   const roleContent = entry && <IndustryPage lang={lang} siteSlug={slug} path={pageSlug}
     year={typeof sp.year==='string' ? sp.year : undefined} entry={entry}/>
+  const sourcePage = '/sites/' + site.slug + '/' + encodeRouteSlug(pageSlug)
+  const canReceive = !preview && (site.enabledModules.inquiries || site.enabledModules.customForms)
   if (site.designVersion === 'v1') {
     if (preview) notFound()
     const props = await getPublicSitePage(slug, pageSlug, lang)
     if (!props) notFound()
+    const contact = !props.page.state && props.page.pageRole === 'contact'
+    const services = !props.page.state && pageSlug === 'services' && props.site.identity?.key === 'group'
+    const scope = contact || services ? await contactScope(site, lang, sp, services) : null
+    const channel = contact && canReceive ? await publicIntake(site.id, lang, 'page:' + props.publicPageId) : null
+    const intake = channel && visitorIntake(channel)
+    const embedded = records(props.page.layout).find(block => block.blockType === 'embeddedForm')
+    const presentation = modulePresentation(site)
     const enterprise = await enterpriseContent({siteId:site.id,pageId:props.publicPageId,locale:lang})
     // Keep only explicit filters in the current anonymous projection.
     const activeIssue = entry?.kind === 'journal' && 'issue' in entry ? entry.issue : undefined
@@ -112,17 +127,27 @@ export default async function CustomSiteSubpage({
       : undefined
     const alternate = props.site.alternate
     const params = new URLSearchParams()
+    if (scope?.alternate) params.set('dept',scope.alternate.key)
     if (year) params.set('year',String(year))
     if (entry?.kind === 'journal' && typeof sp.total === 'string' && entry.data.entries.some(i =>
         i.total && String(i.total) === sp.total && (!activeIssue || activeIssue.total === i.total))) params.set('total',sp.total)
-    const shell = params.size && alternate ? { ...props.site, alternate: { ...alternate,
-      href: alternate.href + (alternate.href.includes('?') ? '&' : '?') + params } } : props.site
+    const shell = scope?.alternate === null ? { ...props.site, alternate:undefined }
+      : params.size && alternate ? { ...props.site, alternate: { ...alternate,
+        href: alternate.href + (alternate.href.includes('?') ? '&' : '?') + params +
+          (scope?.alternate ? '#' + scope.alternate.anchor : '') } } : props.site
     return <div data-public-page={props.publicPageId} data-public-language={lang}
       data-public-version={props.publicVersion} style={{display:'contents'}}>
-      <PortalPage {...props} site={shell}>
+      <PortalPage {...props} site={shell} formFor={key =>
+        intake?.kind === 'form' && embedded && key === embedded.blockKey
+          ? <EmbeddedCustomForm intake={intake} siteSlug={slug} theme={site.theme} lang={lang}
+            presentation={presentation} eyebrow={words(embedded.eyebrow)} heading={words(embedded.heading)} />
+          : null}>
         {roleContent}
         {enterprise.content}
         <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />
+        {scope && <ContactDetails site={site} lang={lang} brand={props.site.identity?.key} query={sp} scope={scope} />}
+        {!embedded && intake?.kind === 'inquiry' && <InquirySection intake={intake} site={inquirySite(site)}
+          lang={lang} presentation={presentation} sourcePage={sourcePage} />}
       </PortalPage>
     </div>
   }
@@ -139,7 +164,11 @@ export default async function CustomSiteSubpage({
   const hasHeroSlider = layoutBlocks.some((b: any) => b.blockType === 'heroSlider')
   const imageLead = hasHeroSlider ? layoutBlocks[0]?.blockType === 'heroSlider' && !!heroImage(layoutBlocks[0].slides?.[0]) :
     !!(page.pageHero?.imageUrl || site.coverImageUrl)
-  const showInquiry = site.enabledModules?.inquiries !== false
+  const channel = canReceive ? await publicIntake(site.id, lang, 'page:' + page.id) : null
+  const intake = channel && visitorIntake(channel)
+  const embedded = layoutBlocks.some((block: any) => block.blockType === 'embeddedForm' && !block.hidden)
+  const scope = !preview && (page.pageRole === 'contact' || pageSlug === 'contact' || pageSlug === 'services')
+    ? await contactScope(site, lang, sp, pageSlug === 'services') : null
 
   return (
     <div
@@ -150,7 +179,8 @@ export default async function CustomSiteSubpage({
       }}
     >
       <LivePreviewListener enabled={Boolean(preview)} />
-      <SiteHeader site={site} allSites={siteSwitches(site, allSites)} lang={lang} overlayHero={imageLead} />
+      <SiteHeader site={site} allSites={siteSwitches(site, allSites)} lang={lang} overlayHero={imageLead}
+        department={scope?.alternate} />
 
       <main>
         {!hasHeroSlider && (
@@ -167,19 +197,16 @@ export default async function CustomSiteSubpage({
 
         <BlockRenderer
           blocks={layoutBlocks}
+          intake={intake ?? undefined}
           site={site}
           products={productsData.products}
           lang={lang}
         />
 
         {roleContent && <IndustrySlot site={site} lang={lang}>{roleContent}</IndustrySlot>}
-        {showInquiry && (
-          <InquirySection
-            site={site}
-            lang={lang}
-            sourcePage={`/sites/${site.slug}/${encodeRouteSlug(pageSlug)}`}
-          />
-        )}
+        {scope && <ContactDetails site={site} lang={lang} query={sp} scope={scope} />}
+        {!embedded && intake?.kind === 'inquiry' && <InquirySection intake={intake}
+          site={inquirySite(site)} lang={lang} sourcePage={sourcePage} />}
       </main>
 
       <SiteFooter site={site} allSites={siteSwitches(site, allSites)} lang={lang} />

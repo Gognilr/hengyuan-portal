@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { APIError, type CollectionConfig } from 'payload'
-import { attachmentField, inboxAccess, separateReports } from '../access/inbox'
+import { attachmentField, inboxAccess, protectCase, separateReports } from '../access/inbox'
 import { immutableUnlessSuper } from '../access/tenantAccess'
 
 function generateReceiptNo(type: string) {
@@ -26,9 +26,9 @@ export const Inquiries: CollectionConfig = {
     group: '线索中心',
     components: { edit: { beforeDocumentControls: ['./components/admin/PlatformDashboard#ClaimInquiryControl'] } },
     useAsTitle: 'receiptNo',
-    defaultColumns: ['receiptNo', 'category', 'site', 'contactName', 'companyName', 'status', 'createdAt'],
+    defaultColumns: ['receiptNo', 'category', 'site', 'status', 'createdAt'],
     description:
-      '全平台统一线索池：自动承接各子公司前台的商务询价、合规投诉与招聘简历投递，支持回执编号追踪、状态流转与多租户隔离处理。',
+      '本站历史线索、投诉与招聘投递。请在工作台的“商务咨询”查看和办理渠道来件。',
   },
   access: {
     read: inboxAccess('inquiries'),
@@ -38,7 +38,7 @@ export const Inquiries: CollectionConfig = {
   },
   hooks: {
     beforeOperation: [separateReports],
-    beforeChange: [({operation,originalDoc,data})=>{
+    beforeChange: [protectCase('inquiry'),({operation,originalDoc,data})=>{
       // A status menu or normal API edit is not an assignment. Legacy in-progress rows
       // retain their historical status without inventing an employee or a first seen time.
       if(operation==='update' && data?.status && data.status!==originalDoc?.status &&

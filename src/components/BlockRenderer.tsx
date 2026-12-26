@@ -13,19 +13,24 @@ import { IndustryAccordion } from './IndustryAccordion'
 import { IndustrialAnalyticsSection, ProcessFlowTopology } from './IndustrialCharts'
 import { GlobalFootprintMap } from './GlobalFootprintMap'
 import { EmbeddedCustomForm } from './EmbeddedCustomForm'
+import type { VisitorIntake } from '@/lib/site/intake'
 
 interface BlockRendererProps {
   blocks: any[]
   site: any
   products?: any[]
   lang: LocaleCode
+  intake?: VisitorIntake
 }
 
-export async function BlockRenderer({ blocks, site, products = [], lang }: BlockRendererProps) {
+export async function BlockRenderer({ blocks, site, products = [], lang, intake }: BlockRendererProps) {
   const tokens = getThemeTokens(site.theme)
   const isDarkTheme = tokens.isDarkBase
   if (!Array.isArray(blocks) || blocks.length === 0) return null
   const available = await legacyActions(site, lang, blocks)
+  const formIndex = intake?.kind === 'form'
+    ? blocks.findIndex(block => block?.blockType === 'embeddedForm' && !block.hidden)
+    : -1
 
   return (
     <>
@@ -822,10 +827,8 @@ export async function BlockRenderer({ blocks, site, products = [], lang }: Block
             )
 
           case 'embeddedForm': {
-            if (!moduleEnabled(site,'customForms')) return null
-            const formObj =
-              block.form && typeof block.form === 'object' ? block.form : null
-            if (!formObj) return null
+            if (index !== formIndex || !intake || !moduleEnabled(site,'customForms')) return null
+            if (intake.form && (block.form?.id ?? block.form) !== intake.form.id) return null
             return (
               <section
                 key={key}
@@ -837,7 +840,7 @@ export async function BlockRenderer({ blocks, site, products = [], lang }: Block
               >
                 <div className="mx-auto max-w-[1080px] px-6 lg:px-10">
                   <EmbeddedCustomForm
-                    form={formObj}
+                    intake={intake}
                     siteSlug={site.slug}
                     theme={site.theme}
                     lang={lang}

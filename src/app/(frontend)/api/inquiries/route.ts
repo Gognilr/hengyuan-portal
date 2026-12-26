@@ -1,9 +1,9 @@
-import {inquirySelection} from '@/access/inquirySelection'
+import {acceptSubmission} from '@/lib/intake/receive'
 import {withinBudget,slowDown} from '@/access/traffic'
 import {saveIntake} from '@/access/saveIntake'
 import {readJson,validTextFields,invalid} from '@/access/intake'
 import {publicReceipt,privateHeaders} from '@/access/receipt'
-import {moduleEnabled,resolvePublicSite} from '@/access/publicSite'
+import {resolvePublicSite} from '@/access/publicSite'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
@@ -40,7 +40,8 @@ export async function POST(req: Request) {
 
     const payload = await getPayload({ config })
 
-    const site=await resolvePublicSite(payload,{siteSlug,siteId},(category==='career'?'careers':'inquiries'))
+    const site=await resolvePublicSite(payload,{siteSlug,siteId},
+      category==='career'?'careers':category==='inquiry'?undefined:'inquiries')
     const resolvedSiteId=site?.id
     if (!resolvedSiteId) {
       return NextResponse.json({ error: '未找到对应的公司站点，请刷新页面后重试。' }, { status: 404 })
@@ -49,6 +50,8 @@ export async function POST(req: Request) {
     if(!withinBudget(resolvedSiteId,'intake'))return slowDown()
     // 招聘投递时强制校验岗位有效期，过期或已关闭岗位禁止投递
     if(!['inquiry','career','complaint'].includes(category) || typeof isAnonymous!=='boolean' || (category==='career'&&!jobId))return invalid()
+    if (category === 'inquiry') return acceptSubmission(payload,req,resolvedSiteId,body)
+    if (body.intake !== undefined || body.selection !== undefined) return invalid()
     if (category === 'career' && jobId) {
       const jobs=await payload.find({collection:'jobs',where:{and:[{id:{equals:jobId}},{site:{equals:resolvedSiteId}}]},depth:0,limit:1,overrideAccess:false})
       const job=jobs.docs[0]
@@ -64,14 +67,10 @@ export async function POST(req: Request) {
       }
     }
 
-    if (body.selection !== undefined && (!moduleEnabled(site, 'products') ||
-        ((body.selection as {locale?:unknown} | null)?.locale === 'en' && !moduleEnabled(site, 'bilingual')))) return invalid()
-    const selection=body.selection===undefined ? null : await inquirySelection(payload,resolvedSiteId,body.selection)
-    if(body.selection!==undefined && (category!=='inquiry'||!selection)) return invalid()
     const created = await saveIntake(payload, req, 'inquiries', {
         receiptNo: '',
         site: resolvedSiteId,
-        category: ['inquiry', 'complaint', 'career'].includes(category) ? category : 'inquiry',
+        category,
         status: 'new',
         contactName: anonymousComplaint
           ? '匿名廉洁举报人'
@@ -79,8 +78,7 @@ export async function POST(req: Request) {
         companyName: companyName ? String(companyName).trim() : '',
         phone: anonymousComplaint ? 'ANONYMOUS' : String(phone).trim(),
         email: email ? String(email).trim() : '',
-        productInterest: selection ? selection.productName+' · '+selection.gradeCodes.join(' / ') : (productInterest ? String(productInterest).trim() : ''),
-        ...(selection ? {selection} : {}),
+        productInterest: productInterest ? String(productInterest).trim() : '',
         quantityOrBudget: quantityOrBudget ? String(quantityOrBudget).trim() : '',
         sourcePage: sourcePage ? String(sourcePage).trim() : '',
         attachmentNote: attachmentNote ? String(attachmentNote).trim() : '',

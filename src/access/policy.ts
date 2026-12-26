@@ -30,7 +30,8 @@ export function validGrant(value: unknown): value is GrantInput {
       g.duty === 'accounts' || g.duty === 'security' || g.duty === 'creator')) return false
   if (template.platform) return g.site === undefined && g.resource === undefined && g.objectId === undefined && g.locale === undefined
   if (!positiveId(g.site) || (g.resource !== undefined && !template.resources.includes(g.resource))) return false
-  if (g.objectId !== undefined && (!positiveId(g.objectId) || !g.resource || ['sites','links','accounts','sharing'].includes(g.resource))) return false
+  if (g.objectId !== undefined && (!positiveId(g.objectId) || !g.resource ||
+      ['sites','links','accounts','sharing','intake','contacts'].includes(g.resource))) return false
   if (g.duty === 'forms' && (g.resource !== 'form' || !g.objectId)) return false
   if (g.locale !== undefined && (!['zh', 'en'].includes(g.locale) ||
       !['pages', 'posts', 'products'].includes(g.resource ?? '') ||
@@ -70,7 +71,11 @@ function legacyGrants(user: TenantUser): Grant[] {
       case 'site_editor':
         for (const resource of ['pages', 'posts', 'products'] as const) add('site_editor', site, resource)
         break
-      case 'business': case 'hr': case 'procurement': case 'compliance':
+      case 'business':
+        // A historical role never carried the separate right to transfer a case.
+        add('business', site).actions = ['receive', 'process', 'claim', 'attachment']
+        break
+      case 'hr': case 'procurement': case 'compliance':
         add(user.role, site)
         break
     }
@@ -140,6 +145,10 @@ export function can(user: unknown, action: Action, site?: Id, resource?: string,
     !g.resource && !g.objectId && !g.locale)
   return scopes(user, action, resource).some(s => s.site === id &&
     (!s.objectId || s.objectId === idOf(objectId)) && (!s.locale || s.locale === locale))
+}
+export function intakeRights(user: unknown, site: Id) {
+  const routes = can(user,'configure',site,'sites',site) || can(user,'configure',site,'intake')
+  return { routes, contacts:routes || can(user,'edit',site,'contacts') }
 }
 export function covers(successor: Grant, source: Grant) {
   return active(successor) && active(source) && successor.site === source.site && successor.duty === source.duty &&

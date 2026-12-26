@@ -8,7 +8,8 @@ type HomeBlock = {
 }
 
 export function homepageContactBlocks<T extends HomeBlock>(blocks: T[], href: string, label: string): T[] {
-  return blocks.map(block => {
+  // Even a saved legacy layout cannot collect personal information on home.
+  return blocks.filter(block => block.blockType !== 'embeddedForm').map(block => {
     if (block.blockType === 'heroSlider' && Array.isArray(block.slides)) {
       return {
         ...block,

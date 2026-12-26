@@ -162,6 +162,7 @@ export type PageFields = {
   title: string
   slug: string
   pageRole?: PageSummary['role']
+  intakePlacement?: 'legacy' | 'none' | 'contact'
   pageHero?: { eyebrow?: string; summary?: string }
   featureKind?: 'case' | 'research' | 'application' | 'journalIssue' | null
   relatedProducts?: number[]
@@ -171,6 +172,7 @@ export type PageFields = {
 }
 export type PageSnapshot = {
   positionVersion?: number
+  embeddedIntake?: boolean
   id: string
   siteId: string
   revision: number

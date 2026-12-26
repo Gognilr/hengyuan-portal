@@ -4,14 +4,16 @@ import { InquirySection } from '../InquirySection'
 import type { LocaleCode } from '../../lib/format'
 import { productPath } from '../../lib/site/product-routes'
 import type { Material } from './materials'
+import type { VisitorIntake } from '../../lib/site/intake'
 import s from './pilot.module.css'
 
 interface Props {
   industry:ReactNode; controlledGrades:string[]; backHref:string
   site:React.ComponentProps<typeof InquirySection>['site']; lang:LocaleCode
+  intake:VisitorIntake | null
   product:Material; document:ReactNode; approvedPrices?:ReactNode; applicationId?:string
 }
-export function MaterialWorkbench({industry,controlledGrades:picked,backHref:back,site,lang,product:p,document:doc,approvedPrices,applicationId}:Props) {
+export function MaterialWorkbench({industry,controlledGrades:picked,backHref:back,site,intake,lang,product:p,document:doc,approvedPrices,applicationId}:Props) {
   const en=lang==='en'
   const path=productPath(p.slug)
   if (!path) return null
@@ -30,8 +32,8 @@ export function MaterialWorkbench({industry,controlledGrades:picked,backHref:bac
       {doc && <div className={s.document}><div><span className={s.kicker}>02 / {en?'Controlled document':'受控资料'}</span><h2>{en?'Technical data sheet':'技术数据表（TDS）'}</h2></div><div>{doc}</div></div>}
       {approvedPrices}
       {p.packaging&&<details className={s.fold}><summary>{en?'Packaging and handling':'包装与储运'}</summary><p>{p.packaging}</p></details>}
-      {site.enabledModules?.inquiries!==false&&<a className={s.action} href="#inquiry">{en?'Enquire about this selection':'带当前选择询价'} <ArrowDownRight size={16} aria-hidden="true"/></a>}
+      {intake?.open&&<a className={s.action} href="#inquiry">{en?'Enquire about this selection':'带当前选择询价'} <ArrowDownRight size={16} aria-hidden="true"/></a>}
     </div></article>
-    {site.enabledModules?.inquiries!==false&&<InquirySection site={site} lang={lang} defaultProductInterest={interest} selection={selection} sourcePage={'/sites/'+site.slug+path}/>}
+    {intake&&<InquirySection site={site} intake={intake} lang={lang} defaultProductInterest={interest} selection={selection} sourcePage={'/sites/'+site.slug+path}/>}
   </div>
 }

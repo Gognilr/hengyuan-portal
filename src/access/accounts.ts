@@ -10,6 +10,7 @@ import { inquiryQueue } from './inbox'
 import { accountPolicy, active, can, covers, fullGrant, hasPlatform, isPolicy, positiveId, siteIds, validGrant, type Grant, type Policy } from './policy'
 import type { AccountCommand, AccountRow, AccountView } from './account-contract'
 import { verification } from './security'
+import { liveCase, moveCase } from '../lib/intake/desk-history'
 
 export class AccessProblem extends Error {
   constructor(message: string, readonly status = 403) { super(message) }
@@ -164,9 +165,28 @@ function protectResponsibility(all: Actor[], target: Actor, next: Policy) {
 async function reassign(req: PayloadRequest, owner: Actor, after: Actor, grant: Grant, successor?: Actor) {
   if (!grant.site || !grant.actions.some(a => a === 'process' || a === 'receive' || a === 'claim')) return
   const db = await database(req)
-  const rows = await db.all<{id: number; category: string; is_anonymous: number; source_page: string}>(sql`
-    SELECT id,category,is_anonymous,source_page FROM inquiries WHERE site_id=${grant.site}
-    AND status='processing' AND COALESCE(assigned_to,claimed_by)=${owner.id}`)
+  const to = successor?.id ?? 0
+  const event = { action:'handover', actor:Number(req.user?.id), from:owner.id, to, at:new Date().toISOString() } as const
+  if (grant.resource === 'form' && grant.objectId) {
+    const handles = (person: Actor) => can(person, 'receive', grant.site, 'form', grant.objectId) &&
+      can(person, 'process', grant.site, 'form', grant.objectId)
+    if (!successor && handles(after)) return
+    const claims = await db.all<{id:number}>(sql`SELECT f.id FROM form_submissions f JOIN intake_cases c
+      ON c.record_id=f.id AND c.kind='form' AND c.site_id=f.site_id AND c.form_id=f.form_id
+      WHERE f.site_id=${grant.site} AND f.form_id=${grant.objectId} AND f.status='processing'
+      AND COALESCE(c.assigned_to,c.claimed_by)=${owner.id} AND ${liveCase}`)
+    if (claims.length && successor && !handles(successor)) return deny()
+    for (const {id} of claims) {
+      if (!await moveCase(req,grant.site,'form',id,event,to)) return stale()
+    }
+    return
+  }
+  if (!['business','hr','reporter','compliance'].includes(grant.duty)) return
+  const rows = await db.all<{id: number; category: string; is_anonymous: number; source_page: string; caseId:number|null}>(sql`
+    SELECT i.id,i.category,i.is_anonymous,i.source_page,c.id AS caseId FROM inquiries i
+    LEFT JOIN intake_cases c ON c.kind='inquiry' AND c.record_id=i.id
+    WHERE i.site_id=${grant.site} AND i.status='processing' AND COALESCE(i.assigned_to,i.claimed_by)=${owner.id}
+    AND (c.id IS NULL OR (c.site_id=i.site_id AND ${liveCase}))`)
   for (const row of rows) {
     const queue = inquiryQueue({ category: row.category, isAnonymous: !!row.is_anonymous, sourcePage: row.source_page })
     const scope = { id: owner.id, accessPolicy: { version: 1, frozen: false, grants: [grant] } }
@@ -178,6 +198,7 @@ async function reassign(req: PayloadRequest, owner: Actor, after: Actor, grant: 
       WHERE id=${row.id} AND site_id=${grant.site} AND status='processing'
       AND COALESCE(assigned_to,claimed_by)=${owner.id} RETURNING id`)
     if (!changed) return stale()
+    if (row.caseId && !await moveCase(req,grant.site,'inquiry',row.id,event,to)) return stale()
   }
 }
 

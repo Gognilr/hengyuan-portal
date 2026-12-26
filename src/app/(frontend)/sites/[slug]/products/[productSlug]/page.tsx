@@ -32,6 +32,8 @@ import { SubpageHero } from '@/components/SubpageHero'
 import { MaterialWorkbench } from '@/components/pilot/MaterialWorkbench'
 import { ProductGradeInquiryButton } from '@/components/ProductGradeInquiryButton'
 import { InquirySection } from '@/components/InquirySection'
+import { publicIntake } from '@/lib/intake/public'
+import { inquirySite, visitorIntake } from '@/lib/site/intake'
 import { SiteFooter } from '@/components/SiteFooter'
 
 export const dynamic = 'force-dynamic'
@@ -108,7 +110,10 @@ export default async function ProductDetailPage({
   const compare = usesComparison(site)
   const specMatrix = !compare && table.state !== 'needs-review' && table.rows.some(row => row.original)
     ? table.rows.filter(row => grades.length || row.original) : []
-  const allowInquiry = site.designVersion !== 'v1' && site.enabledModules.inquiries === true
+  const channel = site.designVersion !== 'v1' && site.enabledModules.inquiries === true
+    ? await publicIntake(site.id, lang, 'product:' + product.id) : null
+  const intake = channel?.kind === 'inquiry' ? visitorIntake(channel) : null
+  const allowInquiry = !!intake?.open && intake.optional.includes('productInterest')
   const details = <IndustrySlot site={site} lang={lang}><IndustryProduct lang={lang} {...industry} separateTable={!!specMatrix.length}
     filters={{q:sp.q,category:sp.category,page:sp.page,use:sp.use,app:sp.app,grade:requested}}/></IndustrySlot>
   const path = '/products/' + product.slug
@@ -125,16 +130,15 @@ export default async function ProductDetailPage({
       legacyHero={<SubpageHero site={{...site,coverImageUrl:undefined}} lang={lang} title={title}
         eyebrow={eyebrow} imageUrl={image?.src} breadcrumbs={[{label,href:backHref},{label:title}]} />}>
       {details}
-      {allowInquiry && <InquirySection site={site} lang={lang}
+      {intake && <InquirySection site={inquirySite(site)} intake={intake} lang={lang}
+        selection={{ productId:String(product.id), gradeCodes:[], locale:lang, formKey }}
         defaultProductInterest={[product.name,title].join(' · ')}
         sourcePage={'/sites/' + site.slug + productPath(product.slug)} />}
     </PublicModuleFrame>
   }
   if (compare) {
-    const material = <MaterialWorkbench backHref={backHref} industry={details} controlledGrades={selected} site={{
-      id:site.id,slug:site.slug,theme:site.theme,shortName:site.shortName,
-      enabledModules:{inquiries:allowInquiry},contact:allowInquiry?site.contact:undefined,
-    }} lang={lang} product={publicMaterial({...product,specMatrix:undefined})}
+    const material = <MaterialWorkbench backHref={backHref} industry={details} controlledGrades={selected}
+      site={inquirySite(site)} intake={intake} lang={lang} product={publicMaterial({...product,specMatrix:undefined})}
       applicationId={typeof sp.app==='string'?sp.app:''}
       approvedPrices={site.enabledModules?.prices!==false && relatedPrices.length>0 ? <section aria-label={lang==='en'?'Approved price records':'核准报价记录'}><PriceTrendChart prices={[...relatedPrices,...pricesData.archived.filter((pr)=>String(typeof pr.product==='object'&&pr.product!==null?pr.product.id:pr.product)===String(product.id))]} theme={site.theme} lang={lang}/></section>:null}
       document={site.enabledModules.downloads && <OriginalDownload row={product} endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}/>
@@ -559,9 +563,10 @@ export default async function ProductDetailPage({
           </section>
         )}
 
-        {allowInquiry && (
+        {intake && (
           <InquirySection
-            site={site}
+            site={inquirySite(site)}
+            intake={intake}
             lang={lang}
             defaultProductInterest={defaultInterest}
             sourcePage={'/sites/' + site.slug + productPath(product.slug)}

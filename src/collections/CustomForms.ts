@@ -7,7 +7,7 @@ import {
   tenantScopedRead,
   tenantScopedWrite,
 } from '../access/tenantAccess'
-import { inboxAccess } from '../access/inbox'
+import { inboxAccess, protectCase } from '../access/inbox'
 
 export const CustomForms: CollectionConfig = {
   slug: 'custom-forms',
@@ -184,8 +184,8 @@ export const FormSubmissions: CollectionConfig = {
   admin: {
     group: '自助与扩展',
     useAsTitle: 'receiptNo',
-    defaultColumns: ['receiptNo', 'form', 'site', 'contactPhone', 'status', 'createdAt'],
-    description: '自动汇集所有通过「零代码表单引擎」收集到的前台业务数据，支持状态跟进与回执号进度查询。',
+    defaultColumns: ['receiptNo', 'form', 'site', 'status', 'createdAt'],
+    description: '历史表单提交记录。请在工作台的“其他表单收件”查看和办理渠道来件。',
   },
   access: {
     read: inboxAccess('form-submissions'),
@@ -194,6 +194,7 @@ export const FormSubmissions: CollectionConfig = {
     delete: () => false,
   },
   hooks: {
+    beforeChange: [protectCase('form')],
     beforeValidate: [
       ({ data, operation }) => {
         if (operation === 'create' && data && !data.receiptNo) {

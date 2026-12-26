@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { currentAccount } from '../../access/current'
 import { withStudioAction } from '../../access/tenantAccess'
 import { studioPlatform, studioSites } from '../site/context'
+import { intakeSettings } from '../intake/settings'
 import { runAssistCommand } from './offline/assist-command'
 import { permission, replay, write, type LockScope, type Mutation } from './request'
 import { readStudio } from './reader'
@@ -161,6 +162,9 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     return uploadDocument(req,id(objectId),input)
   }
   if (resource === 'sites' && parts.length === 3) {
+    if (action === 'intake-settings' && (method === 'GET' || method === 'POST')) {
+      return intakeSettings(req,id(objectId),method,input)
+    }
     if (action === 'profiles' || action === 'units') {
       if (method === 'GET') return { status:200, body:await readEnterprise(req,id(objectId),action) }
       if (post) return writeEnterprise(req,id(objectId),action,record(input))
@@ -341,7 +345,9 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
   clientScope: string | null,
 ) {
   return withBuilderTransaction(req, async tx => {
-    const workbench = parts[0] === 'workbench'
+    // Intake-only duties have no implied page, site-draft or library access.
+    const workbench = parts[0] === 'workbench' ||
+      (parts.length === 3 && parts[0] === 'sites' && parts[2] === 'intake-settings')
     const { sessionScope, binding } = await currentActor(tx, workbench)
     const bootstrap = method === 'GET' && parts.length === 1 && (workbench || parts[0] === 'sites')
     if (!sessionMatches(sessionScope, clientScope, bootstrap)) fail('DENIED')

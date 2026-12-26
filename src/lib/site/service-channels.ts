@@ -13,6 +13,10 @@ const labels: Readonly<Record<ServiceKey, Record<Locale, string>>> = {
   complaint: { zh: '投诉', en: 'Complaints' },
 }
 
+export function serviceLabel(key: ServiceKey, locale: Locale) {
+  return labels[key][locale]
+}
+
 type Destination =
   | { kind: 'page'; pageId: string | number; anchor?: string }
   | { kind: 'tender-list' }

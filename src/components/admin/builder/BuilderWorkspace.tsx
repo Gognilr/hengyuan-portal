@@ -7,7 +7,9 @@ import { BlockPreview, SitePlanPreview } from '../../site/preview'
 import '../../site/portal.css'
 import { BuilderDashboard } from './BuilderDashboard'
 import { workPosition } from './work-position'
-import type { WorkbenchQuery, WorkPosition } from '../../../lib/builder/workbench-contract'
+import type { IntakeView, WorkbenchQuery, WorkbenchSite, WorkPosition } from '../../../lib/builder/workbench-contract'
+import { IntakeDesk } from './IntakeDesk'
+import { IntakeManagement } from './IntakeManagement'
 import { LifecycleCenter } from './LifecycleCenter'
 import { CreateSiteWizard } from './CreateSiteWizard'
 import { AssistantPolicy } from './AssistantViews'
@@ -72,6 +74,7 @@ type Scene =
   | { kind: 'loading' | 'denied' }
   | { kind: 'failed'; retry: () => void }
   | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[]; initial?: WorkbenchQuery }
+  | { kind: 'intake'; access: BuilderAccess; site: WorkbenchSite; view: IntakeView }
   | { kind: 'wizard'; access: BuilderAccess; seed?: Intent; enterpriseId?: string }
   | { kind: 'lifecycle'; access: BuilderAccess; addEnterprise?: boolean }
   | { kind: 'example'; access: BuilderAccess }
@@ -358,9 +361,24 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     if (screen.kind === 'lifecycle') return <LifecycleCenter {...access} onBack={dashboard} addEnterprise={screen.addEnterprise}
       onRefresh={() => void home('lifecycle')}
       onCreate={create ? enterpriseId => setScreen({ kind: 'wizard', access, enterpriseId }) : undefined} />
+    if (screen.kind === 'intake') {
+      const { site, view } = screen
+      const backLabel = returnTo.current?.size === 5 ? '多站中心' : '工作台'
+      if (view === 'inquiry' || view === 'form') {
+        return <IntakeDesk {...access} site={site} queue={view} onBack={dashboard} backLabel={backLabel} />
+      }
+      return <IntakeManagement {...access} site={site} view={view} onBack={dashboard} backLabel={backLabel}
+        onProfile={() => launch(site.id, { kind: 'settings', focusPath: '/site/contact' })}
+        onPage={(id, lang) => launch(site.id, { kind: 'edit', focusPath: '/intakePlacement' }, id, lang)} />
+    }
     if (screen.kind === 'dashboard') return <BuilderDashboard {...access} initial={screen.initial}
       startOverview={startOverview} selectedId={selectedSite.current}
       remember={query => { returnTo.current = query }}
+      onIntake={(site, view) => {
+        if (activeScope.current !== access.session.scopeKey || !site.intake?.[view]) return
+        selectedSite.current = site.id
+        setScreen({ kind: 'intake', access, site, view })
+      }}
       onManage={access.session.platform?.lifecycle ? add => void home(add ? 'enterprise' : 'lifecycle') : undefined}
       tools={access.session.platform?.assistant && <AssistantPolicy enabled={assistEnabled} />}
       receipts={!!access.session.publications?.list().length && <PublicationInbox {...access} sites={screen.sites} refresh={dashboard}
@@ -562,6 +580,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           route.scope === 'appearance' && site.permissions.configure ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />
     }
     if (route.kind === 'settings' && screen.settings) return <SiteManagement {...access} site={site} initial={screen.settings}
+      startContact={route.focusPath === '/site/contact'}
       startFiling={route.focusPath === '/site/filing'} onBack={dashboard} onReload={() => enter(route)}
       onTranslate={() => enter({ kind: 'translation' }, current?.id, 'en')} />
     if (route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'translation') return <SiteSettings {...access} {...book} mode={route.kind} focusPath={route.focusPath}

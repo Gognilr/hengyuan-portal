@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { getSiteBySlug, parseLocale } from '@/lib/portal-data'
 import { modulePresentation } from '@/lib/design/module-presentation'
+import { publicIntake } from '@/lib/intake/public'
+import { visitorIntake } from '@/lib/site/intake'
 import { supplierComplaintVisible } from '@/lib/site/module-locale'
 import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { SubpageHero } from '@/components/SubpageHero'
@@ -47,6 +49,7 @@ export default async function SiteSuppliersPage({
   if (!site || site.enabledModules?.suppliers === false) notFound()
   const presentation = modulePresentation(site)
   const canReport = supplierComplaintVisible(site)
+  const channel = await publicIntake(site.id, lang, 'supplier')
 
   return (
     <PublicModuleFrame site={site} lang={lang} path="/suppliers"
@@ -62,7 +65,7 @@ export default async function SiteSuppliersPage({
               : `${site.shortName}供应商准入与廉洁监督`
           }
           summary={
-            !canReport ? undefined : lang === 'en'
+            !canReport || !channel?.open ? undefined : lang === 'en'
               ? 'Register online to join our qualified supplier pool or submit confidential compliance reports directly to our Audit & Supervision desk.'
               : '公开受理优质原料、设备、工程与物流供应商在线注册入库，并设立独立加密的阳光廉洁反舞弊举报专线。'
           }
@@ -70,7 +73,8 @@ export default async function SiteSuppliersPage({
           breadcrumbs={[{ label: lang === 'en' ? 'Suppliers & Ethics' : '阳光供应链' }]}
         />
       }>
-      <SuppliersClient site={presentation ? { id: site.id, slug: site.slug, theme: site.theme } : site} presentation={presentation} canReport={canReport} lang={lang} />
+      <SuppliersClient key={site.id + ':' + lang} site={{ id: site.id, slug: site.slug, theme: site.theme }}
+        presentation={presentation} canReport={canReport} lang={lang} intake={channel && visitorIntake(channel)} />
     </PublicModuleFrame>
   )
 }

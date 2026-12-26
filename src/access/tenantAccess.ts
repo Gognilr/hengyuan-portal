@@ -228,9 +228,12 @@ export const tenantOperation: CollectionBeforeOperationHook = async ({ req, coll
   } else {
     const changed = Object.keys(data || {}).filter(k => !['_status', 'id', 'updatedAt', 'createdAt'].includes(k))
     const approval = operation === 'update' && changed.length > 0 &&
-      changed.every(key => key === 'originalApproval' || (slug === 'prices' && key === 'publicationState'))
+      changed.every(key => key === 'originalApproval' ||
+        ((slug === 'prices' || slug === 'jobs') && key === 'publicationState'))
     if (approval) {
-      actions.add(slug === 'prices' && data?.publicationState === 'pending' ? 'withdraw' : 'publish')
+      const withdrawal = slug === 'jobs' ? data?.publicationState !== 'approved' :
+        slug === 'prices' && data?.publicationState === 'pending'
+      actions.add(withdrawal ? 'withdraw' : 'publish')
     } else if (slug === 'sites' && operation === 'create') {
       actions.add('site.create')
     } else if (slug === 'sites' && changed.length && changed.every(k => ['domain', 'slug', 'siteStatus'].includes(k))) {
@@ -252,7 +255,7 @@ export const tenantOperation: CollectionBeforeOperationHook = async ({ req, coll
     } else if (!approval) {
       // Collections without draft versions affect live content on every save.
       actions.add(editAction(slug))
-      if (slug !== 'prices' || data?.publicationState === 'approved') actions.add('publish')
+      if ((slug !== 'prices' && slug !== 'jobs') || data?.publicationState === 'approved') actions.add('publish')
     }
     if (data && 'originalApproval' in data) actions.add('publish')
   }

@@ -7,6 +7,8 @@ import {
   parseLocale,
 } from '@/lib/portal-data'
 import { modulePresentation } from '@/lib/design/module-presentation'
+import { publicIntake } from '@/lib/intake/public'
+import { visitorIntake } from '@/lib/site/intake'
 import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { SubpageHero } from '@/components/SubpageHero'
 import { CareersClient } from '@/components/CareersClient'
@@ -45,7 +47,10 @@ export default async function SiteCareersPage({
   if (!site || (site.enabledModules?.careers === false)) notFound()
   const presentation = modulePresentation(site)
 
-  const jobs = await getSiteJobs(site.id, lang)
+  const [jobs, channel] = await Promise.all([
+    getSiteJobs(site.id, lang),
+    publicIntake(site.id, lang, 'career'),
+  ])
 
   return (
     <PublicModuleFrame site={site} lang={lang} path="/careers"
@@ -65,7 +70,9 @@ export default async function SiteCareersPage({
           breadcrumbs={[{ label: lang === 'en' ? 'Careers' : '人才招聘' }]}
         />
       }>
-      <CareersClient site={presentation ? { id: site.id, slug: site.slug, theme: site.theme } : site} presentation={presentation} jobs={jobs} lang={lang} />
+      <CareersClient key={site.id + ':' + lang} site={{ id: site.id, slug: site.slug, theme: site.theme }}
+        splitRecruitment={site.identity?.key === 'ruilai'} presentation={presentation}
+        jobs={jobs} lang={lang} intake={channel && visitorIntake(channel)} />
     </PublicModuleFrame>
   )
 }

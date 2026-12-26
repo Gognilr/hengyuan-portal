@@ -23,13 +23,13 @@ async function project(req: PayloadRequest, state: Live, route: IntakeRoute, tar
   const binding = targetBinding(target)
   const valid = rules.bindings[routeKey(route)] === binding
   const open = mode === 'open' && approved && valid && !!recipientId &&
-    await activeRecipient(req,recipientId,site.id,target.form?.id)
+    await activeRecipient(req,recipientId,site.id,target.form?.id,target.kind)
   const version = createHmac('sha256',req.payload.secret).update(canonical({
     scope,revision,binding,route,document:target.revision,siteVersion:site.updatedAt,
   })).digest('hex')
   const view: PublicIntake = {
     ...disclosure, mode:open ? 'open' : mode === 'info' ? 'info' : 'paused',
-    open, version, kind:target.form ? 'form' : 'inquiry',
+    open, version, kind:target.kind,
     query:open && route.query && moduleEnabled(site,'selfService'),
     ...(!open && {reason:'',notice:mode === 'info' && approved ? route.notice : '',
       noticeVersion:'',optional:[],retentionDays:0}),

@@ -10,8 +10,10 @@ import { expandModules } from '../site/context'
 import { completeModuleLocale } from '../site/module-locale'
 import { addressableProducts } from '../site/product-routes'
 import { encodeRouteSlug, pageRouteEnabled, readableSegment } from '../site/routes'
+import type { IntakeKind } from './contract'
 
 export type Target = {
+  kind: IntakeKind
   placement: string
   label: string
   source: string
@@ -59,9 +61,12 @@ export async function positions(req: PayloadRequest, site: Site, locale: Languag
   }
   function add(placement: string, label: string, source: string, revision: string, form?: CustomForm) {
     if (all || placement === wanted || (wanted === 'support:*' && placement.startsWith('support:'))) {
-      output.push({placement,label,source:root + source,revision,form})
+      const kind = placement === 'career' || placement === 'supplier' ? placement : form ? 'form' : 'inquiry'
+      output.push({placement,label,source:root + source,revision,form,kind})
     }
   }
+  if (modules.careers) add('career','应聘投递','/careers',site.updatedAt)
+  if (modules.suppliers) add('supplier','供方准入','/suppliers',site.updatedAt)
   if (all || wanted?.startsWith('page:')) {
     const number = Number(wanted?.slice(5))
     if (!all && !positiveId(number)) return output

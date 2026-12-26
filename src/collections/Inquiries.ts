@@ -28,7 +28,7 @@ export const Inquiries: CollectionConfig = {
     useAsTitle: 'receiptNo',
     defaultColumns: ['receiptNo', 'category', 'site', 'status', 'createdAt'],
     description:
-      '本站历史线索、投诉与招聘投递。请在工作台的“商务咨询”查看和办理渠道来件。',
+      '本站历史线索与投诉。渠道来件请在工作台的“商务咨询”或“应聘收件”中办理。',
   },
   access: {
     read: inboxAccess('inquiries'),
@@ -38,7 +38,7 @@ export const Inquiries: CollectionConfig = {
   },
   hooks: {
     beforeOperation: [separateReports],
-    beforeChange: [protectCase('inquiry'),({operation,originalDoc,data})=>{
+    beforeChange: [protectCase('inquiry'),protectCase('career'),({operation,originalDoc,data})=>{
       // A status menu or normal API edit is not an assignment. Legacy in-progress rows
       // retain their historical status without inventing an employee or a first seen time.
       if(operation==='update' && data?.status && data.status!==originalDoc?.status &&

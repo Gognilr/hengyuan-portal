@@ -1,4 +1,9 @@
-export type DeskQueue = 'inquiry' | 'form'
+import type { IntakeKind } from './contract'
+
+export type DeskQueue = IntakeKind
+export function inquirySource(queue:DeskQueue):queue is 'inquiry'|'career' {
+  return queue === 'inquiry' || queue === 'career'
+}
 export const stateLabels = {
   new:'待领取', claimed:'已领取', working:'办理中', awaiting:'待补充', transfer:'待转办',
   resolved:'已办结', archived:'已归档',
@@ -11,6 +16,7 @@ export const deskFilters = {
 }
 export const actionLabels = {
   claim:'领取', assign:'转派', working:'跟进', awaiting:'待补充', transfer:'待转办', resolved:'办结', retry:'重试通知',
+  approve:'准入', reject:'未通过',
 }
 export type DeskState = keyof typeof stateLabels
 export type DeskAction = keyof typeof actionLabels

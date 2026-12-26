@@ -7,6 +7,7 @@ import { useIntakeRequest } from '@/lib/useIntakeFetch'
 
 type Receipt = {
   receiptNo: string
+  withdrawn?: boolean
   query: boolean
   notification: 'sent' | 'failed' | 'pending'
 }
@@ -56,6 +57,7 @@ export function usePublicSubmission(intake: Disclosure, url: string, onReceived:
       request.clear()
       setReceipt({
         receiptNo: data.receiptNo,
+        ...(intake.kind === 'supplier' && data.status === 'withdrawn' && {withdrawn:true}),
         query: data.query === true && intake.query,
         notification: data.notification === 'sent' || data.notification === 'failed' ? data.notification : 'pending',
       })

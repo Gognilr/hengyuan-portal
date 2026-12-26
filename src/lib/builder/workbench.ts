@@ -1,7 +1,6 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest, Where } from 'payload'
 import { dutyLabels } from '../../access/account-contract'
-import { ordinaryQueues } from '../../access/inbox'
 import { accountPolicy, active, can, hasAction, intakeRights, scopes, siteIds } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import { resolveDesign } from '../design/resolve'
@@ -141,13 +140,15 @@ function intakeAccess(req: PayloadRequest, id: number): IntakeAccess {
   return {
     ...intakeRights(req.user,id),
     inquiry: hasAction(req.user, 'receive', id, 'inquiry'),
+    supplier: hasAction(req.user, 'receive', id, 'supplier'),
+    career: hasAction(req.user, 'receive', id, 'career'),
     form: hasAction(req.user, 'receive', id, 'form'),
     faqs: scopes(req.user, 'read', 'faqs').some(grant => grant.site === id),
     definitions: scopes(req.user, 'read', 'custom-forms').some(grant => grant.site === id),
   }
 }
 
-function nativeActions(req: PayloadRequest, entry: Entry, hasPages: boolean, hasProducts: boolean, posts: Coverage) {
+function nativeActions(req: PayloadRequest, entry: Entry & { jobs: boolean }, hasPages: boolean, hasProducts: boolean, posts: Coverage) {
   const { live, site, id } = entry
   const legacy = isLegacySite(live)
   const receives = (resource: string) => hasAction(req.user, 'receive', id, resource)
@@ -157,12 +158,11 @@ function nativeActions(req: PayloadRequest, entry: Entry, hasPages: boolean, has
   if (legacy && hasPages) native.pages = true
   if (posts.has(id) && (moduleEnabled(site, 'news') || moduleEnabled(site, 'procurement'))) native.posts = true
   if (native.posts && moduleEnabled(site, 'news') && can(req.user, 'edit', id, 'posts')) native.writePost = true
+  if (entry.jobs) native.jobs = true
   if (hasProducts && moduleEnabled(site, 'products')) native.products = true
   if (native.products && can(req.user, 'edit', id, 'products')) native.editProduct = true
   if (hasAction(req.user, 'read', id, 'media') || legacy && hasAction(req.user, 'upload', id, 'media')) native.media = true
-  if (ordinaryQueues.some(queue => queue !== 'inquiry' && receives(queue) &&
-      moduleEnabled(live, queue === 'career' ? 'careers' : 'inquiries'))) native.inbox = true
-  if (receives('supplier') && moduleEnabled(live, 'suppliers')) native.suppliers = true
+  if (receives('complaint') && moduleEnabled(live, 'inquiries')) native.inbox = true
   if (receives('report') && moduleEnabled(live, 'suppliers')) native.reports = true
   return native
 }
@@ -182,6 +182,7 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
   const pages = coverage(req, entries, 'pages')
   const products = coverage(req, entries, 'products')
   const posts = coverage(req, entries, 'posts')
+  const jobSites = new Set(scopes(req.user, 'read', 'jobs').map(grant => grant.site))
   const drafts = new Set(rows.filter(row => row.draft).map(row => row.id))
   const channels = await channelFlags(req,rows.filter(row => row.site.designVersion === 'v1').map(row => row.id))
   for (const [id,flags] of channels) if (flags.pending) drafts.add(id)
@@ -194,6 +195,7 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
         (query.favorite && !mark?.favorite)) return []
     const flags = channels.get(id)
     const intake = intakeAccess(req, id)
+    const jobs = jobSites.has(id) && moduleEnabled(site, 'careers')
     const libraries = site.designVersion === 'v1' && libraryPermissions(req.user,id)
     if (keyword && ![name, site.shortName, owner?.name, live.name, live.shortName, live.domain, '/sites/' + live.slug,
       libraries && libraries.footage ? '相册与视频 影像 海报 字幕 文字稿' : '',
@@ -212,13 +214,16 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery):
       intake.faqs ? '常见问题 答复 问答 FAQ' : '',
       intake.definitions ? '自定义表单 表单定义' : '',
       intake.inquiry ? '商务咨询 商务询盘 询价 来件 收件' : '',
+      intake.supplier ? '供方准入 处理供方资料 供应商准入 供方审核 来件 收件' : '',
+      intake.career ? '应聘收件 看投递 招聘投递 简历 来件' : '',
       intake.form ? '其他表单收件 报名 来件' : '',
+      jobs ? '岗位与招聘信息 招聘岗位 发职位 关岗位' : '',
       flags?.links ? '友情链接 友链 页脚链接' : '', flags?.accounts ? '官方账号 社交账号 二维码 微信公众号 抖音号 视频号 企业微信' : '']
       .some(text => words(text).normalize('NFKC').toLowerCase().includes(keyword))) return []
     const position = site.designVersion === 'v1' && mark?.position && locales.includes(mark.position.locale)
       ? mark.position : undefined
     const updatedAt = site.updatedAt || live.updatedAt
-    return [{ ...entry, owner, mark, position, updatedAt, intake }]
+    return [{ ...entry, owner, mark, position, updatedAt, intake, jobs }]
   })
   // A public-state filter needs eligibility before paging. Otherwise resolve
   // landing pages and originals only for the rows that will leave the server.

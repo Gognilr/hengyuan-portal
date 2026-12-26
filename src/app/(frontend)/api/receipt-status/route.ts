@@ -2,7 +2,7 @@ import {withinBudget,slowDown} from '@/access/traffic'
 import {readJson} from '@/access/intake'
 import {verifyReceipt,privateHeaders,hiddenReceipt} from '@/access/receipt'
 import {resolvePublicSite} from '@/access/publicSite'
-import {receiptProgress} from '@/lib/intake/progress'
+import {receiptProgress,supplierProgress} from '@/lib/intake/progress'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
@@ -19,6 +19,7 @@ const SUPPLIER_STATUS_LABEL: Record<string, { zh: string; en: string; step: numb
   reviewing: { zh: '资质核验与审厂评估中', en: 'Qualification & Audit Review', step: 2 },
   approved: { zh: '已准入为合格供应商', en: 'Approved Qualified Supplier', step: 3 },
   rejected: { zh: '退回补充资料', en: 'Action Required / Returned', step: 2 },
+  withdrawn: { zh: '申请已撤回', en: 'Application Withdrawn', step: 3 },
 }
 
 function phoneMatches(storedPhone: string | undefined | null, last4: string): boolean {
@@ -42,14 +43,7 @@ export async function POST(req: Request) {
     const phoneLast4=String(body.phoneLast4||'')
     // 1. 查询供应商入库申请 (SRM-)
     if (receiptNo.startsWith('SRM-')) {
-      const res = await payload.find({
-        collection: 'suppliers',
-        where: { and:[{receiptNo:{equals:receiptNo}},{site:{equals:site.id}}] },
-        limit: 1,
-        depth: 0,
-        overrideAccess: true,
-      })
-      const doc = res.docs[0] as any
+      const doc = await supplierProgress(payload,site.id,receiptNo)
       if (!doc) {
         return hiddenReceipt()
       }
@@ -69,7 +63,7 @@ export async function POST(req: Request) {
           statusZh: st.zh,
           statusEn: st.en,
           step: st.step,
-          reply: '招采中心正在按标准流程审核您的准入资料。',
+          reply: doc.status === 'withdrawn' ? '该申请已撤回。' : '招采中心正在按标准流程审核您的准入资料。',
           createdAt: doc.createdAt,
           updatedAt: doc.updatedAt,
         },

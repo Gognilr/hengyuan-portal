@@ -13,6 +13,17 @@ export type ContactCard = {
 }
 export type ContactEntry = ContactCard & { locale: Locale; verified: boolean }
 export const optionalFields = ['companyName', 'email', 'quantityOrBudget', 'productInterest'] as const
+export type IntakeKind = 'inquiry' | 'form' | 'career' | 'supplier'
+export const maxApplicationBytes = 2 * 1024 * 1024
+export const maxApplicationBase64 = Math.ceil(maxApplicationBytes / 3) * 4
+export function allowedOptionalFields(kind: IntakeKind): readonly string[] {
+  switch (kind) {
+    case 'career': return ['companyName','email','attachmentNote','attachment']
+    case 'supplier': return ['email','attachment']
+    case 'form': return []
+    case 'inquiry': return optionalFields
+  }
+}
 
 type Disclosure = {
   placement: string
@@ -34,7 +45,7 @@ export type IntakeRoute = Disclosure & {
 }
 export type PublicIntake = Disclosure & {
   mode: IntakeRoute['mode']
-  kind: 'inquiry' | 'form'
+  kind: IntakeKind
   version: string
   open: boolean
   form?: CustomForm
@@ -45,7 +56,7 @@ export type IntakePosition = {
   stale?: boolean
   placement: string
   label: string
-  kind: 'inquiry' | 'form'
+  kind: IntakeKind
   formId?: number
   fields: string[]
   recipients: { id: number; name: string }[]

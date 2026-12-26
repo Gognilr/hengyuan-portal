@@ -16,7 +16,7 @@ type Props = BuilderAccess & {
   setBusy:(busy:boolean)=>void
 }
 const date = (value:string) => new Date(value).toLocaleString('zh-CN',{hour12:false})
-const actions = ['working','awaiting','transfer','assign','resolved'] as const
+const actions = ['working','awaiting','transfer','assign','resolved','approve','reject'] as const
 
 function Attachment({path,row,reload}:Pick<Props,'path'|'row'|'reload'>) {
   const ticket = row.attachment
@@ -58,6 +58,16 @@ export function IntakeDeskDetail(props:Props) {
   const [target,setTarget] = useState('')
   const [error,setError] = useState('')
   const [pending,remember] = useState<DeskCommand>()
+  const supplier = row.queue === 'supplier'
+  const allowReply = row.query && !supplier
+  const legacyCollection = supplier ? 'suppliers' : row.queue === 'form' ? 'form-submissions' : 'inquiries'
+  const choices = actions.filter(action => {
+    if (action === 'assign') return row.assign
+    if (action === 'transfer') return row.queue !== 'form'
+    if (action === 'resolved') return !supplier
+    if (action === 'approve' || action === 'reject') return supplier
+    return true
+  })
   const transfer = next === 'assign'
   const dirty = !!(note.trim() || target || publish)
   const locked = operation.busy || !!pending
@@ -87,9 +97,9 @@ export function IntakeDeskDetail(props:Props) {
   }
   function handle(event:React.FormEvent) {
     event.preventDefault()
-    if (locked || !note.trim() || (transfer && !target)) return
+    if (locked || !choices.includes(next) || !note.trim() || (transfer && !target)) return
     void send({requestId:requestKey(),revision:row.revision,action:next,note:note.trim(),
-      ...(transfer ? {to:Number(target)} : row.query && publish ? {reply:reply.trim()} : {})})
+      ...(transfer ? {to:Number(target)} : allowReply && publish ? {reply:reply.trim()} : {})})
   }
 
   return <div className={a.layout} style={{overflowWrap:'anywhere'}}>
@@ -110,7 +120,8 @@ export function IntakeDeskDetail(props:Props) {
       <h3>办理进度</h3>
       <p>{row.mine ? '当前由我经办' : row.owner ? '当前经办人 #'+row.owner : stateLabels[row.state]}</p>
       {row.claim && <button type="button" className={s.primary} disabled={locked} onClick={() => quick('claim')}>领取</button>}
-      {row.legacyProcessing ? <a href={'/admin/collections/form-submissions/'+row.id}>在原后台办理此历史表单</a> :
+      {row.legacyProcessing ? <a href={'/admin/collections/'+legacyCollection+'/'+row.id}>
+        在原后台办理此历史{row.queue === 'form' ? '表单' : '来件'}</a> :
         !row.claim && !row.owner && (row.state === 'new' || row.state === 'transfer') &&
           <small>当前仅可查看。领取此件需要本站对应的领取授权。</small>}
       {row.process && <form autoComplete="off" className={s.stack} onSubmit={handle}>
@@ -118,8 +129,7 @@ export function IntakeDeskDetail(props:Props) {
           <label>本次办理
             <select value={next} onChange={event => {
               choose(event.target.value as typeof next);setPublish(false);setTarget('')
-            }}>{actions.filter(action => (action !== 'assign' || row.assign) &&
-              (action !== 'transfer' || row.queue === 'inquiry')).map(action =>
+            }}>{choices.map(action =>
               <option key={action} value={action}>{actionLabels[action]}</option>)}</select>
           </label>
           {transfer && <label>接收人
@@ -131,7 +141,7 @@ export function IntakeDeskDetail(props:Props) {
           <label>内部记录（仅经办人员可见）
             <textarea required maxLength={2000} value={note} onChange={event => setNote(event.target.value)}/>
           </label>
-          {row.query && !transfer && <>
+          {allowReply && !transfer && <>
             <label className={a.switch}><input type="checkbox" checked={publish}
               onChange={event => setPublish(event.target.checked)}/>更新访客可见答复</label>
             {publish && <label>对外答复（留空撤下原答复）
@@ -143,7 +153,8 @@ export function IntakeDeskDetail(props:Props) {
           </button>
         </fieldset>
       </form>}
-      {row.query ? <div className={a.summary}><strong>当前对外答复</strong>{row.reply || '尚未填写'}</div>
+      {allowReply ? <div className={a.summary}><strong>当前对外答复</strong>{row.reply || '尚未填写'}</div>
+        : row.query ? <small>访客只能查询固定的进度提示，审核备注不公开。</small>
         : <small>该渠道未开放回执查询。</small>}
       <h3>站内通知</h3>
       <p>{row.reminder ? '发给我的提醒' : noticeLabels[row.notification]}</p>

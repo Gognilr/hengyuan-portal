@@ -67,8 +67,9 @@ export async function claimInTransaction(tx: PayloadRequest, id: number) {
     const row = await firstRow<RecordScope>(db, sql`
       SELECT i.site_id AS site, i.category, i.is_anonymous AS isAnonymous, i.source_page AS sourcePage,
         i.status, i.claimed_by AS claimedBy, i.assigned_to AS assignedTo, i.claimed_at AS claimedAt, c.id AS caseId
-      FROM inquiries i LEFT JOIN intake_cases c ON c.kind='inquiry' AND c.record_id=i.id
-      WHERE i.id = ${id} AND (c.id IS NULL OR (i.category='inquiry' AND c.site_id=i.site_id AND ${liveCase}))`)
+      FROM inquiries i LEFT JOIN intake_cases c ON c.kind=i.category AND c.record_id=i.id
+      WHERE i.id = ${id} AND (c.id IS NULL OR (i.category IN ('inquiry','career')
+        AND c.site_id=i.site_id AND ${liveCase}))`)
     const queue = row && inquiryQueue(row)
     if (!row || !queue || !can(actor, 'receive', row.site, queue, id)) return denied(404, 'NOT_FOUND')
     if (!can(actor, 'claim', row.site, queue, id)) return denied(403, 'DENIED')
@@ -81,7 +82,7 @@ export async function claimInTransaction(tx: PayloadRequest, id: number) {
     const now = sql`strftime('%Y-%m-%dT%H:%M:%fZ','now')`
     const previous = row.assignedTo ?? row.claimedBy
     // The desk adopts unassigned legacy records under a revision check before taking them over.
-    const reassign = row.status === 'processing' && ((previous == null && queue === 'inquiry' && row.caseId != null) ||
+    const reassign = row.status === 'processing' && ((previous == null && row.caseId != null) ||
       await needsHandler(tx, previous, row.site, queue, id))
     const change = reassign
       ? sql`UPDATE inquiries SET assigned_to = ${actor.id}, updated_at = ${now}
@@ -92,7 +93,7 @@ export async function claimInTransaction(tx: PayloadRequest, id: number) {
           WHERE id = ${id} AND status = 'new' AND claimed_by IS NULL
           AND assigned_to IS NULL AND claimed_at IS NULL ${returning}`
     const updated = await firstRow<Claim>(db, change)
-    if (updated && row.caseId && !await moveCase(tx,row.site,'inquiry',id,{
+    if (updated && row.caseId && (queue === 'inquiry' || queue === 'career') && !await moveCase(tx,row.site,queue,id,{
       action:'claim',at:new Date().toISOString(),actor:actor.id,from:previous,to:actor.id,
     },actor.id)) throw new Error('INTAKE_CLAIM_CONFLICT')
     return updated ? receipt(updated, false) : denied(409, 'NOT_CLAIMABLE')

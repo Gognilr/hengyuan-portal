@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { taskKeys, type TaskKey } from '../../../lib/builder/workbench-contract'
+import { deskQueues, taskKeys, type TaskKey } from '../../../lib/builder/workbench-contract'
 import type { BuilderAccess } from './contracts'
 import { DirectorySettings } from './DirectorySettings'
 import { AccessChanged } from './reader'
@@ -31,6 +31,7 @@ export type DashboardProps = BuilderAccess & {
   panels?: WorkbenchView['panels']
 }
 const empty: WorkbenchPage = { sites: [], enterprises: [], matched: 0, total: 0, page: 1 }
+const inboxKeys = new Set([...deskQueues, 'inbox', 'forms'])
 const initial: WorkbenchQuery = { size: 3, page: 1, search: '', draft: false, favorite: false,
   locale: '', state: '', enterprise: '', sort: 'updated' }
 
@@ -90,7 +91,7 @@ export function BuilderDashboard(props: DashboardProps) {
           const { actions, primary } = actionsFor(site, onOpen, onIntake)
           const duties = [...actions.keys()].filter(key => key !== 'visit')
           if (primary && site.studio && ['resume', 'edit', 'images', 'settings'].includes(primary.key)) primary.run()
-          else if (primary && duties.length === 1 && ['inquiry', 'form', 'inbox', 'suppliers', 'forms'].includes(primary.key) &&
+          else if (primary && duties.length === 1 && inboxKeys.has(primary.key) &&
             performance.getEntriesByType('navigation').every(item =>
               (item as PerformanceNavigationTiming).type !== 'back_forward')) primary.run()
         }
@@ -143,7 +144,7 @@ export function BuilderDashboard(props: DashboardProps) {
   const entries = new Map(data.sites.map(site => [site.id, actionsFor(site, onOpen, onIntake)]))
   const actions = (site: WorkbenchSite) => entries.get(site.id) ?? actionsFor(site, onOpen, onIntake)
   const queues = (site: WorkbenchSite) => [...actions(site).actions.values()]
-    .filter(item => ['inquiry', 'form', 'inbox', 'forms'].includes(item.key))
+    .filter(item => inboxKeys.has(item.key))
   function inbox(site: WorkbenchSite): SiteAction | undefined {
     const list = queues(site)
     return list.length > 1 ? { key: 'inbox', label: '本站收件', run: () => setModal({ inbox: site }) } : list[0]
@@ -174,6 +175,9 @@ export function BuilderDashboard(props: DashboardProps) {
         : /成员|单位|业务分工/.test(query.search) ? 'units'
         : /期刊|总号|年度号|期次/.test(query.search) ? 'journal'
         : /基地|导览|点位|文字路线/.test(query.search) ? 'tour'
+        : /供方|供应商/.test(query.search) ? 'supplier'
+        : /应聘|投递|简历/.test(query.search) ? 'career'
+        : /岗位|职位|招聘/.test(query.search) ? (site.native.jobs ? 'jobs' : 'career')
         : /供应|供货|可供|生产状态|生产记录/.test(query.search) ? 'supply'
         : /形态|包装|物质|CAS/i.test(query.search) ? 'delivery'
         : /应用|选型/.test(query.search) ? 'application'

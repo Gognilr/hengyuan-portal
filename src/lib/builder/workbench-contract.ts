@@ -1,4 +1,5 @@
 import type { SiteRow, Theme } from '../../components/admin/builder/contracts'
+import type { DeskQueue } from '../intake/desk-contract'
 
 export const themeNames: Record<Theme, string> = {
   'enterprise-navy': '深海蓝 · 全景',
@@ -23,7 +24,11 @@ export type WorkPosition = {
 export type WorkRecord = WorkPosition & { siteId: string; siteName: string }
 export const taskKeys = ['posts', 'products', 'images', 'edit', 'inbox'] as const
 export type TaskKey = typeof taskKeys[number]
-export type IntakeView = 'inquiry' | 'form' | 'routes' | 'contacts'
+export const deskTitles: Record<DeskQueue, string> = {
+  inquiry: '商务咨询', supplier: '供方准入', career: '应聘收件', form: '其他表单收件',
+}
+export const deskQueues = Object.keys(deskTitles) as DeskQueue[]
+export type IntakeView = DeskQueue | 'routes' | 'contacts'
 export type IntakeAccess = Partial<Record<IntakeView | 'faqs' | 'definitions', boolean>>
 export type WorkbenchQuery = {
   page: number
@@ -59,11 +64,11 @@ export type WorkbenchSite = SiteRow & {
     pages?: boolean
     posts?: boolean
     writePost?: boolean
+    jobs?: boolean
     products?: boolean
     editProduct?: boolean
     media?: boolean
     inbox?: boolean
-    suppliers?: boolean
     forms?: boolean
     reports?: boolean
   }

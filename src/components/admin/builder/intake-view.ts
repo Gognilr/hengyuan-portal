@@ -1,12 +1,17 @@
 import {
-  optionalFields, type ContactEntry, type IntakePosition, type IntakeRoute, type IntakeSettings,
+  allowedOptionalFields, type ContactEntry, type IntakeKind, type IntakePosition, type IntakeRoute, type IntakeSettings,
 } from '../../../lib/intake/contract'
 import type { Locale } from './contracts'
 import { isObject, isRevision } from './transport'
 
 export const modeLabels = { info: '仅说明', open: '开放受理', paused: '暂停受理' }
-export const optionalLabels = {
+const optionalLabels: Record<string, string> = {
   companyName: '单位名称', email: '电子邮箱', quantityOrBudget: '数量或预算', productInterest: '意向产品',
+  attachmentNote: '简历名称或作品集链接（仅文字）',
+}
+export function optionalLabel(kind: IntakeKind, key: string) {
+  if (key === 'attachment') return kind === 'supplier' ? '资质附件' : '简历附件'
+  return optionalLabels[key]
 }
 const text = (v: unknown): v is string => typeof v === 'string'
 const language = (v: unknown) => v === 'zh' || v === 'en'
@@ -14,7 +19,8 @@ const unique = (items: string[]) => new Set(items).size === items.length
 
 function isPosition(row: unknown): row is IntakePosition {
   return isObject(row) && language(row.locale) && text(row.placement) && !!row.placement && text(row.label) &&
-    (row.kind === 'form' || row.kind === 'inquiry') && (row.stale === undefined || typeof row.stale === 'boolean') &&
+    (row.placement === 'career' || row.placement === 'supplier' ? row.kind === row.placement :
+      row.kind === 'form' || row.kind === 'inquiry') && (row.stale === undefined || typeof row.stale === 'boolean') &&
     Array.isArray(row.fields) && row.fields.every(text) && Array.isArray(row.recipients) &&
     row.recipients.every(person => isObject(person) && isRevision(person.id) && text(person.name)) &&
     new Set(row.recipients.map(person => person.id)).size === row.recipients.length
@@ -24,12 +30,14 @@ function isContact(row: unknown): row is ContactEntry {
     [row.department, row.purpose, row.phone, row.email, row.address, row.hours, row.external].every(text)
 }
 function isRoute(row: unknown): row is IntakeRoute {
-  return isObject(row) && language(row.locale) && text(row.placement) && !!row.placement &&
+  if (!isObject(row) || !text(row.placement) || !row.placement) return false
+  const allowed = allowedOptionalFields(row.placement === 'career' || row.placement === 'supplier' ? row.placement : 'inquiry')
+  return language(row.locale) &&
     text(row.mode) && Object.hasOwn(modeLabels, row.mode) && (row.recipientId === null || isRevision(row.recipientId)) &&
     typeof row.approved === 'boolean' && typeof row.query === 'boolean' &&
     [row.purpose, row.notice, row.noticeVersion, row.reason, row.paused, row.alternative].every(text) &&
     (row.retentionDays === 0 || isRevision(row.retentionDays)) && Array.isArray(row.optional) &&
-    row.optional.every(item => optionalFields.includes(item)) && unique(row.optional)
+    row.optional.every(item => allowed.includes(item)) && unique(row.optional)
 }
 export function intakeSettings(value: unknown, siteId: string, configure: boolean): value is IntakeSettings {
   return isObject(value) && value.siteId === siteId && value.configure === configure && isRevision(value.revision) &&
@@ -63,6 +71,8 @@ export function routeIssue(row: IntakeRoute, settings: IntakeSettings) {
   if (row.mode !== 'open') return
   const position = settings.positions.find(p => p.placement === row.placement && p.locale === row.locale)
   if (!position || row.locale === 'en' && !settings.bilingual) return '位置或语言已停用，请暂停受理或改为仅说明。'
+  const allowed = allowedOptionalFields(position.kind)
+  if (row.optional.some(key => !allowed.includes(key))) return '选填项与受理位置不符，请重新核对。'
   if (!position.recipients.some(person => person.id === row.recipientId)) return '请选择本站仍有权处理这类来件的收件人。'
   if (![row.purpose, row.reason, row.notice, row.noticeVersion].every(value => value.trim())) {
     return '请补齐用途、必填理由、隐私告知和版本。'

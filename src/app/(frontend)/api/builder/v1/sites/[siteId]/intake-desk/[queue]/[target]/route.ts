@@ -18,7 +18,7 @@ async function handle(req:Request,{params}:Context) {
   try {
     const {siteId,queue,target} = await params
     const site = Number(id(siteId))
-    if (queue !== 'inquiry' && queue !== 'form') fail('NOT_FOUND')
+    if (queue !== 'inquiry' && queue !== 'form' && queue !== 'career' && queue !== 'supplier') fail('NOT_FOUND')
     const post = req.method === 'POST'
     if (req.headers.get('sec-fetch-site') === 'cross-site' || (post &&
       (req.headers.get('origin') !== portalPublicOrigin() || req.headers.get('x-portal-action') !== 'builder'))) fail('DENIED')

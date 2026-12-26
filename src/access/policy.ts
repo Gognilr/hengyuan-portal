@@ -71,11 +71,14 @@ function legacyGrants(user: TenantUser): Grant[] {
       case 'site_editor':
         for (const resource of ['pages', 'posts', 'products'] as const) add('site_editor', site, resource)
         break
-      case 'business':
+      case 'business': case 'hr':
         // A historical role never carried the separate right to transfer a case.
-        add('business', site).actions = ['receive', 'process', 'claim', 'attachment']
+        add(user.role, site).actions = ['receive', 'process', 'claim', 'attachment']
         break
-      case 'hr': case 'procurement': case 'compliance':
+      case 'procurement':
+        add('procurement', site).actions = ['receive', 'process', 'attachment']
+        break
+      case 'compliance':
         add(user.role, site)
         break
     }

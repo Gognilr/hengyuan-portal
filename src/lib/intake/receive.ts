@@ -9,7 +9,8 @@ import { publicReceipt, privateHeaders } from '../../access/receipt'
 import type { CustomForm } from '../../payload-types'
 import { canonical, CommandError, fail, fields, language, type Obj } from '../builder/command-utils'
 import { database, firstRow, withBuilderTransaction } from '../builder/store'
-import { optionalFields, type PublicIntake } from './contract'
+import { optionalFields, type PublicIntake, type IntakeKind } from './contract'
+import { application, applicationFile, registration } from './applications'
 import { retryNotification } from './notification'
 import { formOptions, visitorSite } from './placements'
 import { resolveIntake } from './public'
@@ -64,11 +65,11 @@ async function businessInput(req: PayloadRequest, site: number, body: Obj, view:
 }
 
 type Received = {
-  id:number; receipt:string; query:boolean; notification:string; replayed:boolean
+  id:number; receipt:string; query:boolean; notification:string; replayed:boolean; status?:string
 }
 type Existing = {
   id:number; input_hash:string | null; receipt:string | null; notification:string
-  expired:number; query:number | null
+  expired:number; query:number | null; status:string | null; kind:string
 }
 function submission(body: Obj) {
   const meta = fields(body.intake,['placement','locale','version','consent'])
@@ -79,9 +80,8 @@ function submission(body: Obj) {
   return {locale,placement,version}
 }
 
-async function receive(req: PayloadRequest, site: number, body: Obj, key: string, slug?: string): Promise<Received> {
+async function receive(req: PayloadRequest, site: number, body: Obj, key: string, kind: IntakeKind, slug?: string): Promise<Received> {
   const { locale, placement, version } = submission(body)
-  const kind = slug === undefined ? 'inquiry' : 'form'
   const digest = (scope: string, content: string) => createHmac('sha256',req.payload.secret)
     .update('portal:intake:' + scope + '\0' + site + '\0' + content).digest('hex')
   const requestKey = digest('key',key.toLowerCase())
@@ -90,36 +90,50 @@ async function receive(req: PayloadRequest, site: number, body: Obj, key: string
 
   // Retrying a lost response is a read, even after withdrawal or a change of
   // version. Never reissue a notification, accept new content or revive expiry.
-  const previous = await firstRow<Existing>(db,sql`SELECT c.id,c.input_hash,c.notification,
+  const previous = await firstRow<Existing>(db,sql`SELECT c.id,c.kind,c.input_hash,c.notification,
     (c.cleared_at IS NOT NULL OR c.expires_at<=${new Date().toISOString()}) AS expired,
     json_extract(c.snapshot,'$.query') AS query,
-    CASE c.kind WHEN 'inquiry' THEN i.receipt_no ELSE f.receipt_no END AS receipt
-    FROM intake_cases c LEFT JOIN inquiries i ON i.id=c.record_id AND i.site_id=c.site_id AND c.kind='inquiry'
+    CASE WHEN c.state='withdrawn' THEN 'withdrawn' ELSE s.status END AS status,
+    COALESCE(i.receipt_no,f.receipt_no,s.receipt_no) AS receipt
+    FROM intake_cases c LEFT JOIN inquiries i ON i.id=c.record_id AND i.site_id=c.site_id
+      AND c.kind IN ('career','inquiry') AND i.category=c.kind
     LEFT JOIN form_submissions f ON f.id=c.record_id AND f.site_id=c.site_id AND c.kind='form'
+    LEFT JOIN suppliers s ON s.id=c.record_id AND s.site_id=c.site_id AND c.kind='supplier'
     WHERE c.site_id=${site} AND c.request_key=${requestKey}`)
   if (previous) {
     const current = await visitorSite(req,site,locale)
     if (!current || current.slug !== body.siteSlug) fail('NOT_FOUND')
-    if (previous.expired || !previous.receipt || previous.input_hash !== inputHash) fail('KEY_REUSED')
+    if (previous.kind !== kind || previous.expired || !previous.receipt || previous.input_hash !== inputHash) fail('KEY_REUSED')
     return {id:previous.id,receipt:previous.receipt,notification:previous.notification,replayed:true,
+      ...(kind === 'supplier' && {status:previous.status === 'withdrawn' ? 'withdrawn' : 'pending'}),
       query:!!previous.query && moduleEnabled(current,'selfService')}
   }
   const route = await resolveIntake(req,site,locale,placement)
   if (!route || route.slug !== body.siteSlug || route.view.kind !== kind || route.view.form?.slug !== slug) fail('NOT_FOUND')
   const {view,recipientId,source} = route
-  if (view.version !== version) fail('STALE')
   if (!view.open || !recipientId) fail('DENIED')
+  if (view.version !== version) fail('STALE')
   const {form,query,purpose,notice,noticeVersion,reason,retentionDays,optional} = view
+  const career = kind === 'career' ? await application(req,site,body,view,source) : undefined
+  const supplier = kind === 'supplier' ? registration(body,view) : undefined
+  const file = (career || supplier) && optional.includes('attachment') ? applicationFile(body.attachment) : undefined
   const now = Date.now()
   const snapshot = JSON.stringify({
     purpose,noticeVersion,notice,reason,retentionDays,query,optional,locale,placement,version,
-    consentAt:new Date(now).toISOString(),attachments:false,disposal:'erase',notification:'workbench',
+    consentAt:new Date(now).toISOString(),attachments:!!file,disposal:'erase',notification:'workbench',
+    ...(career && {job:career.snapshot}),
     ...(form && {form:{id:form.id,title:form.title,updatedAt:form.updatedAt,
       fields:form.fields.map(({name,label,fieldType,required,optionsText}) => ({name,label,fieldType,required,optionsText}))}}),
   })
   const expires = new Date(now + retentionDays * 86400000).toISOString()
   const common = { req,depth:0,overrideAccess:true } as const
-  const created = form
+  const created = supplier
+    ? await req.payload.create({...common,collection:'suppliers',
+        data:{site,receiptNo:'',status:'pending',...supplier}})
+    : career
+    ? await req.payload.create({...common,collection:'inquiries',
+        data:{site,receiptNo:'',status:'new',category:'career',isAnonymous:false,...career.values}})
+    : form
     ? await req.payload.create({ ...common,collection:'form-submissions',
         data:{ site,receiptNo:'',form:form.id,status:'new',...customInput(body,form) } })
     : await req.payload.create({ ...common,collection:'inquiries',
@@ -127,24 +141,30 @@ async function receive(req: PayloadRequest, site: number, body: Obj, key: string
           ...await businessInput(req,site,body,view,source) } })
   if (!created.receiptNo) fail('RETRY_LATER')
   // A time-limited grant can expire even while other writes are locked out.
-  if (!await activeRecipient(req,recipientId,site,form?.id)) fail('DENIED')
+  if (!await activeRecipient(req,recipientId,site,form?.id,kind)) fail('DENIED')
   const row = await firstRow<{id:number}>(db,sql`INSERT INTO intake_cases
     (site_id,kind,record_id,form_id,recipient_id,request_key,input_hash,snapshot,expires_at,notification,attempts,version)
     VALUES(${site},${kind},${created.id},${form?.id ?? null},${recipientId},${requestKey},${inputHash},
       ${snapshot},${expires},'pending',0,1) RETURNING id`)
   if (!row) fail('RETRY_LATER')
-  return {id:row.id,receipt:created.receiptNo,query,notification:'pending',replayed:false}
+  if (file) await db.run(sql`INSERT INTO intake_files (case_id,digest,content) VALUES (${row.id},${file.digest},${file.content})`)
+  if (career && !(Date.parse(career.snapshot.deadline)>Date.now())) fail('NOT_FOUND')
+  return {id:row.id,receipt:created.receiptNo,query,notification:'pending',replayed:false,
+    ...(supplier && {status:'pending'})}
 }
 
 const failure = (status: number, error: string) => NextResponse.json({error},{status,headers:privateHeaders})
-export async function acceptSubmission(payload: Payload, request: Request, site: number, body: Obj, slug?: string) {
+export async function acceptSubmission(payload: Payload, request: Request, site: number, body: Obj,
+  target?: string | {kind:'career'|'supplier'}) {
+  const slug = typeof target === 'string' ? target : undefined
+  const kind = typeof target === 'string' ? 'form' : target?.kind ?? 'inquiry'
   const key = request.headers.get('Idempotency-Key')
   if (!key || !/^\d{8}-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)) {
     return failure(400,'请求标识无效。')
   }
   try {
     const req = await createLocalReq({fallbackLocale:false},payload)
-    const result = await withBuilderTransaction(req,tx => receive(tx,site,body,key,slug))
+    const result = await withBuilderTransaction(req,tx => receive(tx,site,body,key,kind,slug))
     if (!result.replayed) {
       // Receipt and pending reminder were committed together. A transport or
       // transaction failure here cannot roll back or duplicate that receipt.
@@ -153,7 +173,8 @@ export async function acceptSubmission(payload: Payload, request: Request, site:
     }
     return NextResponse.json({
       ok:true,receiptNo:publicReceipt(payload.secret,site,result.receipt),
-      ...(!slug && {category:'inquiry'}),query:result.query,notification:result.notification,
+      ...(kind === 'supplier' ? {status:result.status} : kind !== 'form' && {category:kind}),
+      query:result.query,notification:result.notification,
     },{status:result.replayed ? 200 : 201,headers:privateHeaders})
   } catch (error) {
     if (error instanceof CommandError) {

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { CollectionConfig } from 'payload'
-import { inboxAccess } from '../access/inbox'
+import { inboxAccess, protectCase } from '../access/inbox'
 import { immutableUnlessSuper } from '../access/tenantAccess'
 
 function generateSupplierReceipt() {
@@ -30,6 +30,7 @@ export const Suppliers: CollectionConfig = {
     delete: () => false,
   },
   hooks: {
+    beforeChange: [protectCase('supplier')],
     beforeValidate: [
       ({ data, operation }) => {
         if (operation === 'create' && data && !data.receiptNo) {

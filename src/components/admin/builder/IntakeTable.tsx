@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from 'react'
 import { Plus, Search, Trash2 } from 'lucide-react'
+import { deskTitles } from '../../../lib/builder/workbench-contract'
 import type { ContactEntry, IntakePosition, IntakeRoute, IntakeSettings } from '../../../lib/intake/contract'
 import { serviceKeys, serviceLabel } from '../../../lib/site/service-channels'
 import { language, type Locale } from './contracts'
@@ -29,7 +30,7 @@ function channelRows(settings: IntakeSettings, locale: Locale): Row[] {
     const issue = route && routeIssue(route, settings)
     return {
       key, title: position?.label || '原位置 · ' + key, position, route, issue,
-      direction: !position ? '已停用' : position.kind === 'inquiry' ? '商务咨询' : '其他表单',
+      direction: !position ? '已停用' : position.kind === 'form' ? '其他表单' : deskTitles[position.kind],
       detail: route?.mode === 'open' ? recipient?.name ?? '收件人待核对' : route?.purpose || '不收件',
       state: !position ? '不可用' : issue ? '待核对' : modeLabels[route?.mode ?? 'info'],
     }

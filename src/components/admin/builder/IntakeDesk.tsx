@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { Inbox, LockKeyhole, Search } from 'lucide-react'
+import { deskTitles } from '../../../lib/builder/workbench-contract'
 import { deskFilters, noticeLabels, stateLabels, type DeskDetail, type DeskItem, type DeskPage,
   type DeskQuery, type DeskQueue } from '../../../lib/intake/desk-contract'
 import type { BuilderAccess, BuilderReply, SiteRow } from './contracts'
@@ -39,7 +40,7 @@ export function IntakeDesk(props:Props) {
 
 function Desk(props:Props) {
   const {queue,site,onBack,backLabel,request,session:{onAccessLost}} = props
-  const title = queue === 'inquiry' ? '商务咨询' : '其他表单收件'
+  const title = deskTitles[queue]
   const path = api+'/sites/'+site.id+'/intake-desk/'+queue+'/'
   const [receipt,setReceipt] = useState('')
   const [query,setQuery] = useState<DeskQuery>({page:1,filter:'all',receipt:''})

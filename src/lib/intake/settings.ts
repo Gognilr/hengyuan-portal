@@ -30,13 +30,16 @@ async function review(req: PayloadRequest, siteId: string, configure: boolean) {
     const users = await handlers(req)
     for (const locale of bilingual ? ['zh','en'] as const : ['zh'] as const) {
       for (const dest of await positions(req,current,locale)) {
-        const { placement,form,label } = dest
+        const { placement,form,label,kind } = dest
         const name = routeKey({locale,placement})
         bindings[name] = targetBinding(dest)
         const row = {
-          placement, locale, label, kind:form ? 'form' : 'inquiry', ...(form && {formId:form.id}),
-          fields:form ? form.fields.map(f => f.label + (f.required ? '（必填）' : '')) : ['姓名','联系电话','需求说明'],
-          recipients:users.filter(user => responsible(user,site,form?.id)).map(user => ({id:user.id,name:user.displayName})),
+          placement, locale, label, kind, ...(form && {formId:form.id}),
+          fields:form ? form.fields.map(f => f.label + (f.required ? '（必填）' : ''))
+            : kind === 'career' ? ['应聘岗位','姓名','联系电话','个人简介']
+            : kind === 'supplier' ? ['企业全称','统一社会信用代码','供货大类','联系人','联系电话','资质概述']
+            : ['姓名','联系电话','需求说明'],
+          recipients:users.filter(user => responsible(user,site,form?.id,kind)).map(user => ({id:user.id,name:user.displayName})),
         } satisfies IntakePosition
         const route = routes.find(r => routeKey(r) === name)
         if (route?.mode === 'open' && (rules.bindings[name] !== bindings[name] ||

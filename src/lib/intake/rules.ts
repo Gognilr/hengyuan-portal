@@ -8,23 +8,25 @@ import { publicWebAddress } from '../builder/channel-links'
 import { channelOwner } from '../builder/channel-access'
 import { fail, fields, language, positive } from '../builder/command-utils'
 import { database, firstRow } from '../builder/store'
-import { optionalFields, type ContactEntry, type IntakeRoute } from './contract'
+import { allowedOptionalFields, type ContactEntry, type IntakeKind, type IntakeRoute } from './contract'
 
 type Handler = TenantUser & { id:number; displayName:string }
 const handlerFields = { id:true, displayName:true, role:true, sites:true } as const
 
-export function responsible(actor: TenantUser, site: number, form?: number | null) {
-  // Only a site-wide business handler can receive a not-yet-created inquiry.
-  const queue = form ? 'form' : 'inquiry'
+export function responsible(actor: TenantUser, site: number, form?: number | null,
+  queue: IntakeKind = form ? 'form' : 'inquiry') {
+  // Individual case grants do not cover future arrivals. Forms use the form ID.
+  if ((queue === 'form') !== !!form) return false
   return can(actor,'receive',site,queue,form ?? undefined) &&
     can(actor,'claim',site,queue,form ?? undefined) && can(actor,'process',site,queue,form ?? undefined)
 }
-export async function activeRecipient(req: PayloadRequest, id: number | null, site: number, form?: number | null) {
+export async function activeRecipient(req: PayloadRequest, id: number | null, site: number, form?: number | null,
+  queue?: IntakeKind) {
   if (!positiveId(id)) return false
   const user = await req.payload.db.findOne<User>({
     req, collection:'users', select:handlerFields, where:{ id:{ equals:id } },
   })
-  return !!user && responsible({ ...user, accessPolicy:await readPolicy(req,id) },site,form)
+  return !!user && responsible({ ...user, accessPolicy:await readPolicy(req,id) },site,form,queue)
 }
 
 export async function handlers(req: PayloadRequest): Promise<Handler[]> {
@@ -78,11 +80,12 @@ export function parseRoutes(raw: unknown): IntakeRoute[] {
       'query','paused','alternative','optional','recipientId','approved'])
     const { mode, retentionDays, optional } = row
     const locale = language(row.locale), placement = value(row.placement,48,true)
+    const allowed = allowedOptionalFields(placement === 'career' || placement === 'supplier' ? placement : 'inquiry')
     const recipientId = row.recipientId === null ? null : positive(row.recipientId)
     const approved = flag(row.approved), open = mode === 'open'
     if ((mode !== 'open' && mode !== 'info' && mode !== 'paused') ||
-        !/^(catalogue|(?:page|support|product):[1-9][0-9]{0,15})$/.test(placement) ||
-        !Array.isArray(optional) || optional.some(k => !optionalFields.includes(k)) ||
+        !/^(career|supplier|catalogue|(?:page|support|product):[1-9][0-9]{0,15})$/.test(placement) ||
+        !Array.isArray(optional) || optional.some(k => !allowed.includes(k)) ||
         optional.length !== new Set(optional).size || typeof retentionDays !== 'number' ||
         !Number.isSafeInteger(retentionDays) || retentionDays < 0 || retentionDays > 3650) fail('FORMAT')
     if (open && (!approved || !recipientId || !retentionDays)) {

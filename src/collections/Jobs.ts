@@ -1,10 +1,32 @@
-import type { CollectionConfig } from 'payload'
+import { APIError, type CollectionConfig, type CollectionBeforeChangeHook } from 'payload'
+import { currentAccount } from '../access/current'
+import { can, positiveId } from '../access/policy'
+import { relId } from '../lib/trust/records'
 import {
   enforceTenantSiteHook, tenantOperation,
   tenantScopedCreate,
   tenantScopedRead,
   tenantScopedWrite,
 } from '../access/tenantAccess'
+
+const checkJob: CollectionBeforeChangeHook = async ({ req, data, originalDoc }) => {
+  const next = { ...originalDoc, ...data }
+  if (originalDoc?.publicationState === 'rehearsal' && next.publicationState !== 'rehearsal') {
+    throw new APIError('演练岗位不能转为正式岗位，请另建并核准。', 409)
+  }
+  if (req.user && (next.publicationState === 'approved' || originalDoc?.publicationState === 'approved')) {
+    const action = next.publicationState === 'approved' ? 'publish' : 'withdraw'
+    if (!can(await currentAccount(req),action,relId(next.site),'jobs',originalDoc?.id)) {
+      throw new APIError('请由本站岗位发布负责人核准或撤回。',403)
+    }
+  }
+  if (next.publicationState === 'approved' && (!Number.isFinite(Date.parse(next.deadline)) ||
+      (next.opensAt && !(Date.parse(next.opensAt) < Date.parse(next.deadline))) ||
+      !['open','closed'].includes(next.status))) {
+    throw new APIError('请核对招聘状态及起止时间。',400)
+  }
+  return data
+}
 
 export const Jobs: CollectionConfig = {
   slug: 'jobs',
@@ -15,20 +37,41 @@ export const Jobs: CollectionConfig = {
   admin: {
     group: '资讯与招聘',
     useAsTitle: 'title',
-    defaultColumns: ['title', 'site', 'department', 'location', 'deadline', 'status'],
+    defaultColumns: ['title', 'site', 'department', 'location', 'deadline', 'status', 'publicationState'],
+    preview: async (doc,{req,locale}) => {
+      const site = Number(relId(doc.site))
+      const actor = await currentAccount(req)
+      if (!positiveId(site) || !positiveId(doc.id) || !actor?._sid ||
+          !can(actor,'preview',site,'jobs',doc.id)) return null
+      return '/job-preview/'+site+'/'+doc.id+'?lang='+(locale === 'en' ? 'en' : 'zh')
+    },
     description: '发布各公司社会招聘与校园招聘岗位；超过截止日期（deadline）的岗位将在前台自动锁定并禁止投递。',
   },
   access: {
-    read: tenantScopedRead({ collection:'jobs' }),
+    read: tenantScopedRead({ collection:'jobs', publicFilter:{publicationState:{equals:'approved'}} }),
     create: tenantScopedCreate('jobs'),
     update: tenantScopedWrite('jobs'),
     delete: tenantScopedWrite('jobs', true),
   },
   hooks: {
     beforeOperation: [tenantOperation],
+    beforeChange: [checkJob],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
+    {
+      type: 'row', fields: [
+        { name:'publicationState', type:'select', label:'公开核准', defaultValue:'pending', options:[
+          {label:'待核准',value:'pending'}, {label:'演练专用',value:'rehearsal'},
+          {label:'已核准公开',value:'approved'}, {label:'已撤回',value:'withdrawn'},
+        ] },
+        { name:'applyChannelId', type:'select', label:'投递去向', defaultValue:'none', options:[
+          {label:'仅展示岗位',value:'none'}, {label:'本站应聘投递（按语言核准渠道）',value:'career'},
+        ] },
+        { name:'opensAt', type:'date', label:'开始投递时间（留空即随岗位开放）',
+          admin:{date:{pickerAppearance:'dayAndTime'}} },
+      ],
+    },
     {
       type: 'row',
       fields: [
@@ -118,7 +161,7 @@ export const Jobs: CollectionConfig = {
           type: 'date',
           label: '投递截止日期（过期自动禁投）',
           required: true,
-          admin: { width: '25%' },
+          admin: { width: '25%', date:{pickerAppearance:'dayAndTime'} },
         },
         {
           name: 'status',

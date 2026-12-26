@@ -1,8 +1,8 @@
 'use client'
 
 import React from 'react'
-import { optionalFields, type ContactEntry, type IntakePosition, type IntakeRoute } from '../../../lib/intake/contract'
-import { modeLabels, optionalLabels } from './intake-view'
+import { allowedOptionalFields, type ContactEntry, type IntakePosition, type IntakeRoute } from '../../../lib/intake/contract'
+import { modeLabels, optionalLabel } from './intake-view'
 import { Notice } from './ui'
 import a from './management.module.css'
 import s from './studio.module.css'
@@ -36,6 +36,8 @@ export function RouteFields({ row, position, selfService, enabled, change }: {
     ...row, approved: false, ...(position?.kind === 'form' && { optional: [] }), ...patch,
   })
   const selected = position?.recipients.find(person => person.id === row.recipientId)
+  const optional = position ? allowedOptionalFields(position.kind) : []
+  const acceptsFile = optional.includes('attachment') && row.optional.includes('attachment')
   const open = row.mode === 'open'
   return <>
     {!position && <Notice tone="warning">原位置已不可用。可移除规则或暂停受理，原有来件仍按原授权办理。</Notice>}
@@ -71,12 +73,13 @@ export function RouteFields({ row, position, selfService, enabled, change }: {
         <small>通知失败后留在本站重试，不转投默认邮箱。</small>
       </label>
       <div className={a.summary}><strong>收集字段</strong>{position?.fields.join('、') || '待核对'}
-        <small>此入口不接收附件。</small></div>
-      {position?.kind === 'inquiry' && <fieldset><legend>额外选填项</legend>
-        {optionalFields.map(key => <label className={a.switch} key={key}>
+        <small>{acceptsFile ? '附件仅限获授权的经办人下载。' : '此入口不接收附件。'}</small></div>
+      {position && optional.length > 0 && <fieldset><legend>额外选填项</legend>
+        {optional.map(key => <label className={a.switch} key={key}>
           <input type="checkbox" checked={row.optional.includes(key)} onChange={event => update({
             optional: event.target.checked ? [...row.optional, key] : row.optional.filter(value => value !== key),
-          })} />{optionalLabels[key]}
+          })} />{key === 'attachment' ? '允许上传' + optionalLabel(position.kind, key) + '（仅 1 份 PDF，最大 2 MiB）' :
+            optionalLabel(position.kind, key)}
         </label>)}
       </fieldset>}
       <label>必填理由<textarea maxLength={500} rows={3} value={row.reason}
@@ -92,6 +95,7 @@ export function RouteFields({ row, position, selfService, enabled, change }: {
       <label className={a.switch}><input type="checkbox" disabled={!selfService && !row.query} checked={row.query}
         onChange={event => update({ query: event.target.checked })} />允许凭回执查询公开进度</label>
       {!selfService && <small>须先启用本站自助服务。</small>}
+      {position?.kind === 'supplier' && row.query && <small>仅显示固定的进度提示，审核备注不公开。</small>}
       <label className={s.check}><input type="checkbox" checked={row.approved}
         disabled={!enabled || !selected} onChange={event => update({ approved: event.target.checked })} />
         已核准以上收件人、字段、告知和保留规则</label>

@@ -12,6 +12,7 @@ import { privateMediaDir } from '../access/mediaStorage'
 import { legacySwitch } from './site/operation-lists'
 import { englishDirectory, publicDirectory } from './site/directory-language'
 import { completeModuleLocale } from './site/module-locale'
+import { jobWindow } from './site/job-window'
 import { expandModules } from './site/context'
 import { publicDocuments } from './trust/document-read'
 import { decodeRoutePath, encodeRouteSlug, isDedicated, publishedActionEnabled, readableAliasSlug, routeCollisionKey, routeEnabled } from './site/routes'
@@ -460,19 +461,15 @@ export async function getSiteJobs(siteId: string | number, locale: LocaleCode = 
   const res = await payload.find({
     collection: 'jobs',
     ...policy,
+    fallbackLocale: false, depth: 0,
     where: { site: { equals: siteId } },
     sort: '-deadline',
     pagination: false, limit: 0,
     overrideAccess: false, context:{publicSiteScope:siteId},
   })
-  const docs = policy.fallbackLocale === false
-    ? res.docs.filter(doc => completeModuleLocale('jobs', doc)) : res.docs
   const now = Date.now()
-  return (docs as any[]).map((job) => {
-    const isExpired = job.deadline ? new Date(job.deadline).getTime() < now : false
-    const canApply = job.status === 'open' && !isExpired
-    return { ...job, isExpired, canApply }
-  })
+  return res.docs.filter(job => String(job.site) === String(siteId) && job.publicationState === 'approved' &&
+    completeModuleLocale('jobs',job)).map(job => ({...job,...jobWindow(job,now)}))
 }
 
 export async function getSiteDocuments(siteId: string | number, locale: LocaleCode = 'zh') {

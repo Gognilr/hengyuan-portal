@@ -181,10 +181,25 @@ async function reassign(req: PayloadRequest, owner: Actor, after: Actor, grant: 
     }
     return
   }
+  if (grant.duty === 'procurement') {
+    const rows = await db.all<{id:number}>(sql`SELECT s.id FROM suppliers s JOIN intake_cases c
+      ON c.kind='supplier' AND c.record_id=s.id AND c.site_id=s.site_id
+      WHERE s.site_id=${grant.site} AND s.status='reviewing'
+        ${grant.objectId ? sql`AND s.id=${grant.objectId}` : sql``}
+        AND COALESCE(c.assigned_to,c.claimed_by)=${owner.id} AND ${liveCase}`)
+    for (const {id} of rows) {
+      const handles = (person: Actor) => can(person,'receive',grant.site,'supplier',id) &&
+        can(person,'process',grant.site,'supplier',id)
+      if (!successor && handles(after)) continue
+      if (successor && !handles(successor)) return deny()
+      if (!await moveCase(req,grant.site,'supplier',id,event,to)) return stale()
+    }
+    return
+  }
   if (!['business','hr','reporter','compliance'].includes(grant.duty)) return
   const rows = await db.all<{id: number; category: string; is_anonymous: number; source_page: string; caseId:number|null}>(sql`
     SELECT i.id,i.category,i.is_anonymous,i.source_page,c.id AS caseId FROM inquiries i
-    LEFT JOIN intake_cases c ON c.kind='inquiry' AND c.record_id=i.id
+    LEFT JOIN intake_cases c ON c.kind=i.category AND c.record_id=i.id
     WHERE i.site_id=${grant.site} AND i.status='processing' AND COALESCE(i.assigned_to,i.claimed_by)=${owner.id}
     AND (c.id IS NULL OR (c.site_id=i.site_id AND ${liveCase}))`)
   for (const row of rows) {
@@ -198,7 +213,8 @@ async function reassign(req: PayloadRequest, owner: Actor, after: Actor, grant: 
       WHERE id=${row.id} AND site_id=${grant.site} AND status='processing'
       AND COALESCE(assigned_to,claimed_by)=${owner.id} RETURNING id`)
     if (!changed) return stale()
-    if (row.caseId && !await moveCase(req,grant.site,'inquiry',row.id,event,to)) return stale()
+    if (row.caseId && (queue === 'inquiry' || queue === 'career') &&
+        !await moveCase(req,grant.site,queue,row.id,event,to)) return stale()
   }
 }
 

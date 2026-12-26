@@ -364,7 +364,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     if (screen.kind === 'intake') {
       const { site, view } = screen
       const backLabel = returnTo.current?.size === 5 ? '多站中心' : '工作台'
-      if (view === 'inquiry' || view === 'form') {
+      if (view !== 'routes' && view !== 'contacts') {
         return <IntakeDesk {...access} site={site} queue={view} onBack={dashboard} backLabel={backLabel} />
       }
       return <IntakeManagement {...access} site={site} view={view} onBack={dashboard} backLabel={backLabel}

@@ -218,7 +218,7 @@ export async function PlatformDashboard(props: DashboardProps) {
           </div>
         </div>}
         {canReadLeads && <div className="hy-kpi-card">
-          <div className="hy-kpi-label">{inboxSite?.shortName} · 未闭环线索总数</div>
+          <div className="hy-kpi-label">{inboxSite?.shortName} · 原后台未闭环线索</div>
           <div className="hy-kpi-value" style={{ color: pending.total ? '#0052D9' : undefined }}>
             {pending.total}
           </div>
@@ -237,7 +237,7 @@ export async function PlatformDashboard(props: DashboardProps) {
           <div className="hy-kpi-meta">过期报价自动归档 · 支持多牌号矩阵与 TDS 下载</div>
         </div>}
         {(suppliers || certsRes) && <div className="hy-kpi-card">
-          <div className="hy-kpi-label">{suppliers && inboxSite?.shortName + ' · '}待审供方 / 资质到期预警</div>
+          <div className="hy-kpi-label">{suppliers && inboxSite?.shortName + ' · '}历史待审供方 / 资质到期预警</div>
           <div className="hy-kpi-value">
             <span style={{ color: pendingSuppliers ? '#0052D9' : undefined }}>
               {pendingSuppliers ?? '—'}
@@ -248,7 +248,7 @@ export async function PlatformDashboard(props: DashboardProps) {
             </span>
           </div>
           <div className="hy-kpi-meta">
-            {suppliers && <>供方入库总数 {suppliers[0].totalDocs}</>}
+            {suppliers && <>原后台供方申请 {suppliers[0].totalDocs}，新申请在工作台“供方准入”办理</>}
             {suppliers && certsRes && ' · '}
             {certsRes && <>30天内到期或已过期资质 {expiringOrExpiredCerts.length} 项</>}
           </div>
@@ -357,7 +357,7 @@ export async function PlatformDashboard(props: DashboardProps) {
                     >
                       页面编排
                     </a>}
-                    {receives('supplier') && <a className="hy-site-btn" href={`/admin/collections/suppliers?where[site][equals]=${site.id}`}>供方入库</a>}
+                    {receives('supplier') && <a className="hy-site-btn" href={`/admin/collections/suppliers?where[site][equals]=${site.id}`}>历史供方申请</a>}
                     {receives('form') && <a className="hy-site-btn" href={`/admin/collections/form-submissions?where[site][equals]=${site.id}`}>表单来件</a>}
                     {receives('report') && <>
                       <a className="hy-site-btn" href={`/admin/collections/inquiries?where[site][equals]=${site.id}&where[isAnonymous][equals]=true`}>匿名举报</a>
@@ -377,7 +377,8 @@ export async function PlatformDashboard(props: DashboardProps) {
           <div>
             <h2 className="hy-section-title">{inboxSite?.shortName} · 未闭环线索 · 最早待办优先</h2>
             <p className="hy-section-desc">
-              仅显示当前职责可查看的未闭环线索，按创建时间从早到晚排列。
+              仅显示当前职责可查看的原后台线索，按创建时间从早到晚排列。
+              {siteId != null && hasAction(user,'receive',siteId,'career') && '渠道投递请到工作台“应聘收件”办理。'}
             </p>
           </div>
           <a href={pendingLink(siteId)} className="hy-link-more">

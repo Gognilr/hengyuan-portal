@@ -10,7 +10,7 @@ import config from '@payload-config'
 
 export async function POST(req: Request) {
   try {
-    const body = await readJson(req)
+    const body = await readJson(req,32768,true)
     if(!body || !validTextFields(body,{siteSlug:128,contactName:120,companyName:200,phone:40,email:160,productInterest:240,quantityOrBudget:160,sourcePage:500,attachmentNote:200,message:8000,creditCode:64,qualifications:8000,supplyCategory:64,category:32})) return invalid()
     const {
       siteSlug,
@@ -24,7 +24,6 @@ export async function POST(req: Request) {
       quantityOrBudget,
       sourcePage,
       attachmentNote,
-      jobId,
       isAnonymous = false,
       message,
     } = body as Record<string,any>
@@ -41,31 +40,18 @@ export async function POST(req: Request) {
     const payload = await getPayload({ config })
 
     const site=await resolvePublicSite(payload,{siteSlug,siteId},
-      category==='career'?'careers':category==='inquiry'?undefined:'inquiries')
+      category==='complaint'?'inquiries':undefined)
     const resolvedSiteId=site?.id
     if (!resolvedSiteId) {
       return NextResponse.json({ error: '未找到对应的公司站点，请刷新页面后重试。' }, { status: 404 })
     }
 
     if(!withinBudget(resolvedSiteId,'intake'))return slowDown()
-    // 招聘投递时强制校验岗位有效期，过期或已关闭岗位禁止投递
-    if(!['inquiry','career','complaint'].includes(category) || typeof isAnonymous!=='boolean' || (category==='career'&&!jobId))return invalid()
+    if(!['inquiry','career','complaint'].includes(category) || typeof isAnonymous!=='boolean')return invalid()
+    if (category === 'career') return acceptSubmission(payload,req,resolvedSiteId,body,{kind:'career'})
+    if (body.attachment !== undefined) return invalid()
     if (category === 'inquiry') return acceptSubmission(payload,req,resolvedSiteId,body)
     if (body.intake !== undefined || body.selection !== undefined) return invalid()
-    if (category === 'career' && jobId) {
-      const jobs=await payload.find({collection:'jobs',where:{and:[{id:{equals:jobId}},{site:{equals:resolvedSiteId}}]},depth:0,limit:1,overrideAccess:false})
-      const job=jobs.docs[0]
-      if (!job) {
-        return NextResponse.json({ error: '对应招聘岗位不存在。' }, { status: 404 })
-      }
-      const expired = job.deadline ? new Date(job.deadline).getTime() < Date.now() : false
-      if (job.status !== 'open' || expired) {
-        return NextResponse.json(
-          { error: '该招聘岗位已过投递截止日期或已停止招聘，暂不支持继续投递。' },
-          { status: 400 },
-        )
-      }
-    }
 
     const created = await saveIntake(payload, req, 'inquiries', {
         receiptNo: '',

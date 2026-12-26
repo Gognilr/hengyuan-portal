@@ -6,7 +6,7 @@ import type { IntakeSettings } from '../../../lib/intake/contract'
 import { language, type BuilderRequest, type Issue } from './contracts'
 import { IntakeLinks, type IntakeProps } from './IntakeLinks'
 import { IntakeTable } from './IntakeTable'
-import { contactIssue, initialDraft, intakeItems, intakeSettings, modeLabels, routeIssue } from './intake-view'
+import { contactIssue, initialDraft, intakeItems, intakeSettings, modeLabels, optionalLabel, routeIssue } from './intake-view'
 import { same } from './merge'
 import { accessLost, api, failure, isObject, issuesOf, numericId, requestKey } from './transport'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
@@ -51,10 +51,15 @@ function changes(base: IntakeSettings, draft: IntakeSettings, view: IntakeProps[
       for (const row of settings.routes) {
         const position = settings.positions.find(p => p.locale === row.locale && p.placement === row.placement)
         const recipient = position?.recipients.find(person => person.id === row.recipientId)
+        const extras = position && (position.kind === 'career' || position.kind === 'supplier') ? [
+          row.optional.length ? '选填 ' + row.optional.map(key => optionalLabel(position.kind, key)).join('、') : '无额外选填项',
+          row.optional.includes('attachment') ? '限 1 份 PDF，最大 2 MiB' : '不收附件',
+          row.query ? '开放进度查询' : '不开放进度查询',
+        ] : []
         rows.set(row.locale + '/' + row.placement, {
           title: language(row.locale) + ' · ' + (position?.label ?? row.placement),
           detail: row.mode !== 'open' ? modeLabels[row.mode] : !row.approved || !recipient ? '待核对' :
-            [modeLabels.open, recipient.name, '保留 ' + row.retentionDays + ' 天', '告知 ' + row.noticeVersion].join(' · '),
+            [modeLabels.open, recipient.name, ...extras, '保留 ' + row.retentionDays + ' 天', '告知 ' + row.noticeVersion].join(' · '),
           value: row,
         })
       }

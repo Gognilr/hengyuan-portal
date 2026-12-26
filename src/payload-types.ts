@@ -104,6 +104,7 @@ export interface Config {
     'intake-rules': IntakeRule;
     'intake-cases': IntakeCase;
     'intake-attempts': IntakeAttempt;
+    'intake-files': IntakeFile;
     'certificate-drafts': CertificateDraft;
     'builder-events': BuilderEvent;
     'payload-kv': PayloadKv;
@@ -150,6 +151,7 @@ export interface Config {
     'intake-rules': IntakeRulesSelect<false> | IntakeRulesSelect<true>;
     'intake-cases': IntakeCasesSelect<false> | IntakeCasesSelect<true>;
     'intake-attempts': IntakeAttemptsSelect<false> | IntakeAttemptsSelect<true>;
+    'intake-files': IntakeFilesSelect<false> | IntakeFilesSelect<true>;
     'certificate-drafts': CertificateDraftsSelect<false> | CertificateDraftsSelect<true>;
     'builder-events': BuilderEventsSelect<false> | BuilderEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -1175,6 +1177,9 @@ export interface Post {
  */
 export interface Job {
   id: number;
+  publicationState?: ('pending' | 'rehearsal' | 'approved' | 'withdrawn') | null;
+  applyChannelId?: ('none' | 'career') | null;
+  opensAt?: string | null;
   site: number | Site;
   title: string;
   jobCode?: string | null;
@@ -1192,7 +1197,7 @@ export interface Job {
   createdAt: string;
 }
 /**
- * 本站历史线索、投诉与招聘投递。请在工作台的“商务咨询”查看和办理渠道来件。
+ * 本站历史线索与投诉。渠道来件请在工作台的“商务咨询”或“应聘收件”中办理。
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "inquiries".
@@ -1637,6 +1642,16 @@ export interface IntakeAttempt {
   at: string;
   outcome: string;
   reason: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "intake-files".
+ */
+export interface IntakeFile {
+  id: number;
+  caseId: number;
+  digest: string;
+  content: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -2568,6 +2583,9 @@ export interface PostsSelect<T extends boolean = true> {
  * via the `definition` "jobs_select".
  */
 export interface JobsSelect<T extends boolean = true> {
+  publicationState?: T;
+  applyChannelId?: T;
+  opensAt?: T;
   site?: T;
   title?: T;
   jobCode?: T;
@@ -3055,6 +3073,15 @@ export interface IntakeAttemptsSelect<T extends boolean = true> {
   at?: T;
   outcome?: T;
   reason?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "intake-files_select".
+ */
+export interface IntakeFilesSelect<T extends boolean = true> {
+  caseId?: T;
+  digest?: T;
+  content?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

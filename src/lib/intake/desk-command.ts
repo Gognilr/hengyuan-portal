@@ -3,7 +3,7 @@ import { claimInTransaction } from '../../access/claimInquiry'
 import { hasAsciiControl } from '../ascii-controls'
 import { fail, fields, key, positive, signature } from '../builder/command-utils'
 import { beginRequest, completeRequest, database, firstRow } from '../builder/store'
-import { actionLabels, type DeskCommand, type DeskEvent } from './desk-contract'
+import { actionLabels, inquirySource, type DeskCommand, type DeskEvent } from './desk-contract'
 import { liveCase } from './desk-history'
 import { available, caseRow, detail, ownerOf, permits, queryEnabled, revision, successors, type Desk, type RecordRow } from './desk-read'
 import { retryNotification } from './notification'
@@ -35,11 +35,39 @@ async function adopt(desk:Desk,row:RecordRow) {
   return created.id
 }
 
+async function updateOriginal(desk:Desk,row:RecordRow,c:DeskCommand,at:string) {
+  const {queue,req,site,actor} = desk
+  const db = await database(req)
+  const {action} = c
+  if (queue === 'supplier') {
+    // Procurement results are statuses. Neither the historical review note
+    // nor this handler's private event is a visitor-facing reply.
+    const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'reviewing'
+    const changed = await firstRow(db,sql`UPDATE suppliers SET updated_at=${at},status=${status}
+      WHERE id=${row.id} AND site_id=${site} AND status=${row.supplierStatus}
+        AND updated_at=${row.updatedAt} RETURNING id`)
+    if (!changed) fail('STALE')
+    return
+  }
+  const inbox = inquirySource(queue)
+  const table = inbox ? sql`inquiries` : sql`form_submissions`
+  const assignment = action === 'assign' && inbox ? sql`assigned_to=${c.to},` : sql``
+  const reply = c.reply !== undefined ? sql`public_reply=${c.reply.trim() || null},` : sql``
+  const guard = inbox
+    ? sql`category=${queue} AND COALESCE(is_anonymous,0)=0 AND COALESCE(assigned_to,claimed_by)=${actor.id}`
+    : sql`form_id=${row.formId}`
+  const changed = await firstRow(db,sql`UPDATE ${table} SET ${assignment} ${reply} updated_at=${at},
+    status=${action === 'resolved' ? 'resolved' : 'processing'}
+    WHERE id=${row.id} AND site_id=${site} AND COALESCE(status,'new')=${row.status}
+      AND updated_at=${row.updatedAt} AND ${guard} RETURNING id`)
+  if (!changed) fail('STALE')
+}
+
 async function apply(desk:Desk,row:RecordRow,c:DeskCommand) {
   const {req,site,actor,queue} = desk
   const {action} = c
   const owner = ownerOf(row)
-  if (c.revision !== revision(row)) fail('STALE')
+  if (c.revision !== revision(desk,row)) fail('STALE')
   if (action === 'claim') {
     if (!await available(desk,row)) fail('STALE')
   } else if (action === 'retry') {
@@ -50,7 +78,7 @@ async function apply(desk:Desk,row:RecordRow,c:DeskCommand) {
     if (action === 'assign' && !(await successors(desk,row,c.to)).length) fail('STALE')
   }
   const caseId = await adopt(desk,row)
-  if (action === 'claim' && queue === 'inquiry') {
+  if (action === 'claim' && inquirySource(queue)) {
     // The original endpoint and this desk compete for the same physical claim.
     const receipt = await claimInTransaction(req,row.id)
     if (receipt.http !== 200) fail(receipt.http === 409 ? 'STALE' : 'DENIED')
@@ -64,27 +92,17 @@ async function apply(desk:Desk,row:RecordRow,c:DeskCommand) {
     event.from = owner
     event.to = action === 'assign' ? c.to : actor.id
   }
-  if (action === 'retry') {
-    await retryNotification(req,caseId)
-  } else {
-    const table = queue === 'inquiry' ? sql`inquiries` : sql`form_submissions`
-    const assignment = action === 'assign' ? sql`assigned_to=${c.to},` : sql``
-    const reply = c.reply !== undefined ? sql`public_reply=${c.reply.trim() || null},` : sql``
-    const guard = queue === 'inquiry'
-      ? sql`category='inquiry' AND COALESCE(assigned_to,claimed_by)=${actor.id}`
-      : sql`form_id=${row.formId}`
-    const changed = await firstRow(db,sql`UPDATE ${table} SET ${assignment} ${reply} updated_at=${at},
-      status=${action === 'resolved' ? 'resolved' : 'processing'}
-      WHERE id=${row.id} AND site_id=${site} AND COALESCE(status,'new')=${row.status}
-        AND updated_at=${row.updatedAt} AND ${guard} RETURNING id`)
-    if (!changed) fail('STALE')
-  }
-  const claiming = action === 'claim'
-    ? sql`assigned_to=${actor.id},claimed_by=COALESCE(claimed_by,${actor.id}),claimed_at=COALESCE(claimed_at,${at}),` : sql``
-  const state = action === 'retry' ? row.state : action === 'claim' || action === 'assign' ? 'claimed' : action
-  const changed = await firstRow(db,sql`UPDATE intake_cases AS c SET ${claiming} state=${state},
+  if (action === 'retry') await retryNotification(req,caseId)
+  else await updateOriginal(desk,row,c,at)
+  const assignment = action === 'claim'
+    ? sql`assigned_to=${actor.id},claimed_by=COALESCE(claimed_by,${actor.id}),claimed_at=COALESCE(claimed_at,${at}),`
+    : action === 'assign' && queue === 'supplier' ? sql`assigned_to=${c.to},` : sql``
+  const state = action === 'retry' ? row.state : action === 'claim' || action === 'assign' ? 'claimed'
+    : action === 'approve' || action === 'reject' ? 'resolved' : action
+  const changed = await firstRow(db,sql`UPDATE intake_cases AS c SET ${assignment} state=${state},
     version=version+1,notes=json_insert(COALESCE(notes,'[]'),'$[#]',json(${JSON.stringify(event)}))
     WHERE id=${caseId} AND site_id=${site} AND kind=${queue} AND record_id=${row.id}
+      ${inquirySource(queue) ? sql`` : sql`AND COALESCE(assigned_to,claimed_by) IS ${owner}`}
       AND version=${row.version ?? 1} AND ${liveCase} RETURNING id`)
   if (!changed) fail('STALE')
 }
@@ -93,8 +111,10 @@ export async function changeCase(desk:Desk,id:number,input:unknown) {
   const c = parse(input)
   const row = await caseRow(desk,id)
   if (!permits(desk,row,c.action === 'claim' ? 'claim' : 'process') ||
-      (c.action === 'transfer' && desk.queue !== 'inquiry') ||
-      (c.action === 'assign' && (desk.queue !== 'inquiry' || !permits(desk,row,'assign')))) fail('DENIED')
+      (desk.queue === 'supplier' && (c.reply !== undefined || c.action === 'resolved')) ||
+      (desk.queue !== 'supplier' && (c.action === 'approve' || c.action === 'reject')) ||
+      (desk.queue === 'form' && (c.action === 'transfer' || c.action === 'assign')) ||
+      (c.action === 'assign' && !permits(desk,row,'assign'))) fail('DENIED')
   const key = {actorId:desk.actor.id,requestId:c.requestId}
   const operation = 'intake/'+desk.queue+'/'+c.action
   const inputHash = signature(operation,{...c,id,site:desk.site})

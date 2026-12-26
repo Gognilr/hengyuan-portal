@@ -13,7 +13,7 @@ export async function expiredBatch(req: PayloadRequest, site: number) {
 
 // No read of a message is needed. Retain the opaque deduplication key, dates,
 // immutable first-handler audit and row identity so a cleared item cannot come
-// back as a legacy submission. This policy accepts no uploads.
+// back as a legacy submission. Private PDFs are disposed of in the same transaction.
 export async function clearBatch(req: PayloadRequest, site: number, rows: Expired[]) {
   const db = await database(req)
   const now = new Date().toISOString()
@@ -23,11 +23,18 @@ export async function clearBatch(req: PayloadRequest, site: number, rows: Expire
       WHERE id=${row.id} AND version=${row.version} AND site_id=${site}
         AND cleared_at IS NULL AND expires_at<=${now} RETURNING id`)
     if (!changed) fail('STALE')
-    const result = row.kind === 'inquiry'
+    if (row.kind === 'supplier' || row.kind === 'career') {
+      await db.run(sql`DELETE FROM intake_files WHERE case_id=${row.id}`)
+    }
+    const result = row.kind === 'supplier'
+      ? await firstRow(db,sql`UPDATE suppliers SET company_name='已清理',credit_code='',contact_name='已清理',
+          phone='',email=NULL,qualifications='已清理',internal_notes=NULL,review_note=NULL,updated_at=${now}
+          WHERE site_id=${site} AND id=${row.record_id} RETURNING id`)
+      : row.kind === 'inquiry' || row.kind === 'career'
       ? await firstRow(db,sql`UPDATE inquiries SET contact_name='已清理',company_name=NULL,
           phone='',email=NULL,product_interest=NULL,quantity_or_budget=NULL,source_page=NULL,
           message='已清理',selection=NULL,attachment_note=NULL,public_reply=NULL,internal_notes=NULL,
-          updated_at=${now} WHERE site_id=${site} AND id=${row.record_id} AND category='inquiry'
+          updated_at=${now} WHERE site_id=${site} AND id=${row.record_id} AND category=${row.kind}
           AND attachment_id IS NULL RETURNING id`)
       : row.kind === 'form' && await firstRow(db,sql`UPDATE form_submissions SET contact_phone=NULL,
           submission_data='{}',public_reply=NULL,updated_at=${now}

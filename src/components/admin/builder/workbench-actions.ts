@@ -1,6 +1,6 @@
 import { readableSegment } from '../../../lib/site/routes'
 import { channelTitles } from '../../../lib/builder/channels-contract'
-import type { IntakeView, WorkPosition } from '../../../lib/builder/workbench-contract'
+import { deskQueues, deskTitles, type IntakeView, type WorkPosition } from '../../../lib/builder/workbench-contract'
 import { canPublish, type Locale } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
 
@@ -58,8 +58,9 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
     else if (access?.faqs) collection('contacts', '常见问题', 'faqs')
     if (access?.routes) add('routes', '渠道、表单与隐私', () => openIntake(site, 'routes'))
     else if (access?.definitions) collection('definitions', '自定义表单', 'custom-forms')
-    if (access?.inquiry) add('inquiry', '商务咨询', () => openIntake(site, 'inquiry'))
-    if (access?.form) add('form', '其他表单收件', () => openIntake(site, 'form'))
+    for (const queue of deskQueues) {
+      if (access?.[queue]) add(queue, deskTitles[queue], () => openIntake(site, queue))
+    }
   }
   if (studio && p.sharing) add('sharing','互链与资料许可',() => open(id,'sharing'))
   if (studio && p.history) add('history', '查看版本', () => open(id, 'history', site.readLocale))
@@ -76,10 +77,10 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (native.pages) collection('pages', '原后台页面', 'pages')
   if (native.site) add('site', '原后台站点', () => window.location.assign('/admin/collections/sites/' + id))
   if (native.posts) collection('posts', native.writePost ? '写新闻' : '新闻与招采', 'posts')
+  if (native.jobs) collection('jobs', '岗位与招聘信息', 'jobs')
   if (native.products) collection('products', native.editProduct ? '更新产品' : '产品', 'products')
-  if (native.inbox) add('inbox', site.intake?.inquiry || site.intake?.form ? '其他业务收件' : '本站收件',
+  if (native.inbox) add('inbox', deskQueues.some(queue => site.intake?.[queue]) ? '其他业务收件' : '本站收件',
     () => window.location.assign('/admin?inboxSite=' + id + '#inbox'))
-  if (native.suppliers) collection('suppliers', '供方入库', 'suppliers')
   if (native.forms) collection('forms', '表单来件', 'form-submissions')
   if (native.reports) {
     collection('anonymous', '匿名举报', 'inquiries', '&where[isAnonymous][equals]=true')
@@ -88,7 +89,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   const first = (...keys: string[]) => keys.map(key => actions.get(key)).find(Boolean)
   const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'images', 'footage', 'documents', 'qualifications',
     'profiles','units','sharing','journal','tour','delivery','application','supply',
-    'contacts', 'routes', 'definitions', 'pages', 'site', 'inquiry', 'form', 'inbox', 'suppliers', 'forms',
+    'contacts', 'routes', 'definitions', 'pages', 'site', 'jobs', ...deskQueues, 'inbox', 'forms',
     'anonymous', 'posts', 'products', 'history', 'publishAppearance', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
   return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page') }

@@ -39,11 +39,11 @@ export function queueFilter(queue: Queue): Where {
 // Expiry has no writer. Resolve it when a permitted handler opens a pending
 // item and again under the claim transaction, without moving the first claim.
 export async function needsHandler(req: PayloadRequest, owner: number | null | undefined,
-  site: number, queue: Queue, id: number) {
+  site: number, queue: Queue | 'supplier', id: number) {
   if (owner === 0) return true
   if (!owner) return false
   const policy = await readPolicy(req, owner)
-  if (!policy && queue !== 'inquiry') return false
+  if (!policy && queue !== 'inquiry' && queue !== 'career' && queue !== 'supplier') return false
   const actor = policy ? { id: owner, accessPolicy: policy } : await req.payload.db.findOne<User>({
     req, collection:'users',select:{id:true,role:true,sites:true},where:{id:{equals:owner}},
   })
@@ -84,21 +84,22 @@ export const separateReports: CollectionBeforeOperationHook = ({ args, operation
 // Channel-managed records have their own masked projection, retention deadline,
 // immutable history and revision checks. Keep raw list, count, relation and bulk
 // operations confined to the remaining legacy inbox.
-async function nativeRows(req: PayloadRequest, user: unknown, queue: 'inquiry'|'form', id?: string|number): Promise<Where> {
+type Managed = 'inquiry'|'career'|'form'|'supplier'
+async function nativeRows(req: PayloadRequest, user: unknown, queue: Managed, id?: string|number): Promise<Where> {
   const db = await database(req,true)
   const sites = [...new Set(scopes(user,'receive',queue).map(g => g.site))]
-  const source = queue === 'inquiry' ? sql`inquiries` : sql`form_submissions`
+  const source = queue === 'form' ? sql`form_submissions` : queue === 'supplier' ? sql`suppliers` : sql`inquiries`
   const rows = await db.all<{id:number}>(sql`SELECT i.id FROM ${source} i
     WHERE i.site_id IN (${sql.join(sites.map(site => sql`${site}`),sql`,`)})
-    ${queue === 'inquiry' ? sql`AND i.category='inquiry'` : sql``}
+    ${queue === 'inquiry' || queue === 'career' ? sql`AND i.category=${queue}` : sql``}
     ${id == null ? sql`` : sql`AND i.id=${id}`}
     AND NOT EXISTS (SELECT 1 FROM intake_cases c WHERE c.kind=${queue} AND c.record_id=i.id)`)
   return rows.length ? {id:{in:rows.map(row => row.id)}} : {id:{exists:false}}
 }
 
-export function protectCase(kind:'inquiry'|'form'): CollectionBeforeChangeHook {
+export function protectCase(kind:Managed): CollectionBeforeChangeHook {
   return async ({operation,req,originalDoc,data}) => {
-    if (operation !== 'update' || (kind === 'inquiry' && originalDoc?.category !== 'inquiry')) return data
+    if (operation !== 'update' || ((kind === 'inquiry' || kind === 'career') && originalDoc?.category !== kind)) return data
     const db = await database(req,true)
     if ((await db.all(sql`SELECT 1 FROM intake_cases WHERE kind=${kind} AND record_id=${originalDoc.id}`)).length) {
       throw new APIError('来件已转至本站收件，请在工作台重新打开。',409)
@@ -121,7 +122,7 @@ export function inboxAccess(kind: Inbox, action: 'receive' | 'process' = 'receiv
       if (!receive.length) continue
       const and: Where[] = [{ or: receive }]
       if (queue !== 'supplier' && queue !== 'form') and.push(queueFilter(queue))
-      if (queue === 'form' || queue === 'inquiry') and.push(await nativeRows(req,user,queue,id))
+      if (queue !== 'report' && queue !== 'complaint') and.push(await nativeRows(req,user,queue,id))
       if (action === 'process') {
         const process = grants(user, 'process', queue)
         if (!process.length) continue
@@ -178,8 +179,8 @@ export async function attachmentIds(req: PayloadRequest, user: unknown, target: 
       i.source_page AS sourcePage, m.id AS mediaId
     FROM media m INNER JOIN inquiries i ON i.attachment_id = m.id AND i.site_id = m.site_id
     WHERE ${condition} AND m.visibility = 'private' AND m.purpose = i.category
-      AND (i.category<>'inquiry' OR m.expires_at IS NULL OR julianday(m.expires_at)>julianday('now'))
-      AND NOT EXISTS (SELECT 1 FROM intake_cases c WHERE c.kind='inquiry' AND c.record_id=i.id)
+      AND (i.category NOT IN ('inquiry','career') OR m.expires_at IS NULL OR julianday(m.expires_at)>julianday('now'))
+      AND NOT EXISTS (SELECT 1 FROM intake_cases c WHERE c.kind=i.category AND c.record_id=i.id)
       AND NOT EXISTS (SELECT 1 FROM inquiries other WHERE other.attachment_id = m.id AND other.id <> i.id)`)
   return records.filter(row => canReadAttachment(user, row)).map(row => row.mediaId)
 }

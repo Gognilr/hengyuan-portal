@@ -96,6 +96,11 @@ export const BuilderRecords = [
     ]),
     indexes:[{ fields:['caseId','attempt'], unique:true }],
   },
+  // Never populate these bytes through media, page versions or the desk's list projection.
+  record('intake-files', [
+    { name:'caseId', type:'number', required:true, min:1, unique:true },
+    text('digest'), text('content'),
+  ]),
   record('certificate-drafts', [
     { name:'siteId', type:'number', required:true, min:1 },
     { name:'certificateId', type:'number', required:true, min:1, unique:true }, text('content'),

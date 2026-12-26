@@ -310,7 +310,7 @@ export async function imageUsage(req: PayloadRequest, siteId: string, locale: La
   if (can(req.user,'upload',siteId,'media',mediaId)) {
     const found = await req.payload.find({...scoped(req,locale),collection:'media',limit:1,context:photoManagement,
       where:{and:[{id:{equals:mediaId}},{site:{equals:+siteId}},{purpose:{equals:'editorial'}},
-        {category:{equals:'photo'}},{mimeType:{in:[...photoTypes]}}]},select:{id:true}})
+        {category:{equals:'photo'}},{mimeType:{in:[...photoTypes]}}]},select:{site:true}})
     if (found.docs[0]?.id !== mediaId) fail('NOT_FOUND')
   } else if (!await readSiteImage(req,siteId,locale,mediaId)) fail('NOT_FOUND')
   const uses: Obj[] = []

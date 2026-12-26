@@ -42,7 +42,7 @@ export function addresses(block: Block): ImageAddress[] {
 }
 
 const axis = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? v : undefined
-const identifier = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
+const identifier = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
 
 export function validPlacement(input: unknown, editor: boolean): input is ImagePlacement {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return false

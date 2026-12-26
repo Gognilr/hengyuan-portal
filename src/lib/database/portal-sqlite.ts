@@ -6,6 +6,7 @@ import type { IsolatedClient } from './native-client'
 
 type Factory = ReturnType<typeof sqliteAdapter>
 type Options = Parameters<typeof sqliteAdapter>[0]
+type TransactionMode = Parameters<SQLiteAdapter['client']['batch']>[1]
 type Session = NonNullable<SQLiteAdapter['sessions']>[string]
 type RequestId = Parameters<SQLiteAdapter['commitTransaction']>[0]
 const fault = (code: string) => Object.assign(new Error(code), { code })
@@ -16,7 +17,7 @@ const fault = (code: string) => Object.assign(new Error(code), { code })
 function fileClient(config: Options['client']) {
   const open = () => drizzle({ connection: config }).$client
   const shared = open()
-  shared.transaction = async mode => {
+  shared.transaction = async (mode?: TransactionMode) => {
     if (shared.closed) throw fault('CLIENT_CLOSED')
     const owner = open()
     const transaction = await owner.transaction(mode).catch(error => {

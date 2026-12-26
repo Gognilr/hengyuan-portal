@@ -55,7 +55,7 @@ await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
     const witness = new DatabaseSync(file, {readOnly:true})
     try {
       const sites = witness.prepare('SELECT count(*) AS n FROM sites').get()?.n
-      return {sites, ...snapshot(file,'busy_write','page/152')}
+      return Object.assign({sites}, snapshot(file,'busy_write','page/152'))
     } finally { witness.close() }
   }
   const initial = counts()

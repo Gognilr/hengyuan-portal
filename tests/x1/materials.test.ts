@@ -1,5 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { BasePayload, type Where } from 'payload'
+import type { Actor } from '../../src/access/current'
+import { inquiryQueue } from '../../src/access/inbox'
+import { can, fullGrant } from '../../src/access/policy'
+import type { Inquiry } from '../../src/payload-types'
 import {materialFilter,applications,applicationFacets,facetLabel,materialHref,gradeChoices,gradeValue,publicMaterial,type Material} from '../../src/components/pilot/materials'
 import {pendingLink,pendingFilter,pendingWork} from '../../src/components/admin/pendingInquiries'
 const m:Material={id:17,slug:'synthetic',seriesCode:'G',name:'样品',applications:[{id:'1',label:'A&B'}],
@@ -9,19 +14,118 @@ test('catalogue filters, deep-link encoding, exact order and literal values',()=
  assert.deepEqual(applications([m,m]),['A&B']);assert.equal(materialFilter([m],'A&B','g2').length,1);assert.equal(materialFilter([m],'X','g2').length,0)
  assert.deepEqual(gradeChoices(m,['G2','G2','unknown','G1']),['G2','G1'])
  assert.equal(gradeValue(m,m.specMatrix![0],'G1'),'0');assert.equal(gradeValue(m,m.specMatrix![0],'G2'),'≤ 5');assert.equal(gradeValue(m,m.specMatrix![0],'?'),null)
- const q=new URL(materialHref('hytcl',m,'en','A&B','+ μm'),'https://example.invalid').searchParams
- assert.deepEqual([...q],[['lang','en'],['use','A&B'],['q','+ μm']])
- assert.equal('restricted' in publicMaterial({...m,restricted:42} as Material),false)
+ const href=materialHref('hytcl',m,'en','A&B','+ μm')
+ assert.ok(href, 'the valid product must have an address')
+ const url=new URL(href,'https://example.invalid')
+ assert.equal(url.pathname,'/sites/hytcl/products/synthetic')
+ assert.deepEqual([...url.searchParams],[['lang','en'],['use','A&B'],['q','+ μm']])
+ assert.equal(materialHref('hytcl',{...m,slug:''},'en'),undefined)
+ const restricted={...m,restricted:42}
+ assert.equal('restricted' in publicMaterial(restricted),false)
 })
-test('dashboard: the oldest of 51 is pending; totals, scoped bucket, and drilldown agree',async()=>{
- const docs=Array.from({length:51},(_,i)=>({id:i+1,status:i===0?'new':'resolved',site:1,category:'inquiry'}))
- const matches=(r:any,w:any):boolean=>Object.entries(w).every(([k,v]:[string,any])=>k==='and'?v.every((a:any)=>matches(r,a)):v.in?v.in.includes(r[k]):r[k]===v.equals)
- const rows=(x:any)=>{assert.equal(x.overrideAccess,false);assert.equal(x.user.id,2);return docs.filter(r=>matches(r,x.where))}
- const payload={count:async(x:any)=>({totalDocs:rows(x).length}),find:async(x:any)=>({docs:rows(x).slice(0,x.limit)})} as any
- const stats=await pendingWork(payload,{id:2} as any,[{id:1},{id:2}],true)
- assert.equal(stats.total,1);assert.deepEqual(stats.byCategory,[1,0,0]);assert.equal(stats.bySite.get('1'),1);assert.equal(stats.bySite.get('2'),0);assert.deepEqual(stats.latest.map((r:any)=>r.id),[1])
- assert.deepEqual(pendingFilter(1).and?.[0],{status:{in:['new','processing']}})
- const qs=new URL(pendingLink(1),'https://example.invalid').searchParams
- assert.equal(qs.get('where[status][in][0]'),'new');assert.equal(qs.get('where[status][in][1]'),'processing');assert.equal(qs.get('where[site][equals]'),'1')
- assert.equal((await pendingWork({} as any,{} as any,[],false)).total,0)
+
+type Row = Pick<Inquiry, 'id' | 'category' | 'status' | 'createdAt' | 'contactName' | 'sourcePage'> & { site: number }
+function row(id: number, site: number, category: Row['category'], status: Row['status'] = 'new'): Row {
+  return { id, site, category, status, createdAt: new Date(id * 1000).toISOString(),
+    contactName: '合成记录 ' + id, sourcePage: '/sites/example/contact' }
+}
+
+function matches(doc: Row, where: Where): boolean {
+  return Object.entries(where).every(([field, condition]) => {
+    if (Array.isArray(condition)) {
+      assert.equal(field, 'and')
+      return condition.every(clause => matches(doc, clause))
+    }
+    assert.ok(field === 'site' || field === 'status' || field === 'category')
+    if ('in' in condition) {
+      assert.ok(Array.isArray(condition.in))
+      return condition.in.includes(doc[field])
+    }
+    assert.ok('equals' in condition)
+    return doc[field] === condition.equals
+  })
+}
+
+test('dashboard: the oldest of 51 is pending; totals, scoped bucket, and drilldown agree', async t => {
+  const actor: Actor = {
+    id: 2, collection: 'users', role: 'site_editor', displayName: '合成经办人', email: 'desk@example.invalid',
+    createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+    accessPolicy: { version: 1, frozen: false, grants: [
+      fullGrant('business-1', 'business', 1), fullGrant('complaint-1', 'compliance', 1), fullGrant('hr-1', 'hr', 1),
+      fullGrant('hr-2', 'hr', 2),
+      fullGrant('business-3', 'business', 3), fullGrant('complaint-3', 'compliance', 3), fullGrant('hr-3', 'hr', 3),
+      fullGrant('editor-4', 'site_editor', 4),
+    ] },
+  }
+  const docs = [
+    ...Array.from({ length: 51 }, (_, i) => row(i + 1, 1, 'inquiry', i === 0 ? 'new' : 'resolved')),
+    row(52, 2, 'inquiry'), row(53, 2, 'career', 'resolved'),
+    row(54, 3, 'inquiry'), row(55, 3, 'complaint', 'processing'), row(56, 3, 'complaint'),
+    row(57, 3, 'career'), row(58, 3, 'career', 'processing'), row(59, 3, 'career'), row(60, 3, 'career'),
+    row(61, 3, 'inquiry', 'archived'), { ...row(62, 3, 'complaint'), sourcePage: '/sites/example/suppliers' },
+    row(63, 4, 'inquiry'),
+  ].reverse()
+
+  // Apply the actor's access across all sites. Only the caller's actual query
+  // can narrow this set to the selected site, for both counts and the list.
+  const visible = docs.filter(doc => {
+    const queue = inquiryQueue(doc)
+    return queue && queue !== 'report' && can(actor, 'receive', doc.site, queue, doc.id)
+  })
+  type Query = Pick<Parameters<BasePayload['count']>[0], 'collection' | 'overrideAccess' | 'user' | 'where'>
+  const rows = ({ collection, overrideAccess, user, where }: Query) => {
+    assert.equal(collection, 'inquiries')
+    assert.equal(overrideAccess, false)
+    assert.equal(user, actor)
+    assert.ok(where)
+    return visible.filter(doc => matches(doc, where))
+  }
+  const payload = new BasePayload()
+  const count = t.mock.method(payload, 'count', async (query: Query) => ({ totalDocs: rows(query).length }))
+  const find = t.mock.method(payload, 'find', async (query: Parameters<BasePayload['find']>[0]) => {
+    assert.equal(query.sort, 'createdAt')
+    assert.equal(query.limit, 6)
+    assert.equal(query.depth, 0)
+    const ordered = rows(query).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    return { docs: ordered.slice(0, query.limit) }
+  })
+
+  const first = await pendingWork(payload, actor, 1)
+  assert.equal(first.total, 1)
+  assert.deepEqual(first.byCategory, [
+    { category: 'inquiry', count: 1 }, { category: 'complaint', count: 0 }, { category: 'career', count: 0 },
+  ])
+  assert.deepEqual(first.latest.map(doc => doc.id), [1])
+  const second = await pendingWork(payload, actor, 2)
+  assert.deepEqual(second, { total: 0, byCategory: [{ category: 'career', count: 0 }], latest: [] })
+  const third = await pendingWork(payload, actor, 3)
+  assert.equal(third.total, 7)
+  assert.deepEqual(third.byCategory, [
+    { category: 'inquiry', count: 1 }, { category: 'complaint', count: 2 }, { category: 'career', count: 4 },
+  ])
+  assert.deepEqual(third.latest.map(doc => doc.id), [54, 55, 56, 57, 58, 59])
+
+  for (const [site, stats] of [[1, first], [2, second], [3, third]] as const) {
+    assert.deepEqual(pendingFilter(site).and?.[0], { status: { in: ['new', 'processing'] } })
+    const url = new URL(pendingLink(site), 'https://example.invalid')
+    assert.equal(url.pathname, '/admin/collections/inquiries')
+    const qs = url.searchParams
+    const statuses = [qs.get('where[status][in][0]'), qs.get('where[status][in][1]')]
+    assert.deepEqual(statuses, ['new', 'processing'])
+    const selected = qs.get('where[site][equals]')
+    assert.equal(selected, String(site))
+    const drilled = visible.filter(doc => String(doc.site) === selected && statuses.includes(doc.status))
+    assert.equal(drilled.length, stats.total)
+    for (const bucket of stats.byCategory) {
+      assert.equal(drilled.filter(doc => doc.category === bucket.category).length, bucket.count)
+    }
+  }
+
+  assert.equal(count.mock.callCount(), 7)
+  assert.equal(find.mock.callCount(), 3)
+  for (const site of [undefined, 4, 5]) {
+    assert.deepEqual(await pendingWork(payload, actor, site), { total: null, byCategory: [], latest: [] })
+  }
+  assert.equal(count.mock.callCount(), 7)
+  assert.equal(find.mock.callCount(), 3)
 })

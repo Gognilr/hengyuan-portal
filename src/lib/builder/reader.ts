@@ -220,7 +220,9 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
         ...(locale === 'en' ? { terms: (await readPreferences(req,siteId)).terms } : {}) }
     : undefined
   return { site: { ...summary, hasDrafts: summary.hasDrafts || pages.some(page => page.draft) },
-    pages:summaries, appearance, navigation:editor?.navigation, navigationChoices:editor?.navigationChoices,
-    navigationWarning:editor?.navigationWarning,siteTranslation }
+    pages:summaries, appearance, navigationChoices:editor?.navigationChoices,
+    navigation:editor && 'navigation' in editor ? editor.navigation : undefined,
+    navigationWarning:editor && 'navigationWarning' in editor ? editor.navigationWarning : undefined,
+    siteTranslation }
 
 }

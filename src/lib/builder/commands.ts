@@ -103,9 +103,8 @@ async function changeDraft(
     }
     if (!diff.length) fail('INVALID_PLAN', '/versionId', '没有可恢复的差异')
   }
-  const draft = kind === 'site' ? await siteDraft(req, site, source)
-    : await pageDraft(req, site, doc, source, locale, restore, body.imageBasis)
-  const { changes, issues } = draft
+  const pageData = kind === 'page' ? await pageDraft(req, site, doc, source, locale, restore, body.imageBasis) : undefined
+  const { changes, issues } = pageData ?? await siteDraft(req, site, source)
   const reviewed = body.confirmEnglishTitle === true
   if (Object.hasOwn(body, 'confirmEnglishTitle') && (!reviewed || kind !== 'page' || restore ||
       locale !== 'en' || typeof changes.title !== 'string' || !changes.title.trim())) fail('FORMAT')
@@ -113,8 +112,8 @@ async function changeDraft(
   const nav = kind === 'site' && Object.hasOwn(changes,'navigation')
     ? { wish:structuredClone(changes.navigation), before:await documentById(req,'site',siteId,'all'),
         live:await documentById(req,'site',siteId,'all',false) } : undefined
-  const plan = (!restore || restoringImages) && 'recovered' in draft
-    ? await planPageWrite(req, objectId, locale, changes, draft.recovered) : undefined
+  const plan = (!restore || restoringImages) && pageData
+    ? await planPageWrite(req, objectId, locale, changes, pageData.recovered) : undefined
   const revision = await save(req, kind, objectId, base, plan?.localized ?? changes, plan?.localized || nav ? 'all' : locale)
   if (revision !== base + 1) fail('RETRY_LATER')
   if (kind === 'site' && 'brandIdentity' in changes) {
@@ -124,13 +123,13 @@ async function changeDraft(
   const identities = plan ? await confirmPageWrite(req, objectId, plan, 'layout' in changes) : {}
   if (kind === 'page' && 'layout' in changes) await retainRemovedPositions(req,siteId,objectId,doc,changes.layout)
   let imageBasis: string | undefined
-  if (kind === 'page' && 'layout' in changes && !restore) {
+  if (pageData && 'layout' in changes && !restore) {
     const saved = await documentById(req,'page',objectId,locale)
     const layout = editableLayout(saved.layout)
     if (!layout) fail('RETRY_LATER')
     const photos = await projectPageImages(req,site,saved,layout,locale)
     imageBasis = photos.imageBasis
-    if ('imageChanges' in draft && draft.imageChanges.some(row => row.after != null &&
+    if (pageData.imageChanges.some(row => row.after != null &&
         !photos.images.some(image => image.id === row.after))) fail('STALE','/layout','素材使用权已变化，请重新核对。')
   }
   if (effect) await assertDraftPathEffect(req,siteId,objectId,effect)
@@ -143,7 +142,7 @@ async function changeDraft(
   await appendEvent(req, { actorId: req.user!.id, siteId, requestId, action: restore ? 'restore' : reviewed ? 'save-en-title' : 'save',
     objectKind: kind, objectId, fromRev: base, toRev: revision, outcome: 'success' })
   return { siteId, result: {
-    revision, ...identities, ...(imageBasis && {imageBasis}), ...('imageChanges' in draft && {imageChanges:draft.imageChanges}),
+    revision, ...identities, ...(imageBasis && {imageBasis}), ...(pageData && {imageChanges:pageData.imageChanges}),
     issues: [...issues,...(effect?.issues ?? [])], ...(diff ? { diff } : {}),
   } }
 }

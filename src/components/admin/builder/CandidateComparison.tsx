@@ -1,11 +1,16 @@
 'use client'
 
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { AlignLeft, ArrowRight, CloudCheck, Contrast, Eye, Maximize, Monitor, Smartphone, SquarePen, Type } from 'lucide-react'
+import { AlignLeft, ArrowRight, Contrast, createLucideIcon, Eye, Maximize, Monitor, Smartphone, SquarePen, Type } from 'lucide-react'
 import { language, type BuilderAccess, type Locale, type PageSummary, type SiteContext } from './contracts'
 import { DraftPreview, PreviewDevice, usePagePreview } from './DraftPreview'
 import { Dialog, NoAccess, Notice } from './ui'
 import s from './candidate-comparison.module.css'
+
+const CloudCheck = createLucideIcon('CloudCheck', [
+  ['path', { d: 'M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242', key: 'cloud' }],
+  ['path', { d: 'm9 17 2 2 4-4', key: 'check' }],
+])
 
 export type CheckedPage = {
   pageId: string

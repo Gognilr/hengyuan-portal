@@ -452,7 +452,7 @@ function Wizard(props: WizardProps) {
         </dl>
         <h2>交接清单</h2>
         <ul>
-          <li>进入工作室，补充页面正文、图片和联系方式。{job?.plan?.site.locales.includes('en') && '核对各页英文译文。'}</li>
+          <li>进入工作室，补充页面正文、图片和联系方式。{job?.plan?.site.locales[1] === 'en' && '核对各页英文译文。'}</li>
           <li>核对页面、导航和团队分工。来件处理须单独授权。</li>
           <li>预览后再首次发布。加入公开目录和设置独立域名均可后续办理。</li>
         </ul>

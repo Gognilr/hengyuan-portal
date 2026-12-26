@@ -72,7 +72,7 @@ export async function publishPageRoute(req:PayloadRequest,siteId:string,pageId:s
   const from = '/' + previousSlug
   const to = '/' + live.slug
   if (!canMove(req,siteId) || !await isPendingPageAlias(req,siteId,from,to)) fail('STALE','/slug','发布地址与已确认的跳转不一致。')
-  const created = await req.payload.create({ ...scoped(req), collection:'redirects',
+  const created = await req.payload.create({ ...scoped(req), collection:'redirects', locale:'zh', draft:false,
     data:{ site:+siteId,from,to,statusCode:'301',active:true } })
   const rule = await req.payload.findByID({ ...scoped(req), collection:'redirects', id:created.id })
   if (!rule || rule.id !== created.id || String(rule.site) !== siteId || !rule.active ||
@@ -308,7 +308,7 @@ export async function retirePageRoutes(req:PayloadRequest,siteId:string,pageId:s
   }
   for (const rule of retired) {
     const row = await req.payload.update({ ...scoped(req), collection:'redirects', id:rule, overrideLock:false,
-      data:{active:false} })
+      locale:'zh', draft:false, data:{active:false} })
     if (row.id !== rule || String(row.site) !== siteId || row.active !== false) fail('RETRY_LATER')
   }
   if (retired.length) {

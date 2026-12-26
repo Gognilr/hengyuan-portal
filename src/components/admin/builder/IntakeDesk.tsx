@@ -27,10 +27,10 @@ function validItem(row:unknown):row is DeskItem {
 }
 function validDetail(value:unknown,props:Pick<Props,'site'|'queue'>,id:number):value is DeskDetail {
   return isObject(value) && value.kind === 'intake-detail' && value.siteId === props.site.id &&
-    value.queue === props.queue && value.id === id && validItem(value) && typeof value.revision === 'string' &&
+    value.queue === props.queue && value.id === id && typeof value.revision === 'string' &&
     [value.process,value.claim,value.legacyProcessing,value.retry,value.assign,value.query].every(v => typeof v === 'boolean') &&
     Array.isArray(value.fields) && Array.isArray(value.history) && Array.isArray(value.candidates) &&
-    Array.isArray(value.attemptsLog)
+    Array.isArray(value.attemptsLog) && validItem(value)
 }
 
 export function IntakeDesk(props:Props) {

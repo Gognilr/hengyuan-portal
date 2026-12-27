@@ -9,6 +9,8 @@ import { publicNewsRules } from '../builder/news-display-store'
 import config from '@payload-config'
 import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PortalSearch, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
 import { planLayout } from '../design/registry'
+import { carbonLayout } from '../design/carbon-layout'
+import { carbonDirectory, carbonFeature, carbonLinks } from './carbon-read'
 import { groupBinding, groupLayout, groupPageMatches } from '../design/group-layout'
 import { enterprisePreview, publishedEnterprise } from '../builder/enterprise-public'
 import { resolveDesign } from '../design/resolve'
@@ -239,6 +241,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     leadMode:page.leadMode ?? 'auto', enabledModules })
   const chosenLayout = site.identity?.key === 'group' && plan.leadKey && !plan.finder
     ? groupLayout(plan.blocks,!!page.isHome,lang) : undefined
+  const carbonTemplate = site.identity?.key === 'carbon' && page.isHome && plan.leadKey && !plan.finder
+    ? carbonLayout(plan.blocks,lang) : undefined
   const template = chosenLayout && groupPageMatches(chosenLayout,page.slug,page.pageRole) ? chosenLayout : undefined
   // Check the original rows once. The visitor DTO intentionally omits IDs,
   // manual targets and media placement records needed for this preflight.
@@ -516,7 +520,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   }
   const menu = await visitorMenu({payload,site:{...site},slug,lang,path,pageId:page.id,req,
     visitor:visitor ? {...visitor} : null,navigation,contacts:contactPages,disabledReason,action,preview:!!overlay})
-  const groupMenu = template ? menu.flatMap(row => [row,...row.children]) : []
+  const groupMenu = template || carbonTemplate ? menu.flatMap(row => [row,...row.children]) : []
   function menuTarget(target:string) {
     const item = groupMenu.find(row => !row.disabledReason && !row.approvedExternal &&
       row.href === href('/'+encodeRouteSlug(target)))
@@ -565,7 +569,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       }
     }
     if (template?.scene === 'GD47' && b.key === 'gd47-lead') out.items = publicNotices
-    bindings[b.key] = template ? groupBinding(template,b,out,undefined,menuTarget) : out
+    const selectedTemplate = template ?? carbonTemplate
+    bindings[b.key] = selectedTemplate ? groupBinding(selectedTemplate,b,out,undefined,menuTarget) : out
     if (b.type === 'featuredProducts') {
       out.items = productLists.get(b.key) ?? []
       return {...fields(f),blockKey:b.key,heading:words(f.heading),eyebrow:words(f.eyebrow),
@@ -623,8 +628,21 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     enterprise:overlay && enterprise ? enterprisePreview(enterprise) : enterprise}
   const groupLinks = site.identity?.key === 'group' && !req && !overlay && !errorShell
     ? await publicGroupLinks(payload,site,lang,path,template?.scene) : undefined
-  return result({lang,site:{...chrome,alternate,...(groupLinks && {groupLinks})},
+  const carbonSite = site.identity?.key === 'carbon'
+  const directory = carbonSite && visitor && enabledModules.products && visitor.enabledModules?.products === true &&
+    (!req || carbonTemplate) ? await carbonDirectory({...visitor,identity:site.identity},lang,req) : {records:[],categories:[]}
+  const links = carbonSite && !req && !overlay
+    ? carbonLinks(site,lang,chrome.home,menu,directory,!!shell.searchScope)
+    : carbonTemplate ? {home:'',categories:directory.categories.map(c=>({...c,href:''}))} : undefined
+  const feature = carbonTemplate ? carbonFeature(directory.records) : undefined
+  if (req && carbonTemplate) {
+    referencesUsed.push(['carbon-categories',directory.categories.map(({slug,label})=>[slug,label])])
+    for (const row of directory.records) referencesUsed.push(['product','cd-compare',row.id,row.revision])
+  }
+  const carbon = carbonTemplate && {scene:carbonTemplate.scene,preview:!!(preview || overlay),
+    feature:feature && (req || overlay ? {...feature,href:'',samples:[]} : feature)}
+  return result({lang,site:{...chrome,alternate,...(groupLinks && {groupLinks}),...(links && {carbonLinks:links})},
     page:{title:words(page.title),breadcrumbs,pageRole:page.pageRole,leadMode:page.leadMode??'auto',layout,
-      ...(group && {group}),
+      ...(group && {group}),...(carbon && {carbon}),
       ...(finder && {finder}),description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings})
 }

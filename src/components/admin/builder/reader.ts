@@ -252,6 +252,7 @@ function isSnapshot(value: unknown): value is PageSnapshot {
       !(value.positionVersion === undefined || value.positionVersion === 0 || isRevision(value.positionVersion)) ||
       typeof value.editableLayout !== 'boolean' ||
       (value.groupDesign !== undefined && value.groupDesign !== true) ||
+      (value.carbonDesign !== undefined && (value.carbonDesign !== true || value.groupDesign === true)) ||
       (value.assistAvailable !== undefined && typeof value.assistAvailable !== 'boolean') ||
       (value.assistUndo !== undefined && (!text(value.assistUndo) || !/^[a-zA-Z0-9_-]{8,64}$/.test(value.assistUndo))) ||
       (value.englishSourceTitle !== undefined && (value.locale !== 'en' || !text(value.englishSourceTitle))) ||

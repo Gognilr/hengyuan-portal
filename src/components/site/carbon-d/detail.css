@@ -1,0 +1,305 @@
+/* R14 carbon-d / Carbon-Complete-Studio main.css. Product and sample scenes. */
+.carbon-d .cd-detail .trail { display:flex; gap:14px; align-items:center; font:410 14px ns; color:#635e56; padding:34px 0; position:relative; z-index:1 }
+.carbon-d .cd-detail .trail i { font:13px Arial; opacity:.55 }
+.carbon-d .cd-detail .white .trail { color:#e1dbcf }
+.carbon-d .cd-detail .trail span:last-child { color:var(--brass) }
+.carbon-d .cd-detail .white .trail span:last-child { color:var(--gold) }
+.carbon-d .cd-detail .show { height:788px; background:radial-gradient(ellipse 52% 87% at 74% 41%,#aa8556 0%,#463c32 36%,#24211f 59%,#101112 90%); isolation:isolate }
+.carbon-d .cd-detail .show article { position:absolute; top:177px; width:41%; max-width:545px; left:var(--pad) }
+.carbon-d .cd-detail .show article h1 { font-size:105px; line-height:1.32; margin:15px 0 22px }
+.carbon-d .cd-detail .show article p { font-size:20px; width:90%; max-width:435px }
+.carbon-d .cd-detail .show .buttons { margin-top:40px; gap:37px }
+.carbon-d .cd-detail .show .link { color:var(--gold) }
+.carbon-d .cd-detail .show figure { position:absolute; inset:0 0 142px 44%; z-index:-1 }
+.carbon-d .cd-detail .show figure img { width:100%; height:103%; object-fit:contain; position:relative; top:-3%; filter:drop-shadow(-5px 40px 23px #0f0c0aa6) }
+.carbon-d .cd-detail .show .orbit { height:81%; aspect-ratio:1; position:absolute; border-radius:50%; border:1px solid #f0c17b66; left:50%; top:48%; transform:translate(-50%,-50%) }
+.carbon-d .cd-detail .orbit:before, .carbon-d .cd-detail .orbit:after { content:''; position:absolute; border:1px solid #fada971f; inset:-6%; border-radius:50% }
+.carbon-d .cd-detail .orbit:after { inset:6% }
+.carbon-d .cd-detail .show figcaption, .carbon-d .cd-detail .foilcut figcaption { position:absolute; right:var(--pad); bottom:30px; font:410 13px ns; color:#efdfc5; letter-spacing:.045em; text-shadow:0 2px 4px #111 }
+.carbon-d .cd-detail .tray { position:absolute; left:var(--pad); right:var(--pad); bottom:0; border-top:var(--rule); height:142px }
+.carbon-d .cd-detail .tray>.flex { height:100% }
+.carbon-d .cd-detail .tray .row { width:31%; gap:28px; position:relative; height:100% }
+.carbon-d .cd-detail .tray .current:before { content:""; position:absolute; top:-2px; left:0; right:0; height:3px; background:var(--gold) }
+.carbon-d .cd-detail .tray .row img { height:93px; width:117px; object-fit:contain }
+.carbon-d .cd-detail .tray small, .carbon-d .cd-detail .other small { font:445 14px ns; letter-spacing:.045em; color:#c8c4c0 }
+.carbon-d .cd-detail .tray strong { display:block; font:530 25px/1.25 song; margin-top:6px }
+.carbon-d .cd-detail .tray .current strong, .carbon-d .cd-detail .tray .current small { color:var(--gold) }
+.carbon-d .cd-detail .tray .ic { color:var(--gold); margin-left:auto; margin-right:18px }
+.carbon-d .cd-detail .specimen, .carbon-d .cd-detail .unavailable, .carbon-d .cd-detail .indgrid, .carbon-d .cd-detail .foilcut { display:grid; grid-template-columns:50% 41%; align-items:center; gap:7%; padding-block:106px }
+.carbon-d .cd-detail .specimen figure, .carbon-d .cd-detail .indgrid figure { background:#d6dce4 }
+.carbon-d .cd-detail .lpic { position:relative; aspect-ratio:1.25 }
+.carbon-d .cd-detail .lpic img { position:absolute }
+.carbon-d .cd-detail .lpic b { position:absolute; right:25px; bottom:22px; background:#fff; color:#111; border-radius:50%; display:grid; place-items:center; width:48px; height:48px }
+.carbon-d .cd-detail .specimen figcaption, .carbon-d .cd-detail .indgrid figcaption { position:absolute; left:24px; bottom:25px; font:450 14px ns; color:#262829 }
+.carbon-d .cd-detail .specimen h2, .carbon-d .cd-detail .indgrid h1, .carbon-d .cd-detail .foilcut h2 { margin:17px 0 24px }
+.carbon-d .cd-detail .specimen .link, .carbon-d .cd-detail .foilcut .link, .carbon-d .cd-detail .unavailable .link { margin-top:32px }
+.carbon-d .cd-detail .specimen dl { margin:27px 0 0; border-top:var(--rule) }
+.carbon-d .cd-detail .specimen dl>div { display:flex; border-bottom:var(--rule); padding:16px 0; gap:37px; font:490 16px ns }
+.carbon-d .cd-detail .specimen dt { font-weight:420; color:#706960 }
+.carbon-d .cd-detail .specimen dd { margin:0 }
+.carbon-d .cd-detail .sizes { display:flex; gap:10px; margin:22px 0 }
+.carbon-d .cd-detail .sizes span { display:flex; align-items:center; justify-content:center; min-width:94px; font:500 18px/1.2 Arial,ns; padding:13px 18px; border:1px solid #aca799; border-radius:2px }
+.carbon-d .cd-detail .sizes .pick { background:#1a1917; color:white; border-color:#1a1917 }
+.carbon-d .cd-detail .specimen .explain, .carbon-d .cd-detail .slist p { font-size:15px }
+.carbon-d .cd-detail .specs { background:#ebe8df; padding-block:95px }
+.carbon-d .cd-detail .ruleh { align-items:end }
+.carbon-d .cd-detail .trip { display:grid; grid-template-columns:repeat(3,1fr); margin-block:51px 33px; padding-block:47px; border-top:1px solid; border-bottom:var(--rule) }
+.carbon-d .cd-detail .trip section { padding-inline:2.9vw; border-left:var(--rule) }
+.carbon-d .cd-detail .trip section:first-child { padding-left:0; border:none }
+.carbon-d .cd-detail .trip section:last-child { padding-right:0 }
+.carbon-d .cd-detail .trip h3 { font:510 21px ns }
+.carbon-d .cd-detail .trip small { color:#68635b; font-size:14px }
+.carbon-d .cd-detail .val { margin:27px 0 20px; font:normal 79px/1.03 Georgia; color:#825825; letter-spacing:-.045em }
+.carbon-d .cd-detail .val i { font:normal 37px Arial; margin-right:15px }
+.carbon-d .cd-detail .val small { font:500 21px Arial; letter-spacing:0; color:#825825; margin-left:14px }
+.carbon-d .cd-detail .baseline { font:440 16px ns; color:#545049 }
+.carbon-d .cd-detail .quote p { font-size:15px }
+.carbon-d .cd-detail .other, .carbon-d .cd-detail .further, .carbon-d .cd-detail .slist { padding-block:90px 108px }
+.carbon-d .cd-detail .other h2, .carbon-d .cd-detail .further h2, .carbon-d .cd-detail .slist h2 { font-size:41px }
+.carbon-d .cd-detail .ot { display:grid; grid-template-columns:1fr 1fr; gap:5vw; margin-top:44px }
+.carbon-d .cd-detail .ot>.flex { gap:38px; padding-block:26px; border-block:var(--rule) }
+.carbon-d .cd-detail .ot img { width:27%; height:111px; object-fit:contain; filter:drop-shadow(3px 9px 6px #36230e2b) }
+.carbon-d .cd-detail .ot .ic { margin-left:auto; color:var(--brass); font-size:21px }
+.carbon-d .cd-detail .ot h3 { margin-top:8px; font-size:31px }
+.carbon-d .cd-detail .ot small { color:#605a51 }
+.carbon-d .cd-detail .unavailable .buttons { margin-top:28px }
+.carbon-d .cd-detail .unavailable .buttons .link { margin:0 }
+.carbon-d .cd-detail .foilcut { grid-template-columns:40% 53%; padding-block:34px 64px }
+.carbon-d .cd-detail .foilcut figure img { filter:drop-shadow(0 30px 23px #29190143) }
+.carbon-d .cd-detail .foilcut figcaption { right:0; color:#514638; text-shadow:none; bottom:1px }
+.carbon-d .cd-detail .splitUse { background:#1f1f1e; display:grid; grid-template-columns:38% 24% 24%; justify-content:space-between; padding-block:88px }
+.carbon-d .cd-detail .splitUse h2 { font-size:43px }
+.carbon-d .cd-detail .splitUse h3 { display:flex; justify-content:space-between; align-items:center; padding-bottom:19px; border-bottom:var(--rule) }
+.carbon-d .cd-detail .splitUse h3 .ic { width:19px; color:var(--gold) }
+.carbon-d .cd-detail .splitUse p { font-size:16px; margin-top:21px }
+.carbon-d .cd-detail .r35 .show article h1 { font:normal 87px Georgia; letter-spacing:-.06em }
+.carbon-d .cd-detail .r35 .show p { line-height:1.68 }
+.carbon-d .cd-detail .r35 h2, .carbon-d .cd-detail .r35 h3, .carbon-d .cd-detail .r35 .tray strong { font-family:Georgia; font-weight:400 }
+.carbon-d .cd-detail .indiv { background:linear-gradient(118deg,#e4e7ea,#f8f6f2 70%) }
+.carbon-d .cd-detail .indgrid { padding-block:27px 105px }
+.carbon-d .cd-detail .indgrid h1 { font-size:66px }
+.carbon-d .cd-detail .indgrid .buttons { margin-top:34px }
+.carbon-d .cd-detail .trail span { color:#eae4d9 }
+.carbon-d .cd-detail .catgrid, .carbon-d .cd-detail .shelf { display:grid; grid-template-columns:repeat(4,1fr); gap:36px 25px; margin-top:42px }
+.carbon-d .cd-detail .citem, .carbon-d .cd-detail .shelf article { display:grid; grid-template-columns:1fr auto; gap:22px 0; align-items:center; border-bottom:var(--rule); padding-bottom:24px }
+.carbon-d .cd-detail .citem figure, .carbon-d .cd-detail .shelf figure { grid-column:1/-1; aspect-ratio:1.45 }
+.carbon-d .cd-detail .citem figure img, .carbon-d .cd-detail .shelf figure img { position:absolute }
+.carbon-d .cd-detail .citem small, .carbon-d .cd-detail .shelf small { color:#7a572a; font:italic 16px Georgia }
+.carbon-d .cd-detail .citem h3, .carbon-d .cd-detail .shelf h3 { font-size:24px; margin-top:7px }
+.carbon-d .cd-detail .citem .ic, .carbon-d .cd-detail .shelf .ic { align-self:end; margin-bottom:5px; width:17px }
+.carbon-d .cd-detail .shelf { grid-template-columns:repeat(3,1fr) }
+.carbon-d .cd-detail .shelf small { font:420 14px ns }
+.carbon-d .cd-detail .shelf figure { aspect-ratio:1.25 }
+.carbon-d .cd-detail .slist p { margin-top:25px }
+@media(max-width:1070px) {
+  .carbon-d .cd-detail .trail { padding:26px 0; font-size:13px }
+  .carbon-d .cd-detail .show { height:885px }
+  .carbon-d .cd-detail .show article { top:243px; width:44% }
+  .carbon-d .cd-detail .show article h1, .carbon-d .cd-detail .r35 .show article h1 { font-size:64px }
+  .carbon-d .cd-detail .show article p { width:100%; font-size:17px }
+  .carbon-d .cd-detail .show figure { inset:0 -8% 163px 43% }
+  .carbon-d .cd-detail .show figure img { height:94% }
+  .carbon-d .cd-detail .show .orbit { height:auto; width:88% }
+  .carbon-d .cd-detail .show .buttons { margin-top:30px; gap:25px }
+  .carbon-d .cd-detail .show figcaption { right:13vw; bottom:19px }
+  .carbon-d .cd-detail .tray { height:153px }
+  .carbon-d .cd-detail .tray .row { gap:11px }
+  .carbon-d .cd-detail .tray .row img { width:42%; height:84px }
+  .carbon-d .cd-detail .tray small, .carbon-d .cd-detail .other small { font-size:12px }
+  .carbon-d .cd-detail .tray strong { font-size:21px }
+  .carbon-d .cd-detail .tray .ic { display:none }
+  .carbon-d .cd-detail .specimen, .carbon-d .cd-detail .indgrid, .carbon-d .cd-detail .unavailable { grid-template-columns:47% 48%; gap:5%; padding-block:68px }
+  .carbon-d .cd-detail .specimen h2, .carbon-d .cd-detail .foilcut h2, .carbon-d .cd-detail .unavailable h2 { font-size:36px }
+  .carbon-d .cd-detail .specimen dd, .carbon-d .cd-detail .specimen dt { font-size:14px }
+  .carbon-d .cd-detail .specimen .link { margin-top:24px }
+  .carbon-d .cd-detail .specimen figcaption, .carbon-d .cd-detail .indgrid figcaption { bottom:15px; left:15px; font-size:12px }
+  .carbon-d .cd-detail .lpic b { width:37px; height:37px; right:13px; bottom:11px }
+  .carbon-d .cd-detail .sizes span { min-width:70px; padding:11px 18px; font-size:16px }
+  .carbon-d .cd-detail .trip { padding-block:31px; margin:38px 0 24px }
+  .carbon-d .cd-detail .trip .flex { display:block }
+  .carbon-d .cd-detail .trip h3 { font-size:18px; margin-bottom:6px }
+  .carbon-d .cd-detail .trip small { font-size:13px }
+  .carbon-d .cd-detail .val { font-size:48px }
+  .carbon-d .cd-detail .val i { font-size:25px; margin-right:7px }
+  .carbon-d .cd-detail .val small { font-size:16px; margin-left:7px }
+  .carbon-d .cd-detail .baseline { font-size:14px }
+  .carbon-d .cd-detail .quote p { font-size:13px }
+  .carbon-d .cd-detail .specs, .carbon-d .cd-detail .other, .carbon-d .cd-detail .further, .carbon-d .cd-detail .slist, .carbon-d .cd-detail .splitUse { padding-block:66px }
+  .carbon-d .cd-detail .ot>.flex { gap:19px }
+  .carbon-d .cd-detail .ot img { width:36%; height:86px }
+  .carbon-d .cd-detail .ot h3 { font-size:24px }
+  .carbon-d .cd-detail .other h2, .carbon-d .cd-detail .further h2, .carbon-d .cd-detail .slist h2 { font-size:33px }
+  .carbon-d .cd-detail .splitUse { grid-template-columns:1fr 1fr; gap:34px }
+  .carbon-d .cd-detail .splitUse>div:first-child { grid-column:1/-1 }
+  .carbon-d .cd-detail .splitUse h2 { font-size:36px }
+  .carbon-d .cd-detail .indgrid h1 { font-size:46px }
+  .carbon-d .cd-detail .catgrid, .carbon-d .cd-detail .shelf { grid-template-columns:repeat(2,1fr); gap:26px }
+  .carbon-d .cd-detail .shelf h3, .carbon-d .cd-detail .citem h3 { font-size:22px }
+  .carbon-d .cd-detail .r35 .tray strong { font-size:19px }
+  .carbon-d .cd-detail .r35 .ruleh h2 { font-size:34px }
+  .carbon-d .cd-detail .r35 .quote { gap:24px }
+  .carbon-d .cd-detail .r35 .quote .link { flex:none }
+}
+@media(max-width:700px) {
+  .carbon-d .cd-detail .trail { gap:10px; font-size:12px; padding:22px 0 }
+  .carbon-d .cd-detail .show { height:auto; min-height:765px; background:radial-gradient(ellipse 78% 44% at 54% 27%,#836844,#353028 48%,#111213 92%) }
+  .carbon-d .cd-detail .show figure { position:relative; inset:auto; height:78vw; max-height:396px; z-index:auto }
+  .carbon-d .cd-detail .show figure img { height:100%; top:-7% }
+  .carbon-d .cd-detail .show .orbit { height:82%; width:auto; top:44% }
+  .carbon-d .cd-detail .show figcaption { right:0; bottom:7px; font-size:11px }
+  .carbon-d .cd-detail .show article { position:relative; inset:auto; padding:19px 0 37px; width:auto }
+  .carbon-d .cd-detail .show article h1, .carbon-d .cd-detail .r35 .show article h1 { font-size:52px; margin:11px 0 14px }
+  .carbon-d .cd-detail .show article p { font-size:16px; line-height:1.8 }
+  .carbon-d .cd-detail .show .buttons { margin-top:24px }
+  .carbon-d .cd-detail .tray { position:relative; left:0; right:auto; height:149px }
+  .carbon-d .cd-detail .tray .row { flex-direction:column; gap:4px; text-align:center; padding-top:17px }
+  .carbon-d .cd-detail .tray .row img { width:79px; height:56px }
+  .carbon-d .cd-detail .tray small { font-size:11px }
+  .carbon-d .cd-detail .tray strong { font-size:18px; margin-top:3px }
+  .carbon-d .cd-detail .r35 .tray strong { font-size:14px }
+  .carbon-d .cd-detail .r35 .tray small { font-size:10px }
+  .carbon-d .cd-detail .specimen, .carbon-d .cd-detail .indgrid, .carbon-d .cd-detail .unavailable, .carbon-d .cd-detail .foilcut { grid-template-columns:100%; gap:34px; padding-block:52px }
+  .carbon-d .cd-detail .indgrid { padding-top:0 }
+  .carbon-d .cd-detail .specimen h2, .carbon-d .cd-detail .indgrid h1, .carbon-d .cd-detail .foilcut h2 { font-size:33px; margin:14px 0 17px }
+  .carbon-d .cd-detail .specimen .explain, .carbon-d .cd-detail .slist p { font-size:14px }
+  .carbon-d .cd-detail .specs, .carbon-d .cd-detail .other, .carbon-d .cd-detail .splitUse, .carbon-d .cd-detail .slist, .carbon-d .cd-detail .further { padding-block:54px }
+  .carbon-d .cd-detail .specs h2, .carbon-d .cd-detail .other h2, .carbon-d .cd-detail .splitUse h2, .carbon-d .cd-detail .slist h2, .carbon-d .cd-detail .further h2 { font-size:27px }
+  .carbon-d .cd-detail .specs .ruleh, .carbon-d .cd-detail .quote { display:block }
+  .carbon-d .cd-detail .ruleh .link, .carbon-d .cd-detail .quote .link { margin-top:20px }
+  .carbon-d .cd-detail .trip { display:block; margin:28px 0 22px; padding:0 }
+  .carbon-d .cd-detail .trip section, .carbon-d .cd-detail .trip section:first-child { border-left:0; display:grid; grid-template-columns:45% 55%; align-items:center; padding:23px 0 20px }
+  .carbon-d .cd-detail .trip section+section { border-top:var(--rule) }
+  .carbon-d .cd-detail .trip .val { font-size:43px; text-align:right; margin:0 }
+  .carbon-d .cd-detail .trip .val i { font-size:20px }
+  .carbon-d .cd-detail .trip .val small { font-size:14px }
+  .carbon-d .cd-detail .trip h3 { font-size:16px }
+  .carbon-d .cd-detail .trip .baseline { font-size:13px; text-align:right; grid-column:1/-1; margin-top:8px }
+  .carbon-d .cd-detail .ot { margin-top:26px; grid-template-columns:1fr; gap:0 }
+  .carbon-d .cd-detail .ot>.flex { padding-block:17px }
+  .carbon-d .cd-detail .ot>.flex+.flex { border-top:none }
+  .carbon-d .cd-detail .ot h3 { font-size:22px; margin-top:4px }
+  .carbon-d .cd-detail .ot img { width:32%; height:76px }
+  .carbon-d .cd-detail .ot .ic { width:19px }
+  .carbon-d .cd-detail .splitUse { grid-template-columns:1fr; gap:32px }
+  .carbon-d .cd-detail .splitUse h3 { font-size:22px }
+  .carbon-d .cd-detail .splitUse p { font-size:15px; margin-top:13px }
+  .carbon-d .cd-detail .foilcut figure img { width:84%; margin:auto }
+  .carbon-d .cd-detail .foilcut figure { padding-bottom:26px }
+  .carbon-d .cd-detail .foilcut figcaption { font-size:12px }
+  .carbon-d .cd-detail .catgrid, .carbon-d .cd-detail .shelf { gap:25px 15px; margin-top:30px }
+  .carbon-d .cd-detail .citem, .carbon-d .cd-detail .shelf article { gap:13px 0; padding-bottom:18px }
+  .carbon-d .cd-detail .citem h3, .carbon-d .cd-detail .shelf h3 { font-size:16px }
+  .carbon-d .cd-detail .shelf small { font-size:12px }
+  .carbon-d .cd-detail .citem small { font-size:13px }
+  .carbon-d .cd-detail .citem .ic, .carbon-d .cd-detail .shelf .ic { width:13px; margin:0 }
+  .carbon-d .cd-detail .shelf article, .carbon-d .cd-detail .citem { position:relative; display:block }
+  .carbon-d .cd-detail .citem figure, .carbon-d .cd-detail .shelf figure { margin-bottom:12px }
+  .carbon-d .cd-detail .citem .ic, .carbon-d .cd-detail .shelf .ic { display:none }
+  .carbon-d .cd-detail .shelf:has(article:only-child) { grid-template-columns:1fr }
+  .carbon-d .cd-detail .unavailable .buttons { margin-top:16px }
+  .carbon-d .cd-detail .r35 .quote .link { font-size:14px }
+  .carbon-d .cd-detail .r35 .specs h2 { font-size:30px }
+}
+.carbon-d .cd-detail .show .orbit:before { display:none }
+.carbon-d .cd-detail .show .orbit { outline:1px solid #fada971a; outline-offset:25px }
+@media(min-width:701px) and (max-width:1070px) {
+  .carbon-d .cd-detail .show figure { left:48%; right:-7% }
+  .carbon-d .cd-detail .show article { width:41% }
+  .carbon-d .cd-detail .show article p { width:97% }
+  .carbon-d .cd-detail .r35 .show article h1 { font-size:56px }
+  .carbon-d .cd-detail .foilcut h2 { font-size:30px }
+  .carbon-d .cd-detail .r35 .tray strong { font-size:16px }
+}
+.carbon-d .cd-detail .zoomstage { padding-block:57px 85px; min-height:805px }
+.carbon-d .cd-detail .zoomstage h1 { font-size:41px }
+.carbon-d .cd-detail .zoomstage h1 em { color:var(--gold); font-weight:410; padding-inline:11px }
+.carbon-d .cd-detail .zoomlayout { display:grid; grid-template-columns:64% 30%; align-items:center; justify-content:space-between; margin-top:38px }
+.carbon-d .cd-detail .zoomlayout>figure { aspect-ratio:1.25 }
+.carbon-d .cd-detail .zoomlayout>figure img { position:absolute }
+.carbon-d .cd-detail .r43 .zoomlayout>figure img { transform:scale(2) }
+.carbon-d .cd-detail .inset { width:143px; height:106px; margin-top:26px }
+.carbon-d .cd-detail .inset i { position:absolute; inset:25%; border:1px solid white; box-shadow:0 0 0 1px #14141436,0 0 0 65px #15151555; clip-path:inset(-50%) }
+.carbon-d .cd-detail .zbar { gap:23px; margin:36px 0 17px }
+.carbon-d .cd-detail .zbar .circle { width:40px; height:40px }
+.carbon-d .cd-detail .zoomstage small { display:block; color:#ccc5b9 }
+.carbon-d .cd-detail .zoomstage .link { margin-top:37px; color:var(--gold) }
+.carbon-d .cd-detail .zoomstage p { margin-top:13px }
+@media(max-width:1070px) {
+  .carbon-d .cd-detail .zoomlayout { grid-template-columns:60% 35% }
+  .carbon-d .cd-detail .zoomstage { min-height:940px; padding-top:90px }
+  .carbon-d .cd-detail .zoomstage h1 { font-size:36px }
+  .carbon-d .cd-detail .zoomlayout>figure { aspect-ratio:.83 }
+  .carbon-d .cd-detail .zoomlayout>figure img { object-position:51% center }
+  .carbon-d .cd-detail .r05 .zoomlayout>figure { aspect-ratio:1.25 }
+  .carbon-d .cd-detail .zoomstage .link { margin-top:26px }
+  .carbon-d .cd-detail .r05 .zoomlayout { grid-template-columns:1fr; gap:34px }
+  .carbon-d .cd-detail .r05 .zoomlayout article { display:grid; grid-template-columns:40% 60%; align-items:center }
+  .carbon-d .cd-detail .r05 .zoomlayout article .route, .carbon-d .cd-detail .r05 .zoomlayout article .link { display:none }
+  .carbon-d .cd-detail .r05 .zbar { margin-top:11px }
+}
+@media(max-width:700px) {
+  .carbon-d .cd-detail .zoomstage { min-height:764px; padding-top:30px }
+  .carbon-d .cd-detail .zoomstage h1 { font-size:24px }
+  .carbon-d .cd-detail .zoomstage h1 em { padding-inline:4px }
+  .carbon-d .cd-detail .zoomlayout, .carbon-d .cd-detail .r05 .zoomlayout { display:block; margin-top:27px }
+  .carbon-d .cd-detail .zoomlayout>figure { aspect-ratio:1.03 }
+  .carbon-d .cd-detail .zoomlayout article, .carbon-d .cd-detail .r05 .zoomlayout article { display:block; position:relative; margin-top:26px }
+  .carbon-d .cd-detail .zoomlayout .route { display:none }
+  .carbon-d .cd-detail .zoomlayout h2 { font-size:26px }
+  .carbon-d .cd-detail .zoomlayout .inset { position:absolute; right:0; top:0; width:86px; height:67px; margin-top:0 }
+  .carbon-d .cd-detail .zoomstage .zbar { margin:26px 0 17px }
+  .carbon-d .cd-detail .zoomlayout .link, .carbon-d .cd-detail .r05 .zoomlayout article .link { display:inline-flex }
+  .carbon-d .cd-detail .zoomstage p { margin-top:6px }
+}
+
+.carbon-d .cd-detail { overflow-wrap:anywhere }
+.carbon-d .cd-detail .lpic { display:block }
+.carbon-d .cd-detail :is(.buttons,.sizes,.trip .flex,.trail,.ruleh,.quote) { flex-wrap:wrap }
+.carbon-d .cd-detail :is(.buttons,.tray,.trip,.ot,.indgrid,.splitUse,.shelf,.catgrid) > * { min-width:0 }
+.carbon-d .cd-detail .tray .row { display:flex; align-items:center }
+.carbon-d .cd-detail .trip { grid-template-columns:repeat(3,minmax(0,1fr)); row-gap:28px }
+.carbon-d .cd-detail .trip section:nth-child(3n + 1) { padding-left:0; border-left:0 }
+.carbon-d .cd-detail .sizes a:focus-visible { outline-offset:3px }
+.carbon-d .cd-detail .baseline small { display:block; margin-top:6px }
+.carbon-d .cd-detail .baseline .xt-raw { font-family:Arial,ns,sans-serif }
+.carbon-d .cd-detail .specs .quote { gap:18px; margin-top:26px }
+.carbon-d .cd-detail .trip + .quote { margin-top:0 }
+.carbon-d .cd-detail .lpic img { object-fit:contain }
+.carbon-d .cd-detail .indgrid figure figcaption, .carbon-d .cd-detail .specimen figure figcaption { max-width:70% }
+.carbon-d .cd-detail .cd-text { padding-block:60px; max-width:1200px }
+.carbon-d .cd-detail .cd-text :is(h2,h3,p,.buttons,.link) { margin-top:20px }
+.carbon-d .cd-detail .cd-text h1 { font-size:clamp(34px,4.5vw,66px) }
+.carbon-d .cd-detail .cd-text>figure { max-width:700px; margin-top:28px }
+.carbon-d .cd-detail .cd-text .hyb-figure { width:100% }
+.carbon-d .cd-detail .cd-text p { white-space:pre-line }
+.carbon-d .cd-detail .cd-text .xt-options { padding:0; margin-top:24px }
+.carbon-d .cd-detail .cd-photo-error { position:absolute; inset:0; display:grid; place-content:center; text-align:center; background:var(--paper); color:var(--ink); padding:22px }
+.carbon-d .cd-detail .cd-photo-error a { text-decoration:underline }
+.carbon-d .cd-detail figure:has(.cd-photo-error) :is(figcaption,.lpic b) { display:none }
+.carbon-d .cd-detail .shelf>a { display:block }
+.carbon-d .cd-detail .shelf>a article { height:100% }
+.carbon-d .cd-detail .sizes a { flex-shrink:0; max-width:100% }
+.carbon-d .cd-detail .cd-related .hyr-grade-form select { border:var(--rule); padding:.5rem }
+.carbon-d .cd-detail .cd-related .hyr-grade-form button { color:var(--white); background:var(--black); padding:.5rem 1rem }
+.carbon-d .cd-detail .zoomstage .circle { flex:none }
+.carbon-d .cd-detail .zoomstage .circle[aria-disabled=true] { color:#ccc5b9 }
+.carbon-d .cd-detail .zoomlayout>figure { background:#141516 }
+.carbon-d .cd-detail .r05 .zoomlayout>figure img { object-fit:contain }
+.carbon-d .cd-detail .zoomlayout>figure img { inset:0 }
+.carbon-d .cd-detail .zoomlayout h2 { overflow-wrap:anywhere }
+.carbon-d .cd-detail .r43 .zoomlayout .inset { overflow:hidden }
+@media(max-width:700px) {
+  .carbon-d .cd-detail .sizes span { min-width:0; padding:11px 14px }
+  .carbon-d .cd-detail .cd-text { padding-block:34px }
+  .carbon-d .cd-detail .show .buttons { gap:18px }
+  .carbon-d .cd-detail .trip section:nth-child(n+2) { border-top:var(--rule) }
+  .carbon-d .cd-detail .r43 .zoomlayout h2 { max-width:calc(100% - 90px) }
+}
+@media(max-width:360px) {
+  .carbon-d .cd-detail .show article h1 { font-size:44px }
+  .carbon-d .cd-detail .show .buttons { gap:11px }
+  .carbon-d .cd-detail .show .btn { gap:14px }
+  .carbon-d .cd-detail .tray strong { font-size:16px }
+  .carbon-d .cd-detail .tray small { font-size:10px }
+  .carbon-d .cd-detail .trip .val { font-size:35px }
+}

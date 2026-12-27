@@ -1,3 +1,5 @@
+import type { CarbonMethod } from '../../lib/site/carbon-methods'
+import { validGradeCode } from '../../lib/site/materials/grade-matrix'
 import { hasAsciiControl } from '../../lib/ascii-controls'
 import { photoFileType, photoTypes, validPhotoText } from '../../lib/builder/editorial-image'
 import { productLinkRoot } from '../../lib/site/product-routes'
@@ -10,6 +12,7 @@ import { isPublicPath } from './links'
 export type SearchHit = {
   type:'product' | 'post' | 'page'; title:string; subtitle:string; href:string; badge:string
   image?:{src:string;alt:string}
+  method?:CarbonMethod
 }
 export const searchTypes = ['product','post','page'] as const
 export type SearchFilter = 'all' | SearchHit['type']
@@ -51,6 +54,24 @@ export function searchThumbnail(value:unknown, type:SearchHit['type']) {
 }
 
 /** This only validates display input. The endpoint remains the source of site, record and module authorization. */
+function methodHit(value:unknown):CarbonMethod|undefined {
+  const item = record(value)
+  if (!item || !validGradeCode(item.sheet) || !validGradeCode(item.id) || !validGradeCode(item.row) ||
+      !Array.isArray(item.values) || !item.values.length || item.values.length>2) return
+  const {sheet,id,row} = item
+  const values:CarbonMethod['values'] = []
+  for (const raw of item.values) {
+    const cell = record(raw)
+    if (!cell || !validGradeCode(cell.id) || typeof cell.raw!=='string' || typeof cell.label!=='string' ||
+        typeof cell.unit!=='string' || typeof cell.pending!=='boolean' || values.some(v=>v.id===cell.id)) return
+    values.push({id:cell.id,label:cell.label,raw:cell.raw,unit:cell.unit,pending:cell.pending})
+  }
+  const {title,revision,name,code,version,scope,specimen,condition} = item
+  if (typeof title!=='string' || typeof revision!=='string' || typeof name!=='string' || typeof code!=='string' ||
+      typeof version!=='string' || typeof scope!=='string' || typeof specimen!=='string' || typeof condition!=='string') return
+  return {sheet,id,row,title,revision,name,code,version,scope,specimen,condition,values}
+}
+
 export function searchResults(scope: string, lang: Locale, value: unknown): SearchHit[] | undefined {
   if (!validSearchScope(scope)) return undefined
   const raw = record(value)?.results
@@ -81,7 +102,8 @@ export function searchResults(scope: string, lang: Locale, value: unknown): Sear
     counts[type]++
     const subtitle = words(row?.subtitle)
     const image = searchThumbnail(row?.image,type)
-    output.push({ type, title, href, badge: words(row?.badge), ...(image && {image}),
+    const method = type==='product' && form===null ? methodHit(row?.method) : undefined
+    output.push({ type, title, href, badge: words(row?.badge), ...(image && {image}), ...(method && {method}),
       subtitle: subtitle.startsWith(base) || subtitle === '·' ? '' : subtitle })
     if (output.length === 24) break
   }

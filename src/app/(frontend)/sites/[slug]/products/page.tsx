@@ -5,6 +5,11 @@ import { moduleEnabled } from '@/access/publicSite'
 import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { InquirySection } from '@/components/InquirySection'
 import { catalogue, Catalogue } from '@/components/site/Catalogue'
+import { CarbonCatalogue } from '@/components/site/carbon-d/Catalogue'
+import { carbonDirectory } from '@/lib/site/carbon-read'
+import { getPublicSiteShell } from '@/lib/site/queries'
+import { PortalFrame } from '@/components/site/PortalPage'
+import { field } from '@/components/site/operation-paths'
 import { operationSite, OperationFrame } from '@/components/site/OperationFrame'
 import { listingHref, type SiteRequest } from '@/components/site/operation-paths'
 import { QuoteLedger } from '@/components/site/QuoteLedger'
@@ -66,6 +71,21 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
     listingHref(path,lang,data?.filters,data?.result.page),lang,sp,
     contact?.pageRole==='contact' && !!contact.title?.trim()) : undefined
 
+  if (data && site.identity?.key==='carbon' && site.designVersion==='v1') {
+    const shell = await getPublicSiteShell(slug,lang,'/products')
+    if (shell?.identity?.key!=='carbon' || !shell.carbonLinks) notFound()
+    const {records} = await carbonDirectory(site,lang)
+    const filters = {...data.filters,tab:field(sp.tab),process:field(sp.process),size:field(sp.size)}
+    const alternate = shell.alternate && {...shell.alternate,
+      href:listingHref(path,en?'zh':'en',filters,data.result.page)}
+    return <PortalFrame site={{...shell,alternate}} lang={lang}>
+      <CarbonCatalogue data={data} lang={lang} path={path} sp={sp} links={shell.carbonLinks}
+        records={records.filter(r=>data.rows.some(row=>Number(row.id)===r.id && row.updatedAt===r.revision))}
+        compare={compare} siteSlug={slug} downloads={moduleEnabled(site,'downloads')}/>
+      {prices && <QuoteLedger prices={prices} siteId={site.id} lang={lang} standalone={false}
+        canInquire={canInquire} primary={getThemeTokens(site.theme).primary}/>}
+    </PortalFrame>
+  }
   return <OperationFrame site={site} lang={lang} route="/products" title={heading(site, en,data?.hasServices)}
     filters={data?.filters ?? {}} page={data?.result.page ?? 1} finder={compare}
     lead={compare && data?.selectedOptions.length && !data.hasServices ? copy.lead : undefined}

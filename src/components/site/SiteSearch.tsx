@@ -3,6 +3,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { Locale, PortalMenu } from '../../lib/design/public-model'
+import { CarbonSearch } from './carbon-d/Search'
+import type { CarbonLinks } from './carbon-d/model'
 import { GroupSearch } from './group-d/GroupSearch'
 import { searchInput, searchPage, searchPageSize, type SearchFilter, type SearchPage } from './search-model'
 
@@ -33,12 +35,12 @@ function remember(selection:Selection) {
   window.addEventListener('pagehide',clear)
 }
 
-type SearchProps = {scope:string;lang:Locale;group?:readonly PortalMenu[];inline?:boolean}
+type SearchProps = {scope:string;lang:Locale;group?:readonly PortalMenu[];carbon?:CarbonLinks;inline?:boolean}
 export function SiteSearch(props:SearchProps) {
   return <Search key={props.scope + ':' + props.lang} {...props} />
 }
 
-function Search({ scope, lang, group, inline }:SearchProps) {
+function Search({ scope, lang, group, carbon, inline }:SearchProps) {
   const en = lang === 'en'
   const title = en ? 'Search this site' : '站内搜索'
   const id = useId()
@@ -205,15 +207,16 @@ function Search({ scope, lang, group, inline }:SearchProps) {
           (en ? 'No matching results. Try another term.' : '未找到结果，可以换个关键词。') :
           (en ? 'Searching…' : '正在搜索…')
   return <>
-    {ready && <button className="hyp-search-open" type="button" ref={trigger}
+    {ready && <button id={carbon && !inline ? 'carbon-search' : undefined}
+      className={carbon && inline ? 'cd-search-inline xt-search flex' : 'hyp-search-open'} type="button" ref={trigger}
       aria-label={title} aria-haspopup="dialog" aria-controls={id} onClick={show}>
       <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="10" cy="10" r="7.2" /><path d="M15.2 15.2L21.5 21.5" />
       </svg>
-      <span className="hyp-search-label">{inline ? (en ? 'Search this site' : '搜索站内内容') : title}</span>
+      <span className="hyp-search-label">{inline ? (en ? 'Search this site' : carbon?'搜索品名、栏目或资料':'搜索站内内容') : title}</span>
     </button>}
-    <dialog ref={dialog} id={id} className={group ? 'gd-search-dialog' : 'hyp-search-dialog'} aria-labelledby={id + '-title'}
+    <dialog ref={dialog} id={id} className={carbon ? 'cd-search-dialog' : group ? 'gd-search-dialog' : 'hyp-search-dialog'} aria-labelledby={id + '-title'}
       onCancel={event => {
         event.preventDefault()
         if (!ime.current) dismiss()
@@ -223,7 +226,16 @@ function Search({ scope, lang, group, inline }:SearchProps) {
       onKeyDown={event => {
         if (event.key === 'Escape' && (ime.current || event.nativeEvent.isComposing)) event.preventDefault()
       }}>
-      {group ? <GroupSearch {...{lang,input,query,term,types,type,data,status,totalPages,dismiss,changePage}}
+      {carbon ? <CarbonSearch {...{lang,input,query,term,types,type,data,status,totalPages,dismiss,changePage}}
+        titleId={id+'-title'} links={carbon} submitEnabled={!!body && !composing} submit={()=>setAttempt(n=>n+1)}
+        composition={active=>{ime.current=active;if (active) request.current?.abort();setComposing(active)}}
+        update={value=>{update(value);if (!value.trim()) setType('all')}}
+        filter={value=>{if (type!==value || page!==1) {request.current?.abort();setType(value);setPage(1)}}}
+        navigate={href=>{
+          if (href!==window.location.pathname+window.location.search) remember({
+            scope,lang,query:term,type,page:data?.page ?? page,target:href,position:dialog.current?.scrollTop})
+          dismiss()
+        }}/> : group ? <GroupSearch {...{lang,input,query,term,types,type,data,status,totalPages,dismiss,changePage}}
         dateOrder={dateOrder} changeOrder={next => {request.current?.abort();setDateOrder(next);setPage(1)}}
         titleId={id+'-title'} menu={group} submitEnabled={!!body && !composing}
         submit={() => setAttempt(n => n+1)}

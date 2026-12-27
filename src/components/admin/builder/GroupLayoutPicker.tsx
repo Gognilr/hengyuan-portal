@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
 import { groupPageMatches, groupTemplates } from '../../../lib/design/group-layout'
+import { carbonTemplates } from '../../../lib/design/carbon-home'
 import type { GroupSection, GroupTemplate } from '../../../lib/design/group-template'
 import type { EditableBlock, Locale, PageFields, PageSummary } from './contracts'
 import s from './studio.module.css'
 
-const homeLabels:Record<string,string> = {GD01:'完整首页',GD18:'实景 · 临邑产业园',
+const homeLabels:Record<string,string> = {CD01:'油系针状焦',CD03:'生产基地',CD04:'研究院',CD34:'英文首页',GD01:'完整首页',GD18:'实景 · 临邑产业园',
   GD19:'实景 · 碳材料研发',GD20:'实景 · 海运现场',GD21:'英文首页'}
 
 type Options = {
@@ -13,6 +14,7 @@ type Options = {
   pages:PageSummary[]
   locale:Locale
   news:boolean
+  carbon?:boolean
   disabled:boolean
   apply:(fields:PageFields,key:string)=>boolean
 }
@@ -78,7 +80,7 @@ function draft(template:GroupTemplate,options:Options,targets:Map<string,number>
 
 export function GroupLayoutPicker(options:Options) {
   const {fields,locale,page,pages,disabled,apply} = options
-  const choices = groupTemplates.filter(item => item.lang === locale && groupPageMatches(item,page.slug,page.role) &&
+  const choices = (options.carbon ? carbonTemplates : groupTemplates).filter(item => item.lang === locale && groupPageMatches(item,page.slug,page.role) &&
     (locale === 'zh' || item.sections[0]?.key === fields.layout[0]?.blockKey))
   const [selected,select] = useState('')
   const [confirmed,confirm] = useState(false)
@@ -99,7 +101,7 @@ export function GroupLayoutPicker(options:Options) {
   const needsCity = cities && (!cities[0]?.targetPageId || !cities[1]?.targetPageId ||
     cities[0].targetPageId === cities[1].targetPageId)
   return <details className={s.group}>
-    <summary>股份 D · 选用定稿版式</summary>
+    <summary>{options.carbon ? '碳材' : '股份'} D · 选用定稿版式</summary>
     <label>页面样稿
       <select value={selected} disabled={disabled} onChange={event => {
         select(event.target.value);confirm(false);assign({})
@@ -110,7 +112,8 @@ export function GroupLayoutPicker(options:Options) {
     </label>
     {choice && result && <>
       <small>R14 · {result.next.layout.length} 个区段。保留当前页面地址。素材可在对应区段的图片位置替换。</small>
-      {choice.slug === 'home' && <small>新闻、招聘和联络入口随本站已发布的栏目与服务渠道更新。</small>}
+      {options.carbon && <small>分类、样品和指标取自本站已发布的产品与技术表。请在产品与服务中维护。</small>}
+      {choice.slug === 'home' && !options.carbon && <small>新闻、招聘和联络入口随本站已发布的栏目与服务渠道更新。</small>}
       {locale === 'zh' && choice.sections[0].locations?.map((city,index) => {
         const existing = fields.layout.find(b => b.blockKey === choice.sections[0].key)?.locations
           ?.find(row => row.key === (index === 0 ? 'left' : 'right'))?.targetPageId

@@ -1,4 +1,6 @@
 import { imageSources, validImageBlock, type ImageSlot } from '../builder/image-slots'
+import { carbonAsset } from './carbon-assets'
+import { carbonTemplates } from './carbon-home'
 import { corporateTemplates } from './group-corporate'
 import { homeTemplates } from './group-home'
 import { industryTemplates } from './group-industries'
@@ -59,7 +61,7 @@ export function groupAsset(id?:string) {
 
 type Artwork = Pick<GroupSection,'asset'|'alt'>
 function placed(block:PlannedBlock,slot:ImageSlot,art:Artwork,lang:Locale,photo?:PlacedImage,canvasWidth?:number):PlacedImage|undefined {
-  const src = groupAsset(art.asset)
+  const src = art.asset?.startsWith('C-') ? carbonAsset(art.asset) : groupAsset(art.asset)
   if (!src || !validImageBlock(block.fields)) return photo
   function view(viewport:'desk'|'tablet'|'phone'): ImageView | null {
     const device = canvasWidth === undefined ? viewport : canvasWidth < 768 ? 'phone' : canvasWidth < 1200 ? 'tablet' : 'desk'
@@ -98,7 +100,9 @@ export function groupBinding(template:GroupTemplate,block:PlannedBlock,binding:B
   const image = binding.image
   // Page targets are shared. An English section with a different destination
   // must use its own published navigation entry or remain unlinked.
-  const original = template.lang === 'en' ? groupTemplates.find(t => t.slug === template.slug && t.lang === 'zh')
+  const carbon = template.scene.startsWith('CD')
+  const original = template.lang === 'en' ? (carbon ? carbonTemplates : groupTemplates).find(t =>
+    t.slug === template.slug && t.lang === 'zh' && (!carbon || t.sections[0].key === template.sections[0].key))
     ?.sections.find(s => s.key === section.key) : undefined
   const alternate = original && original.to !== section.to
   const dedicated = section.to === 'news' || section.to === 'careers'

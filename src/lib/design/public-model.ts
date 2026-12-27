@@ -104,6 +104,7 @@ export interface PortalSite extends DesignInput {
   homeDisabledReason?: string
   logo?: PortalImage | null
   identity?: import('./brand-contract').PublicBrand
+  carbonLinks?:import('../../components/site/carbon-d/model').CarbonLinks
   groupLinks?: {
     news?:PortalLink; journal?:PortalLink; gallery?:PortalLink; contact?:PortalLink
     people:PortalMenu[]; services:PortalLink[]; legal:PortalLink[]; compact:boolean
@@ -122,6 +123,7 @@ export interface PortalSite extends DesignInput {
 }
 export interface PortalPageModel {
   title: string
+  carbon?: {scene:string;preview:boolean;feature?:import('../../components/site/carbon-d/model').CarbonFeature}
   group?: {
     scene:string
     preview:boolean

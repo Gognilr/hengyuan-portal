@@ -10,6 +10,14 @@ import {
 import { modulePresentation } from '@/lib/design/module-presentation'
 import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { SubpageHero } from '@/components/SubpageHero'
+import { getPayload } from 'payload'
+import config from '@payload-config'
+import { sharedDocuments } from '@/lib/builder/sharing-public'
+import { sharedDownload } from '@/lib/builder/sharing-contract'
+import { documentLink } from '@/lib/trust/document-policy'
+import { carbonDirectory } from '@/lib/site/carbon-read'
+import { Resources, carbonDownloadAlternate, type CarbonFile } from '@/components/site/carbon-d/Resources'
+import type { SearchParams } from '@/components/site/operation-paths'
 import { SharedDocuments } from '@/components/site/SharedDocuments'
 
 export const dynamic = 'force-dynamic'
@@ -19,7 +27,7 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string }>
+  searchParams: Promise<SearchParams>
 }): Promise<Metadata> {
   const { slug } = await params
   const sp = await searchParams
@@ -39,7 +47,7 @@ export default async function SiteDownloadsPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string }>
+  searchParams: Promise<SearchParams>
 }) {
   const { slug } = await params
   const sp = await searchParams
@@ -52,8 +60,19 @@ export default async function SiteDownloadsPage({
   const documents = (await getSiteDocuments(site.id, lang))
     .filter(doc => site.enabledModules.bilingual || doc.languageTag !== 'en')
 
+  let files:CarbonFile[] | undefined
+  if (site.identity?.key==='carbon' && site.designVersion==='v1') {
+    const shared = await sharedDocuments(await getPayload({config}),String(site.id),slug,lang)
+    files = [...documents.map(doc=>({...doc,href:doc.available && doc.version && doc.languageTag
+      ? documentLink(slug,doc.id,doc.version,lang,doc.target) : undefined})),
+      ...shared.map(file=>({...file,href:sharedDownload(slug,file.shareId,file.shareVersion,lang)}))]
+  }
+  const directory = files && await carbonDirectory(site,lang)
   return (
     <PublicModuleFrame site={site} lang={lang} path="/downloads"
+      carbonAlternate={href=>carbonDownloadAlternate(href,sp)}
+      carbonContent={shell=>files && directory && shell.carbonLinks &&
+        <Resources files={files} records={directory.records} links={shell.carbonLinks} lang={lang} sp={sp}/>}
       publicHeading={{ title: lang === 'en' ? 'Document library' : '资料下载' }}
       legacyHero={
         <SubpageHero

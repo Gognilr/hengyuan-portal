@@ -1,5 +1,14 @@
 @import "./builder-primitives/primitives.css";
 @import "./news.css";
+@import "./carbon-d/carbon.css";
+@import "./carbon-d/navigation.css";
+@import "./carbon-d/resources.css";
+@import "./carbon-d/credentials.css";
+@import "./carbon-d/detail.css";
+@import "./carbon-d/detail-table.css";
+@import "./carbon-d/catalogue.css";
+@import "./carbon-d/home.css";
+@import "./carbon-d/homeHero.css";
 @import "./group-d/access.css";
 @import "./group-d/group.css";
 @import "./group-d/corporate.css";

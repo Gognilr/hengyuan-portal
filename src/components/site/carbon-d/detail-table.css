@@ -1,0 +1,207 @@
+/* R14 carbon-d / Carbon-Complete-Studio tech.css. CD13–16 and CD70. */
+.carbon-d .cd-detail .tech { --xt-gap:90px; --xt-t:#ece9e1; --xt-text:#52514c; --xt-dark:#18191a }
+.carbon-d .cd-detail .xt-tint { background:var(--xt-t) }
+.carbon-d .cd-detail .xt-sec { padding-block:var(--xt-gap) }
+.carbon-d .cd-detail .xt-act { display:flex; align-items:center; gap:29px; flex-wrap:wrap; margin-top:33px }
+.carbon-d .cd-detail .xt-top { display:flex; justify-content:space-between; align-items:center; gap:4% }
+.carbon-d .cd-detail .xt-top h1 { margin:19px 0 }
+.carbon-d .cd-detail .xt-top article>p { max-width:620px }
+.carbon-d .cd-detail .xt-title p { margin-top:22px; max-width:410px }
+.carbon-d .cd-detail .xt-split { display:grid; grid-template-columns:35% 60%; justify-content:space-between }
+.carbon-d .cd-detail .xt-rows { border-bottom:var(--rule) }
+.carbon-d .cd-detail .xt-rows article { border-top:var(--rule); display:flex; gap:33px; align-items:center; padding-block:28px }
+.carbon-d .cd-detail .xt-rows p { font-size:16px; margin-top:7px }
+.carbon-d .cd-detail .xt-rows em, .carbon-d .cd-detail .xt-pair em { color:var(--brass); font:italic 20px Georgia }
+.carbon-d .cd-detail .xt-rows .ic { margin-left:auto }
+.carbon-d .cd-detail .xt-rows em { margin-right:3%; align-self:start; line-height:1.8 }
+.carbon-d .cd-detail .xt-comp { isolation:isolate; padding-block:78px; background:radial-gradient(ellipse 35% 60% at 82% 50%,#d7d1c6 0%,transparent 97%) }
+.carbon-d .cd-detail .xt-comp article { flex:1 }
+.carbon-d .cd-detail .xt-comp h1 { font-size:clamp(58px,5.2vw,100px) }
+.carbon-d .cd-detail .r15 .xt-comp h1 { font-family:Georgia; font-size:clamp(63px,5.8vw,105px); line-height:1.02 }
+.carbon-d .cd-detail .xt-pair { width:37%; position:relative; display:flex; align-items:center; justify-content:space-between }
+.carbon-d .cd-detail .xt-pair figure { width:47%; text-align:center }
+.carbon-d .cd-detail .xt-pair .plate { filter:drop-shadow(0 11px 8px #1b160e3d) }
+.carbon-d .cd-detail .xt-pair figcaption { margin-top:25px; font:500 16px ns }
+.carbon-d .cd-detail .xt-pair em { font-size:18px; margin-right:10px }
+.carbon-d .cd-detail .xt-controls { margin-bottom:30px }
+.carbon-d .cd-detail .xt-mode { padding:4px; display:flex; background:#e5e3da; border-radius:70px }
+.carbon-d .cd-detail .xt-mode span { padding:11px 24px; font:500 15px ns; line-height:1.45 }
+.carbon-d .cd-detail .xt-is { background:var(--black); color:white; border-radius:50px }
+.carbon-d .cd-detail .xt-controls>div.row { gap:37px }
+.carbon-d .cd-detail .xt-controls span.row { gap:12px; font:500 16px ns }
+.carbon-d .cd-detail .xt-table { border-top:1px solid var(--black); border-bottom:1px solid #938e81 }
+.carbon-d .cd-detail .xt-table>* { display:grid; grid-template-columns:23% 17% 20% 20% 20%; align-items:center; padding:19px 26px; min-height:83px; border-bottom:var(--rule); font-size:18px }
+.carbon-d .cd-detail .xt-table .xt-thead { font-size:17px; padding-block:17px; min-height:75px }
+.carbon-d .cd-detail .xt-table .xt-thead * { font:535 17px ns }
+.carbon-d .cd-detail .xt-table.xt-one>* { grid-template-columns:30% 24% 24% 22% }
+.carbon-d .cd-detail .xt-table>*:last-child { border:none }
+.carbon-d .cd-detail .xt-table .xt-mark { background:linear-gradient(90deg,#eee7d8,#f1e9d9) }
+.carbon-d .cd-detail .xt-table article>span { font-size:16px; color:#58574f }
+.carbon-d .cd-detail .xt-table article>b { font:400 25px Georgia; letter-spacing:.005em }
+.carbon-d .cd-detail .xt-table article>div { font-weight:540 }
+.carbon-d .cd-detail .xt-table article small { display:block; margin-top:4px; font:14px Arial,ns; color:#62615d }
+.carbon-d .cd-detail .xt-sources { display:flex; align-items:flex-start; justify-content:space-between; margin-top:26px; gap:27px }
+.carbon-d .cd-detail .xt-sources p { font-size:14px }
+.carbon-d .cd-detail .xt-sources .link { font-size:15px; flex-shrink:0 }
+.carbon-d .cd-detail .xt-more { padding-top:41px }
+.carbon-d .cd-detail .xt-duos { display:grid; grid-template-columns:1fr 1fr; gap:45px }
+.carbon-d .cd-detail .xt-duos article { border-block:var(--rule); display:flex; gap:30px; align-items:center; padding:30px 0 }
+.carbon-d .cd-detail .xt-duos .shot { width:31%; height:125px; object-fit:contain }
+.carbon-d .cd-detail .xt-duos small { color:var(--brass); font-size:14px }
+.carbon-d .cd-detail .xt-duos h3 { margin-top:6px }
+.carbon-d .cd-detail .xt-duos .ic { margin-left:auto }
+.carbon-d .cd-detail .xt-explain { margin-top:var(--xt-gap); display:grid; grid-template-columns:40% 49%; justify-content:space-between; align-items:center; background:radial-gradient(ellipse 40% 90% at 22% 45%,#473c30,#151616) }
+.carbon-d .cd-detail .xt-explain figure, .carbon-d .cd-detail .xt-render { position:relative }
+.carbon-d .cd-detail .xt-explain .shot { height:295px; object-fit:contain }
+.carbon-d .cd-detail .xt-explain p { margin:20px 0 29px }
+.carbon-d .cd-detail .xt-explain figcaption, .carbon-d .cd-detail .xt-render figcaption { font-size:13px; color:#e0d5be; text-align:center; margin-top:18px }
+.carbon-d .cd-detail .xt-sheet { background:radial-gradient(ellipse 45% 100% at 78% 40%,#564835,#171716) }
+.carbon-d .cd-detail .xt-render { width:43% }
+.carbon-d .cd-detail .xt-render img { height:320px; object-fit:contain }
+.carbon-d .cd-detail .xt-sheet h1 { font-size:clamp(58px,4.85vw,90px) }
+.carbon-d .cd-detail .xt-sheet article p { font-size:16px }
+.carbon-d .cd-detail .xt-shcap { margin-bottom:41px }
+.carbon-d .cd-detail .xt-shcap h2 { font-size:41px }
+@media(max-width:1070px) {
+  .carbon-d .cd-detail .tech { --xt-gap:64px }
+  .carbon-d .cd-detail .xt-split { grid-template-columns:1fr; gap:32px }
+  .carbon-d .cd-detail .xt-title p { max-width:630px }
+  .carbon-d .cd-detail .xt-rows article { padding-block:24px; gap:24px }
+  .carbon-d .cd-detail .xt-rows p { font-size:15px }
+  .carbon-d .cd-detail .xt-comp h1 { font-size:51px }
+  .carbon-d .cd-detail .r15 .xt-comp h1 { font-size:55px }
+  .carbon-d .cd-detail .xt-comp { padding-block:57px }
+  .carbon-d .cd-detail .xt-pair figcaption { font-size:14px; margin-top:20px }
+  .carbon-d .cd-detail .xt-pair em { font-size:15px; margin-right:6px }
+  .carbon-d .cd-detail .xt-mode span { padding:9px 19px; font-size:14px }
+  .carbon-d .cd-detail .xt-controls span.row { font-size:14px; gap:8px }
+  .carbon-d .cd-detail .xt-table>* { font-size:16px; grid-template-columns:24% 15% 18% 19% 24%; min-height:75px; padding-inline:15px }
+  .carbon-d .cd-detail .xt-table .xt-thead * { font-size:15px }
+  .carbon-d .cd-detail .xt-table article>span { font-size:14px }
+  .carbon-d .cd-detail .xt-table article>b { font-size:21px }
+  .carbon-d .cd-detail .xt-table article small { font-size:13px }
+  .carbon-d .cd-detail .xt-sources { gap:19px }
+  .carbon-d .cd-detail .xt-sources p { font-size:13px }
+  .carbon-d .cd-detail .xt-duos { gap:24px }
+  .carbon-d .cd-detail .xt-duos article { gap:16px; padding-block:23px }
+  .carbon-d .cd-detail .xt-duos .shot { height:90px }
+  .carbon-d .cd-detail .xt-duos h3 { font-size:20px }
+  .carbon-d .cd-detail .xt-explain .shot { height:230px }
+  .carbon-d .cd-detail .xt-sheet h1 { font-size:47px }
+  .carbon-d .cd-detail .xt-sheet article p { font-size:14px }
+  .carbon-d .cd-detail .xt-render img { height:230px }
+  .carbon-d .cd-detail .xt-shcap h2 { font-size:35px }
+  .carbon-d .cd-detail .xt-shcap { margin-bottom:30px }
+}
+@media(max-width:700px) {
+  .carbon-d .cd-detail .tech { --xt-gap:47px }
+  .carbon-d .cd-detail .xt-act { gap:21px; margin-top:24px }
+  .carbon-d .cd-detail .xt-top { flex-direction:column; align-items:stretch; gap:32px }
+  .carbon-d .cd-detail .xt-top h1 { margin:13px 0 14px }
+  .carbon-d .cd-detail .xt-rows article { gap:14px; padding-block:19px }
+  .carbon-d .cd-detail .xt-rows p { font-size:14px; line-height:1.75 }
+  .carbon-d .cd-detail .xt-rows em { margin-right:1%; font-size:16px }
+  .carbon-d .cd-detail .xt-rows h3 { font-size:20px }
+  .carbon-d .cd-detail .xt-comp { padding-block:41px 35px; background:radial-gradient(ellipse 75% 48% at 50% 67%,#dfd9cd,transparent) }
+  .carbon-d .cd-detail .xt-comp h1 { font-size:10.5vw }
+  .carbon-d .cd-detail .r15 .xt-comp h1 { font-size:46px }
+  .carbon-d .cd-detail .xt-pair { width:90%; align-self:center }
+  .carbon-d .cd-detail .xt-pair figure { width:45% }
+  .carbon-d .cd-detail .xt-pair figcaption { font-size:14px; margin-top:16px }
+  .carbon-d .cd-detail .xt-controls { margin-bottom:20px }
+  .carbon-d .cd-detail .xt-mode { padding:3px }
+  .carbon-d .cd-detail .xt-mode span { padding:8px 12px; font-size:13px }
+  .carbon-d .cd-detail .xt-controls span.row { gap:4px; font-size:12px }
+  .carbon-d .cd-detail .xt-controls>div.row { gap:13px }
+  .carbon-d .cd-detail .xt-table>* { position:relative; padding:18px 7px; grid-template-columns:46% 27% 27%; gap:6px 0; min-height:83px; font-size:15px }
+  .carbon-d .cd-detail .xt-table article>span { font-size:12px }
+  .carbon-d .cd-detail .xt-table .xt-thead * { font-size:14px }
+  .carbon-d .cd-detail .xt-table .xt-thead { min-height:55px; padding-block:15px }
+  .carbon-d .cd-detail .xt-table .xt-thead>span { display:none }
+  .carbon-d .cd-detail .xt-table article>span:first-of-type { grid-row:2; grid-column:1 }
+  .carbon-d .cd-detail .xt-table article>span:last-of-type { grid-column:2/-1; grid-row:2; text-align:right }
+  .carbon-d .cd-detail .xt-table.xt-one>* { grid-template-columns:60% 40% }
+  .carbon-d .cd-detail .xt-table article>b { font-size:18px }
+  .carbon-d .cd-detail .xt-table article small { font-size:12px; margin-top:2px }
+  .carbon-d .cd-detail .xt-sources { display:block; margin-top:19px }
+  .carbon-d .cd-detail .xt-sources .link { margin-top:15px; font-size:14px }
+  .carbon-d .cd-detail .xt-sources p { line-height:1.7; margin-bottom:6px }
+  .carbon-d .cd-detail .xt-more { padding-top:29px }
+  .carbon-d .cd-detail .xt-duos { grid-template-columns:1fr; gap:0 }
+  .carbon-d .cd-detail .xt-duos article { gap:20px; padding:15px 0 }
+  .carbon-d .cd-detail .xt-duos article+article { border-top:none }
+  .carbon-d .cd-detail .xt-duos .shot { height:77px }
+  .carbon-d .cd-detail .xt-duos h3 { font-size:20px; margin-top:3px }
+  .carbon-d .cd-detail .xt-duos small { font-size:12px }
+  .carbon-d .cd-detail .xt-explain { grid-template-columns:1fr; background:radial-gradient(ellipse 70% 44% at 49% 80%,#473c30,#151616); gap:27px }
+  .carbon-d .cd-detail .xt-explain article { grid-row:1 }
+  .carbon-d .cd-detail .xt-explain p { margin:15px 0 22px }
+  .carbon-d .cd-detail .xt-explain .shot { height:173px }
+  .carbon-d .cd-detail .xt-sheet { background:radial-gradient(ellipse 84% 52% at 50% 78%,#524435,#171716) }
+  .carbon-d .cd-detail .xt-render { width:100% }
+  .carbon-d .cd-detail .xt-render img { height:196px }
+  .carbon-d .cd-detail .xt-sheet h1 { font-size:40px }
+  .carbon-d .cd-detail .xt-sheet article p { font-size:13px }
+  .carbon-d .cd-detail .xt-shcap h2 { font-size:29px }
+  .carbon-d .cd-detail .xt-shcap { margin-bottom:24px }
+  .carbon-d .cd-detail .xt-render figcaption, .carbon-d .cd-detail .xt-explain figcaption { font-size:11px; margin-top:11px }
+}
+
+.carbon-d .cd-detail .xt-raw { white-space:pre-wrap }
+.carbon-d .cd-detail .xt-pending, .carbon-d .cd-detail .xt-multi { display:block }
+.carbon-d .cd-detail .xt-table .xt-highlight { color:#755422 }
+.carbon-d .cd-detail .xt-table .xt-thead span:last-child { color:var(--ink) }
+.carbon-d .cd-detail .xt-table [role=cell], .carbon-d .cd-detail .xt-table [role=columnheader],
+.carbon-d .cd-detail .xt-table [role=rowheader] { min-width:0; padding-right:6px }
+.carbon-d .cd-detail .xt-mode span { display:block }
+.carbon-d .cd-detail .xt-table a:hover, .carbon-d .cd-detail .xt-options a:hover { text-decoration:underline }
+.carbon-d .cd-detail .xt-table [role=cell] small, .carbon-d .cd-detail .xt-table [role=rowheader] small { line-height:1.4 }
+.carbon-d .cd-detail .xt-controls button { display:flex; align-items:center; gap:12px; font:500 16px ns; cursor:pointer }
+.carbon-d .cd-detail .xt-print button { display:inline-flex; align-items:center; gap:46px; border-radius:50px; padding:16px 25px; font:535 16px ns; color:#201e18; background:linear-gradient(105deg,#f1d499,#e8c082); cursor:pointer }
+.carbon-d .cd-detail .xt-print svg { order:1 }
+.carbon-d .cd-detail .xt-select, .carbon-d .cd-detail .xt-options { display:flex; align-items:baseline; flex-wrap:wrap; gap:20px; margin-block:0 28px }
+.carbon-d .cd-detail .xt-options { padding-inline:var(--pad); font:500 15px ns }
+.carbon-d .cd-detail .xt-options a[aria-current=page] { color:var(--brass) }
+.carbon-d .cd-detail .xt-sec .xt-options { margin-top:22px; padding:0 }
+.carbon-d .cd-detail .xt-select label { min-width:0; max-width:100%; display:flex; align-items:center; gap:16px; font-size:15px }
+.carbon-d .cd-detail .xt-select select { padding:10px 16px; border:var(--rule); min-width:0; max-width:300px; background:transparent }
+.carbon-d .cd-detail .xt-select button { cursor:pointer }
+.carbon-d .cd-detail .xt-sheetbody .xt-shcap { flex-wrap:wrap }
+.carbon-d .cd-detail .xt-duos { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.carbon-d .cd-detail .xt-duos article { height:100% }
+.carbon-d .cd-detail .xt-table [data-comparison-state=incomparable] small { white-space:pre-line }
+.carbon-d .cd-detail .xt-pair .plate img { max-width:none }
+.carbon-d .cd-detail .xt-comp > article { min-width:0 }
+@media(max-width:1070px) {
+  .carbon-d .cd-detail .xt-controls button { gap:8px; font-size:14px }
+  .carbon-d .cd-detail .xt-print button { padding:14px 22px; gap:26px; font-size:15px }
+}
+@media(max-width:700px) {
+  .carbon-d .cd-detail .xt-controls, .carbon-d .cd-detail .xt-more { flex-wrap:wrap; row-gap:14px }
+  .carbon-d .cd-detail .xt-controls button { gap:4px; font-size:12px }
+  .carbon-d .cd-detail .xt-print button { font-size:14px; gap:19px; padding:13px 19px }
+  .carbon-d .cd-detail .xt-select { display:grid; grid-template-columns:1fr 1fr; gap:16px }
+  .carbon-d .cd-detail .xt-select label { display:grid; grid-template-columns:minmax(0,1fr); gap:6px }
+  .carbon-d .cd-detail .xt-select button { justify-self:start }
+  .carbon-d .cd-detail .xt-select select { max-width:100%; padding:10px 8px }
+  .carbon-d .cd-detail .xt-duos { grid-template-columns:1fr }
+  .carbon-d .cd-detail .xt-duos a + a article { border-top:0 }
+  .carbon-d .cd-detail .xt-table .xt-thead > span { display:block; position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+}
+@media(max-width:360px) {
+  .carbon-d .cd-detail .xt-mode span { padding-inline:8px; font-size:12px }
+  .carbon-d .cd-detail .xt-controls>div.row { gap:9px }
+  .carbon-d .cd-detail .xt-table article>b { font-size:16px }
+}
+@media(scripting:none) {
+  .carbon-d .cd-detail .xt-controls button, .carbon-d .cd-detail .xt-print { display:none }
+}
+@media print {
+  .carbon-d .cd-detail .tech :is(.xt-controls,.xt-select,.xt-options,.xt-act,.xt-more,.xt-duos,.xt-explain,.xt-split,.xt-pair,.xt-render,.link),
+  .carbon-d .cd-detail:has(.tech) .cd-related { display:none }
+  .carbon-d .cd-detail .tech .xt-sec { color:#111; background:white; padding:12px 0 }
+  .carbon-d .cd-detail .tech .xt-sec :is(h1,h2) { font-size:24px; color:#111 }
+  .carbon-d .cd-detail .tech .xt-sec p { font-size:13px; color:#111 }
+  .carbon-d .cd-detail .xt-table > * { page-break-inside:avoid; break-inside:avoid; min-height:0; padding:8px }
+  .carbon-d .cd-detail .xt-table article b, .carbon-d .cd-detail .xt-table article > span { font-size:14px }
+}

@@ -183,6 +183,7 @@ export type PageFields = {
 }
 export type PageSnapshot = {
   groupDesign?:boolean
+  carbonDesign?:boolean
   positionVersion?: number
   embeddedIntake?: boolean
   id: string

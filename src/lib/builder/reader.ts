@@ -177,6 +177,7 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
     const page = await documentById(req, 'page', pageId, locale)
     if (String(page.site) !== siteId) fail('NOT_FOUND')
     const layout = editableLayout(page.layout)
+    const designPack = layout && await assignedDesignPack(req,site)
     if (catalogue) {
       if (!layout) fail('NOT_FOUND')
       return readCatalogueDisplay(req,site,page,locale)
@@ -209,7 +210,8 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
       ...(page.pageRole === 'contact' && Array.isArray(page.layout) &&
         page.layout.some(block => block?.blockType === 'embeddedForm' && block.hidden !== true) && { embeddedIntake: true }),
       canArrange: arrange, featureChoices: feature.featureChoices,
-      ...(layout && await assignedDesignPack(req,site) === 'group' && {groupDesign:true}),
+      ...(designPack === 'group' && {groupDesign:true}),
+      ...(designPack === 'carbon' && page.isHome && {carbonDesign:true}),
       ...(catalogueAccess && {canReadCatalogue:true}),
       ...(!layout && Array.isArray(page.layout) && { lockedBlocks: page.layout.slice(0,24).map(row => ({
         type: registeredType(row?.blockType) ? row.blockType : null,

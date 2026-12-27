@@ -12,6 +12,9 @@ import { OfficialAccounts } from './FooterChannels'
 import { isImagePath, RouteLink, validLink, visibleLink } from './links'
 import { SiteSearch } from './SiteSearch'
 import { validSearchScope } from './search-model'
+import { CarbonFrame } from './carbon-d/Navigation'
+import { CarbonHome } from './carbon-d/Home'
+import { carbonLayout } from '../../lib/design/carbon-layout'
 import { groupContent } from './group-d/GroupContent'
 import type { GroupServiceData } from './group-d/Services'
 import { GroupUnavailable } from './group-d/Navigation'
@@ -29,6 +32,7 @@ export function PortalFrame({ lang, site, children, imageLead = false }: {
 }) {
   const design = resolveDesign(site)
   if (design.kind !== 'v1') return null
+  if (site.identity?.key === 'carbon') return <CarbonFrame site={site} lang={lang} design={design}>{children}</CarbonFrame>
   const tools = site.enabledModules?.bilingual === true && visibleLink(site.alternate) ? [site.alternate] : []
   const scope = site.searchScope
   const links = site.identity?.key === 'group' ? site.groupLinks : undefined
@@ -54,11 +58,12 @@ export function PortalFrame({ lang, site, children, imageLead = false }: {
 /** Import portal.css once at the host route. Call only for explicit v1. No fetching or client-side CMS queries.
  * The host handles redirects/404 status, unsupported versions and the legacy branch. */
 export function PortalPage({ lang, site, page, bindings = {}, formFor, children, policy, contactPanels,
-  services, groupBody }: PortalPageProps & {
+  services, groupBody, carbonBody }: PortalPageProps & {
   children?: ReactNode
   contactPanels?: ReactNode
   services?: GroupServiceData
   groupBody?: ReactNode
+  carbonBody?: ReactNode
   policy?: ReactNode
   formFor?: (blockKey: string) => ReactNode
 }) {
@@ -119,6 +124,20 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
       form={block.type === 'embeddedForm' && page.pageRole === 'contact' ? formFor?.(block.key) : null} />
   }
   const crumbs = page.breadcrumbs?.filter(validLink)
+  const carbon = site.identity?.key === 'carbon' && page.carbon && hasLead && !finder && page.pageRole==='home'
+    ? carbonLayout(plan.blocks,lang) : undefined
+  if (site.identity?.key === 'carbon' && (carbonBody || (carbon && carbon.scene===page.carbon?.scene))) {
+    const keys = new Set(carbon?.sections.map(row=>row.key))
+    return <PortalFrame lang={lang} site={site}>
+      {page.notice && <p role="status" className="hyb-wrap hyp-notice">{page.notice}</p>}
+      {carbonBody ?? (page.carbon && <CarbonHome {...page.carbon} site={site} lang={lang} page={page}
+        blocks={plan.blocks.filter(block=>keys.has(block.key))} links={site.carbonLinks ?? {home:''}} bindings={bindings}/>)}
+      {plan.blocks.filter(block=>!keys.has(block.key)).map(block=>renderBlock(block,-1))}
+      {children}
+      {!!site.channels?.sidebar?.length && <OfficialAccounts lang={lang} placement="sidebar" accounts={site.channels.sidebar}/>}
+      {validLink(page.back) && <div className="hyb-wrap hyp-return"><RouteLink link={page.back} back/></div>}
+    </PortalFrame>
+  }
   const group = hasLead && !finder && !page.directory && !page.comparison
     ? groupContent({site,page,bindings,lang},plan.blocks,services) : undefined
   if (group || groupBody) return <PortalFrame lang={lang} site={site}>

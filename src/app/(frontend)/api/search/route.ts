@@ -6,6 +6,7 @@ import { moduleEnabled, resolvePublicSite } from '@/access/publicSite'
 import { searchInput, searchPageSize, searchTypes, type SearchHit, type SearchPage } from '@/components/site/search-model'
 import { matchIndex, publicIndex, type IndexEntry } from '@/lib/discovery/projection'
 import { discoverySettings, includedEntries } from '@/lib/discovery/settings'
+import { carbonSearch } from '@/lib/site/carbon-search'
 import { groupSearchImages } from '@/lib/site/group-search-images'
 import { pageNumber } from '@/lib/site/routes'
 
@@ -35,6 +36,7 @@ async function search(params:Record<string,unknown> | null) {
     const settings = await discoverySettings(payload,site.id,input.lang)
     const allowed = includedEntries(entries,settings.excluded).filter(entry => entry.kind !== 'home')
     const types = searchTypes.filter(type => allowed.some(entry => typeOf(entry) === type))
+    const methods = await carbonSearch(payload,site,input.lang,allowed,input.q,settings.aliases)
     const hits = matchIndex(allowed,input.q,settings.aliases).filter(row => filter === 'all' || typeOf(row) === filter)
     // Stable sort preserves relevance for records with the same timestamp.
     if (params.order === 'date') hits.sort((a,b) => updated(b)-updated(a))
@@ -46,7 +48,8 @@ async function search(params:Record<string,unknown> | null) {
       ? await groupSearchImages(payload,site,input.lang,slice).catch(() => undefined) : undefined
     const results = slice.map(row => {
       const image = images?.get(row.href)
-      return {type:typeOf(row),badge:row.badge,title:row.title,subtitle:row.subtitle,href:row.href,...(image && {image})}
+      const method = methods.get(row.href)
+      return {type:typeOf(row),badge:row.badge,title:row.title,subtitle:row.subtitle,href:row.href,...(image && {image}),...(method && {method})}
     })
     return response({results,total,page,types})
   } catch {

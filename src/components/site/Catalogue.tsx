@@ -97,7 +97,7 @@ export function catalogue(siteId: string | number, categories: Category[], produ
   },lang)
   const result = productPage(topic ? eligible.filter(row => row.target?.applications.some(item => 'page:' + item.id === topic))
     : eligible,{q:filters.q,use:label,page:sp.page})
-  return { options, selectedOptions, label, filters, result, requested, preferred: byKey ? app || use : undefined,
+  return { rows, eligible, options, selectedOptions, label, filters, result, requested, preferred: byKey ? app || use : undefined,
     hasServices:rows.some(row => row.entryKind === 'service'),
     hasSubstances:rows.some(row => !!row.target?.substance?.cas) }
 }

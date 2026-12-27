@@ -1,6 +1,6 @@
 import { moduleEnabled } from '@/access/publicSite'
 import { hasVisiblePublicationText } from '@/lib/builder/publication-language'
-import type { Locale, PortalLink } from '@/lib/design/public-model'
+import type { Locale, PortalLink, PortalSite } from '@/lib/design/public-model'
 import { words } from '@/lib/design/text'
 import { getSitePage, getSitePosts, getSiteProducts } from '@/lib/portal-data'
 import { readIndustryCatalogue, readIndustryPage } from '@/lib/site/industry-read'
@@ -13,7 +13,7 @@ import { detailPath, field, listingHref, type SearchParams } from './operation-p
 
 /** The failed resource supplies no label, category, anchor or permission.
  * Rebuild a return link from the same public rows used by the destination. */
-export async function errorDirectory(site:Site, lang:Locale, directory:string, query:URLSearchParams):Promise<PortalLink | undefined> {
+export async function errorDirectory(site:Site & Pick<PortalSite,'identity'>, lang:Locale, directory:string, query:URLSearchParams):Promise<PortalLink | undefined> {
   const en = lang === 'en'
   const root = '/sites/' + site.slug
   const path = root + '/' + encodeRouteSlug(directory)
@@ -60,7 +60,9 @@ export async function errorDirectory(site:Site, lang:Locale, directory:string, q
     if (data.filters.category && !data.options.some(item => item.value === data.filters.category)) delete sp.category
     if (sp.use && !data.label && !data.selectedOptions.some(item => item.value === sp.use)) delete sp.use
     if (sp.category === undefined || sp.use === undefined) data = list()
-    return {label,href:listingHref(path,lang,data.filters,data.result.page <= data.result.totalPages ? data.result.page : 1)}
+    const filters = site.identity?.key==='carbon' ? {...data.filters,tab:field(query.get('tab')),
+      process:field(query.get('process')),size:field(query.get('size'))} : data.filters
+    return {label,href:listingHref(path,lang,filters,data.result.page <= data.result.totalPages ? data.result.page : 1)}
   }
   if (!readablePageSlug(directory,false)) return
   // Only exact, published ancestors can become a return destination. A parent

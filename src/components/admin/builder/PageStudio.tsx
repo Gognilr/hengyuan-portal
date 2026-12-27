@@ -160,7 +160,7 @@ function Editor(props: StudioProps) {
     slug: fields.slug, revision: base.revision, draft: details.draft || base.revision > details.revision,
     untranslated: !fields.title.trim() })
   const live = visible.get(page.id)!
-  const canvasData: CanvasData = { site, fields, pages:[...visible.values()], role:live.role,groupDesign:base.groupDesign,
+  const canvasData: CanvasData = { site, fields, pages:[...visible.values()], role:live.role,groupDesign:base.groupDesign,carbonDesign:base.carbonDesign,
     appearance:props.appearance, images, locale:page.locale, catalogue:catalogue?.data ?? undefined }
   const canPreview = site.permissions.preview && details.permissions?.previewLocales.includes(page.locale) === true
   const showSaved = canPreview && phase === 'clean' && !preview
@@ -516,8 +516,8 @@ function Editor(props: StudioProps) {
     </ul>
     <small>移出导航只移除菜单入口，不等于下架页面。</small>
     </details>
-    {canArrange && base.groupDesign &&
-      <GroupLayoutPicker fields={fields} page={live} pages={canvasData.pages} locale={page.locale}
+    {canArrange && (base.groupDesign || base.carbonDesign) &&
+      <GroupLayoutPicker carbon={base.carbonDesign} fields={fields} page={live} pages={canvasData.pages} locale={page.locale}
         news={site.modules.includes('news')} disabled={locked} apply={edit} />}
     <div className={s.split}><h2>{live.role === 'home' ? '首页楼层' : '页面章节'}</h2>
       {canArrange && <button type="button" aria-label="添加区块" className={s.icon} disabled={locked || fields.layout.length >= 24}
@@ -572,7 +572,7 @@ function Editor(props: StudioProps) {
     <fieldset disabled={locked} className={s.stack}>
       {selected && allowLayout ? <BlockInspector key={selected.blockKey} block={selected} canArrange={canArrange} page={live} pages={[...visible.values()]}
         {...{basis,images,imageFocus,replaceImages}} layout={fields.layout} canEditShared={base.canEditShared === true}
-        groupDesign={base.groupDesign}
+        groupDesign={base.groupDesign} carbonDesign={base.carbonDesign}
         catalogue={catalogue} leadGallery={fields.leadMode === 'gallery' && fields.layout.find(row => !row.hidden) === selected}
         site={site} session={session} index={current} count={fields.layout.length}
         request={request} locale={page.locale} imagePickerEnabled={props.imagePickerEnabled && !locked}

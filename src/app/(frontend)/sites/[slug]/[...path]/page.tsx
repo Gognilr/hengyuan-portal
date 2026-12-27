@@ -2,7 +2,13 @@ import '@/components/site/portal.css'
 import '@/components/site/roles/roles.css'
 import { IndustryPage } from '@/components/site/roles'
 import { IndustrySlot } from '@/components/site/IndustrySlot'
-import { readIndustryPage } from '@/lib/site/industry-read'
+import { CarbonApplication } from '@/components/site/carbon-d/Catalogue'
+import { Resources } from '@/components/site/carbon-d/Resources'
+import { SiteIndex } from '@/components/site/carbon-d/Navigation'
+import { catalogue } from '@/components/site/Catalogue'
+import { carbonDirectory } from '@/lib/site/carbon-read'
+import { usesComparison } from '@/lib/builder/legacy'
+import { readIndustryCatalogue, readIndustryPage } from '@/lib/site/industry-read'
 import { PortalPage } from '@/components/site/PortalPage'
 import { Footage } from '@/components/site/Footage'
 import { PageFootage } from '@/components/site/PageFootage'
@@ -162,12 +168,28 @@ export default async function CustomSiteSubpage({
     const contactHref = '/sites/' + slug + '/contact' + (lang === 'en' ? '?lang=en' : '')
     const contactLink = shell.groupLinks?.contact ?? shell.navigation?.flatMap(item => [item,...(item.children ?? [])])
       .find(item => !item.approvedExternal && !item.disabledReason && item.href === contactHref)
+    const carbon = !page.state && shell.identity?.key==='carbon' && shell.carbonLinks
+    let carbonBody:React.ReactNode
+    if (carbon && entry?.kind==='application' && carbon.products && entry.data.href===sourcePage+(lang==='en'?'?lang=en':'')) {
+      const [{categories,products},{records}] = await Promise.all([getSiteProducts(site.id,lang),carbonDirectory(site,lang)])
+      const directory = '/sites/'+slug+'/products'
+      const data = catalogue(site.id,categories,products,directory,{},await readIndustryCatalogue(site,lang,products),lang)
+      carbonBody = <CarbonApplication data={data} lang={lang} path={directory} links={carbon}
+        application={entry.data} siteSlug={slug} records={records.filter(r=>data.rows.some(row=>
+          Number(row.id)===r.id && row.updatedAt===r.revision))} compare={usesComparison(site)}
+        downloads={site.enabledModules.downloads===true}/>
+    } else if (carbon && carbon.quality && pageSlug==='quality' && page.pageRole==='standard' && !entry) {
+      const {records} = await carbonDirectory(site,lang)
+      carbonBody = <Resources lang={lang} links={carbon} records={records} files={[]} sp={{tab:'quality'}}/>
+    } else if (carbon && pageSlug==='sitemap' && page.pageRole==='standard') {
+      carbonBody = <SiteIndex site={shell} lang={lang}/>
+    }
     const journalBody = journal && <GroupJournal siteId={site.id} siteSlug={slug} pageId={props.publicPageId}
       lang={lang} page={page} entry={journal} query={sp} bindings={props.bindings} contact={contactLink}
       footage={await groupJournalFootage(site.id,props.publicPageId,lang)} IssueMedia={Footage} />
     return <div data-public-page={props.publicPageId} data-public-language={lang}
       data-public-version={props.publicVersion} style={{display:'contents'}}>
-      <PortalPage {...props} site={shell} page={page} services={serviceData} groupBody={journalBody}
+      <PortalPage {...props} site={shell} page={page} services={serviceData} groupBody={journalBody} carbonBody={carbonBody}
         contactPanels={contact && scope && <ProtectedPanels siteId={site.id} siteSlug={slug} lang={lang}
           brand={props.site.identity?.key} channels={scope.channels} privacyHref={serviceData?.links.privacy} />}
         formFor={key =>
@@ -175,7 +197,7 @@ export default async function CustomSiteSubpage({
           ? <EmbeddedCustomForm intake={intake} siteSlug={slug} theme={site.theme} lang={lang}
             presentation={presentation} eyebrow={words(embedded.eyebrow)} heading={words(embedded.heading)} />
           : null}>
-        {!journal && roleContent}
+        {!journal && !carbonBody && roleContent}
         {enterprise?.content}
         {!journal && <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />}
         {!servicePage && scope && <ContactDetails site={site} lang={lang} brand={props.site.identity?.key} query={sp} scope={scope} />}

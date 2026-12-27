@@ -20,6 +20,7 @@ import { errorDirectory } from './error-directory'
 import { legacyHeader } from './OperationFrame'
 import { listingHref } from './operation-paths'
 import { PortalFrame } from './PortalPage'
+import { CarbonMissing } from './carbon-d/Navigation'
 import { SiteNotFoundBody } from './SiteNotFoundBody'
 import { palette } from './surface'
 
@@ -93,6 +94,9 @@ export async function SiteNotFound({ slug,lang,directory,query,neutral }: {
       errorDirectory(site,lang,directory,query),
       brand === 'ruilai' && products ? catalogueNames(site,lang) : undefined,
     ])
+    if (brand==='carbon') return <PortalFrame lang={lang} site={shell}>
+      <CarbonMissing site={shell} lang={lang} back={back}/>
+    </PortalFrame>
     return <PortalFrame lang={lang} site={shell}>
       <SiteNotFoundBody lang={lang} brand={brand} name={shell.shortName || shell.name}
         home={shell.home} products={products} downloads={downloads} searchScope={shell.searchScope}

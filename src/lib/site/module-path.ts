@@ -35,6 +35,7 @@ export function publicModuleDetailHref(site: string, route: Extract<PublicModule
   lang: Locale, filters: Record<string, unknown> = {}) {
   const query = new URLSearchParams(listHref(site, route.module, lang, filters).split('?')[1])
   if (route.module==='products' && !filters.form) appendTechnicalSelection(query,filters)
+  if (route.module==='products' && !filters.form && validGradeCode(filters.sample)) query.set('sample',filters.sample)
   return '/sites/' + encodeURIComponent(site) + route.path + (query.size ? '?' + query : '')
 }
 

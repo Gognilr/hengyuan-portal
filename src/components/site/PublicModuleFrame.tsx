@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { SiteHeader } from '@/components/SiteHeader'
 import { SiteFooter } from '@/components/SiteFooter'
 import { isLegacySite } from '@/lib/builder/legacy'
-import type { Locale, PortalImage, PortalLink } from '@/lib/design/public-model'
+import type { Locale, PortalImage, PortalLink, PortalSite } from '@/lib/design/public-model'
 import { words } from '@/lib/design/text'
 import { getAllSites, getPostBySlug, getProductBySlug, getSiteBySlug, siteSwitches } from '@/lib/portal-data'
 import { publicModuleDetailHref, publicModulePath } from '@/lib/site/module-path'
@@ -20,13 +20,15 @@ import './portal.css'
 type Site = NonNullable<Awaited<ReturnType<typeof getSiteBySlug>>>
 type Heading = { title: string; summary?: string; eyebrow?: string; image?: PortalImage; crumbs?: readonly PortalLink[] }
 
-export async function PublicModuleFrame({ site, lang, path, publicHeading, legacyHero, children, detail }: {
+export async function PublicModuleFrame({ site, lang, path, publicHeading, legacyHero, children, detail, carbonContent, carbonAlternate }: {
   site: Site
   lang: Locale
   path: string
   publicHeading?: Heading
   legacyHero?: ReactNode
   children: ReactNode
+  carbonContent?: (shell:PortalSite)=>ReactNode
+  carbonAlternate?: (href:string)=>string
   // The route has already read this exact published detail under its existing
   // content policy. An English link must not be inferred from a matching slug.
   detail?: { id: number; revision: string; filters?: Record<string, unknown> }
@@ -85,8 +87,13 @@ export async function PublicModuleFrame({ site, lang, path, publicHeading, legac
     }
   }
 
+  if (shell.identity?.key==='carbon' && alternate && carbonAlternate) {
+    alternate = {...alternate,href:carbonAlternate(alternate.href)}
+  }
+  const carbon = site.identity?.key==='carbon' && shell.identity?.key==='carbon' && carbonContent
+    ? carbonContent({...shell,alternate}) : undefined
   return <PortalFrame lang={lang} site={{ ...shell, alternate }}>
-    {publicHeading && <>
+    {!carbon && publicHeading && <>
       <nav className="hyb-wrap hyp-crumbs" aria-label={en ? 'Breadcrumbs' : '面包屑'}>
         <a href={shell.home}>{en ? 'Home' : '首页'}</a>
         {publicHeading.crumbs?.filter(validLink).map((link, i) => <a key={i} href={link.href}>{link.label}</a>)}
@@ -102,6 +109,6 @@ export async function PublicModuleFrame({ site, lang, path, publicHeading, legac
     {missingTranslation && <p className="hyb-wrap hyp-notice" role="status">
       {en ? 'This page is not available in Chinese yet.' : '该页面的英文版尚未发布。'}
     </p>}
-    {children}
+    {carbon ?? children}
   </PortalFrame>
 }

@@ -10,6 +10,7 @@ import {
 import { modulePresentation } from '@/lib/design/module-presentation'
 import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { SubpageHero } from '@/components/SubpageHero'
+import { CarbonCredentials } from '@/components/site/carbon-d/Credentials'
 import { CertificatesClient } from '@/components/CertificatesClient'
 import { moduleEnabled } from '@/access/publicSite'
 
@@ -20,7 +21,7 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string }>
+  searchParams: Promise<{ lang?: string; category?:string; q?:string }>
 }): Promise<Metadata> {
   const { slug } = await params
   const sp = await searchParams
@@ -40,7 +41,7 @@ export default async function SiteCertificatesPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string }>
+  searchParams: Promise<{ lang?: string; category?:string; q?:string }>
 }) {
   const { slug } = await params
   const sp = await searchParams
@@ -54,6 +55,8 @@ export default async function SiteCertificatesPage({
 
   return (
     <PublicModuleFrame site={site} lang={lang} path="/certificates"
+      carbonContent={shell=><CarbonCredentials lang={lang} siteSlug={slug} certificates={certificates}
+        newsEnabled={moduleEnabled(site,'news')} links={shell.carbonLinks ?? {home:''}} sp={sp}/>}
       publicHeading={{ title: lang === 'en' ? 'Certificates and patents' : '资质证书与专利' }}
       legacyHero={
         <SubpageHero

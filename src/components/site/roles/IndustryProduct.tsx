@@ -60,7 +60,7 @@ function gradeQuery(lang: Locale, filters: IndustryProductProps['filters']) {
   const en = lang === 'en'
   const query = new URLSearchParams()
   if (en) query.set('lang', 'en')
-  for (const key of ['q', 'category', 'use', 'app', 'kind', 'order'] as const) {
+  for (const key of ['q', 'category', 'use', 'app', 'kind', 'order', 'tab', 'process', 'size'] as const) {
     const input = field(filters?.[key])
     if (input) query.set(key, input)
   }

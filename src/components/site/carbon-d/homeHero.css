@@ -1,0 +1,200 @@
+/* R14 CD01–04 / CD34 / CD44–47. The original .hero included its masthead.
+   The live masthead is in normal flow, outside the clipped opening. */
+.carbon-d .cd-home .covers { --mast:96px; isolation:isolate; overflow:hidden }
+.carbon-d .cd-home .hero {
+  display:none; margin-top:calc(-1 * var(--mast)); min-height:900px; isolation:isolate;
+  background:radial-gradient(ellipse 56% 71% at 76% 48%,#b3966e 0%,#796449 24%,#393129 45%,#1e1d1a 62%,#101212 95%);
+}
+.carbon-d .cd-home .hero[data-opening], .carbon-d .cd-home .hero:target { display:block }
+.carbon-d .cd-home .covers:has(:target) .hero:not(:target):not(:has(:target)) { display:none }
+.carbon-d .cd-home .hero:has(:target) { display:block }
+.carbon-d .cd-home .word { position:absolute; width:88%; left:6%; top:125px; z-index:-2; color:#f7f3e8 }
+.carbon-d .cd-home .hero .rock {
+  position:absolute; width:1275px; left:221px; top:180px; z-index:-1; filter:drop-shadow(-8px 0 17px #38210738);
+}
+.carbon-d .cd-home .rock .photo img { width:100%; height:auto; max-width:none }
+.carbon-d .cd-home .shadow {
+  z-index:0; background:linear-gradient(180deg,transparent 56%,#0c0e0e4b 69%,#0d0f0fed 86%,#0e1010 89%),
+    linear-gradient(90deg,#0f1010ea 9%,#12141474 31%,transparent 53%);
+  mask-image:linear-gradient(transparent 35%,black 52%);
+}
+.carbon-d .cd-home .hero .lead { position:relative; padding-top:381px; padding-bottom:182px; width:fit-content; max-width:100% }
+.carbon-d .cd-home .lead h1 {
+  font-size:95px; line-height:1.29; letter-spacing:-.055em; margin:13px 0 13px -.035em;
+}
+.carbon-d .cd-home .lead p { font-size:22px; line-height:1.97; letter-spacing:.15em; font-weight:380; color:var(--white) }
+.carbon-d .cd-home .lead .route { font-size:22px }
+.carbon-d .cd-home .lead .buttons { margin-top:34px; gap:37px; flex-wrap:wrap }
+.carbon-d .cd-home .lead .link { border:none; padding-bottom:0; gap:13px }
+.carbon-d .cd-home .originPin {
+  position:absolute; right:10%; top:56%; display:flex; align-items:center;
+  text-shadow:0 1px 5px #000,0 1px 18px #000; letter-spacing:.045em;
+}
+.carbon-d .cd-home .originPin b {
+  width:35px; height:35px; border-radius:50%; background:#0e0f0faa; box-shadow:0 0 0 8px #ffffff21;
+  border:1px solid #fffd; display:grid; place-items:center; color:#ffe2a1; font-size:14px;
+}
+.carbon-d .cd-home .originPin i { width:67px; height:1px; background:#fffd; margin-right:14px }
+.carbon-d .cd-home .originPin small { display:block; color:#fae6c6; margin-top:3px; font:400 13px ns }
+.carbon-d .cd-home .selector {
+  position:absolute; bottom:0; width:100%; display:grid; grid-template-columns:17% 28% 29% 26%; height:145px; align-items:center;
+}
+.carbon-d .cd-home .selector::before {
+  content:''; position:absolute; top:0; left:var(--pad); right:var(--pad); border-top:1px solid #fff5;
+}
+.carbon-d .cd-home .key span { font:520 22px song; letter-spacing:.05em }
+.carbon-d .cd-home .key em { display:block; color:var(--gold); font:italic 16px Georgia; margin-top:5px }
+.carbon-d .cd-home .selector article { min-height:62px; gap:24px; border-left:var(--rule); padding:0 32px }
+.carbon-d .cd-home .selector article:last-child { padding-right:0 }
+.carbon-d .cd-home .selector .photo { width:114px; height:85px; margin-block:-12px; flex-shrink:1; min-width:0 }
+.carbon-d .cd-home .selector .photo img { object-fit:contain }
+.carbon-d .cd-home .selector small { font-size:14px; display:block; letter-spacing:.07em; color:#c8c7c2 }
+.carbon-d .cd-home .selector strong { display:block; font:550 24px song; margin-top:3px }
+.carbon-d .cd-home .selector .ic { width:17px; margin-left:auto; color:var(--gold) }
+.carbon-d .cd-home .selector a[href]::after { content:''; position:absolute; inset:0 }
+.carbon-d .cd-home .selector article:has(:focus-visible) { outline:2px solid var(--gold); outline-offset:4px }
+.carbon-d .cd-home .altphoto { position:absolute; inset:var(--mast) 0 0; z-index:-2; isolation:isolate }
+.carbon-d .cd-home .altphoto > .photo { --cd-crop:55% 47%; filter:saturate(.82) }
+.carbon-d .cd-home .veils {
+  top:var(--mast); z-index:-1; background:linear-gradient(90deg,#090c10cc,transparent 76%),
+    linear-gradient(transparent 57%,#0f1113ed 94%);
+}
+.carbon-d .cd-home .altphoto.prime .word { top:26px }
+.carbon-d .cd-home .altphoto.prime .rock { top:76px }
+.carbon-d .cd-home .alternate .lead { padding-top:345px }
+.carbon-d .cd-home .alternate .lead h1 { font-size:82px }
+.carbon-d .cd-home .selector.sceneNav { grid-template-columns:repeat(3,minmax(0,1fr)); gap:36px }
+.carbon-d .cd-home .sceneNav > a {
+  display:flex; align-items:center; gap:18px; font:500 23px song; color:#fffd; position:relative; min-height:44px;
+}
+.carbon-d .cd-home .sceneNav i { font:italic 22px Georgia }
+.carbon-d .cd-home .sceneNav .cur { color:var(--gold) }
+.carbon-d .cd-home .sceneNav .cur::before {
+  content:''; position:absolute; top:calc(50% - 72.5px); left:0; right:0; height:3px; background:currentColor;
+}
+.carbon-d .cd-home .sceneNav .cur .ic { margin-left:auto }
+.carbon-d .cd-home .staticAlt { position:absolute; right:6%; bottom:182px; font-size:13px }
+.carbon-d .cd-home .plant { --cd-wipe:var(--cd-period) }
+.carbon-d .cd-home :is(.splitwipe,.during,.reduced) { display:none }
+.carbon-d .cd-home .splitwipe {
+  position:absolute; inset:0; background:radial-gradient(ellipse at 63% 48%,#b3966e 0%,#393129 45%,#101212 95%);
+  clip-path:polygon(0 0,59% 0,38% 100%,0% 100%); pointer-events:none;
+}
+.carbon-d .cd-home .splitwipe .photo { width:86%; margin-left:2% }
+/* CD45 is the midpoint of the manually requested switch. Without the
+   enhancement or either still, CD46 remains the normal plant view. */
+@keyframes cd-home-wipe {
+  from { clip-path:polygon(0 0,121% 0,100% 100%,0% 100%) }
+  50% { clip-path:polygon(0 0,59% 0,38% 100%,0% 100%) }
+  to { clip-path:polygon(0 0,0% 0,-21% 100%,0% 100%) }
+}
+@media (prefers-reduced-motion:no-preference) and (scripting:enabled) {
+  .carbon-d .cd-home .plant:target .altphoto:has(> .photo img) .splitwipe:has(img) {
+    display:block; animation:cd-home-wipe var(--cd-wipe) ease-in-out both;
+  }
+  .carbon-d .cd-home .plant:target:has(.splitwipe img) .during {
+    display:block; animation:cd-home-credit var(--cd-wipe) step-end both;
+  }
+}
+@keyframes cd-home-credit { from { visibility:visible } to { visibility:hidden } }
+@media (prefers-reduced-motion:reduce) {
+  .carbon-d .cd-home .plant .reduced { display:block }
+}
+@media (max-width:767px) {
+  .carbon-d .cd-home .plant[data-mobile="off"]:target .altphoto:has(> .photo img) .splitwipe:has(img),
+  .carbon-d .cd-home .plant[data-mobile="off"]:target:has(.splitwipe img) .during { display:none; animation:none }
+  .carbon-d .cd-home .plant[data-mobile="reduce"] { --cd-wipe:calc(var(--cd-period) * .4) }
+}
+.carbon-d .cd-home.eng .lead p { letter-spacing:.01em }
+.carbon-d .cd-home.eng :is(.key span,.selector strong,.sceneNav > a) { font-family:Georgia,serif; font-weight:400 }
+.carbon-d .cd-home.eng .selector strong { font-size:21px }
+.carbon-d .cd-home.eng .selector article { padding-inline:25px; gap:15px }
+.carbon-d .cd-home.eng .selector small { letter-spacing:.01em }
+.carbon-d .cd-home.eng .selector:not(.sceneNav) { grid-template-columns:15% 30% 28% 27% }
+.carbon-d .cd-home.eng .alternate .lead h1 { font-size:clamp(42px,5.2vw,76px) }
+@media (min-width:1081px) and (max-width:1320px) {
+  .carbon-d .cd-home .selector article, .carbon-d .cd-home.eng .selector article { gap:12px; padding-inline:18px }
+  .carbon-d .cd-home .selector .photo { width:9vw }
+  .carbon-d .cd-home.eng .selector strong { font-size:18px }
+}
+@media (min-width:701px) and (max-width:1080px) {
+  .carbon-d .cd-home .covers { --mast:88px }
+  .carbon-d .cd-home .hero { min-height:1024px }
+  .carbon-d .cd-home .hero .word { top:134px; width:92%; left:4% }
+  .carbon-d .cd-home .hero .rock { width:1110px; left:-214px; top:186px }
+  .carbon-d .cd-home .hero .lead { padding-top:559px; padding-bottom:181px }
+  .carbon-d .cd-home .hero .lead h1 { font-size:77px }
+  .carbon-d .cd-home .hero .shadow { background:linear-gradient(transparent 39%,#0e101166 54%,#101111d9 67%,#0e1010 79%) }
+  .carbon-d .cd-home .originPin { top:42%; right:6%; font-size:14px }
+  .carbon-d .cd-home .hero .selector, .carbon-d .cd-home.eng .selector:not(.sceneNav) {
+    height:185px; grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .carbon-d .cd-home .selector .key { display:none }
+  .carbon-d .cd-home .hero .selector article {
+    min-height:121px; flex-direction:column; padding:0 15px; gap:6px; text-align:center;
+  }
+  .carbon-d .cd-home .hero .selector article:nth-child(2) { border:none }
+  .carbon-d .cd-home .selector .photo { height:62px; margin:0 }
+  .carbon-d .cd-home .selector .ic { display:none }
+  .carbon-d .cd-home .selector strong { font-size:20px }
+  .carbon-d .cd-home .alternate .lead { padding-top:525px }
+  .carbon-d .cd-home .alternate .lead h1 { font-size:62px }
+  .carbon-d .cd-home .selector.sceneNav { gap:10px }
+  .carbon-d .cd-home .sceneNav > a { font-size:20px; gap:10px }
+  .carbon-d .cd-home .sceneNav .cur::before { top:calc(50% - 92.5px) }
+  .carbon-d .cd-home .staticAlt { bottom:214px }
+}
+@media (max-width:700px) {
+  .carbon-d .cd-home .covers { --mast:80px }
+  .carbon-d .cd-home .hero {
+    min-height:844px; background:radial-gradient(ellipse 105% 61% at 72% 39%,#a28560 12%,#44382b 44%,#121414 83%);
+  }
+  .carbon-d .cd-home .hero .word { width:90%; left:5%; top:107px }
+  .carbon-d .cd-home .hero .rock { width:700px; left:-217px; top:139px }
+  .carbon-d .cd-home .hero .shadow {
+    background:linear-gradient(180deg,transparent 29%,#0d0f0f73 45%,#0e1010e0 61%,#0e1010 72%); mask-image:none;
+  }
+  .carbon-d .cd-home .originPin { top:35%; right:6%; font-size:12px }
+  .carbon-d .cd-home .originPin span { background:#151411a1; padding:5px 8px }
+  .carbon-d .cd-home .originPin small { font-size:10px; margin-top:2px }
+  .carbon-d .cd-home .originPin i { width:37px; margin:0 }
+  .carbon-d .cd-home .originPin b { width:26px; height:26px; font-size:13px; box-shadow:0 0 0 5px #ffffff24 }
+  .carbon-d .cd-home .hero .lead { padding-top:411px; padding-bottom:202px }
+  .carbon-d .cd-home .lead .route { font-size:17px }
+  .carbon-d .cd-home .lead h1 { font-size:min(60px,15.4vw); margin:11px 0 }
+  .carbon-d .cd-home .lead p { font:375 17px/1.6 ns; letter-spacing:.105em }
+  .carbon-d .cd-home .lead .buttons { margin-top:27px; gap:28px }
+  .carbon-d .cd-home .lead .link { gap:10px }
+  .carbon-d .cd-home .selector, .carbon-d .cd-home.eng .selector:not(.sceneNav) {
+    height:163px; grid-template-columns:repeat(3,minmax(0,1fr)); padding:0 12px;
+  }
+  .carbon-d .cd-home .selector article {
+    display:flex; text-align:center; flex-direction:column; padding:0; min-height:105px; gap:8px;
+  }
+  .carbon-d .cd-home .selector article:nth-child(2) { border:0 }
+  .carbon-d .cd-home .selector .photo { width:84px; max-width:100%; height:58px; margin:0 }
+  .carbon-d .cd-home .selector small { font-size:12px; letter-spacing:.02em; color:#e1dcd6 }
+  .carbon-d .cd-home .selector strong { font-size:18px; margin-top:0 }
+  .carbon-d .cd-home .selector .ic { display:none }
+  .carbon-d .cd-home .altphoto > .photo { --cd-crop:29% center }
+  .carbon-d .cd-home .alternate .lead { padding-top:447px; padding-bottom:197px }
+  .carbon-d .cd-home .alternate .lead h1 { font-size:min(44px,11.3vw) }
+  .carbon-d .cd-home .veils { background:linear-gradient(transparent 16%,#0f101377 43%,#101112f2 72%) }
+  .carbon-d .cd-home .selector.sceneNav { gap:0; padding:0 var(--pad); height:150px }
+  .carbon-d .cd-home .sceneNav > a { font:460 14px ns; display:block }
+  .carbon-d .cd-home .sceneNav i { display:block; margin-bottom:10px; font-size:17px }
+  .carbon-d .cd-home .sceneNav .cur::before { top:calc(50% - 75px) }
+  .carbon-d .cd-home .staticAlt { bottom:178px; font-size:11px }
+  .carbon-d .cd-home.eng .hero .lead h1 { font-size:53px }
+  .carbon-d .cd-home.eng .alternate .lead h1 { font-size:36px }
+  .carbon-d .cd-home.eng .lead p { font-size:16px }
+  .carbon-d .cd-home.eng .selector article { padding:0; gap:9px }
+  .carbon-d .cd-home.eng .selector small { font-size:11px }
+  .carbon-d .cd-home.eng .selector strong { font-size:15px }
+}
+@media (max-width:369px) {
+  .carbon-d .cd-home .lead .buttons { gap:14px }
+  .carbon-d .cd-home.eng .lead .buttons { gap:10px }
+  .carbon-d .cd-home.eng .lead .btn { gap:12px; padding-inline:13px }
+  .carbon-d .cd-home .sceneNav > a { font-size:12px }
+}

@@ -1,6 +1,8 @@
 import '@/components/site/portal.css'
 import '@/components/site/roles/roles.css'
 import '@/components/site/technical.css'
+import { CarbonDetail } from '@/components/site/carbon-d/Detail'
+import { carbonDirectory } from '@/lib/site/carbon-read'
 import { IndustryProduct } from '@/components/site/roles'
 import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { OriginalCells } from '@/components/site/Comparison'
@@ -48,6 +50,7 @@ type DetailRequest = {
   params: Promise<{ slug: string; productSlug: string }>
   searchParams: Promise<{ lang?:string; category?:string; page?:string; use?:string; app?:string; q?:string
     grade?:string | string[]; form?:string | string[]; kind?:string; order?:string
+    tab?:string; process?:string; size?:string; sample?:string; zoom?:string
     sheet?:string | string[]; column?:string | string[]; diff?:string | string[] }>
 }
 
@@ -115,14 +118,18 @@ export default async function ProductDetailPage({
     <QuoteLedger prices={prices} siteId={site.id} lang={lang} standalone={false} primary={tokens.primary} canInquire={false}/> : null
   const technical = service || formKey ? undefined : selectTechnical(industry.technical, sp, table)
   const selected = technical ? technicalGrades(technical,industry.grades) : grades.map(g => g.gradeCode)
-  const filters = {q:sp.q,category:sp.category,page:sp.page,use:sp.use,app:sp.app,kind:sp.kind,order:sp.order}
+  const carbon = site.designVersion==='v1' && site.identity?.key==='carbon'
+  const sample = carbon && !formKey ? industry.technical?.samples.find(row=>row.id===sp.sample) : undefined
+  const filters = {q:sp.q,category:sp.category,page:sp.page,use:sp.use,app:sp.app,kind:sp.kind,order:sp.order,
+    ...(carbon && {tab:sp.tab,process:sp.process,size:sp.size})}
   const backHref = listHref(site.slug,'products',lang,{...filters,grade:selected}) + '#product-' + product.id +
-    (formKey ? '-' + formKey : '')
+    (formKey ? '-' + formKey : sample ? '-sample-' + sample.id : '')
   const path = '/products/' + product.slug
   const technicalFilters = technical?.sheet && technical.columns.length ? {
     sheet:technical.sheet.id, column:technical.columns.map(column => column.id), diff:technical.diff,
   } : undefined
-  const detail = { id: product.id, revision: product.updatedAt, filters: { ...filters, form:formKey, grade:selected, ...technicalFilters } }
+  const detail = { id: product.id, revision: product.updatedAt, filters: { ...filters, form:formKey, grade:selected, ...(sample && {sample:sample.id}),
+    ...(!carbon || sp.sheet!==undefined || sp.column!==undefined ? technicalFilters : {}) } }
   if (service) {
     const en = lang === 'en'
     const label = copy.title
@@ -175,6 +182,17 @@ export default async function ProductDetailPage({
         defaultProductInterest={[product.name,title].join(' · ')}
         sourcePage={'/sites/' + site.slug + productPath(product.slug)} />}
     </PublicModuleFrame>
+  }
+  if (carbon) {
+    const {records} = await carbonDirectory(site,lang)
+    return <PublicModuleFrame site={site} lang={lang} path={path} detail={detail}
+      carbonContent={shell=><CarbonDetail product={product} industry={industry} lang={lang} sp={sp}
+        cover={cover} technical={technical} backHref={backHref} links={shell.carbonLinks ?? {home:''}}
+        records={records} inquiryHref={shell.carbonLinks?.contact}>
+        {site.enabledModules.downloads && <OriginalDownload row={product}
+          endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}
+        {approvedPrices}
+      </CarbonDetail>}>{details}</PublicModuleFrame>
   }
   if (compare) {
     const material = <MaterialWorkbench backHref={backHref} industry={details} controlledGrades={selected}

@@ -1,5 +1,6 @@
 import '@/components/site/portal.css'
-import { PortalPage } from '@/components/site/PortalPage'
+import { SiteIndex } from '@/components/site/carbon-d/Navigation'
+import { PortalFrame, PortalPage } from '@/components/site/PortalPage'
 import { PageFootage } from '@/components/site/PageFootage'
 import { enterpriseContent } from '@/components/site/Enterprise'
 import { getPublicSitePage } from '@/lib/site/queries'
@@ -38,7 +39,7 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string; preview?: string }>
+  searchParams: Promise<{ lang?: string; preview?: string; tab?:string }>
 }): Promise<Metadata> {
   const { slug } = await params
   const sp = await searchParams
@@ -56,7 +57,7 @@ export default async function SiteHomePage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string; preview?: string }>
+  searchParams: Promise<{ lang?: string; preview?: string; tab?:string }>
 }) {
   const { slug } = await params
   const sp = await searchParams
@@ -80,6 +81,13 @@ export default async function SiteHomePage({
     if (preview) notFound()
     const props = await getPublicSitePage(slug, 'home', lang)
     if (!props) notFound()
+    if (props.site.identity?.key==='carbon' && !props.page.state && sp.tab==='sitemap') {
+      const alternate = props.site.alternate
+      return <PortalFrame site={{...props.site,alternate:alternate && {...alternate,
+        href:alternate.href+(alternate.href.includes('?')?'&':'?')+'tab=sitemap'}}} lang={lang}>
+        <SiteIndex site={props.site} lang={lang}/>
+      </PortalFrame>
+    }
     const enterprise = props.page.group ? undefined :
       await enterpriseContent({siteId:site.id,pageId:props.publicPageId,locale:lang})
     return <div data-public-page={props.publicPageId} data-public-language={lang}

@@ -9,6 +9,7 @@ import { THEMES, type ThemeKey } from '../../lib/themes'
 import { moduleEnabled } from '../../access/publicSite'
 import { isLegacySite } from '../../lib/builder/legacy'
 import { BuilderWorkspace } from './builder/BuilderWorkspace'
+import { AccountStudio } from './builder/StudioHeader'
 import type { LandingAction } from './builder/workbench-actions'
 import { getBuilderAccess } from './builderAccess'
 import { currentAccount, type Actor } from '../../access/current'
@@ -212,7 +213,12 @@ export async function PlatformDashboard(props: DashboardProps) {
           '千屿工作室尚未启用，请联系平台管理员。'}
         新建网站和新版网站的页面、外观维护需使用工作室。旧版网站及已授权的原后台业务可继续维护。
       </p>}
-      <div id="account-access"><AccountAccess /></div>
+      {workspace && selected === undefined && props.searchParams?.native === '1'
+        ? <AccountStudio account={user.displayName || user.email}
+          roleLabel={[...new Set(grants.map(g => dutyLabels[g.duty]))].join('、') || '未分配职责'}>
+          <AccountAccess />
+        </AccountStudio>
+        : <div id="account-access"><AccountAccess /></div>}
 
       {sites.length > 0 && <div className="hy-kpi-grid">
         <div className="hy-kpi-card">

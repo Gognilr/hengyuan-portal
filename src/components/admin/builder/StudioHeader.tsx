@@ -1,0 +1,130 @@
+'use client'
+
+import React, { createContext, useContext, useId, useLayoutEffect, useState } from 'react'
+import { ChevronDown, Menu } from 'lucide-react'
+import c from './site-center.module.css'
+import s from './studio-header.module.css'
+
+type Go = () => void
+type Leave = false | ((go: Go) => void)
+type Header = {
+  account: string
+  roleLabel?: string
+  area: 'overview' | 'design' | 'content' | 'platform'
+  overview: Go
+  design?: Go
+  content?: Go
+  releases?: Go
+  settings?: Go
+  platform?: Go
+  profile?: Go
+}
+
+const Navigation = createContext<Header | null>(null)
+const Guards = createContext<React.Dispatch<React.SetStateAction<Record<string, Leave>>> | null>(null)
+
+// Only the mounted editor knows whether it can safely leave. Never bypass
+// a pending upload, save or confirmation from a global navigation control.
+export function useStudioLeave(leave: Leave) {
+  const register = useContext(Guards)
+  const id = useId()
+  useLayoutEffect(() => {
+    if (!register) return
+    register(current => ({ ...current, [id]: leave }))
+    return () => register(current => {
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+  }, [id, leave, register])
+}
+
+export function StudioFrame({ navigation, children, inDialog, people }: {
+  navigation: Header
+  children: React.ReactNode
+  inDialog?: boolean
+  people?: boolean
+}) {
+  const [guards, register] = useState<Record<string, Leave>>({})
+  const active = Object.values(guards)
+  // A09 owns a native modal. Its header must be in that same top layer.
+  return <Navigation.Provider value={navigation}>
+    {inDialog ? children : <Guards.Provider value={register}>
+      <div className={people ? s.people : s.frame} id={people ? 'account-access' : undefined}>
+        <StudioHeader leave={active.length === 1 && active[0]} />
+        {children}
+      </div>
+    </Guards.Provider>}
+  </Navigation.Provider>
+}
+
+export function AccountStudio({ account, roleLabel, children }: Pick<Header, 'account' | 'roleLabel'> & {
+  children: React.ReactNode
+}) {
+  return <StudioFrame people navigation={{
+    account, roleLabel, area: 'platform', overview: () => window.location.assign('/admin?overview=1'),
+  }}>{children}</StudioFrame>
+}
+
+function closeMenu(menu: HTMLDetailsElement) {
+  menu.open = false
+  menu.querySelector('summary')?.focus({ preventScroll: true })
+}
+
+export function StudioHeader({ leave }: { leave: Leave }) {
+  const navigation = useContext(Navigation)
+  if (!navigation) return null
+  const { account, roleLabel, area, overview, design, content, releases, settings, platform, profile } = navigation
+  const identity = [account, roleLabel].filter(Boolean).join('，')
+  const user = <>
+    <b className={c.avatar}>{Array.from(account.trim())[0]}</b>
+    <span><strong>{account}</strong>{roleLabel && <small>{roleLabel}</small>}</span>
+  </>
+  function item(label: string, go?: Go, current = false) {
+    if (!go) return current && <strong aria-current="location">{label}</strong>
+    return <button type="button" disabled={!leave} aria-current={current ? 'location' : undefined}
+      onClick={event => {
+        const menu = event.currentTarget.closest('details')
+        if (menu) closeMenu(menu)
+        if (leave) leave(go)
+      }}>{label}</button>
+  }
+  const links = <>
+    {item('网站总览', overview, area === 'overview')}
+    {item('页面设计', design, area === 'design')}
+    {item('业务与内容', content, area === 'content')}
+    {item('审核发布', releases)}
+    {item('网站设置', settings)}
+    {item('平台管理', platform, area === 'platform')}
+  </>
+  return <div className={c.center + ' ' + s.bar}>
+    <div className={c.screen + ' ' + s.surface}>
+      <header className={c.header}>
+        <button type="button" className={c.brand} disabled={!leave} aria-label="千屿工作室，返回工作台"
+          onClick={() => { if (leave) leave(overview) }}>
+          <img src="/qianyu/B-lockup-light.svg" alt="千屿" /><strong>工作室</strong>
+        </button>
+        <nav className={c.nav} aria-label="工作室导航">{links}</nav>
+        <div className={c.profile}>
+          {profile ? <button type="button" className={c.user} disabled={!leave} aria-label={identity + '，账号与授权'}
+            onClick={() => { if (leave) leave(profile) }}>
+            {user}<ChevronDown size={14} aria-hidden />
+          </button> : <div className={c.user} title={identity}>{user}</div>}
+          <details className={c.mobileMenu}
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+            }}
+            onKeyDown={event => {
+              if (event.key !== 'Escape' || !event.currentTarget.open) return
+              event.preventDefault()
+              event.stopPropagation()
+              closeMenu(event.currentTarget)
+            }}>
+            <summary aria-label="工作室导航"><Menu size={20} aria-hidden /></summary>
+            <nav aria-label="工作室导航">{links}</nav>
+          </details>
+        </div>
+      </header>
+    </div>
+  </div>
+}

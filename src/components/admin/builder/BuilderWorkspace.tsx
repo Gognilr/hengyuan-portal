@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react'
 import { BlockPreview, SitePlanPreview } from '../../site/preview'
 import '../../site/portal.css'
 import { BuilderDashboard, initialWorkbench } from './BuilderDashboard'
+import { StudioFrame } from './StudioHeader'
 import { ProjectDesk } from './ProjectDesk'
 import { projectRead, validProject } from './project-view'
 import type { ProjectView } from '../../../lib/builder/project-contract'
@@ -173,6 +174,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
   const activeScope = useRef<string | undefined>(undefined)
   const journal = useRef<PublicationJournal | undefined>(undefined)
   const returnTo = useRef<WorkbenchQuery | undefined>(undefined)
+  const returnPoint = useRef<Awaited<ReturnType<typeof bootstrap>>['returnPoint'] | undefined>(undefined)
   const discovery = useRef<{site:WorkbenchSite;point:DiscoveryPoint} | undefined>(undefined)
   const selectedSite = useRef<string | undefined>(undefined)
   const entry = useRef(landing)
@@ -192,6 +194,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     cursor.current?.close()
     cursor.current = undefined
     returnTo.current = undefined
+    returnPoint.current = undefined
     discovery.current = undefined
     selectedSite.current = undefined
     entry.current = undefined
@@ -228,6 +231,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         return
       }
       journal.current = start.publications
+      returnPoint.current = start.returnPoint
       setAssistActive(start.assistAvailable)
       const scopeKey = requestKey()
       activeScope.current = scopeKey
@@ -703,18 +707,52 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
           <button type="button" className={s.primary} onClick={() => void home('wizard')}>创建我的网站</button></div>
       </Dialog></div>
     }
-    if (screen.kind === 'wizard') return <CreateSiteWizard {...access}
-      initialAssistant={screen.fromConfig && assistEnabled ? 'create' : undefined}
-      onExit={screen.fromConfig && configAccess ? () => setScreen({ kind: 'assistConfig', access }) : dashboard}
-      enterpriseId={screen.enterpriseId} copySiteId={screen.copySiteId} resumeRequest={resumeCreation({ actorId, role })}
-      assistEnabled={assistEnabled && !!create && role === 'super_admin'}
-      onCreated={assist.created} renderPlan={assist.renderPlan} />
+    const { account, roleLabel, scopeKey } = access.session
+    const overview = () => { if (activeScope.current === scopeKey) void home() }
+    const profile = async () => {
+      if (activeScope.current !== scopeKey) return
+      const signal = load()
+      const active = () => !signal.aborted && activeScope.current === scopeKey
+      await finishPosition()
+      const query = returnTo.current
+      if (active() && query) await returnPoint.current?.save({ siteId: selectedSite.current, query }, active)
+      if (active()) window.location.assign('/admin?native=1#account-access')
+    }
+    if (screen.kind === 'wizard') return <StudioFrame navigation={{
+      account, roleLabel, overview, profile, area: 'overview',
+      platform: access.session.platform?.lifecycle ? () => void home('lifecycle') : undefined,
+    }}>
+      <CreateSiteWizard {...access}
+        initialAssistant={screen.fromConfig && assistEnabled ? 'create' : undefined}
+        onExit={screen.fromConfig && configAccess ? () => setScreen({ kind: 'assistConfig', access }) : dashboard}
+        enterpriseId={screen.enterpriseId} copySiteId={screen.copySiteId} resumeRequest={resumeCreation({ actorId, role })}
+        assistEnabled={assistEnabled && !!create && role === 'super_admin'}
+        onCreated={assist.created} renderPlan={assist.renderPlan} />
+    </StudioFrame>
     if (screen.kind !== 'site') return null
     const { book, current, location: { route, locale }, snapshot, versions } = screen
     const { site, pages } = book
     const enter = (next: Route, pageId = current?.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
     const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
     const back = () => current?.permissions?.readable ? edit() : dashboard()
+    const framed = (children: React.ReactNode) => {
+      if (route.kind !== 'navigation' && route.kind !== 'edit' && route.kind !== 'images' && route.kind !== 'settings') return children
+      const grant = site.permissions
+      const lang = site.readLocale ?? locale
+      const design = route.kind !== 'navigation' && grant.configure
+        ? () => enter({ kind: 'navigation' }, current?.id, locale)
+        : route.kind !== 'edit' && pages.some(page => page.permissions?.readLocales.includes(lang))
+          ? () => launch(site.id, { kind: 'edit' }, undefined, lang) : undefined
+      const content = route.kind !== 'images' && (grant.upload || grant.edit)
+        ? () => launch(site.id, { kind: 'images' }, undefined, lang)
+        : site.news && site.modules.includes('news') ? () => launch(site.id, { kind: 'news' }, undefined, lang) : undefined
+      return <StudioFrame inDialog={route.kind === 'navigation'} navigation={{
+        account, roleLabel, overview, profile, design, content,
+        area: route.kind === 'images' ? 'content' : route.kind === 'settings' ? 'platform' : 'design',
+        releases: canOpenReleases(site) ? () => launch(site.id, { kind: 'releases' }, undefined, lang) : undefined,
+        settings: grant.configure && route.kind !== 'settings' ? () => enter({ kind: 'settings' }) : undefined,
+      }}>{children}</StudioFrame>
+    }
     const linked = (kind:'project'|'proof'|'redesign'|'settings'|'releases'|'edit'|'domains'|'offboard') => () => {
       if (from?.route.kind === kind) return dashboard()
       void open(access, {siteId:site.id,route:{kind},locale:site.readLocale ?? 'zh',from:screen.location})
@@ -768,10 +806,10 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         onBack={route.fromBrand ? () => enter({ kind:'appearance',focusPath:'/site/brandIdentity' }) : dashboard}
         backLabel={route.fromBrand ? '品牌与页眉页脚' : backLabel} onReload={() => enter(route)} />
     }
-    if (route.kind === 'images') return <ImageLibrary {...access} site={site} locale={locale}
+    if (route.kind === 'images') return framed(<ImageLibrary {...access} site={site} locale={locale}
       position="manage" pageTitle="素材与使用位置" figure={false} close={dashboard} backLabel={backLabel} apply={() => {}}
       onLocale={lang => launch(site.id,{kind:'images'},undefined,lang)}
-      locate={(id,lang,key,slot) => edit(id,lang,'/blocks/' + key + '/' + slot)} />
+      locate={(id,lang,key,slot) => edit(id,lang,'/blocks/' + key + '/' + slot)} />)
     const history = (filter: HistoryTarget) => enter({ kind: 'history', filter })
     const navigation = (id = current?.id) => enter({ kind: 'navigation', focusPath: '/site/navigation' }, id)
     const publishNavigation = canCheckRelease(site,'navigation') && book.navigation
@@ -993,7 +1031,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     if (route.kind === 'continuity' && screen.continuity) return <ContinuityDesk {...access} site={site}
       view={screen.continuity} section={route.section} receipt={route.receipt} onBack={dashboard} backLabel={backLabel}
       reload={(section,receipt) => void open(access, { ...screen.location, route:{kind:'continuity', section, receipt} })} />
-    if (route.kind === 'settings' && screen.settings) return <SiteManagement {...access} site={site} initial={screen.settings}
+    if (route.kind === 'settings' && screen.settings) return framed(<SiteManagement {...access} site={site} initial={screen.settings}
       onTransfer={kind => void open(access,{siteId:site.id,route:{kind},locale:'zh',from:screen.location})}
       onMonitor={section => void open(access,{siteId:site.id,route:{kind:'monitor',section},
         locale:site.readLocale ?? 'zh',from:screen.location})}
@@ -1007,8 +1045,8 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       onReleaseFooter={canCheckRelease(site,'footer') ? () => enter({kind:'publish',scope:'footer'}) : undefined}
       onRestoreFooter={canReadHistory(site,'footer') ? () => history({scope:'footer',objectId:site.id}) : undefined}
       startFiling={route.focusPath === '/site/filing'} onBack={dashboard} onReload={() => enter(route)}
-      onTranslate={() => enter({ kind: 'translation' }, current?.id, 'en')} />
-    if (route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'translation') return <SiteSettings {...access} {...book} mode={route.kind} focusPath={route.focusPath}
+      onTranslate={() => enter({ kind: 'translation' }, current?.id, 'en')} />)
+    if (route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'translation') return framed(<SiteSettings {...access} {...book} mode={route.kind} focusPath={route.focusPath}
       initialLocale={locale} languages={screen.languages} returnLabel={originLabel}
       currentPageId={current?.id} onPage={edit} onDashboard={dashboard}
       onReload={id => enter({ kind:'navigation' }, id ?? current?.id)}
@@ -1022,13 +1060,13 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       onImages={site.permissions.upload || site.permissions.edit ? () => enter({ kind: 'images' }) : undefined}
       onBack={back} onPublishAppearance={canCheckRelease(site,'appearance')
         ? () => enter({ kind: 'publish', scope: 'appearance' }) : undefined}
-      onRestoreAppearance={canReadHistory(site,'appearance') ? () => history({ scope: 'appearance', objectId: site.id }) : undefined} />
-    if (route.kind === 'edit' && snapshot) return <PageStudio {...access} page={snapshot} site={site} pages={pages}
+      onRestoreAppearance={canReadHistory(site,'appearance') ? () => history({ scope: 'appearance', objectId: site.id }) : undefined} />)
+    if (route.kind === 'edit' && snapshot) return framed(<PageStudio {...access} page={snapshot} site={site} pages={pages}
       startNewPage={route.newPage} returnLabel={originLabel}
       rememberPosition={screen.writer?.remember} resumeNotice={screen.resumeNotice} expected={route.expected}
       readLatest={readSnapshot(access.request)} onNavigate={navigate} focusPath={route.focusPath} imagePickerEnabled
       appearanceEnabled={!!book.appearance} navigationEnabled={site.permissions.configure} assistEnabled={assistSwitch}
-      appearance={book.appearance} />
+      appearance={book.appearance} />)
     return null
   }
   return <div ref={root} className={s.host} tabIndex={-1} aria-label="网站工作室" role="region">{content()}</div>

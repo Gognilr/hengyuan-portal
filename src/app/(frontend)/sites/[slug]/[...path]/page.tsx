@@ -4,6 +4,7 @@ import { IndustryPage } from '@/components/site/roles'
 import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { readIndustryPage } from '@/lib/site/industry-read'
 import { PortalPage } from '@/components/site/PortalPage'
+import { Footage } from '@/components/site/Footage'
 import { PageFootage } from '@/components/site/PageFootage'
 import { GroupJournal, JournalArchivePreview } from '@/components/site/group-d/Journal'
 import { groupJournalFootage } from '@/lib/site/group-journal-read'
@@ -163,7 +164,7 @@ export default async function CustomSiteSubpage({
       .find(item => !item.approvedExternal && !item.disabledReason && item.href === contactHref)
     const journalBody = journal && <GroupJournal siteId={site.id} siteSlug={slug} pageId={props.publicPageId}
       lang={lang} page={page} entry={journal} query={sp} bindings={props.bindings} contact={contactLink}
-      footage={await groupJournalFootage(site.id,props.publicPageId,lang)} />
+      footage={await groupJournalFootage(site.id,props.publicPageId,lang)} IssueMedia={Footage} />
     return <div data-public-page={props.publicPageId} data-public-language={lang}
       data-public-version={props.publicVersion} style={{display:'contents'}}>
       <PortalPage {...props} site={shell} page={page} services={serviceData} groupBody={journalBody}

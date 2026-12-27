@@ -6,7 +6,6 @@ import { groupAsset } from '../../../lib/design/group-layout'
 import type { BlockBinding, Locale, PortalLink, PortalPageProps } from '../../../lib/design/public-model'
 import { records, words } from '../../../lib/design/text'
 import type { IndustryEntry } from '../roles/models'
-import { Footage } from '../Footage'
 import { PublicFigure } from '../builder-primitives'
 import { isPublicPath } from '../links'
 import { Eyebrow, Heading, Icon, Photo, homeParts } from './HomeParts'
@@ -18,6 +17,8 @@ type Fields = Pick<PortalPageProps,'lang'|'page'|'bindings'>
 type Props = Fields & {
   siteId:number; siteSlug:string; pageId:number; entry:Extract<IndustryEntry,{kind:'journal'}>
   query:JournalQuery; footage:PublicFootage[]; contact?:PortalLink
+  // The public route owns the styled player. Studio and signed previews share only the journal views.
+  IssueMedia:React.ComponentType<{entries:readonly PublicFootage[];locale:Locale}>
 }
 type Part = {title:string;body:string;image?:BlockBinding['image']}
 type Film = {
@@ -224,7 +225,7 @@ export function JournalArchivePreview({page,lang,bindings,archive=false}:Fields 
   </div>
 }
 
-export function GroupJournal(props:Props) {
+export function GroupJournal({IssueMedia,...props}:Props) {
   const {lang,siteId,siteSlug,pageId,entry,query,contact,footage} = props
   const en = lang === 'en'
   const root = '/sites/'+siteSlug+'/journal'
@@ -243,6 +244,6 @@ export function GroupJournal(props:Props) {
       {issue ? <IssueDetail {...ctx} issue={issue}/> : index ? <IssueIndex {...ctx}/> :
         <Archives {...props} root={root} films={films}/>}
     </div>
-    {issue && !!footage.length && <Footage entries={footage} locale={lang}/>}
+    {issue && !!footage.length && <IssueMedia entries={footage} locale={lang}/>}
   </div>
 }

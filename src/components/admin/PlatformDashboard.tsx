@@ -25,7 +25,6 @@ interface DashboardProps {
 
 const CATEGORY_LABELS: Record<string, { label: string; color: string; bg: string }> = {
   inquiry: { label: '商务询价', color: '#0052D9', bg: 'rgba(0, 82, 217, 0.1)' },
-  complaint: { label: '合规投诉', color: '#B45309', bg: 'rgba(217, 119, 6, 0.12)' },
   career: { label: '招聘投递', color: '#0B2D5B', bg: 'rgba(11, 45, 91, 0.1)' },
 }
 
@@ -87,7 +86,9 @@ export async function PlatformDashboard(props: DashboardProps) {
     const siteId = props.searchParams?.studioSite
     const action = props.searchParams?.studioAction
     const landing = typeof siteId === 'string' && siteIds(user).some(id => String(id) === siteId) &&
-      (action === 'edit' || action === 'newPage' || action === 'appearance' || action === 'settings' || action === 'news')
+      (action === 'edit' || action === 'newPage' || action === 'appearance' || action === 'settings' || action === 'news' ||
+        ((action === 'complaint' || action === 'report') &&
+          (hasAction(user,'receive',siteId,action) || can(user,'manageChannel',siteId,action))))
       ? { siteId, action } as const : undefined
     return <div className="qy-workspace" id="website-studio">
       <BuilderWorkspace actorId={builderAccess.actorId} role={builderAccess.role}
@@ -397,10 +398,10 @@ export async function PlatformDashboard(props: DashboardProps) {
                       <a className="hy-site-btn" href={content('jobs')}>岗位与招聘信息</a>}
                     {receives('supplier') && <a className="hy-site-btn" href={`/admin/collections/suppliers?where[site][equals]=${site.id}`}>历史供方申请</a>}
                     {receives('form') && <a className="hy-site-btn" href={`/admin/collections/form-submissions?where[site][equals]=${site.id}`}>表单来件</a>}
-                    {receives('report') && <>
-                      <a className="hy-site-btn" href={`/admin/collections/inquiries?where[site][equals]=${site.id}&where[isAnonymous][equals]=true`}>匿名举报</a>
-                      <a className="hy-site-btn" href={`/admin/collections/inquiries?where[site][equals]=${site.id}&where[sourcePage][like]=%2Fsuppliers&where[isAnonymous][equals]=false`}>实名举报</a>
-                    </>}
+                    {workspace && (['complaint','report'] as const).map(queue =>
+                      (receives(queue) || can(user,'manageChannel',site.id,queue)) &&
+                      <a key={queue} className="hy-site-btn" href={`/admin?studioSite=${site.id}&studioAction=${queue}`}>
+                        {queue === 'complaint' ? '投诉建议' : '违规举报'}</a>)}
                   </div>
                 </div>
               </div>

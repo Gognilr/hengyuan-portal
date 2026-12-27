@@ -40,8 +40,9 @@ export function PortalFrame({ lang, site, children, imageLead = false }: {
 
 /** Import portal.css once at the host route. Call only for explicit v1. No fetching or client-side CMS queries.
  * The host handles redirects/404 status, unsupported versions and the legacy branch. */
-export function PortalPage({ lang, site, page, bindings = {}, formFor, children, policy }: PortalPageProps & {
+export function PortalPage({ lang, site, page, bindings = {}, formFor, children, policy, contactPanels }: PortalPageProps & {
   children?: ReactNode
+  contactPanels?: ReactNode
   policy?: ReactNode
   formFor?: (blockKey: string) => ReactNode
 }) {
@@ -130,6 +131,7 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
     {!!contact?.length && <OfficialAccounts lang={lang} placement="contact" accounts={contact} />}
   </>
   return <PortalFrame lang={lang} site={site} imageLead={imageLead}>
+    {page.pageRole === 'contact' && contactPanels}
     {crumbs && crumbs.length > 0 && <nav className="hyb-wrap hyp-crumbs" aria-label={en ? 'Breadcrumbs' : '面包屑'}>
       {crumbs.map((item, i) => <a key={i} href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a>)}
     </nav>}

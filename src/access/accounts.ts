@@ -11,6 +11,7 @@ import { accountPolicy, active, can, covers, fullGrant, hasPlatform, isPolicy, p
 import type { AccountCommand, AccountRow, AccountView } from './account-contract'
 import { verification } from './security'
 import { liveCase, moveCase } from '../lib/intake/desk-history'
+import { handoverProtected } from '../lib/intake/protected-handover'
 
 export class AccessProblem extends Error {
   constructor(message: string, readonly status = 403) { super(message) }
@@ -167,6 +168,10 @@ async function reassign(req: PayloadRequest, owner: Actor, after: Actor, grant: 
   const db = await database(req)
   const to = successor?.id ?? 0
   const event = { action:'handover', actor:Number(req.user?.id), from:owner.id, to, at:new Date().toISOString() } as const
+  if (grant.duty === 'reporter' || grant.duty === 'compliance') {
+    if (!await handoverProtected(req,event.actor,owner,after,grant,successor)) return deny()
+    return
+  }
   if (grant.resource === 'form' && grant.objectId) {
     const handles = (person: Actor) => can(person, 'receive', grant.site, 'form', grant.objectId) &&
       can(person, 'process', grant.site, 'form', grant.objectId)
@@ -196,11 +201,12 @@ async function reassign(req: PayloadRequest, owner: Actor, after: Actor, grant: 
     }
     return
   }
-  if (!['business','hr','reporter','compliance'].includes(grant.duty)) return
+  if (grant.duty !== 'business' && grant.duty !== 'hr') return
   const rows = await db.all<{id: number; category: string; is_anonymous: number; source_page: string; caseId:number|null}>(sql`
     SELECT i.id,i.category,i.is_anonymous,i.source_page,c.id AS caseId FROM inquiries i
     LEFT JOIN intake_cases c ON c.kind=i.category AND c.record_id=i.id
-    WHERE i.site_id=${grant.site} AND i.status='processing' AND COALESCE(i.assigned_to,i.claimed_by)=${owner.id}
+    WHERE i.site_id=${grant.site} AND i.category IN ('inquiry','career') AND i.status='processing'
+      AND COALESCE(i.assigned_to,i.claimed_by)=${owner.id}
     AND (c.id IS NULL OR (c.site_id=i.site_id AND ${liveCase}))`)
   for (const row of rows) {
     const queue = inquiryQueue({ category: row.category, isAnonymous: !!row.is_anonymous, sourcePage: row.source_page })
@@ -305,6 +311,14 @@ export async function changeAccount(req: PayloadRequest, input: unknown) {
       case 'freeze': case 'unfreeze':
         next.frozen = action === 'freeze'
         if (prior.frozen === next.frozen) return stale()
+        if (next.frozen) {
+          const frozen = { ...target,accessPolicy:{...next,version:prior.version+1} }
+          for (const grant of prior.grants) {
+            if (grant.duty === 'reporter' || grant.duty === 'compliance') {
+              await reassign(tx,target,frozen,grant)
+            }
+          }
+        }
         break
       default: return invalid()
     }

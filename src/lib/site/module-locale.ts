@@ -34,8 +34,8 @@ export function completeModuleLocale(kind: ModuleRecords, doc: unknown) {
   })
 }
 
-/** The registration form stays under suppliers. Its separate report form
- * uses the existing inquiries endpoint and may not advertise a closed channel. */
+/** Historical module availability only. Complaint and report intake each
+ * require their own publicProtected projection, independent of suppliers. */
 export function supplierComplaintVisible(site: { designVersion?: string | null; enabledModules?: Partial<Record<Module, unknown>> | null }) {
   return moduleEnabled(site, 'suppliers') && moduleEnabled(site, 'inquiries')
 }

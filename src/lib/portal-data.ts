@@ -15,6 +15,7 @@ import { privateMediaDir } from '../access/mediaStorage'
 import { legacySwitch } from './site/operation-lists'
 import { englishDirectory, publicDirectory } from './site/directory-language'
 import { completeModuleLocale } from './site/module-locale'
+import { serviceMenuCopy } from './site/legacy-intake-copy'
 import { jobWindow } from './site/job-window'
 import { expandModules } from './site/context'
 import { publicDocuments } from './trust/document-read'
@@ -176,7 +177,8 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
       if (site.designVersion === 'v1' && ['module','anchor','external','site'].includes(n.targetKind)) return true
       return available(n.href)
     })
-      .map(n => ({...n, ...(Array.isArray(n.children) ? { children: links(n.children) } : {})}))
+      .map(n => ({...n, ...(isLegacySite(site) && !preview && serviceMenuCopy(n.href,n,locale)),
+        ...(Array.isArray(n.children) ? { children: links(n.children) } : {})}))
   }
   let logo: unknown = null
   if (site.designVersion !== 'v1' && site.logo != null) {

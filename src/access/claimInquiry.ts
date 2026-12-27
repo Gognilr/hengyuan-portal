@@ -71,7 +71,8 @@ export async function claimInTransaction(tx: PayloadRequest, id: number) {
       WHERE i.id = ${id} AND (c.id IS NULL OR (i.category IN ('inquiry','career')
         AND c.site_id=i.site_id AND ${liveCase}))`)
     const queue = row && inquiryQueue(row)
-    if (!row || !queue || !can(actor, 'receive', row.site, queue, id)) return denied(404, 'NOT_FOUND')
+    if (!row || !queue || queue === 'complaint' || queue === 'report' ||
+        !can(actor, 'receive', row.site, queue, id)) return denied(404, 'NOT_FOUND')
     if (!can(actor, 'claim', row.site, queue, id)) return denied(403, 'DENIED')
     if (row.status === 'processing' && (row.assignedTo ?? row.claimedBy) === actor.id) {
       return receipt(row, true)

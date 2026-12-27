@@ -1285,7 +1285,7 @@ export interface Job {
   createdAt: string;
 }
 /**
- * 本站历史线索与投诉。渠道来件请在工作台的“商务咨询”或“应聘收件”中办理。
+ * 本站历史线索。渠道来件请在工作台的“商务咨询”或“应聘收件”中办理。
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "inquiries".

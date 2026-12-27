@@ -3,7 +3,7 @@
 import React, { useRef, useState } from 'react'
 import { Plus, Search, Trash2 } from 'lucide-react'
 import { deskTitles } from '../../../lib/builder/workbench-contract'
-import type { ContactEntry, IntakePosition, IntakeRoute, IntakeSettings } from '../../../lib/intake/contract'
+import { protectedContact, type ContactEntry, type IntakePosition, type IntakeRoute, type IntakeSettings } from '../../../lib/intake/contract'
 import { serviceKeys, serviceLabel } from '../../../lib/site/service-channels'
 import { language, type Locale } from './contracts'
 import { ContactFields, RouteFields } from './IntakeFields'
@@ -64,7 +64,7 @@ export function IntakeTable({ settings, view, locked, change }: Props) {
   const [selected, select] = useState<string>()
   const detail = useRef<HTMLHeadingElement>(null)
   const contacts = view === 'contacts'
-  const available = serviceKeys.filter(key => !settings.contacts.some(c => c.key === key))
+  const available = serviceKeys.filter(key => !protectedContact(key) && !settings.contacts.some(c => c.key === key))
   const nextService = available.find(k => k === service)
   const enabled = locale === 'zh' || settings.bilingual
   const languages: Locale[] = settings.bilingual || settings[view].some(row => row.locale === 'en') ? ['zh', 'en'] : ['zh']

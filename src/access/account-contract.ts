@@ -6,6 +6,8 @@ export const actionLabels = {
   read: '查看', edit: '编辑', preview: '预览', upload: '上传', publish: '发布', withdraw: '撤回',
   history: '查看版本历史', restore: '恢复为草稿', configure: '管理设置', people: '查看人员', handover: '交接',
   receive: '查看来件', process: '处理来件', claim: '领取', assign: '转派本队列来件', attachment: '查看私件',
+  manageChannel: '核准本通道指引与收件设置', inspectSealed: '核阅本通道封存件',
+  reviewReply: '复核投诉对外答复', exportLedger: '导出投诉脱敏台账',
   'site.create': '新建站点', 'site.lifecycle': '站点生命周期', directory: '公开目录',
   accounts: '管理授权', security: '账号安全', assistant: '助手配置',
 }
@@ -25,7 +27,9 @@ export type Resource = keyof typeof resourceLabels
 const content: Resource[] = ['pages', 'posts', 'products', 'product-categories', 'footage', 'documents', 'certificates',
   'prices', 'jobs', 'faqs', 'ir-reports', 'custom-forms', 'profiles', 'units']
 const template = (actions: Action[], resources: Resource[] = []) => ({ actions, resources, platform: !resources.length })
-const queue = (resource: Resource) => template(['receive', 'process', 'claim', 'attachment'], [resource])
+const queue = (resource: 'complaint'|'report', extra:Action[] = []) => template([
+  'receive', 'process', 'claim', 'attachment', 'assign', 'manageChannel', 'inspectSealed', ...extra,
+], [resource])
 export const grantTemplates = {
   news_translator: template(['translate'], ['posts']),
   intake_manager: template(['configure'], ['intake']),
@@ -45,7 +49,8 @@ export const grantTemplates = {
   publisher: template(['read', 'publish', 'withdraw', 'restore'], ['sites', ...content, 'redirects']),
   uploader: template(['read', 'upload'], ['media']),
   business: template(['receive', 'process', 'claim', 'assign', 'attachment'], ['inquiry']),
-  hr: template(['receive', 'process', 'claim', 'assign', 'attachment'], ['career']), compliance: queue('complaint'),
+  hr: template(['receive', 'process', 'claim', 'assign', 'attachment'], ['career']),
+  compliance: queue('complaint',['reviewReply','exportLedger']),
   procurement: template(['receive', 'process', 'claim', 'assign', 'attachment'], ['supplier']),
   reporter: queue('report'), forms: template(['receive', 'process', 'claim'], ['form']),
   creator: template(['site.create']), lifecycle: template(['site.lifecycle']), directory: template(['directory']),

@@ -7,7 +7,7 @@ import { appendEvent, beginRequest, completeRequest, database, firstRow } from '
 import { currentRules, handlers, parseContacts, parseRoutes, responsible, routeKey, type ChannelRules } from './rules'
 import { positions, targetBinding, visitorSite } from './placements'
 import { clearBatch, expiredBatch } from './retention'
-import type { IntakePosition, IntakeSettings } from './contract'
+import { protectedContact, type IntakePosition, type IntakeSettings } from './contract'
 
 function rights(req: PayloadRequest, site: string) {
   const access = intakeRights(req.user,site)
@@ -52,7 +52,8 @@ async function review(req: PayloadRequest, siteId: string, configure: boolean) {
   const expired = configure ? await expiredBatch(req,site) : []
   const items = [...targets.values()]
   const basis = signature('intake-settings',{scope,revision,configure,bilingual,selfService,bindings,items,expired})
-  const view: IntakeSettings = { siteId,revision,basis,configure,bilingual,selfService,contacts:rules.contacts,
+  const view: IntakeSettings = { siteId,revision,basis,configure,bilingual,selfService,
+    contacts:rules.contacts.filter(c => !protectedContact(c.key)),
     routes,positions:items,expired:expired.length }
   return { state, bindings, view, expired }
 }
@@ -61,9 +62,11 @@ function replacement(reviewed: Awaited<ReturnType<typeof review>>, action: strin
   const { state:{rules}, view } = reviewed
   if (action === 'contacts') {
     const contacts = parseContacts(items)
+    const reserved = rules.contacts.filter(c => protectedContact(c.key))
+    if (contacts.some(c => protectedContact(c.key)) || contacts.length + reserved.length > 100) fail('INVALID_PLAN')
     if (!view.configure && contacts.some(c => c.verified &&
         !rules.contacts.some(previous => JSON.stringify(previous) === JSON.stringify(c)))) fail('DENIED')
-    return { ...rules,contacts }
+    return { ...rules,contacts:[...contacts,...reserved] }
   }
   const routes = parseRoutes(items)
   const bindings: Record<string,string> = {}

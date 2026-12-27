@@ -34,7 +34,7 @@ export type DashboardProps = BuilderAccess & {
   panels?: WorkbenchView['panels']
 }
 const empty: WorkbenchPage = { sites: [], enterprises: [], matched: 0, total: 0, page: 1 }
-const inboxKeys = new Set([...deskQueues, 'inbox', 'forms'])
+const inboxKeys = new Set([...deskQueues, 'complaint', 'report', 'forms'])
 const initial: WorkbenchQuery = { size: 3, page: 1, search: '', draft: false, favorite: false,
   locale: '', state: '', enterprise: '', sort: 'updated' }
 
@@ -93,7 +93,7 @@ export function BuilderDashboard(props: DashboardProps) {
         setResult({ query, data: next })
         const target = next.sites.find(site => site.id === anchor.current)
         anchor.current = undefined
-        if (props.startAction && target?.studio) {
+        if (props.startAction && target && (target.studio || props.startAction === 'complaint' || props.startAction === 'report')) {
           const action = actionsFor(target, onOpen, onIntake, onNative).actions.get(props.startAction)
           if (action) return action.run()
         }
@@ -199,6 +199,7 @@ export function BuilderDashboard(props: DashboardProps) {
     directory: session.platform?.directory ? () => window.open('/', '_blank', 'noopener,noreferrer') : undefined,
     primary: site => {
       const item = /公众号|抖音|视频号|企业微信|二维码|社交账号|官方账号/.test(query.search) ? 'accounts'
+        : /投诉|建议/.test(query.search) ? 'complaint'
         : /招采|采购|招投标|招标|中标|撤结果/.test(query.search) ? (!site.studio && site.native.posts ? 'posts' : 'procurement')
         : /公示|披露|投资者关系/.test(query.search) ? (site.studio ? 'disclosures' : site.native.posts ? 'posts' : 'procurement')
         : /价格|报价|续报|停报/.test(query.search) ? 'prices'

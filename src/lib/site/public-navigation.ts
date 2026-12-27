@@ -5,6 +5,7 @@ import { linkedDestinations, localizedHref, moduleHref, publicAnchors } from '..
 import { destinationKeys } from '../builder/navigation-contract'
 import type { Obj } from '../builder/command-utils'
 import { dedicated, routeEnabled } from './routes'
+import { serviceMenuCopy } from './legacy-intake-copy'
 
 type Scope = {
   payload:Payload; site:Obj; slug:string; lang:Locale; path:string; pageId:number|null; req?:PayloadRequest
@@ -47,7 +48,8 @@ export async function visitorMenu(scope:Scope) {
         const name = words(row.href).replace(/^\//,'')
         if (Object.hasOwn(dedicated,name) && routeEnabled(site,name) && routeEnabled(visitor,name)) relative = '/'+name
       }
-      return relative ? [{...detail,href:localizedHref(slug,relative,lang),current:relative.slice(1).split(/[?#]/)[0] === path}] : unavailable
+      return relative ? [{...detail,...serviceMenuCopy(relative,detail,lang),href:localizedHref(slug,relative,lang),
+        current:relative.slice(1).split(/[?#]/)[0] === path}] : unavailable
     }
     if (kind === 'anchor') {
       const key = words(row.anchorKey)

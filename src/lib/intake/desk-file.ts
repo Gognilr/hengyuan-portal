@@ -14,9 +14,13 @@ import { liveCase } from './desk-history'
 import { maxApplicationBase64, maxApplicationBytes } from './contract'
 import type { Desk } from './desk-read'
 
-type Original = {id:number; filename:string; mime:string; size:number; digest:string|null; updatedAt:string; version:number|null}
+export type Original = {id:number; filename:string; mime:string; size:number; digest:string|null; updatedAt:string; version:number|null}
 type PrivatePdf = {caseId:number; digest:string; version:number}
 const extensions = new Map([['application/pdf','pdf'],['image/png','png'],['image/jpeg','jpg'],['image/webp','webp']])
+export function safeOriginal(row:Original|undefined):row is Original {
+  return !!row?.filename && !row.filename.startsWith('.') && !/[\\/:]/.test(row.filename) &&
+    !hasAsciiControl(row.filename) && extensions.has(row.mime)
+}
 async function findFile({actor,req,site,queue}:Desk,id:number) {
   if (queue === 'form' || !can(actor,'receive',site,queue,id) || !can(actor,'attachment',site,queue,id)) return
   const db = await database(req,true)
@@ -41,9 +45,7 @@ async function findFile({actor,req,site,queue}:Desk,id:number) {
       AND (m.expires_at IS NULL OR julianday(m.expires_at)>julianday('now'))
       AND (c.id IS NULL OR (c.site_id=i.site_id AND c.notification='legacy' AND ${liveCase}))
       AND NOT EXISTS (SELECT 1 FROM inquiries other WHERE other.attachment_id=m.id AND other.id<>i.id)`)
-  if (!row?.filename || row.filename.startsWith('.') || /[\\/:]/.test(row.filename) ||
-      hasAsciiControl(row.filename) || !extensions.has(row.mime)) return
-  return row
+  return safeOriginal(row) ? row : undefined
 }
 
 function token(desk:Desk,id:number,file:Original|PrivatePdf,expires:number) {
@@ -80,6 +82,11 @@ export async function downloadAttachment(inspect:()=>Promise<Desk>,id:number,par
     return new Response(bytes,{headers:{...privateHeaders,'Content-Type':'application/octet-stream',
       'X-Content-Type-Options':'nosniff','Content-Disposition':'attachment; filename="attachment.pdf"'}})
   }
+  return downloadOriginal(file,verify)
+}
+
+export async function downloadOriginal(file:Original,verify:()=>Promise<unknown>) {
+  if (!safeOriginal(file)) fail('NOT_FOUND')
   const path = join(privateMediaDir(),file.filename)
   const info = await lstat(path)
   if (!info.isFile() || info.isSymbolicLink() || info.size !== file.size || !info.size || info.size>32*1024*1024) fail('NOT_FOUND')

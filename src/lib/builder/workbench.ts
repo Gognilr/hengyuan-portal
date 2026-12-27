@@ -194,8 +194,9 @@ function nativeActions(req: PayloadRequest, entry: Entry & { jobs: boolean }, ha
   if (moduleEnabled(site,'products') && hasAction(req.user,'read',id,'product-categories')) native.productCategories = true
   if (native.products && can(req.user, 'edit', id, 'products')) native.editProduct = true
   if (hasAction(req.user, 'read', id, 'media') || legacy && hasAction(req.user, 'upload', id, 'media')) native.media = true
-  if (receives('complaint') && moduleEnabled(live, 'inquiries')) native.inbox = true
-  if (receives('report') && moduleEnabled(live, 'suppliers')) native.reports = true
+  // Stopping new submissions does not revoke a handler's duty to existing cases.
+  if (receives('complaint') || can(req.user,'manageChannel',id,'complaint')) native.inbox = true
+  if (receives('report') || can(req.user,'manageChannel',id,'report')) native.reports = true
   return native
 }
 
@@ -283,6 +284,7 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
       intake.faqs ? '常见问题 答复 问答 FAQ' : '',
       intake.definitions ? '自定义表单 表单定义' : '',
       intake.inquiry ? '商务咨询 商务询盘 询价 来件 收件' : '',
+      hasAction(req.user,'receive',id,'complaint') || can(req.user,'manageChannel',id,'complaint') ? '投诉建议 处理投诉' : '',
       intake.supplier ? '供方准入 处理供方资料 供应商准入 供方审核 来件 收件' : '',
       intake.career ? '应聘收件 看投递 招聘投递 简历 来件' : '',
       intake.form ? '其他表单收件 报名 来件' : '',

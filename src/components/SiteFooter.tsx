@@ -133,9 +133,7 @@ export function SiteFooter({ site, lang }: SiteFooterProps) {
                       href={resolveSiteHref(site.slug, '/suppliers', lang)}
                       className="text-slate-300 hover:text-white transition-colors"
                     >
-                      {site.enabledModules?.inquiries === false
-                        ? (lang === 'en' ? 'Supplier Registration' : '供应商准入')
-                        : (lang === 'en' ? 'Suppliers & Integrity' : '阳光供应链与廉洁举报')}
+                      {lang === 'en' ? 'Supplier Registration' : '供应商准入'}
                     </Link>
                   </li>
                 )}

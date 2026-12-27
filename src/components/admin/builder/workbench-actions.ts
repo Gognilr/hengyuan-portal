@@ -4,9 +4,11 @@ import type { NewsView } from '../../../lib/builder/news-contract'
 import { deskQueues, deskTitles, type IntakeView, type WorkPosition } from '../../../lib/builder/workbench-contract'
 import { canOpenReleases, canPublish, type Locale } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
+import type { ProtectedQueue } from '../../../lib/intake/protected-contract'
 
-export type LandingAction = 'edit' | 'newPage' | 'appearance' | 'settings' | 'news'
-export type WorkAction = LandingAction | 'preview' | 'history' | 'navigation' | 'images' |
+type StudioLanding = 'edit' | 'newPage' | 'appearance' | 'settings' | 'news'
+export type LandingAction = StudioLanding | ProtectedQueue
+export type WorkAction = StudioLanding | 'preview' | 'history' | 'navigation' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'technical' | 'supply' |
   'prices' | 'procurement' | 'disclosures' |
@@ -14,7 +16,7 @@ export type WorkAction = LandingAction | 'preview' | 'history' | 'navigation' | 
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
 
-export type OpenIntake = (site: WorkbenchSite, view: IntakeView) => void
+export type OpenIntake = (site: WorkbenchSite, view: IntakeView | ProtectedQueue) => void
 export type OpenNative = (path: string, siteId?: string) => void
 export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: OpenIntake,
   openNative: OpenNative = path => window.location.assign(path)) {
@@ -83,6 +85,8 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
     for (const queue of deskQueues) {
       if (access?.[queue]) add(queue, deskTitles[queue], () => openIntake(site, queue))
     }
+    if (native.inbox) add('complaint', '投诉建议', () => openIntake(site, 'complaint'))
+    if (native.reports) add('report', '违规举报', () => openIntake(site, 'report'))
   }
   if (studio && p.sharing) add('sharing','互链与资料许可',() => open(id,'sharing'))
   if (studio && canOpenReleases(site)) add('releases','送审与待核',() => open(id,'releases',site.readLocale))
@@ -106,19 +110,13 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (native.jobs) collection('jobs', '岗位与招聘信息', 'jobs')
   if (native.products) collection('products','产品与服务档案','products')
   if (native.productCategories) collection('productCategories','分类与筛选','product-categories')
-  if (native.inbox) add('inbox', deskQueues.some(queue => site.intake?.[queue]) ? '其他业务收件' : '本站收件',
-    () => openNative('/admin?inboxSite=' + id + '#inbox', id))
   if (native.forms) collection('forms', '表单来件', 'form-submissions')
-  if (native.reports) {
-    collection('anonymous', '匿名举报', 'inquiries', '&where[isAnonymous][equals]=true')
-    collection('reports', '实名举报', 'inquiries', '&where[sourcePage][like]=%2Fsuppliers&where[isAnonymous][equals]=false')
-  }
   const first = (...keys: string[]) => keys.map(key => actions.get(key)).find(Boolean)
   const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'newsTasks',
     ...(!site.news?.create ? ['translations'] : []), 'news', 'images', 'footage', 'documents', 'qualifications',
     'profiles','units','sharing','journal','tour','delivery','technical','prices','disclosures','application','supply',
-    'contacts', 'routes', 'definitions', 'pages', 'site', 'jobs', ...deskQueues, 'inbox', 'forms',
-    'anonymous', 'posts', 'procurement', 'products', 'productCategories', 'history', 'publishAppearance', 'releases', 'releaseAudit', 'visit')
+    'contacts', 'routes', 'definitions', 'pages', 'site', 'jobs', ...deskQueues, 'complaint', 'report', 'forms',
+    'posts', 'procurement', 'products', 'productCategories', 'history', 'publishAppearance', 'releases', 'releaseAudit', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
   return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page', 'releases') }
 }

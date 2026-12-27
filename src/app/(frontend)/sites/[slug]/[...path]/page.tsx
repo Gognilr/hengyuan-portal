@@ -27,6 +27,8 @@ import { BlockRenderer } from '@/components/BlockRenderer'
 import { InquirySection } from '@/components/InquirySection'
 import { EmbeddedCustomForm } from '@/components/EmbeddedCustomForm'
 import { ContactDetails, contactScope, type ContactQuery } from '@/components/site/ContactDetails'
+import { ProtectedPanels } from '@/components/site/ProtectedChannels'
+import { contactLayout, contactSummary } from '@/lib/site/legacy-intake-copy'
 import { modulePresentation } from '@/lib/design/module-presentation'
 import { records, words } from '@/lib/design/text'
 import { publicIntake } from '@/lib/intake/public'
@@ -64,7 +66,7 @@ export async function generateMetadata({
   if (!page || page.slug !== pageSlug || page.isHome || page.pageRole === 'home') return { title: site.shortName }
   return {
     title: page.seo?.metaTitle || `${page.title} | ${site.shortName}`,
-    description: page.seo?.metaDescription || page.pageHero?.summary || site.tagline || '',
+    description: page.seo?.metaDescription || contactSummary(page.pageHero?.summary) || site.tagline || '',
   }
 }
 
@@ -115,6 +117,8 @@ export default async function CustomSiteSubpage({
     const contact = !props.page.state && props.page.pageRole === 'contact'
     const services = !props.page.state && pageSlug === 'services' && props.site.identity?.key === 'group'
     const scope = contact || services ? await contactScope(site, lang, sp, services) : null
+    const page = contact ? { ...props.page, layout:contactLayout(props.page.layout),
+      description:contactSummary(props.page.description) } : props.page
     const channel = contact && canReceive ? await publicIntake(site.id, lang, 'page:' + props.publicPageId) : null
     const intake = channel && visitorIntake(channel)
     const embedded = records(props.page.layout).find(block => block.blockType === 'embeddedForm')
@@ -137,7 +141,10 @@ export default async function CustomSiteSubpage({
           (scope?.alternate ? '#' + scope.alternate.anchor : '') } } : props.site
     return <div data-public-page={props.publicPageId} data-public-language={lang}
       data-public-version={props.publicVersion} style={{display:'contents'}}>
-      <PortalPage {...props} site={shell} formFor={key =>
+      <PortalPage {...props} site={shell} page={page}
+        contactPanels={contact && scope && <ProtectedPanels siteId={site.id} siteSlug={slug} lang={lang}
+          brand={props.site.identity?.key} channels={scope.channels} />}
+        formFor={key =>
         intake?.kind === 'form' && embedded && key === embedded.blockKey
           ? <EmbeddedCustomForm intake={intake} siteSlug={slug} theme={site.theme} lang={lang}
             presentation={presentation} eyebrow={words(embedded.eyebrow)} heading={words(embedded.heading)} />
@@ -183,20 +190,22 @@ export default async function CustomSiteSubpage({
         department={scope?.alternate} />
 
       <main>
+        {scope && !scope.services && <ProtectedPanels siteId={site.id} siteSlug={slug} lang={lang}
+          channels={scope.channels} legacy />}
         {!hasHeroSlider && (
           <SubpageHero
             site={site}
             lang={lang}
             eyebrow={page.pageHero?.eyebrow || site.shortName}
             title={page.title}
-            summary={page.pageHero?.summary}
+            summary={scope ? contactSummary(page.pageHero?.summary) : page.pageHero?.summary}
             imageUrl={page.pageHero?.imageUrl || site.coverImageUrl}
             breadcrumbs={[{ label: page.title }]}
           />
         )}
 
         <BlockRenderer
-          blocks={layoutBlocks}
+          blocks={scope ? contactLayout(layoutBlocks) : layoutBlocks}
           intake={intake ?? undefined}
           site={site}
           products={productsData.products}

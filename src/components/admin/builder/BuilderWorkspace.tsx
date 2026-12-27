@@ -11,6 +11,8 @@ import { workPosition } from './work-position'
 import type { IntakeView, WorkbenchQuery, WorkbenchSite, WorkPosition } from '../../../lib/builder/workbench-contract'
 import { IntakeDesk } from './IntakeDesk'
 import { IntakeManagement } from './IntakeManagement'
+import { ProtectedDesk } from './ProtectedDesk'
+import type { ProtectedQueue } from '../../../lib/intake/protected-contract'
 import { LifecycleCenter } from './LifecycleCenter'
 import { CreateSiteWizard } from './CreateSiteWizard'
 import { AssistantPolicy } from './AssistantViews'
@@ -99,7 +101,7 @@ type Scene =
   | { kind: 'failed'; retry: () => void }
   | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[]; initial?: WorkbenchQuery
       startAction?: LandingAction; returnPoint: Awaited<ReturnType<typeof bootstrap>>['returnPoint'] }
-  | { kind: 'intake'; access: BuilderAccess; site: WorkbenchSite; view: IntakeView }
+  | { kind: 'intake'; access: BuilderAccess; site: WorkbenchSite; view: IntakeView | ProtectedQueue }
   | { kind: 'wizard'; access: BuilderAccess; seed?: Intent; enterpriseId?: string; copySiteId?: string }
   | { kind: 'lifecycle'; access: BuilderAccess; addEnterprise?: boolean }
   | { kind: 'example'; access: BuilderAccess }
@@ -425,6 +427,9 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       onCreate={create ? enterpriseId => setScreen({ kind: 'wizard', access, enterpriseId }) : undefined} />
     if (screen.kind === 'intake') {
       const { site, view } = screen
+      if (view === 'complaint' || view === 'report') {
+        return <ProtectedDesk {...access} site={site} queue={view} onBack={dashboard} backLabel={backLabel} />
+      }
       if (view !== 'routes' && view !== 'contacts') {
         return <IntakeDesk {...access} site={site} queue={view} onBack={dashboard} backLabel={backLabel} />
       }
@@ -451,7 +456,8 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         void home('wizard', siteId)
       } : undefined}
       onIntake={(site, view) => {
-        if (activeScope.current !== access.session.scopeKey || !site.intake?.[view]) return
+        const allowed = view === 'complaint' ? site.native.inbox : view === 'report' ? site.native.reports : site.intake?.[view]
+        if (activeScope.current !== access.session.scopeKey || !allowed) return
         selectedSite.current = site.id
         setScreen({ kind: 'intake', access, site, view })
       }}

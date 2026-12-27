@@ -8,6 +8,7 @@ import { getSiteProducts } from '@/lib/portal-data'
 import { publicFormNames } from '@/lib/site/applications'
 import { productFormHref, productPath } from '@/lib/site/product-routes'
 import { serviceKeys } from '@/lib/site/service-channels'
+import { protectedChannels, protectedLinks } from './ProtectedChannels'
 import { EnquiryChecklist, type ChecklistChoice } from './EnquiryChecklist'
 import s from './ContactDetails.module.css'
 
@@ -22,14 +23,15 @@ const anchor = (key: string) => service(key) ? key : 'department-' + key
 export async function contactScope(site: Site, lang: Locale, query: ContactQuery, services = false) {
   const eligible = (card: ContactCard) => (!services || service(card.key)) &&
     (site.enabledModules?.procurement === true || !['raw','supplies','tender','cooperation'].includes(card.key))
-  const cards = (await publicContacts(site.id, lang)).filter(eligible)
+  const [contacts, channels] = await Promise.all([publicContacts(site.id, lang), protectedChannels(site,lang,services)])
+  const cards = contacts.filter(eligible)
   const chosen = cards.find(card => card.key === query.dept)
   // A translation is identified by its stable department key, never its
   // label, display order, phone number or another site's available contact.
   const translated = chosen && site.enabledModules?.bilingual &&
     (await publicContacts(site.id, lang === 'en' ? 'zh' : 'en')).some(card => eligible(card) && card.key === chosen.key)
   const department = chosen ? { key:chosen.key, anchor:anchor(chosen.key) } : undefined
-  return { cards, services, department, alternate:translated ? department : chosen ? null : undefined }
+  return { cards, services, channels, department, alternate:translated ? department : chosen ? null : undefined }
 }
 
 function Department({ card, lang }: { card: ContactCard; lang: Locale }) {
@@ -84,7 +86,8 @@ export async function ContactDetails({ site, lang, brand, query, scope }: {
     ? <EnquiryChecklist key={JSON.stringify([site.id, lang, variant, choices.initial, choices.stale, topic])}
       lang={lang} variant={variant} {...choices}
       topic={topic} /> : null
-  if (!cards.length && !faq && !planner) return null
+  const channelLinks = protectedLinks(scope.channels, services ? '/sites/' + site.slug + '/contact' + (en ? '?lang=en' : '') : '')
+  if (!cards.length && !faq && !planner && !channelLinks) return null
   const container = site.designVersion === 'v1' ? 'hyb-wrap' : 'mx-auto max-w-[1440px] px-6 lg:px-10'
   return <section className={s.contacts + ' ' + container} data-design={variant || undefined}>
     <div className={variant === 'carbon' && planner ? s.columns : undefined}>
@@ -104,6 +107,7 @@ export async function ContactDetails({ site, lang, brand, query, scope }: {
               : '拨打电话、打开邮件应用或前往站外渠道均不会在本站提交来件。'}</p>
           </> : <p>{en ? 'No verified contacts have been published.' : '暂无已核准的业务联系方式。'}</p>}
         </>}
+        {channelLinks}
         {faq && <a href={faq}>{en ? 'Frequently asked questions' : '常见问题'}</a>}
       </div>
       {variant === 'carbon' && planner}

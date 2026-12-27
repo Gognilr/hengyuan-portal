@@ -1,4 +1,4 @@
-import { APIError, isolateObjectProperty, type Access, type AccessResult, type CollectionBeforeChangeHook, type CollectionBeforeOperationHook, type FieldAccess, type PayloadRequest, type Where } from 'payload'
+import { APIError, type Access, type AccessResult, type CollectionBeforeChangeHook, type FieldAccess, type PayloadRequest, type Where } from 'payload'
 import { sql } from '@payloadcms/db-sqlite'
 import { database } from '../lib/builder/store'
 import type { User } from '../payload-types'
@@ -6,8 +6,8 @@ import { currentAccount, readPolicy } from './current'
 import { can, scopes } from './policy'
 
 type Inbox = 'inquiries' | 'suppliers' | 'form-submissions'
-export const ordinaryQueues = ['inquiry', 'complaint', 'career'] as const
-type Queue = typeof ordinaryQueues[number] | 'report'
+export const ordinaryQueues = ['inquiry', 'career'] as const
+type Queue = typeof ordinaryQueues[number] | 'complaint' | 'report'
 type Resource = Queue | 'supplier' | 'form'
 type InquirySource = { category?: unknown; isAnonymous?: unknown; sourcePage?: unknown }
 
@@ -61,26 +61,8 @@ function grants(user: unknown, action: 'receive' | 'process', resource: Resource
   })
 }
 
-// A report can be opened by ID or in its dedicated queue. Never mix it into
-// ordinary searches, counts, distinct values, bulk updates, or the dashboard.
-const reportLists = new WeakSet<PayloadRequest>()
-function requestsReport(where?: Where): boolean {
-  // The native list wraps its URL filter in an AND when adding a search term.
-  const choice = where?.isAnonymous
-  const source = where?.sourcePage
-  if (choice && typeof choice === 'object' && 'equals' in choice &&
-    (choice.equals === true || choice.equals === 'true')) return true
-  if (source && typeof source === 'object' && 'like' in source && source.like === reportPath) return true
-  return Array.isArray(where?.and) && where.and.some(requestsReport)
-}
-export const separateReports: CollectionBeforeOperationHook = ({ args, operation, overrideAccess, req }) => {
-  if (overrideAccess || (operation !== 'read' && operation !== 'count') || 'id' in args) return
-  if ('where' in args && requestsReport(args.where)) {
-    args.req = isolateObjectProperty(req, 'context')
-    reportLists.add(args.req)
-  }
-}
-
+// Both protected channels, including their historical originals, are excluded
+// even for a dual-role user. Native filters cannot opt a record back in.
 // Channel-managed records have their own masked projection, retention deadline,
 // immutable history and revision checks. Keep raw list, count, relation and bulk
 // operations confined to the remaining legacy inbox.
@@ -112,17 +94,16 @@ export function inboxAccess(kind: Inbox, action: 'receive' | 'process' = 'receiv
   return async ({ req, id }): Promise<AccessResult> => {
     const user = await currentAccount(req)
     if (!user) return false
-    const queues: readonly Resource[] = kind === 'suppliers' ? ['supplier']
+    const queues: readonly Managed[] = kind === 'suppliers' ? ['supplier']
       : kind === 'form-submissions' ? ['form']
-      : id != null ? [...ordinaryQueues, 'report']
-      : reportLists.has(req) ? ['report'] : ordinaryQueues
+      : ordinaryQueues
     const or: Where[] = []
     for (const queue of queues) {
       const receive = grants(user, 'receive', queue)
       if (!receive.length) continue
       const and: Where[] = [{ or: receive }]
       if (queue !== 'supplier' && queue !== 'form') and.push(queueFilter(queue))
-      if (queue !== 'report' && queue !== 'complaint') and.push(await nativeRows(req,user,queue,id))
+      and.push(await nativeRows(req,user,queue,id))
       if (action === 'process') {
         const process = grants(user, 'process', queue)
         if (!process.length) continue
@@ -140,17 +121,13 @@ export function inboxAccess(kind: Inbox, action: 'receive' | 'process' = 'receiv
       or.push({ and })
     }
     if (or.length) return { or }
-    // Keep a report-only operator's detail route reachable without granting a general list.
-    if (kind === 'inquiries' && id == null && grants(user, action, 'report').length) {
-      return { id: { exists: false } }
-    }
     return false
   }
 }
 
 export function canReadAttachment(user: unknown, row: InquirySource & { id: number; site: number }) {
   const queue = inquiryQueue(row)
-  return !!queue && can(user, 'receive', row.site, queue, row.id) &&
+  return !!queue && queue !== 'report' && queue !== 'complaint' && can(user, 'receive', row.site, queue, row.id) &&
     can(user, 'attachment', row.site, queue, row.id)
 }
 
@@ -179,7 +156,7 @@ export async function attachmentIds(req: PayloadRequest, user: unknown, target: 
       i.source_page AS sourcePage, m.id AS mediaId
     FROM media m INNER JOIN inquiries i ON i.attachment_id = m.id AND i.site_id = m.site_id
     WHERE ${condition} AND m.visibility = 'private' AND m.purpose = i.category
-      AND (i.category NOT IN ('inquiry','career') OR m.expires_at IS NULL OR julianday(m.expires_at)>julianday('now'))
+      AND i.category IN ('inquiry','career') AND (m.expires_at IS NULL OR julianday(m.expires_at)>julianday('now'))
       AND NOT EXISTS (SELECT 1 FROM intake_cases c WHERE c.kind=i.category AND c.record_id=i.id)
       AND NOT EXISTS (SELECT 1 FROM inquiries other WHERE other.attachment_id = m.id AND other.id <> i.id)`)
   return records.filter(row => canReadAttachment(user, row)).map(row => row.mediaId)

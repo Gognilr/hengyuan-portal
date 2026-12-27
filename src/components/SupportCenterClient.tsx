@@ -55,6 +55,11 @@ export function SupportCenterClient({
     e.preventDefault()
     setErr('')
     setRecord(null)
+    if (/^(?:CS|JB|TS)-/i.test(receiptNo.trim())) {
+      setErr(lang === 'en' ? 'Use the original submission channel to check this receipt.'
+        : '请回到提交时使用的专门渠道查看该回执的查询方式。')
+      return
+    }
     setLoading(true)
     try {
       const res = await fetch('/api/receipt-status', {
@@ -84,7 +89,7 @@ export function SupportCenterClient({
         color: isDark ? '#F8FAFC' : '#0F172A',
       }}
     >
-      {/* 板块一：全业务回执编号实时进度查询器 */}
+      {/* 普通业务回执查询 */}
       <section
         id="track"
         className="py-16 lg:py-20 border-b"
@@ -106,7 +111,7 @@ export function SupportCenterClient({
                 </span>
               </div>
               <h2 className="text-[28px] lg:text-[34px] font-bold leading-tight">
-                {lang === 'en' ? 'Track Inquiry, Supplier or Complaint Status' : '一站式查验办理进度'}
+                {lang === 'en' ? 'Track a business receipt' : '查询业务办理进度'}
               </h2>
               <p className="mt-3 text-[14px] leading-[1.8]" style={{ color: mutedText }}>
                 {lang === 'en'

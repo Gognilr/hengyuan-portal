@@ -6,7 +6,7 @@ import { canonical, type Language } from '../builder/command-utils'
 import { withPreviewRead } from '../builder/store'
 import { activeRecipient, currentRules, routeKey } from './rules'
 import { positions, targetBinding, visitorSite, type Target } from './placements'
-import type { ContactCard, IntakeRoute, PublicIntake } from './contract'
+import { protectedContact, type ContactCard, type IntakeRoute, type PublicIntake } from './contract'
 
 async function live(req: PayloadRequest, siteId: number, locale: Language) {
   const site = await visitorSite(req,siteId,locale)
@@ -88,7 +88,7 @@ export async function publicContacts(siteId: string | number, locale: Language) 
     if (!current) return []
     const procurement = moduleEnabled(current.site,'procurement')
     return current.rules.contacts.flatMap(({verified,locale:lang,...card}) =>
-      verified && lang === locale &&
+      verified && lang === locale && !protectedContact(card.key) &&
         (procurement || !['raw','supplies','tender','cooperation'].includes(card.key)) ? [card] : [])
   })
 }

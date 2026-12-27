@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     if(!site)return hiddenReceipt()
     if(!withinBudget(site.id,'lookup'))return slowDown()
     const receiptNo=verifyReceipt(payload.secret,site.id,body.receiptNo)
-    if(!receiptNo)return hiddenReceipt()
+    if(!receiptNo || receiptNo.startsWith('TS-'))return hiddenReceipt()
     const phoneLast4=String(body.phoneLast4||'')
     // 1. 查询供应商入库申请 (SRM-)
     if (receiptNo.startsWith('SRM-')) {
@@ -97,16 +97,14 @@ export async function POST(req: Request) {
       },{headers:privateHeaders})
     }
 
-    // 3. 查询商务询价 / 廉洁投诉 / 招聘投递 (XJ- / TS- / ZP-)
-    // 匿名廉洁举报允许凭唯一回执号直接查询（无需手机校验），实名线索需核验手机号后 4 位
-    if (!doc.isAnonymous && !phoneMatches(doc.phone, phoneLast4)) {
+    // 3. 查询商务询价 / 招聘投递 (XJ- / ZP-)
+    if (!phoneMatches(doc.phone, phoneLast4)) {
       return hiddenReceipt()
     }
 
     const st = INQUIRY_STATUS_LABEL[doc.status] || INQUIRY_STATUS_LABEL.new
     const catMap: Record<string, { zh: string; en: string }> = {
       inquiry: { zh: '商务询价 / 申样', en: 'Commercial Inquiry' },
-      complaint: { zh: doc.isAnonymous ? '匿名廉洁反舞弊举报' : '质量与合规投诉', en: 'Compliance & Quality' },
       career: { zh: '人才招聘简历投递', en: 'Career Application' },
     }
     const cat = catMap[doc.category] || catMap.inquiry

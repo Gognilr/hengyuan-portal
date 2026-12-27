@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { APIError, type CollectionConfig } from 'payload'
-import { attachmentField, inboxAccess, protectCase, separateReports } from '../access/inbox'
+import { attachmentField, inboxAccess, protectCase } from '../access/inbox'
 import { immutableUnlessSuper } from '../access/tenantAccess'
 
 function generateReceiptNo(type: string) {
@@ -20,7 +20,7 @@ export const Inquiries: CollectionConfig = {
   slug: 'inquiries',
   labels: {
     singular: '线索记录',
-    plural: '询价 / 投诉 / 简历线索',
+    plural: '询价 / 简历线索',
   },
   admin: {
     group: '线索中心',
@@ -28,7 +28,7 @@ export const Inquiries: CollectionConfig = {
     useAsTitle: 'receiptNo',
     defaultColumns: ['receiptNo', 'category', 'site', 'status', 'createdAt'],
     description:
-      '本站历史线索与投诉。渠道来件请在工作台的“商务咨询”或“应聘收件”中办理。',
+      '本站历史线索。渠道来件请在工作台的“商务咨询”或“应聘收件”中办理。',
   },
   access: {
     read: inboxAccess('inquiries'),
@@ -37,7 +37,6 @@ export const Inquiries: CollectionConfig = {
     delete: () => false,
   },
   hooks: {
-    beforeOperation: [separateReports],
     beforeChange: [protectCase('inquiry'),protectCase('career'),({operation,originalDoc,data})=>{
       // A status menu or normal API edit is not an assignment. Legacy in-progress rows
       // retain their historical status without inventing an employee or a first seen time.
@@ -205,7 +204,7 @@ export const Inquiries: CollectionConfig = {
         {
           name: 'isAnonymous', access:{update:immutableUnlessSuper},
           type: 'checkbox',
-          label: '匿名廉洁举报（前台加密提交）',
+          label: '历史匿名标记',
           defaultValue: false,
           admin: { width: '40%' },
         },

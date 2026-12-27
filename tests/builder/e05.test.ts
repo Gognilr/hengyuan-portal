@@ -1,18 +1,20 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { lstatSync, readdirSync, realpathSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { checkTarget, snapshot, sqliteFixture, trace } from './sqlite-fixture'
-import { industryPlans } from './industry/plans'
+import { industryPlans, originalIndustryPlans, originalPrecisionProducts, originalShoreFigure, originalShoreImage } from './industry/plans'
 import type { GrantInput } from '../../src/access/account-contract'
 import type { SitePlanV1 } from '../../src/lib/builder/site-plan-contract'
 import { parseSitePlan } from '../../src/lib/builder/site-plan-contract'
 import { gradeChoices } from '../../src/components/pilot/materials'
 import { materialGradeTable } from '../../src/lib/site/materials/grade-matrix'
 import { sameDirectory, usesComparison } from '../../src/lib/builder/legacy'
+import { moduleKeys } from '../../src/lib/site/module-catalog'
+import { productPage } from '../../src/lib/site/operation-lists'
 
 function nativeFixtureEnvironment() {
   const root = process.env.E12_NATIVE_SQLITE_ROOT
@@ -138,11 +140,12 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
     return login(email)
   }
 
-  async function create(plan: SitePlanV1): Promise<SiteReceipt> {
+  async function create(plan: SitePlanV1, pageCount: 3 | 4 = 3): Promise<SiteReceipt> {
     const result = await platform.send('POST', 'sites', { requestId: 'create-' + plan.site.slug, plan })
     assert.equal(result.status, 201, JSON.stringify(result.body?.issues))
     assert.equal(result.body.state, 'ready')
-    assert.equal(Object.keys(result.body.pageIds).length, 3)
+    assert.equal(Object.keys(result.body.pageIds).length, pageCount)
+    assert.deepEqual(Object.keys(result.body.pageIds).sort(), plan.pages.map(page => page.key).sort())
     assert.match(result.body.enterpriseId, /^[1-9]\d*$/)
     // Founder grants change the session binding. A tab with the previous
     // binding cannot continue using it for this site or the next creation.
@@ -231,28 +234,31 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
 
   const { default: sharp } = await import('sharp')
   const images = await import('../../src/app/(frontend)/api/builder/v1/sites/[siteId]/images/route')
-  const media: { mediaId: number; revision: number }[] = []
-  for (const ordinal of [1, 2]) {
-    const bytes = await sharp({ create: { width: 2, height: 2, channels: 3,
-      background: ordinal === 1 ? '#354565' : '#654535' } }).png().toBuffer()
+  async function uploadImage(siteId: string, bytes: Buffer, ordinal: number | 'shore', alt: string) {
     const form = new FormData()
     form.set('file', new Blob([Uint8Array.from(bytes)], { type: 'image/png' }), 'synthetic-' + ordinal + '.png')
     form.set('requestId', 'upload-synthetic-' + ordinal)
     form.set('locale', 'zh')
-    form.set('alt', '合成测试小图 ' + ordinal)
+    form.set('alt', alt)
     form.set('source', '本次隔离测试生成的纯色图')
     form.set('license', '仅供本隔离站点的页面测试使用')
     form.set('expiresAt', '')
-    const uploaded = await images.POST(new Request(origin + '/api/builder/v1/sites/' + siteC.siteId + '/images', {
+    const uploaded = await images.POST(new Request(origin + '/api/builder/v1/sites/' + siteId + '/images', {
       method: 'POST', body: form, headers: { origin, authorization: 'JWT ' + platform.token,
         'x-portal-action': 'builder', 'x-builder-session': platform.sessionScope },
-    }), { params: Promise.resolve({ siteId: siteC.siteId }) })
+    }), { params: Promise.resolve({ siteId }) })
     const receipt = await uploaded.json()
     assert.equal(uploaded.status, 201, JSON.stringify(receipt.issues))
-    assert.equal(receipt.siteId, siteC.siteId)
+    assert.equal(receipt.siteId, siteId)
     assert.ok(Number.isSafeInteger(receipt.mediaId) && receipt.mediaId > 0)
     assert.equal(receipt.revision, 1)
-    media.push(receipt)
+    return receipt as { mediaId: number; revision: number }
+  }
+  const media: { mediaId: number; revision: number }[] = []
+  for (const ordinal of [1, 2]) {
+    const bytes = await sharp({ create: { width: 2, height: 2, channels: 3,
+      background: ordinal === 1 ? '#354565' : '#654535' } }).png().toBuffer()
+    media.push(await uploadImage(siteC.siteId, bytes, ordinal, '合成测试小图 ' + ordinal))
   }
   assert.notEqual(media[0].mediaId, media[1].mediaId)
   let rev = story.revision
@@ -349,8 +355,9 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
   assert.ok(lifecyclePublic)
   const lifecycleEditor = await inviteEditor('ordinary-editor@example.invalid', '合成普通页编辑', lifecycle.siteId)
   assert.deepEqual(lifecycleEditor.sites.map((row: { id: string }) => row.id), [lifecycle.siteId])
-  const { getPublicSitePage } = await import('../../src/lib/site/queries')
-  const { getAllSites, getSiteRedirect, siteSwitches } = await import('../../src/lib/portal-data')
+  const { getPublicSitePage, getPublicSiteShell } = await import('../../src/lib/site/queries')
+  const { getAllSites, getSiteRedirect, siteSwitches, getProductBySlug, getSiteProducts, getSiteFaqs } =
+    await import('../../src/lib/portal-data')
   const { GET: search } = await import('../../src/app/(frontend)/api/search/route')
   const { default:sitemap } = await import('../../src/app/sitemap')
   const { ordinaryPageCases } = await import('./ordinary-page-cases')
@@ -412,6 +419,139 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
       assert.deepEqual(siteSwitches(current, all), [])
       return current
     })
+
+  // D1-D uses separate sites. The swap, editor, directory and lifecycle cases
+  // above keep their original database population and session assertions.
+  const originals = originalIndustryPlans()
+  const enterprises = new Set([siteA.enterpriseId, siteB.enterpriseId, siteC.enterpriseId, lifecycle.enterpriseId])
+  async function releaseOriginal(plan: SitePlanV1, site: SiteReceipt) {
+    assert.ok(!enterprises.has(site.enterpriseId))
+    enterprises.add(site.enterpriseId)
+    assert.equal((await editor.send('GET', 'sites/' + site.siteId + '/pages/zh')).status, 404)
+    const live = await publish(plan, site)
+    assert.ok(live)
+    assert.equal(live.name, plan.site.name)
+    assert.equal(live.starterKey, plan.site.starterKey)
+    assert.equal(live.theme, plan.site.theme)
+    assert.equal(live.catalogMode, plan.site.catalogMode)
+    assert.deepEqual(moduleKeys.filter(key => live.enabledModules?.[key] === true).sort(), [...plan.site.modules].sort())
+    const pages = new Map<string, NonNullable<Awaited<ReturnType<typeof getPublicSitePage>>>>()
+    for (const page of plan.pages) {
+      const view = await getPublicSitePage(plan.site.slug, page.slug, 'zh')
+      assert.ok(view)
+      assert.equal(view.publicPageId, Number(site.pageIds[page.key]))
+      assert.equal(view.site.theme, plan.site.theme)
+      assert.equal(view.page.title, page.title)
+      assert.equal(view.page.pageRole, page.role)
+      assert.doesNotMatch(JSON.stringify(view), forbidden)
+      pages.set(page.key, view)
+    }
+    return { live, pages }
+  }
+
+  const a = await create(originals.architecture)
+  const { live: studio, pages: projectPages } = await releaseOriginal(originals.architecture, a)
+  const projects = projectPages.get('home')
+  assert.equal(projects?.bindings?.projects.items?.[0].href, '/sites/' + studio.slug + '/work')
+  assert.equal(projects?.bindings?.projects.items?.[0].title, '南庭阅览室')
+  assert.equal(await getPublicSiteShell(studio.slug, 'zh', '/products'), null)
+  trace('rc22-original', { industry: 'X-A', theme: studio.theme, modules: originals.architecture.site.modules, ok: true })
+
+  const b = await create(originals.precision)
+  const { live: equipment } = await releaseOriginal(originals.precision, b)
+  assert.ok(usesComparison(equipment))
+  for (const route of ['/products', '/downloads', '/support']) {
+    const shell = await getPublicSiteShell(equipment.slug, 'zh', route)
+    assert.equal(shell?.home, '/sites/' + equipment.slug)
+  }
+  const actor = { user: platform.user, overrideAccess: false, depth: 0 } as const
+  for (const data of originalPrecisionProducts(equipment.id)) {
+    await db.create({ collection: 'products', ...actor, data })
+  }
+  const inventory = (await getSiteProducts(equipment.id, 'zh')).products
+  assert.equal(inventory.length, 13)
+  assert.deepEqual(productPage(inventory, { page: '2' }).docs.map(row => row.slug), ['cy-13'])
+  assert.equal(productPage(inventory, { use: '输送' }).totalDocs, 7)
+  assert.equal(productPage(inventory, { use: '定位' }).totalDocs, 6)
+  const finder = await getPublicSitePage(equipment.slug, 'home', 'zh')
+  assert.equal(finder?.page.finder?.action, '/sites/' + equipment.slug + '/products')
+  assert.deepEqual(finder?.page.finder?.fields?.find(field => field.name === 'use')?.options.map(o => o.label).sort(),
+    ['定位', '输送'])
+  const product = await getProductBySlug(equipment.id, 'cy-01', 'zh', true)
+  assert.ok(product && product.name === '设备 CY-01')
+  assert.equal((await getPublicSiteShell(equipment.slug, 'zh', '/products/cy-01'))?.home, '/sites/' + equipment.slug)
+  assert.equal(await getProductBySlug(studio.id, product.slug, 'zh', true), null)
+  const comparison = materialGradeTable({ productId: product.id, revision: product.updatedAt,
+    grades: product.grades, specMatrix: product.specMatrix }, ['A', 'B'])
+  assert.ok(comparison.state === 'ready')
+  assert.deepEqual(comparison.rows.map(({ unit, method, cells }) => ({ unit, method, cells })), [
+    { unit: 'U', method: 'M', cells: [
+      { gradeCode: 'A', state: 'provided', value: '0' }, { gradeCode: 'B', state: 'not-provided' },
+    ] },
+    { unit: 'U', method: 'M', cells: [
+      { gradeCode: 'A', state: 'provided', value: '≤2' }, { gradeCode: 'B', state: 'provided', value: '1–3' },
+    ] },
+  ])
+  const faq = await db.create({ collection: 'faqs', ...actor, data: { site: equipment.id, category: 'product',
+    question: '如何比较 CY-01 的规格？', answer: '在设备详情中选择 A、B 两种规格。' } })
+  assert.deepEqual((await getSiteFaqs(equipment.id, 'zh')).map(row => [row.id, row.question, row.answer]),
+    [[faq.id, faq.question, faq.answer]])
+  assert.deepEqual(await getSiteFaqs(studio.id, 'zh'), [])
+
+  // Exercise the same synthetic source and private, digest-bound TDS route as
+  // the original-document suite. No file URL or real-world approval is used.
+  const pdf = spawnSync('python', ['-B', 'tests/t1/make-pdf.py', temp], { encoding: 'utf8', timeout: 30_000 })
+  assert.equal(pdf.status, 0, pdf.stderr)
+  const filePath = join(temp, 'source.pdf')
+  const digest = createHash('sha256').update(readFileSync(filePath)).digest('hex')
+  const original = await db.create({ collection: 'media', ...actor, filePath, data: { site: equipment.id,
+    alt: 'CY-01 隔离合成资料', visibility: 'private', purpose: 'editorial', category: 'tds' } })
+  const { GET: getTds } = await import('../../src/app/(frontend)/api/tds/[slug]/route')
+  const download = (slug: string) => getTds(new Request(origin + '/api/tds/cy-01?site=' + slug),
+    { params: Promise.resolve({ slug: 'cy-01' }) })
+  await db.update({ collection: 'products', ...actor, id: product.id, data: { _status: 'published', tdsFile: original.id } })
+  assert.equal((await download(equipment.slug)).status, 404)
+  const approval = { mediaId: original.id, revision: 'CY-01-R1', issuedAt: '2000-01-01T00:00:00.000Z', sha256: digest }
+  await db.update({ collection: 'products', ...actor, id: product.id, data: { _status: 'published', originalApproval: approval } })
+  const downloaded = await download(equipment.slug)
+  assert.equal(downloaded.status, 200)
+  assert.equal(createHash('sha256').update(Buffer.from(await downloaded.arrayBuffer())).digest('hex'), digest)
+  assert.equal((await download(studio.slug)).status, 404)
+  await db.update({ collection: 'products', ...actor, id: product.id,
+    data: { _status: 'published', originalApproval: { ...approval, sha256: null } } })
+  assert.equal((await download(equipment.slug)).status, 404)
+  assert.equal((await getProductBySlug(equipment.id, product.slug, 'zh', true))?.id, product.id)
+  trace('rc22-original', { industry: 'X-B', theme: equipment.theme, modules: originals.precision.site.modules, ok: true })
+
+  const c = await create(originals.consumer, 4)
+  const shorePath = 'sites/' + c.siteId + '/pages/' + c.pageIds.shore + '/zh'
+  const initial = await platform.send('GET', shorePath)
+  assert.equal(initial.status, 200)
+  const shore = initial.body as StudioPage
+  const file = await uploadImage(c.siteId, await sharp({ create: originalShoreImage }).png().toBuffer(),
+    'shore', '沿岸系列空间示意图')
+  const saved = await platform.send('PATCH', 'pages/' + c.pageIds.shore + '/draft', {
+    requestId: 'original-shore-image', locale: 'zh', baseRevision: shore.revision, imageBasis: shore.imageBasis,
+    changes: { layout: [originalShoreFigure(file.mediaId, file.revision), ...shore.fields.layout] },
+  })
+  assert.equal(saved.status, 200, JSON.stringify(saved.body.issues))
+  assert.equal(saved.body.revision, shore.revision + 1)
+  const { live: brand, pages: brandPages } = await releaseOriginal(originals.consumer, c)
+  const root = '/sites/' + brand.slug
+  const home = brandPages.get('home')
+  const collections = brandPages.get('collections')
+  const detail = brandPages.get('shore')
+  assert.equal(home?.bindings?.series.items?.[0].href, root + '/collections')
+  assert.equal(collections?.bindings?.index.items?.[0].href, root + '/collections/shore')
+  assert.equal(detail?.bindings?.contact.items?.[0].href, root + '/contact')
+  const photo = detail?.bindings?.space.image
+  assert.ok(photo?.src)
+  assert.equal(photo.alt, '沿岸系列空间示意图')
+  assert.equal(photo.phone?.src, photo.src)
+  assert.equal(photo.focalX, 0.5)
+  assert.equal(photo.phone?.focalX, 0.7)
+  trace('rc22-original', { industry: 'X-C', theme: brand.theme, modules: originals.consumer.site.modules, ok: true })
+  console.log('RC22_ORIGINAL_INDUSTRIES_OK')
 }, run => {
   test('E5 fixtures are independent three-page plans; no inherited identity or intake', () => {
     const plans = Object.values(industryPlans())
@@ -426,6 +566,27 @@ await sqliteFixture(import.meta.url, 'e05', async (temp, attach) => {
       assert.equal(plan.navigation.at(-1)?.to, 'contact')
     }
     assert.equal(industryPlans().architecture.pages.some(page => page.blocks.some(b => 'mediaKey' in b)), false)
+  })
+
+  test('RC-22 D1-D original site plans preserve the three starter, theme and module combinations', () => {
+    const { architecture, precision, consumer } = originalIndustryPlans()
+    const originals = [architecture, precision, consumer]
+    assert.equal(new Set([...originals, ...Object.values(industryPlans())].map(plan => plan.site.slug)).size, 6)
+    assert.deepEqual(originals.map(({ site }) => [site.starterKey, site.theme, site.catalogMode, site.modules]), [
+      ['services', 'editorial-gallery', 'standard', []],
+      ['catalog', 'industrial-blue-dark', 'compare', ['products', 'downloads', 'selfService']],
+      ['brand', 'modern-chemical', 'standard', []],
+    ])
+    for (const plan of originals) {
+      const raw = JSON.stringify(plan)
+      const parsed = parseSitePlan(raw)
+      assert.equal(parsed.ok, true, JSON.stringify(parsed.issues))
+      assert.doesNotMatch(raw, forbidden)
+      assert.equal(plan.navigation.at(-1)?.to, 'contact')
+    }
+    assert.equal(architecture.pages.some(page => page.blocks.some(block => 'mediaKey' in block)), false)
+    assert.equal(precision.pages[0].leadMode, 'finder')
+    assert.deepEqual(consumer.pages.map(page => page.slug), ['home', 'collections', 'collections/shore', 'contact'])
   })
 
   test('T05-1..4 API-backed three-industry isolation in an initially empty migrated database',

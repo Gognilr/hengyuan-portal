@@ -20,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 HERE = ROOT / "tests/builder"
 PLAN = ROOT / "docs/v2/plan/data"
+REMEDIATION = ROOT / "docs/v2/remediation"
 OLD = "a758c31a80fba4b0ed85766bf29db1068b06bb8c"
 MEASURED_BASE = "42986fe4492adc93e0c3675567c6886c4b1fd1cd"
 SOURCE_ANCHORS = (
@@ -32,8 +33,24 @@ SOURCE_ANCHORS = (
     "tests/builder/baseline/run.py", "tests/builder/baseline/browser.py",
     "tests/builder/baseline/copy.mjs", "tests/builder/baseline/queries.cjs",
     "tests/builder/final/evidence_contract.py", "tests/builder/final/prefixes.py",
-    "tests/builder/final/run.py",
+    "tests/builder/final/run.py", "tests/builder/final/studio.py", "tests/builder/final/matrix.py",
+    "tests/builder/final/matrix-plans.ts", "tests/builder/industry/plans.ts", "tests/builder/sqlite-fixture.ts",
+    "tests/x1/run.sh", "src/portal-runtime.ts", "pnpm-workspace.yaml",
+    ".github/workflows/v2-g0.yml", ".github/workflows/v2-r1.yml",
+    "docs/v2/plan/QA.md", "docs/v2/plan/data/acceptance.csv", "docs/v2/plan/data/routes.csv",
+    "docs/v2/plan/data/api-examples.json", "docs/v2/plan/data/invalid-cases.json",
+    "docs/v2/plan/data/site-plan.example.json", "docs/v2/remediation/visual.csv",
+    "docs/v2/remediation/acceptance.csv", "docs/v2/remediation/routes.csv",
 )
+VISUAL_COUNTS = {"TH": 64, "SITE": 72, "MO": 32, "IND": 27, "ADM": 42}
+BROWSER_CASES = {
+    "qy-studio": (
+        *(f"ADM-{i:03}" for i in (1, 2, 3, 4, 13, 14, 15, 16, 29, 30, 33, 34)),
+        *(f"SITE-{i:03}" for i in (1, 2, 25, 26, 49, 50)),
+        "QY-C-EDIT", "QY-C-RELEASE", "QY-R-EDIT", "QY-R-RELEASE",
+    ),
+    "qy-matrix": tuple(f"{key}-{i:03}" for key in ("TH", "IND") for i in range(1, VISUAL_COUNTS[key] + 1)),
+}
 CARDS = tuple(f"e{n:02}.test.ts" for n in range(1, 13))
 LEGACY = (
     ("s1", "s1/policy.ts", r"^S1 policy assertions: [1-9]\d* OK$"),
@@ -46,7 +63,7 @@ LEGACY = (
 
 # Only the isolated application steps that open this candidate's Payload database.
 # E01 keeps its legacy SQL probe; E12 keeps its historical prefix comparison.
-NATIVE_SQLITE_STEPS = frozenset({"g0", "x1-claim", "restore", "x1", "e02", "e05"})
+NATIVE_SQLITE_STEPS = frozenset({"g0", "x1-claim", "restore", "x1", "e02", "e05", *BROWSER_CASES})
 LEGACY_SQLITE_CONTROLS = {
     "e01": "legacy SQL telemetry and baseline",
     "s1": "legacy development schema-push and role comparison",
@@ -91,39 +108,156 @@ def steps(store_dir=None):
     yield Step("x1", ("bash", "tests/x1/run.sh"), "x1")
     for file in CARDS[1:]:
         yield Step(file[:3], ("node", "--import", "tsx", "--test", "--test-reporter=tap",
-                              "tests/builder/" + file), "tap")
+                              "tests/builder/" + file), file[:3] if file[:3] in ("e03", "e05", "e12") else "tap")
     # First-wave contracts do not all have a numbered card entry.
     extra = sorted(p.relative_to(ROOT).as_posix() for p in HERE.glob("*.test.*")
                    if p.name not in CARDS and p.suffix in {".ts", ".tsx", ".js", ".mjs"})
     for n, path in enumerate(extra, 1):
         yield Step(f"contract-{n:02}", ("node", "--import", "tsx", "--test",
                                        "--test-reporter=tap", path), "tap")
+    # Reuse the X1 build, with a new database, media root and login per suite.
+    for group in BROWSER_CASES:
+        yield Step(group, ("python", "-B", "tests/builder/final/browser_cases.py", group), group)
 
 
-def read_plan(filename, key, expected):
-    with (PLAN / filename).open(encoding="utf-8-sig", newline="") as f:
+def read_plan(filename, key, expected, directory=PLAN):
+    with (directory / filename).open(encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     if len(rows) != len(expected) or {r[key] for r in rows} != expected:
         raise ValueError(f"unreviewed denominator: {filename}")
     return rows
 
 
+def visual_rows():
+    ids = {f"{group}-{i:03}" for group, count in VISUAL_COUNTS.items() for i in range(1, count + 1)}
+    rows = read_plan("visual.csv", "画面编号", ids, REMEDIATION)
+    columns = ("站点或主题", "页面或结构", "语言", "宽度")
+    for group, count in VISUAL_COUNTS.items():
+        keys = {tuple(r[c] for c in columns) for r in rows if r["画面编号"].startswith(group + "-")}
+        if len(keys) != count or any(not all(key) for key in keys):
+            raise ValueError("duplicate or incomplete visual state: " + group)
+    return rows
+
+
+def fixture_index(filename, key, prefix, count):
+    samples = json.loads((PLAN / filename).read_text(encoding="utf-8-sig"))["cases"]
+    ids = [row[key] for row in samples]
+    if ids != [f"{prefix}{i:02}" for i in range(1, count + 1)]:
+        raise ValueError("missing or reordered input: " + filename)
+    return [{"id": item, "status": "pending"} for item in ids]
+
+
 def ledger(sha):
     cases = read_plan("acceptance.csv", "用例", {f"T{i:02}-{j}" for i in range(1, 13) for j in range(1, 6)})
     routes = read_plan("routes.csv", "编号", {f"{s}{i:02}" for s, n in
                                              (("G", 18), ("C", 23), ("R", 18)) for i in range(1, n + 1)})
+    read_plan("acceptance.csv", "用例", {r["用例"] for r in cases}, REMEDIATION)
+    read_plan("routes.csv", "编号", {r["编号"] for r in routes}, REMEDIATION)
     return {"candidate": sha, "cases": [{"id": r["用例"], "required": r["必须证据"], "status": "pending"}
                                        for r in cases],
             "routes": [{"id": r["编号"], "path": r["拟建路径"], "status": "pending"} for r in routes],
-            "additionalActualRoutes": None, "minimumStates": {"theme": 64, "sites": 72, "motion": 32},
+            "additionalActualRoutes": None,
+            "minimumStates": {"theme": 64, "sites": 72, "motion": 32, "industry": 27, "studio": 42},
+            "visual": [{"id": r["画面编号"], "subject": r["站点或主题"], "scene": r["页面或结构"],
+                        "locale": r["语言"], "width": int(r["宽度"]), "status": "pending",
+                        "source": next((group for group, ids in BROWSER_CASES.items()
+                                        if r["画面编号"] in ids), None)} for r in visual_rows()],
+            "api": fixture_index("api-examples.json", "caseId", "API-", 12),
+            "negative": fixture_index("invalid-cases.json", "id", "N", 17),
             "pending": ["browser-matrix", "performance", "authorizations", "new-write-reconciliation",
                         "version-recovery", "human-review", "physical-devices", "independent-signoff"]}
+
+
+def required_tap(rule, log):
+    if rule == "e01":
+        names = ["E1 " + label for label in ("before", "T01-1", "T01-2", "T01-3", "T01-4", "T01-5", "after")]
+    elif rule == "e03":
+        names = [f"T03-1 SSR · {starter}/{lang} on each of four themes"
+                 for starter in ("blank", "brand", "catalog", "services") for lang in ("zh", "en")]
+    elif rule == "e05":
+        names = [
+            "E5 fixtures are independent three-page plans; no inherited identity or intake",
+            "T05-1..4 API-backed three-industry isolation in an initially empty migrated database",
+            "RC-22 D1-D original site plans preserve the three starter, theme and module combinations",
+        ]
+        if len(re.findall(r"^(?:# )?RC22_ORIGINAL_INDUSTRIES_OK$", log, re.M)) != 1:
+            return False
+        try:
+            records = [json.loads(line) for line in re.findall(
+                r'^(?:# )?SQLITE_FIXTURE (\{.*"stage":"rc22-original".*\})$', log, re.M)]
+        except ValueError:
+            return False
+        if records != [
+            {"stage": "rc22-original", "industry": industry, "theme": theme, "modules": modules, "ok": True}
+            for industry, theme, modules in (
+                ("X-A", "editorial-gallery", []),
+                ("X-B", "industrial-blue-dark", ["products", "downloads", "selfService"]),
+                ("X-C", "modern-chemical", []))
+        ]:
+            return False
+    elif rule == "e12":
+        names = ["E12 recorder rejects missing or skipped evidence and keeps human statuses pending",
+                 "E12 migration boundaries preserve the prior claim and identify unreconciled writes"]
+    else:
+        return True
+    passed = re.findall(r"^ok \d+ - (.+)$", log, re.M)
+    return all(passed.count(name) == 1 for name in names)
+
+
+def browser_proof(group, log, folder):
+    try:
+        sha = json.loads((folder.parent / "x1.json").read_text())["candidate"]
+        book = json.loads((folder / "index.json").read_text())
+        build = (ROOT / ".next/BUILD_ID").read_text().strip()
+        ids = BROWSER_CASES[group]
+        if (not re.fullmatch("[a-f0-9]{40}", sha) or book["candidate"] != sha
+                or not build or book["build"] != build or not book["chromium"]
+                or book["suite"] != group or book["status"] != "captured" or book["failure"] is not None
+                or book["initialization"] != {"init-production": 0, "init-first-admin": 0}
+                or book["actor"] != {"role": "super_admin", "sites": 0, "anonymousStudio": 401}
+                or book["current"] is not None or book["pageErrors"] != []
+                or book["serverExit"] not in (0, -signal.SIGTERM)
+                or set(book["cases"]) != set(ids) or not book["actions"]
+                or log.splitlines().count(f"RC22_CAPTURED {group} {len(ids)}") != 1):
+            return False
+        planned = {r["画面编号"]: r for r in visual_rows()}
+        for item in ids:
+            row = book["cases"][item]
+            png = folder / (item + ".png")
+            if (row["status"] != "captured" or row["file"] != png.name or png.is_symlink()
+                    or not row["route"].startswith("/") or not re.fullmatch("[a-f0-9]{64}", row["contentSha256"])):
+                return False
+            data = png.read_bytes()
+            if (not data.startswith(b"\x89PNG\r\n\x1a\n") or hashlib.sha256(data).hexdigest() != row["sha256"]
+                    or int.from_bytes(data[16:20]) != row["width"] or int.from_bytes(data[20:24]) != row["height"]):
+                return False
+            if item in planned and (row["width"] != int(planned[item]["宽度"]) or
+                                    row["locale"] != planned[item]["语言"]):
+                return False
+            if item.startswith(("TH-", "SITE-", "IND-")):
+                spec = planned[item]
+                if not row["route"].startswith("/sites/"):
+                    return False
+                if not (spec["站点或主题"] == "X-B" and spec["页面或结构"] == "任务详情"):
+                    if not re.fullmatch("[a-f0-9]{64}", row["publicVersion"]) or not row["pageId"].isdecimal():
+                        return False
+                if item.startswith("TH-") and row["theme"] != spec["站点或主题"]:
+                    return False
+                if item.startswith("IND-") and row["theme"] != {
+                    "X-A": "editorial-gallery", "X-B": "industrial-blue-dark", "X-C": "modern-chemical",
+                }[spec["站点或主题"]]:
+                    return False
+        return True
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        return False
 
 
 def valid_proof(rule, log, artifacts):
     if rule == "install":
         return (ROOT / "node_modules/next/dist/bin/next").is_file()
-    if rule in ("tap", "e01"):
+    if rule in BROWSER_CASES:
+        return browser_proof(rule, log, artifacts)
+    if rule in ("tap", "e01", "e03", "e05", "e12"):
         counts = {}
         for key in ("tests", "pass", "fail", "cancelled", "skipped", "todo"):
             values = re.findall(rf"^# {key} (\d+)\s*$", log, re.M)
@@ -132,9 +266,7 @@ def valid_proof(rule, log, artifacts):
             counts[key] = int(values[0])
         return (counts["tests"] == counts["pass"] > 0 and
                 not any(counts[k] for k in ("fail", "cancelled", "skipped", "todo")) and
-                (rule != "e01" or all(re.search(rf"^ok [0-9]+ - E1 {label}\s*$", log, re.M)
-                                      for label in ("before", "T01-1", "T01-2", "T01-3",
-                                                    "T01-4", "T01-5", "after"))))
+                required_tap(rule, log))
     if rule == "backup":
         return bool(re.search(r"^Ran [1-9]\d* tests? in .+\n\nOK\s*\Z", log, re.M))
     if rule == "restore":
@@ -218,6 +350,7 @@ def preflight(sha):
 
 def source_manifest(sha, plan):
     files = set(SOURCE_ANCHORS)
+    files.update(p.relative_to(ROOT).as_posix() for p in (HERE / "final").glob("*.ts"))
     for step in plan:
         args = (arg for arg in step.argv if arg.startswith(("tests/", "scripts/")))
         files.update(args)
@@ -231,7 +364,11 @@ def source_manifest(sha, plan):
             raise ValueError("working source differs from frozen blob: " + filename)
         saved[filename] = {"gitBlob": blob, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
     return {"candidate": sha, "tree": capture("git", "rev-parse", sha + "^{tree}"),
-            "sources": saved, "historicalInputs": [OLD, MEASURED_BASE]}
+            "sources": saved, "historicalInputs": [OLD, MEASURED_BASE],
+            "order": [{"step": s.name, "argv": list(s.argv), "proof": s.proof} for s in plan],
+            "browser": {"groups": {k: list(v) for k, v in BROWSER_CASES.items()},
+                        "profile": "demo", "PORTAL_BUILDER_V1": "1", "actor": "synthetic-first-admin",
+                        "visitor": "separate-anonymous-context", "build": "x1"}}
 
 
 def checked_store(raw):
@@ -282,6 +419,8 @@ def native_transport_seen(step, log):
         return all(token in log for token in (NATIVE_G0, NATIVE_G0_HTTP, NATIVE_G0_LEGACY_READ))
     if step.name == "x1":
         return NATIVE_X1 in log and NATIVE_READY in log
+    if step.name in BROWSER_CASES:
+        return log.splitlines().count("RC22_NATIVE_INIT_AND_HTTP_READY") == 1
     if step.name == "e05":
         return NATIVE_E05_INIT in log and NATIVE_READY in log
     return NATIVE_READY in log
@@ -295,6 +434,8 @@ def execute(step, sha, output, native_root=None):
         env.update(NODE_ENV="test", PORTAL_PROFILE="development")
     if step.name == "x1":
         env.update(X1_SCREENSHOTS="1", X1_ARTIFACTS=str(output / "x1"))
+    if step.name in BROWSER_CASES:
+        env.update(E12_BROWSER_OUTPUT=str(output), E12_BROWSER_SHA=sha)
     started = now()
     exit_code, reason = None, None
     path = output / f"{step.name}.log"
@@ -317,7 +458,8 @@ def execute(step, sha, output, native_root=None):
             reason = type(err).__name__
     raw = path.read_bytes()
     log_text = raw.decode(errors="replace")
-    if exit_code == 0 and not valid_proof(step.proof, log_text, output / "x1"):
+    artifacts = output / (step.name if step.name in BROWSER_CASES else "x1")
+    if exit_code == 0 and (not raw.strip() or not valid_proof(step.proof, log_text, artifacts)):
         reason = "missing, empty, skipped or inconsistent evidence"
     transport = None
     if native_root is not None:
@@ -342,6 +484,13 @@ def execute(step, sha, output, native_root=None):
     result = dict(candidate=sha, step=step.name, argv=list(step.argv), started=started, ended=now(),
                   exit=exit_code, status=state, reason=reason, log=path.name,
                   sha256=hashlib.sha256(raw).hexdigest())
+    if step.name in ("g0", "x1") and state == "passed":
+        result["build"] = (ROOT / ".next/BUILD_ID").read_text().strip()
+        if not result["build"]:
+            raise ValueError("missing build identity: " + step.name)
+    if step.name in BROWSER_CASES and (artifacts / "index.json").is_file():
+        result["index"] = str((artifacts / "index.json").relative_to(output))
+        result["indexSha256"] = hashlib.sha256((artifacts / "index.json").read_bytes()).hexdigest()
     if transport is not None:
         result["sqliteTransport"] = transport
     record(output / f"{step.name}.json", result)

@@ -16,11 +16,51 @@
 | Z7 新材 | 四产品、同名不同 ID 的应用、3 个静态点位、零个可用全景、缺图、单条价格 | 供应不误判，关联撤回，禁用动效仍能用 |
 | Z8 智能 | 附件正例、17 个单项失败输入、超时响应、未授权参考和已授权结构描述 | 真实外部请求为零，生成差异可检查、可拒绝、可撤销 |
 
-## 现有命令与未来测试入口
+## 同一候选的正式入口
+
+QY-52 只交测试支撑。由总调度固定完整提交号和夹具后，在无应用环境变量、无 .env、无本地数据、无 .next 和 node_modules 的一次性 Linux 副本根执行。保留完整 Git 历史及 `42986fe4`、`a758c31a` 两个旧对象。先在隔离环境备好工具、Chromium 和仓外只读输入。未提交差异只能用于预演，不能用动态 HEAD 代填审定版本。
+
+用 Node 24.22.3、pnpm 11.25.0、Python 3.12+、Playwright 1.62.0、ReportLab 4.4.9、Poppler 和 DejaVuSans。总调度另备 Oxlint 1.99.0。下列 Bash 命令要求预先给出审定的 `CANDIDATE_SHA` 和已有离线缓存绝对路径 `PNPM_STORE`。已由同版调度器执行的步骤直接引用原始证据。
+
+```bash
+set -eu
+test "$(git rev-parse HEAD)" = "${CANDIDATE_SHA:?}"
+test -z "$(git --no-optional-locks status --porcelain --untracked-files=all)"
+evidence=$(mktemp -d /tmp/hy-qy52-XXXXXXXX)
+printf '%s\n' "$evidence"
+printf '%s\n' "$CANDIDATE_SHA" >"$evidence/candidate"
+record_portal_check() {
+  local label="$1" rc
+  shift
+  date -u +%FT%TZ >"$evidence/$label.start"
+  if "$@" >"$evidence/$label.log" 2>&1; then rc=0; else rc=$?; fi
+  date -u +%FT%TZ >"$evidence/$label.end"
+  printf '%s\n' "$rc" >"$evidence/$label.exit"
+  test "$(cat "$evidence/$label.exit")" = "$rc"
+  return "$rc"
+}
+record_portal_check lint-version oxlint --version
+grep -Eq '(^| )1\.99\.0$' "$evidence/lint-version.log"
+record_portal_check lint oxlint -D correctness --deny-warnings .
+record_portal_check candidate python -B tests/builder/final/run.py --run-frozen "$CANDIDATE_SHA" --pnpm-store-dir "${PNPM_STORE:?}" --native-sqlite
+```
+
+若已固定为默认 SQLite 驱动，沿用同一命令并去掉 `--native-sqlite`，记录选择，两种结果不可混签。无通用 `pnpm test`。推前完整仓库检查仍由总调度执行，任一失败、漏项、跳过、超时、版本漂移或无法还原均阻断。
+
+|串行阶段|执行和证据|
+|---|---|
+|安装至 X1|[`run.py`](../../../tests/builder/final/run.py) 依次离线冻结安装、G0（含类型和构建）、E01（沿用当次 G0 构建）、下列六项既有回归、备份、异目录升级回读和 X1 真实浏览器。保留 E01 的五项基线、X1 独立构建与原断言|
+|E02–E12 与顶层契约|每个文件单独走 TAP。E03 保留服务端组合。E05 保留互换样例，并核对 X-A 画册、X-B 工业深蓝及产品/下载/自助/比较、X-C 现代主题。合成 PDF、图片和产品由同版夹具生成|
+|qy-studio|复用本次 X1 构建，新库首位管理员和独立匿名会话，三站分别从工作室保存 D 稿、核对发布、重开首页。取 SITE 的 001/002、025/026、049/050，ADM 的 001–004、013–016、029–030、033–034。另存碳材、瑞来编辑与发布四项，不冲抵原分母|
+|qy-matrix|另一新库，按 [画面表](../remediation/visual.csv) 原编号逐项开 Chromium，TH 64 项核四起步、四主题、双语及双宽，IND 27 项核三简报、三入口及三宽。行业夹具只用于兼容性|
+
+`candidate.log` 首行指向仓外私有 `/tmp/hy-e12-*`。保留 `sources.json` 的树、工具入口、夹具摘要与命令顺序，`summary.json` 的版本和步骤状态，以及各步的日志、退出码与 JSON。E01 日志另指向基线目录。X1、qy-studio、qy-matrix 各存同名子目录，后两者有 `index.json` 和按编号命名的 PNG。禁止上传原始证据。G0 工作流包含 main 推送和面向 main 的拉取请求，R1 包含 main 推送，旧分支和手动入口保留。
+
+`manual.json` 保留 60 例、59 路、12 个接口输入、17 个反例以及 64/72/32/27/42 共 237 项的独立待核记录。截图采集不自动改变结论。三站其余状态、动效、工作室其余画面与 15 个流程、实际路由增补、性能、权限和恢复按原编号独立取证。按候选与轮次另存失败和补测，保留原分母。设计复核、工程恢复复核、独立 QA 分开记录，由总调度裁决。机器实测与真人、实体机和真实运营分列。
 
 **参考环境**　本机隔离副本或 Ubuntu 24.04，Node 和 pnpm 见 P01。恢复使用 Python 3.12+，ReportLab 4.4.9、Poppler 的 pdftotext、DejaVuSans.ttf。浏览器链使用 Playwright 1.62.0 及对应 Chromium 和系统依赖。具体准备命令以仓库 `.github/workflows/v2-r1.yml` 为准。禁止默认触发远端工作流。
 
-### 已存在，可在授权后执行
+### 既有命令对照，已入总入口的步骤不另跑
 
 在冻结依赖的同一候选，使用专用测试环境，按顺序运行。先从 P01 的新会话退出，不能继承 demo、生产密钥或外部地址。第一组在仓库根的 Bash 中执行。每条退出码单独保存，失败不能由下一条命令覆盖。
 
@@ -42,27 +82,13 @@ bash tests/x1/run.sh
 
 需留 X1 截图时设 `X1_SCREENSHOTS=1`、`X1_ARTIFACTS` 指向不存在的专用新目录。脚本自行构建与启动临时服务。恢复链需要 Git 可读旧提交，不能拿源码压缩包代替该历史对象。G0 含类型和构建，测试入口在 `scripts/run-g0-tests.mjs`。专项卡不必每次跑全链，E12 对同一最终候选完整运行。
 
-### 拟新增的契约
-
-E1–E12 各交付文件 `tests/builder/e01.test.ts` 至 `e12.test.ts`。卡片列出的命令是新测试目标，当前仓库尚无这些入口。每个入口先创建私有临时目录、设置测试环境和独立数据库，然后动态导入配置，结束后只处理自己创建的资源。缺测试文件、零用例、静默跳过或异常中断一律不能记通过。卡内可包含额外负例，验收表的五项始终保留。
+E1–E12 入口为 `tests/builder/e01.test.ts` 至 `e12.test.ts`。涉及数据库时只使用新建临时目录和合成数据。缺测试文件、零用例、静默跳过或异常中断一律不能记通过。卡内可包含额外负例，验收表的五项始终保留。
 
 ## 证据分母和回退演练
 
 ### 证据存放
 
-建议在仓库外按 `候选/卡号/场景/` 分类保存。下例在 Bash 会话逐项记录，先用 `evidence=$(mktemp -d)` 建立本次目录。函数用于替代上一页的逐条直接调用。每个标签只使用一次。PowerShell 同样在命令后立即保存 `$LASTEXITCODE` 并重新读回。
-
-```bash
-record_portal_check() {
-  local label="$1" rc
-  shift
-  if "$@" >"$evidence/$label.log" 2>&1; then rc=0; else rc=$?; fi
-  printf '%s\n' "$rc" >"$evidence/$label.exit"
-  cat "$evidence/$label.exit"
-  test "$(cat "$evidence/$label.exit")" = 0
-}
-record_portal_check g0 pnpm test:g0
-```
+建议在仓库外按 `候选/卡号/场景/` 分类保存。上文每个记录标签只使用一次。PowerShell 同样在命令后立即保存 `$LASTEXITCODE` 并重新读回。
 
 记录提交、工具链、命令、时间、退出码、截图、数据摘要、失败原因及回退点。未提交的候选另附所有差异和新增文件摘要。禁止公开密钥、Cookie、预览签名、个人资料、原库及受理正文。缺日志、缺数值或超时标阻塞。自动检查、真实浏览器、真人、实体机和现场签核分列。
 

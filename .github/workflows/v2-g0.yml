@@ -2,9 +2,9 @@ name: Portal V2 G0
 
 on:
   push:
-    branches: ['v2-platform', 'work/hengyuan-v2-r1*']
+    branches: ['main', 'v2-platform', 'work/hengyuan-v2-r1*']
   pull_request:
-    branches: ['v2-platform', 'work/hengyuan-v2-r1']
+    branches: ['main', 'v2-platform', 'work/hengyuan-v2-r1']
   workflow_dispatch:
 
 permissions:

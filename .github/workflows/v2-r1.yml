@@ -1,7 +1,7 @@
 name: Portal R1 integrated evidence
 on:
   push:
-    branches: ['work/hengyuan-v2-r1-integration', 'work/hengyuan-v2-r1']
+    branches: ['main', 'work/hengyuan-v2-r1-integration', 'work/hengyuan-v2-r1']
   workflow_dispatch:
 permissions:
   contents: read

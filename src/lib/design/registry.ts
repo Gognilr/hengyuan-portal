@@ -159,7 +159,7 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
         report(path + '/blockType', 'LEAD_CONFLICT', '整页仅允许一个主视觉，请检查首屏模式和轮播。')
         continue
       }
-      if (pageRole !== 'home' || blocks.length || leadMode === 'none' || leadMode === 'finder') {
+      if (pageRole !== 'home' || blocks.length || leadMode === 'none') {
         report(path + '/variant', 'BAD_PLACEMENT', '双城图位只能用于首页首屏。')
         continue
       }

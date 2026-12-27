@@ -24,7 +24,7 @@ export async function publishMarket(req:PayloadRequest,ctx:MarketContext,row:Mar
   const draft = withdraw ? work.live : work.draft
   if (!draft || withdraw && !nativeId) fail('STALE')
   const action = withdraw ? 'withdraw' : 'publish'
-  const base = {...scoped(req),draft:false,overrideLock:false} as const
+  const base = {...scoped(req),locale:'zh',draft:false,overrideLock:false} as const
   const revision = row.revision+1
   const result = await withMarketWrite(req,{site,id:nativeId,collection,action},()=>
     withStudioAction(req,action,async()=>{

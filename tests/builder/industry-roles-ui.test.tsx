@@ -4,6 +4,7 @@ import React from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { IndustryNotice, IndustryPage, IndustryProduct } from '../../src/components/site/roles'
 import { QuoteLedger } from '../../src/components/site/QuoteLedger'
+import { publicQuote, type PublicQuote } from '../../src/lib/trust/quotes'
 import { projectApplications } from '../../src/lib/site/applications'
 import { catalogueTerms, materialTerms } from '../../src/lib/site/catalogue-contract'
 import { projectJournal } from '../../src/lib/site/journal'
@@ -275,21 +276,46 @@ test('R18: every fragment and section label resolves exactly once, including tit
 })
 
 test('R09: both quote fragments resolve; no approved quote never becomes an amount or trend', () => {
-  const rejectedQuote = {
-    id: 91, site: 5, product: 11, gradeCode: 'example', gradeName: 'Never render this quote',
-    price: 9876, currency: 'USD', unitCode: 't', publicationState: 'pending',
-    sourceRef: 'synthetic-quote', quotedAt: '2000-01-01', validUntil: '2000-01-02',
+  const now = Date.now()
+  const day = 86_400_000
+  const product = { id: 11, site: 5, name: 'Carbon', updatedAt: new Date(now - 3 * day).toISOString(),
+    _status: 'published', entryKind: 'product', forms: [], grades: [] }
+  const quote: PublicQuote = {
+    id: 91, site: 5, product: 11, productRevision: product.updatedAt, formKey: '',
+    gradeCode: 'G-1', gradeName: 'Grade 1', price: 9876, currency: 'USD', unitCode: 't',
+    quoteKind: 'List', taxBasis: 'Tax included', deliveryPlace: 'Port A', deliveryTerm: 'FOB',
+    publicationState: 'approved', historyPublic: false, archived: false, sourceRef: 'PUB-91',
+    quotedAt: new Date(now - day).toISOString(), validUntil: new Date(now + day).toISOString(),
   }
+  const approved = publicQuote(quote, product, 5, now)
+  assert.ok(approved)
+  const rejectedQuote = { ...quote, gradeName: 'Never render this quote' }
+  const pending = publicQuote({ ...rejectedQuote, publicationState: 'pending' }, product, 5, now)
+  assert.equal(pending, undefined)
+  const hidden: PublicQuote[] = [
+    { ...rejectedQuote, id: 92, site: 6 },
+    { ...rejectedQuote, id: 93, validUntil: new Date(now).toISOString() },
+    { ...rejectedQuote, id: 94, archived: true },
+    { ...rejectedQuote, id: 95, sourceRef: 'synthetic-quote' },
+    { ...rejectedQuote, id: 96, gradeCode: 'example' },
+  ]
   for (const lang of ['zh', 'en'] as const) {
     for (const standalone of [false, true]) {
-      const html = render(<QuoteLedger prices={{ active: [rejectedQuote,
-        { ...rejectedQuote, id: 92, site: 6, publicationState: 'approved' }], archived: [] }}
+      const ledger = (active: PublicQuote[]) => render(<QuoteLedger prices={{ active, archived: [] }}
         siteId={5} lang={lang} primary="#174855" canInquire={false} standalone={standalone} />)
-      assert.equal(html.match(/id="pricing"/g)?.length, 1)
-      assert.equal(html.match(/id="prices"/g)?.length, 1)
-      assert.match(html, /aria-labelledby="prices"/)
-      assert.match(html, lang === 'en' ? /No current prices have been approved/ : /暂无当期核准报价/)
-      assert.doesNotMatch(html, /Never render|9876|synthetic-quote|<table|<details|<svg/)
+      for (const row of [pending, ...hidden]) {
+        const html = ledger(row ? [row] : [])
+        assert.equal(html.match(/id="pricing"/g)?.length, 1)
+        assert.equal(html.match(/id="prices"/g)?.length, 1)
+        assert.match(html, /aria-labelledby="prices"/)
+        assert.match(html, lang === 'en' ? /No current prices have been approved/ : /暂无当期核准报价/)
+        assert.doesNotMatch(html, /Never render|9876|9,876|PUB-91|synthetic-quote|<table|<details|<svg/)
+      }
+      const single = ledger([approved])
+      assert.match(single, /USD 9,876\.00 \/ t/)
+      assert.match(single, /PUB-91/)
+      assert.match(single, lang === 'en' ? /Insufficient comparable approved quotes/ : /暂无足够的同口径核准历史报价/)
+      assert.doesNotMatch(single, /<table|<details|<svg/)
     }
   }
 })

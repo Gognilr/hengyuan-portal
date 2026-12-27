@@ -36,7 +36,7 @@ function QuoteScope({draft,library,entry,dirty}:Pick<Props,'library'|'entry'|'di
   return <details className={a.panel + ' ' + n.impact} open>
     <summary>可比报价</summary>
     <small>只比较本站同产品、形态、规格、币种、单位、税费、交付地、交付条件和报价种类的记录。</small>
-    {!!current.length ? current.map(item => <div key={item.id}>
+    {current.length > 0 ? current.map(item => <div key={item.id}>
       <small>{item.label}{item.scheduled && ' · 已排期'}</small>
       {item.overlap && <Notice tone="warning">同口径时段重叠，请先核对有效期。</Notice>}
       {item.duplicate && <Notice tone="warning">同口径已有此来源，请核对本次独立依据。</Notice>}

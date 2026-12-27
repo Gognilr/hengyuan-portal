@@ -7,6 +7,7 @@ import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {serveOriginal} from '../../src/lib/trust/original-response'
 import {hasOriginal,quoteHistories} from '../../src/lib/trust/records'
+import {quoteIssue,quoteStatus,type PublicQuote} from '../../src/lib/trust/quotes'
 
 test('original bytes preserved and all seventy rows, symbols and units survive extraction',async()=>{
  const d=await mkdtemp(join(tmpdir(),'t1-pdf-'))
@@ -30,10 +31,45 @@ test('original bytes preserved and all seventy rows, symbols and units survive e
   for(const k of Object.keys(approval)) assert.equal(hasOriginal({...approval,[k]:null}),false)
  } finally {await rm(d,{recursive:true,force:true})}
 })
-const a={id:1,site:1,product:9,publicationState:'approved',sourceRef:'PUB-A',gradeCode:'G-1',currency:'CNY',unitCode:'t',price:93,quotedAt:'2020-01-01',tradeTerm:'FOB'}
-const b={...a,id:2,price:91,sourceRef:'PUB-B',quotedAt:'2020-03-06'}
 test('use comparable, separately attested, dated observations only',()=>{
- assert.deepEqual(quoteHistories([b,a]).map(rs=>rs.map(r=>[r.sourceRef,r.price])),[[['PUB-A',93],['PUB-B',91]]])
- assert.deepEqual(quoteHistories([a]),[])
- for(const changes of [{site:2},{product:7},{gradeCode:'G-2'},{currency:'USD'},{unitCode:'kg'},{tradeTerm:'CIF'},{sourceRef:''},{sourceRef:a.sourceRef},{publicationState:'pending'},{quotedAt:a.quotedAt},{quotedAt:'2099-01-01'}]) assert.deepEqual(quoteHistories([a,{...b,...changes}]),[])
+ const now=Date.parse('2020-03-10T00:00:00.000Z')
+ const a:PublicQuote={
+  id:1,site:1,product:9,productRevision:'2019-12-01T00:00:00.000Z',formKey:'powder',
+  gradeCode:'G-1',gradeName:'Grade 1',currency:'CNY',unitCode:'t',price:93,sourceRef:'PUB-A',
+  quoteKind:'List',taxBasis:'Tax included',deliveryPlace:'Port A',deliveryTerm:'FOB',
+  publicationState:'approved',archived:false,historyPublic:true,
+  quotedAt:'2020-01-01T00:00:00.000Z',validUntil:'2020-03-06T00:00:00.000Z',
+ }
+ const b:PublicQuote={...a,id:2,price:91,sourceRef:'PUB-B',historyPublic:false,
+  quotedAt:a.validUntil,validUntil:'2020-04-01T00:00:00.000Z'}
+ const start=Date.parse(b.quotedAt)
+ assert.equal(quoteStatus(a,start-1),'current')
+ assert.equal(quoteStatus(a,start),'history')
+ assert.equal(quoteStatus(b,start-1),undefined)
+ assert.equal(quoteStatus(b,start),'current')
+ assert.equal(quoteStatus(b,Date.parse(b.validUntil)),undefined)
+ assert.deepEqual(quoteHistories([b,a],now).map(rs=>rs.map(r=>[r.sourceRef,r.price])),[[['PUB-A',93],['PUB-B',91]]])
+ assert.deepEqual(quoteHistories([a],now),[])
+ assert.deepEqual(quoteHistories([b],now),[])
+ assert.deepEqual(quoteHistories([a,b],start-1),[])
+ assert.deepEqual(quoteHistories([a,b],Date.parse(b.validUntil)),[])
+ assert.deepEqual(quoteHistories([{...a,historyPublic:false},b],now),[])
+ assert.equal(quoteStatus({...b,publicationState:'pending'},now),undefined)
+ const incompatible:Partial<PublicQuote>[]=[
+  {site:2},{product:7},{formKey:'granules'},{formKey:''},{gradeCode:'G-2'},{currency:'USD'},
+  {unitCode:'kg'},{taxBasis:'Tax excluded'},{deliveryPlace:'Port B'},{deliveryTerm:'CIF'},{quoteKind:'Spot'},
+  {sourceRef:a.sourceRef},{sourceRef:'ｐｕｂ-ａ'},{quotedAt:a.quotedAt},{quotedAt:'2020-03-05T23:59:59.999Z'},
+ ]
+ for(const changes of incompatible) {
+  const other={...b,...changes}
+  assert.equal(quoteStatus(other,now),'current')
+  assert.deepEqual(quoteHistories([a,other],now),[])
+ }
+ const demonstration={...b,quotedAt:'2099-01-01T00:00:00.000Z',validUntil:'2099-02-01T00:00:00.000Z'}
+ assert.ok(quoteIssue(demonstration))
+ for(const other of [demonstration,{...b,sourceRef:''},{...b,price:0},{...b,archived:true},
+  {...b,validUntil:new Date(now).toISOString()},{...b,quotedAt:'2020-03-11T00:00:00.000Z'}]) {
+  assert.equal(quoteStatus(other,now),undefined)
+  assert.deepEqual(quoteHistories([a,other],now),[])
+ }
 })

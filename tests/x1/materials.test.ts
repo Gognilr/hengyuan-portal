@@ -5,15 +5,23 @@ import type { Actor } from '../../src/access/current'
 import { inquiryQueue } from '../../src/access/inbox'
 import { can, fullGrant } from '../../src/access/policy'
 import type { Inquiry } from '../../src/payload-types'
-import {materialFilter,applications,applicationFacets,facetLabel,materialHref,gradeChoices,gradeValue,publicMaterial,type Material} from '../../src/components/pilot/materials'
+import {materialFilter,applications,applicationFacets,facetLabel,materialHref,gradeChoices,gradeValue,publicMaterial,summaryValue,type Material} from '../../src/components/pilot/materials'
 import {pendingLink,pendingFilter,pendingWork} from '../../src/components/admin/pendingInquiries'
+const original={indicator:'指标',unit:'μm',gradeValues:[{value:'0'},{value:'≤ 5'}]}
+const coded={
+  indicator:'分牌号指标',unit:'μm',valueMode:'gradeEntries',
+  gradeEntries:[{gradeCode:'G2',value:'≤ 5'},{gradeCode:'G1',value:'0'}],
+} satisfies NonNullable<Material['specMatrix']>[number]
 const m:Material={id:17,slug:'synthetic',seriesCode:'G',name:'样品',applications:[{id:'1',label:'A&B'}],
-  grades:[{gradeCode:'G1'},{gradeCode:'G2'}],specMatrix:[{indicator:'指标',unit:'μm',gradeValues:[{value:'0'},{value:'≤ 5'}]}]}
+  grades:[{gradeCode:'G1'},{gradeCode:'G2'}],specMatrix:[original,coded]}
 test('catalogue filters, deep-link encoding, exact order and literal values',()=>{
  assert.deepEqual(applicationFacets([m,m]),[{key:'1',label:'A&B'}]);assert.equal(facetLabel([{...m,applications:[{id:'1',label:'另一种语言'}]}],'1'),'另一种语言')
  assert.deepEqual(applications([m,m]),['A&B']);assert.equal(materialFilter([m],'A&B','g2').length,1);assert.equal(materialFilter([m],'X','g2').length,0)
  assert.deepEqual(gradeChoices(m,['G2','G2','unknown','G1']),['G2','G1'])
- assert.equal(gradeValue(m,m.specMatrix![0],'G1'),'0');assert.equal(gradeValue(m,m.specMatrix![0],'G2'),'≤ 5');assert.equal(gradeValue(m,m.specMatrix![0],'?'),null)
+ assert.equal(gradeValue(m,coded,'G1'),'0')
+ assert.equal(gradeValue(m,coded,'G2'),'≤ 5')
+ assert.equal(gradeValue(m,coded,'?'),null)
+ assert.equal(summaryValue(m,coded),'0')
  const href=materialHref('hytcl',m,'en','A&B','+ μm')
  assert.ok(href, 'the valid product must have an address')
  const url=new URL(href,'https://example.invalid')
@@ -22,6 +30,35 @@ test('catalogue filters, deep-link encoding, exact order and literal values',()=
  assert.equal(materialHref('hytcl',{...m,slug:''},'en'),undefined)
  const restricted={...m,restricted:42}
  assert.equal('restricted' in publicMaterial(restricted),false)
+})
+
+test('unconfirmed original columns remain readable without assigning grade codes',()=>{
+ const projected=publicMaterial(m)
+ const row=projected.specMatrix?.[0]
+ assert.ok(row)
+ assert.deepEqual(row.gradeValues,[{value:'0'},{value:'≤ 5'}])
+ assert.equal(summaryValue(projected,row),'0')
+ for(const code of ['G1','G2']){
+  assert.equal(gradeValue(m,original,code),null)
+  assert.equal(gradeValue(projected,row,code),null)
+  assert.equal(gradeValue(m,{...original,valueMode:'gradeValues'},code),null)
+ }
+})
+
+test('missing, duplicate and conflicting grade bindings cannot supply a value',()=>{
+ const missing={...coded,gradeEntries:[{gradeCode:'G2',value:'≤ 5'}]}
+ assert.equal(gradeValue(m,missing,'G1'),null)
+ assert.equal(summaryValue(m,missing),null)
+ assert.equal(gradeValue(m,{...coded,gradeEntries:[{gradeCode:'G3',value:'0'}]},'G3'),null)
+ const duplicateHeaders={...m,grades:[{gradeCode:'G1'},{gradeCode:'G1'},{gradeCode:'G2'}]}
+ assert.equal(gradeValue(duplicateHeaders,coded,'G1'),null)
+ for(const value of ['0','≤ 5']){
+  const duplicate={...coded,gradeEntries:[...coded.gradeEntries,{gradeCode:'G1',value}]}
+  assert.equal(gradeValue(m,duplicate,'G1'),null)
+ }
+ const mixed={...coded,gradeValues:original.gradeValues}
+ assert.equal(gradeValue(m,mixed,'G1'),null)
+ assert.equal(gradeValue(m,mixed,'G2'),null)
 })
 
 type Row = Pick<Inquiry, 'id' | 'category' | 'status' | 'createdAt' | 'contactName' | 'sourcePage'> & { site: number }

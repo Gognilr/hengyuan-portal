@@ -15,6 +15,7 @@ import { validSearchScope } from './search-model'
 import { RuilaiFrame } from './ruilai-d/Navigation'
 import { RuilaiContent } from './ruilai-d/Content'
 import { RuilaiUnavailable } from './ruilai-d/Unavailable'
+import { RuilaiAccess } from './ruilai-d/Service'
 import type { RuilaiHomeProps } from './ruilai-d/model'
 import { ruilaiLayout, ruilaiScene } from '../../lib/design/ruilai-layout'
 import { CarbonFrame } from './carbon-d/Navigation'
@@ -72,7 +73,7 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
   services?: GroupServiceData
   groupBody?: ReactNode
   ruilaiBody?: ReactNode
-  ruilaiData?: Pick<RuilaiHomeProps,'view'|'points'|'sp'|'research'>
+  ruilaiData?: Pick<RuilaiHomeProps,'view'|'points'|'sp'|'research'|'procurement'|'contactPublished'>
   carbonBody?: ReactNode
   carbonServices?: CarbonServiceData
   carbonView?: unknown
@@ -87,6 +88,11 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
   const home = { label: en ? 'Home' : '首页', href: site.home, disabledReason:site.homeDisabledReason }
   if (page.state==='missing-translation' && site.identity?.key==='ruilai' && en) {
     return <PortalFrame lang={lang} site={site}><RuilaiUnavailable site={site} back={page.back}/></PortalFrame>
+  }
+  if (site.identity?.key==='ruilai' && (page.state==='unavailable' || page.state==='not-found')) {
+    return <PortalFrame lang={lang} site={site}>
+      <RuilaiAccess site={site} lang={lang} status={page.state==='unavailable'?403:404} back={page.back}/>
+    </PortalFrame>
   }
   if (page.state === 'missing-translation' && site.identity?.key === 'group' && en) {
     return <PortalFrame lang={lang} site={site}><GroupUnavailable site={site} back={page.back}/></PortalFrame>
@@ -145,6 +151,8 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
     const keys = new Set(ruilai?.sections.map(row=>row.key))
     const blocks = plan.blocks.filter(b=>keys.has(b.key))
     const links = site.ruilaiLinks ?? {home:''}
+    const contact = ruilai?.scene==='RD18' && page.pageRole==='contact'
+    const checklist = contact && ruilaiScene('RD18',blocks,ruilaiData?.view,!!page.ruilai?.preview)==='RD39'
     const selected = ruilaiBody ?? (page.ruilai && <RuilaiContent {...page.ruilai} {...ruilaiData}
       site={site} page={page} lang={lang} blocks={blocks} bindings={bindings} links={links}/>)
     if (page.ruilai?.preview && ruilaiScene(page.ruilai.scene,blocks,ruilaiData?.view,true)==='RD80') {
@@ -156,8 +164,12 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
     return <PortalFrame lang={lang} site={site} homeApplications={homeApplications}>
       {page.notice && <p role="status" className="hyb-wrap hyp-notice">{page.notice}</p>}
       {selected}
-      {plan.blocks.filter(b=>!keys.has(b.key)).map(b=>renderBlock(b,-1))}
-      {children}
+      {!checklist && <>
+        {contact && contactPanels}
+        {plan.blocks.filter(b=>!keys.has(b.key)).map(b=>renderBlock(b,-1))}
+        {children}
+        {contact && !!site.channels?.contact?.length && <OfficialAccounts lang={lang} placement="contact" accounts={site.channels.contact}/>}
+      </>}
       {!!site.channels?.sidebar?.length && <OfficialAccounts lang={lang} placement="sidebar" accounts={site.channels.sidebar}/>}
       {validLink(page.back) && <div className="hyb-wrap hyp-return"><RouteLink link={page.back} back/></div>}
     </PortalFrame>

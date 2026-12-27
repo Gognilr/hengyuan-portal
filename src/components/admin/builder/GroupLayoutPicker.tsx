@@ -78,7 +78,7 @@ function draft(template:GroupTemplate,options:Options,targets:Map<string,number>
   // Language changes never recreate shared arrays or overwrite the other
   // locale's placements, even when a translation has fewer sections.
   const layout = locale === 'en' ? fields.layout.map(translate) : template.sections.flatMap(block)
-  if (locale==='zh' && options.carbon && template.scene==='CD71') {
+  if (locale==='zh' && (options.carbon && template.scene==='CD71' || options.ruilai && template.scene==='RD18')) {
     layout.push(...fields.layout.filter(row=>row.blockType==='embeddedForm'))
   }
   const next:PageFields = {...fields,layout,title:template.title,leadMode:locale === 'en' ? fields.leadMode : 'auto',
@@ -90,7 +90,7 @@ export function GroupLayoutPicker(options:Options) {
   const {fields,locale,page,pages,disabled,apply} = options
   const matches = options.ruilai ? ruilaiPageMatches : options.carbon ? carbonPageMatches : groupPageMatches
   const choices = (options.ruilai ? ruilaiTemplates : options.carbon ? carbonTemplates : groupTemplates).filter(item => item.lang === locale &&
-    matches(item,page.slug,page.role) && (item.scene!=='CD32' || options.procurement) &&
+    matches(item,page.slug,page.role) && (!['CD32','RD11'].includes(item.scene) || options.procurement) &&
     (locale === 'zh' || item.sections[0]?.key === fields.layout[0]?.blockKey))
   const [selected,select] = useState('')
   const [confirmed,confirm] = useState(false)

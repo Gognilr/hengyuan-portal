@@ -3,11 +3,17 @@ import type { Locale } from './public-model'
 import type { PlannedBlock } from './registry'
 import { ruilaiHomeTemplates } from './ruilai-home'
 import { ruilaiCorporateTemplates } from './ruilai-corporate'
+import { ruilaiContactTemplates } from './ruilai-contact'
+import { ruilaiProcurementTemplates } from './ruilai-procurement'
 
-export const ruilaiTemplates:readonly GroupTemplate[] = [...ruilaiHomeTemplates,...ruilaiCorporateTemplates]
+export const ruilaiTemplates:readonly GroupTemplate[] = [
+  ...ruilaiHomeTemplates,...ruilaiCorporateTemplates,...ruilaiContactTemplates,...ruilaiProcurementTemplates,
+]
 
 export function ruilaiPageMatches(template:GroupTemplate,slug:string,role:string) {
   if (template.slug==='home') return slug==='home' && role==='home'
+  if (template.scene==='RD18') return slug==='contact' && role==='contact'
+  if (template.scene==='RD11') return (slug==='procurement' || slug==='cooperation') && role==='standard'
   if (template.scene==='RD19') return slug==='tour' && role==='feature'
   if (template.scene==='RD16') return (slug==='research' || slug==='technology') &&
     (role==='feature' || role==='standard')
@@ -22,6 +28,9 @@ export function ruilaiLayout(blocks:readonly PlannedBlock[],lang:Locale,owner?:{
 }
 
 const subpages:Readonly<Record<string,readonly string[]>> = {
+  RD11:['RD12'],
+  RD17:['RD75'],
+  RD18:['RD39'],
   RD19:['RD32','RD33','RD59','RD76','RD77'],
   RD04:['RD30','RD31','RD80'],
   RD16:['RD25','RD26','RD27','RD28','RD29','RD52','RD53','RD92'],

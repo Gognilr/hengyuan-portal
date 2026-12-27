@@ -7,6 +7,8 @@ import { Directory } from '@/components/site/Directory'
 import { NewsCentre } from '@/components/site/NewsCentre'
 import { GroupNewsIndex } from '@/components/site/group-d/NewsIndex'
 import { CarbonNewsIndex } from '@/components/site/carbon-d/NewsIndex'
+import { RuilaiNewsIndex } from '@/components/site/ruilai-d/NewsIndex'
+import { heading as ruilaiHeading } from '@/components/site/ruilai-d/NewsParts'
 import { PortalFrame } from '@/components/site/PortalPage'
 import { operationSite, OperationFrame } from '@/components/site/OperationFrame'
 import { detailPath, field, listingHref, pagination, type SiteRequest } from '@/components/site/operation-paths'
@@ -39,7 +41,10 @@ export async function generateMetadata({ params, searchParams }: SiteRequest): P
   const group = site.designVersion === 'v1' && site.identity?.key === 'group' && moduleEnabled(site,'news')
   if (group && sp.tab === 'notices' && !moduleEnabled(site,'procurement')) return hiddenMetadata(lang)
   const carbon = site.designVersion === 'v1' && site.identity?.key === 'carbon'
+  const ruilai = site.designVersion === 'v1' && site.identity?.key === 'ruilai'
+  if (ruilai && ['media','publications','videos'].includes(field(sp.tab)) && !moduleEnabled(site,'news')) return hiddenMetadata(lang)
   const title = carbon ? carbonHeading(carbonNewsTab(field(sp.tab),moduleEnabled(site,'news')),lang)
+    : ruilai ? ruilaiHeading(lang,field(sp.tab),moduleEnabled(site,'news'))
     : group ? lang === 'en' ? 'News & notices' : '新闻中心' : heading(site,lang === 'en')
   return siteMetadata(site,sp,'/news',{title:[title,site.shortName || site.name].filter(Boolean).join(' | ')})
 }
@@ -75,6 +80,13 @@ export default async function SiteNewsPage({ params, searchParams }: SiteRequest
     q:brand === 'ruilai' && moduleEnabled(site,'search') ? field(sp.q) : '' }
   const posts = await getSitePosts(site.id, lang)
   const available = posts.filter(row => words(row.title) && detailPath(path,row.slug))
+  if (site.designVersion === 'v1' && site.identity?.key === 'ruilai') {
+    if (!news && ['media','publications','videos'].includes(requested)) notFound()
+    const shell = await getPublicSiteShell(site.slug,lang,'/news')
+    if (shell?.identity?.key !== 'ruilai' || news !== (shell.enabledModules?.news === true) ||
+        notices !== (shell.enabledModules?.procurement === true)) notFound()
+    return <RuilaiNewsIndex site={site} lang={lang} shell={shell} path={path} rows={available} sp={sp}/>
+  }
   if (site.designVersion === 'v1' && site.identity?.key === 'carbon') {
     const shell = await getPublicSiteShell(site.slug,lang,'/news')
     const selected = carbonNewsTab(requested,news)

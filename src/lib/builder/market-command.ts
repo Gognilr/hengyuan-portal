@@ -3,6 +3,7 @@ import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
 import { currentAccount } from '../../access/current'
 import { scheduledExecution } from '../../access/scheduled'
+import { assignedDesignPack } from './brand-identity'
 import { fail, id, positive, record, signature, type Obj, type Reply } from './command-utils'
 import type { MarketCommand, MarketDraft, MarketReceipt } from './market-contract'
 import { ends, parseMarket, starts } from './market-input'
@@ -17,7 +18,12 @@ import { transitionSchedule } from './schedule-records'
 import { appendEvent, beginRequest, completeRequest, database, firstRow } from './store'
 
 export async function readMarket(req:PayloadRequest,siteId:string) {
-  return marketLibrary(req,await marketContext(req,siteId))
+  const ctx = await marketContext(req,siteId)
+  const library = marketLibrary(req,ctx)
+  if (library.create.includes('disclosure') && await assignedDesignPack(req,ctx.site)==='ruilai') {
+    library.ruilaiDesign = true
+  }
+  return library
 }
 
 export function replayMarket(req:PayloadRequest,siteId:unknown,stored:Obj) {

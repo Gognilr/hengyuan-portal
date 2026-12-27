@@ -1,0 +1,86 @@
+/* R14 · Ruilai-Complete-Studio / corp.css · RD15, RD37, RD38, RD58 */
+.rd-site .rd-careers {
+  .cp-people{padding-block:70px;display:grid;grid-template-columns:43% 52%;align-items:center;justify-content:space-between;background:linear-gradient(166deg,#fafbfb 12%,#e7edf0)}
+  .cp-people .cp-routes{right:20%}
+  .cp-people h1,.cp-roleTop h1{font-size:clamp(70px,6.35vw,122px);line-height:1.44;letter-spacing:-.067em;margin:15px 0}
+  .cp-people p{font-size:19px;max-width:20em;margin:20px 0 40px}
+  .cp-people .shot{height:37vw;object-position:45% center;border-radius:48% 0 0 0}
+  .cp-people .cp-note{position:absolute;bottom:0;right:0;color:white;padding:12px 22px;background:#101b2ec9}
+  .cp-roles{padding-bottom:33px;flex-wrap:wrap}
+  .cp-roles .row{gap:40px;flex-wrap:wrap}
+  .cp-roles a{font-size:18px;position:relative;font-weight:550;color:#626b72}
+  .cp-track,.cp-position,.cp-position h3{scroll-margin-top:155px}
+  /* Retain the original #job-ID and unique #job-code destinations on both tracks. */
+  @supports selector(:has(:target)){
+    .cp-jobs:has(#social:target,#social :target) #campus,
+    .cp-jobs:not(:has(#social:target,#social :target)) #social,
+    .cp-position[data-open=false]:not(:target):not(:has(:target)){display:none}
+    .cp-jobs:has(#social:target,#social :target) .cp-roles a[href="#social"],
+    .cp-jobs:not(:has(#social:target,#social :target)) .cp-roles a[href="#campus"]{
+      color:var(--red);
+      &::after{content:"";position:absolute;left:0;right:0;height:3px;bottom:-14px;background:currentColor}
+    }
+  }
+  .cp-position,.cp-emptyjob{display:grid;grid-template-columns:32% minmax(0,1fr) auto;align-items:center;gap:34px;border-top:var(--line);padding-block:40px}
+  .cp-position small{color:var(--muted);font-size:15px}
+  .cp-position h3,.cp-emptyjob h3{font-size:32px;margin-top:12px}
+  .cp-emptyjob{grid-template-columns:minmax(0,1fr) auto;border-bottom:var(--line)}
+  .cp-emptyjob h3{margin:23px 0 13px}
+  .cp-field{grid-template-columns:52% 41%}
+  .cp-field .shot{height:29vw}
+  .cp-field .cp-body h2{font-family:song,serif;font-weight:620;font-size:clamp(35px,3.35vw,63px);letter-spacing:-.08em;line-height:1.45}
+  .cp-roleTop{padding-block:72px;background:linear-gradient(160deg,#fcfcfc,#e7ebef)}
+  .cp-roleTop article>.row{gap:18px;font-size:16px;color:#49535e;flex-wrap:wrap}
+  .cp-roleTop article>.row span{color:#b32518;background:#ffe5df;padding:6px 15px;font-size:15px}
+  .cp-role{display:grid;grid-template-columns:34% 61%;justify-content:space-between}
+  .cp-role aside p{font-size:16px;margin:18px 0 34px}
+  .cp-duty{display:grid;grid-template-columns:10% minmax(0,1fr);gap:4px;border-top:var(--line);padding:31px 0 41px}
+  .cp-duty small{color:var(--red);font:italic 19px/1.8 Georgia}
+  .cp-duty h3{margin-bottom:14px}
+  .cp-duty p{white-space:pre-line}
+  .cp-application>button{padding:12px 24px;color:white}
+  .cp-application dialog input:not([type=checkbox]){border:1px solid;padding:10px 14px;width:100%}
+  .cp-application dialog button{padding:10px 14px}
+  .cp-application dialog button[type=submit]{color:white}
+  &[lang="en"] .cp-people h1{font-size:clamp(44px,5vw,100px);line-height:1.2}
+  &[lang="en"] .cp-roles{gap:24px}
+  @media(max-width:1099px){
+    .cp-people{grid-template-columns:45% 50%;padding-block:47px}
+    .cp-people h1{font-size:59px}
+    .cp-people .shot{height:56vw}
+    .cp-people p{font-size:16px;margin:10px 0 27px}
+    .cp-position{grid-template-columns:27% minmax(0,1fr) auto;gap:16px}
+    .cp-position small{font-size:13px}
+    .cp-field{grid-template-columns:48% 47%}
+    .cp-field .shot{height:43vw}
+    .cp-field .cp-body h2{font-size:33px}
+    .cp-role{grid-template-columns:29% 65%}
+    .cp-role aside p{font-size:15px;max-width:11em}
+    .cp-duty h3{font-size:22px}
+  }
+  @media(max-width:700px){
+    .cp-people,.cp-position,.cp-role,.cp-field,.cp-emptyjob{grid-template-columns:100%;gap:23px}
+    .cp-people{padding:39px 5vw 0}
+    .cp-people h1{font-size:13.9vw;margin:15px 0 10px;line-height:1.36}
+    .cp-people p{font-size:15px}
+    .cp-people figure{margin-right:-5vw}
+    .cp-people .shot{height:59vw}
+    .cp-roles{display:block;padding-bottom:14px}
+    .cp-roles .row{margin-top:28px}
+    .cp-roles a{font-size:16px}
+    .cp-roleTop{padding-block:42px}
+    .cp-roleTop h1{font-size:13vw}
+    .cp-roleTop article>.row,.cp-roleTop article>.row span{font-size:14px}
+    .cp-position,.cp-emptyjob{padding:24px 0;gap:14px;justify-items:start}
+    .cp-position h3,.cp-emptyjob h3{font-size:24px}
+    .cp-position p{font-size:15px}
+    .cp-field .shot{height:60vw}
+    .cp-role aside p{max-width:none;margin:13px 0 18px}
+    .cp-duty{padding-block:24px 26px}
+    .cp-duty h3{font-size:19px;margin-bottom:8px}
+    .cp-duty small{font-size:16px}
+    &[lang="en"] .cp-people h1{font-size:12vw}
+    &[lang="en"] .cp-roles .row{gap:24px 18px}
+    &[lang="en"] .cp-roles a{font-size:14px}
+  }
+}

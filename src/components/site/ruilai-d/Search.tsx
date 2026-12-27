@@ -40,6 +40,19 @@ export function RuilaiSearch(p:Props) {
   const labels = en ? {all:'All',product:'Products',technical:'Technical documents',other:'Other'}
     : {all:'全部',product:'产品',technical:'技术资料',other:'其他'}
   const data = p.data
+  // Resolve only an included result to a published subview of its own
+  // section. Return focus to that exact link after a back navigation.
+  function destination(href:string) {
+    const term = p.term.normalize('NFKC').trim().toLowerCase()
+    const section = (link?:string)=>link?.split(/[?#]/,1)[0]
+    if (links.prices && section(links.prices)===section(href) && /^(?:产品价格|价格查询|价格|参考报价|报价|product prices|prices?|pricing|quotes?)$/.test(term)) return links.prices
+    if (href===links.procurement) {
+      if (links.supplies && /物资采购|supplies procurement/.test(term)) return links.supplies
+      if (links.raw && /原料采购|raw material procurement/.test(term)) return links.raw
+    }
+    if (href===links.contact && links.inquiry && /咨询清单|enquiry checklist/.test(term)) return links.inquiry
+    return href
+  }
   const clear = () => {p.update('');p.input.current?.focus()}
   return <div className="rd-results">
     <section className="pad sv-search fit"><Threads/>
@@ -85,7 +98,7 @@ export function RuilaiSearch(p:Props) {
     {!!data?.results.length && <section className="pad section sv-results">
       {data.results.map(hit=><article key={hit.href}>
         <Tag a={hit.type==='product'?t('化工产品','Products'):hit.badge}/>
-        <h3><Link prefetch={false} href={hit.href} onNavigate={()=>p.navigate(hit.href)}>{hit.title}</Link></h3>
+        <h3><Link prefetch={false} href={destination(hit.href)} onNavigate={()=>p.navigate(destination(hit.href))}>{hit.title}</Link></h3>
         {hit.subtitle && <p><Highlight text={hit.subtitle} term={p.term}/></p>}<Icon name="ne"/>
       </article>)}
       {p.totalPages>1 && <div className="buttons">

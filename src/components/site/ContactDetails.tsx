@@ -72,13 +72,14 @@ async function plannerChoices(site: Site, lang: Locale, query: ContactQuery) {
   return { choices, initial, stale: initial < 0 && (query.product !== undefined || query.form !== undefined) }
 }
 
-export async function ContactDetails({ site, lang, brand, query, scope }: {
+export async function ContactDetails({ site, lang, brand, query, scope, hidePlanner }: {
   site: Site; lang: Locale; brand?: BrandKey; query: ContactQuery; scope: Awaited<ReturnType<typeof contactScope>>
+  hidePlanner?:boolean
 }) {
   const en = lang === 'en'
   const { cards, services, department } = scope
   const variant = !services && (brand === 'carbon' || brand === 'ruilai') ? brand : null
-  const choices = variant && site.enabledModules?.products ? await plannerChoices(site, lang, query) : null
+  const choices = variant && !hidePlanner && site.enabledModules?.products ? await plannerChoices(site, lang, query) : null
   const faq = !services && site.enabledModules?.selfService === true
     ? '/sites/' + site.slug + '/support' + (en ? '?lang=en' : '') + '#faq' : null
   const topic = variant === 'carbon' ? (query.compare ? 3 : 0) : query.dept === 'tech' ? 1 : 0

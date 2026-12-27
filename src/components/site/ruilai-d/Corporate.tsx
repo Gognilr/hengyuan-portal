@@ -8,7 +8,7 @@ import type { RuilaiHomeProps } from './model'
 import { Research } from './Research'
 import { Tour, TourCards } from './Tour'
 
-function Caption({row}:{row:HomePart}) {
+export function Caption({row}:{row:HomePart}) {
   const image = row.binding.image
   if (!image) return null
   if (!('tablet' in image)) return <>{image.alt}</>

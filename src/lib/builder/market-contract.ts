@@ -25,6 +25,7 @@ export type MarketEntry = {
   visitorPath?:string; message?:string; comparable:string[]; history:{action:string; time:string; revision:number}[]
 }
 export type MarketLibrary = {
+  ruilaiDesign?:true
   kind:'market';siteId:string;siteRevision:number; create:MarketKind[]; entries:MarketEntry[]
   products:{id:number;name:string;revision:string;forms:{key:string;name:string}[];grades:{code:string;name:string}[]}[]
   files:{id:number;revision:number;name:string}[]

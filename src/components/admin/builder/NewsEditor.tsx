@@ -10,6 +10,7 @@ import { resolveDesign } from '../../../lib/design/resolve'
 import { newsDate } from '../../../lib/site/news'
 import { groupStories, groupStoryCover, groupStoryOrigin } from '../../../lib/site/group-news'
 import { carbonStories, carbonStoryCover, carbonStoryOrigin } from '../../../lib/site/carbon-stories'
+import { ruilaiStories, ruilaiStoryCover, ruilaiStoryOrigin } from '../../../lib/site/ruilai-news'
 import { listHref } from '../../../lib/site/routes'
 import type { SiteContext } from './contracts'
 import { same } from './merge'
@@ -95,12 +96,13 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
   const confirmSource = en && entry?.translationState === 'changed'
   const cover = coverFor(library,draft.cover)
   const source = en ? translation.source : draft.source
-  const stories = library.carbonDesign ? carbonStories : library.groupDesign ? groupStories : undefined
-  const origin = library.carbonDesign ? carbonStoryOrigin : groupStoryOrigin
-  const image = library.carbonDesign ? carbonStoryCover : groupStoryCover
-  const edition = library.carbonDesign ? '碳材' : '股份'
-  const original = stories && origin({slug:draft.slug,newsSource:source})
-  const artwork = original && image({slug:draft.slug,newsSource:source},locale)
+  const stories = library.ruilaiDesign ? ruilaiStories : library.carbonDesign ? carbonStories : library.groupDesign ? groupStories : undefined
+  const origin = library.ruilaiDesign ? ruilaiStoryOrigin : library.carbonDesign ? carbonStoryOrigin : groupStoryOrigin
+  const image = library.ruilaiDesign ? ruilaiStoryCover : library.carbonDesign ? carbonStoryCover : groupStoryCover
+  const edition = library.ruilaiDesign ? '瑞来' : library.carbonDesign ? '碳材' : '股份'
+  const article = {slug:draft.slug,category:draft.category,newsSource:source}
+  const original = stories && origin(article)
+  const artwork = original && image(article,locale)
   const coverUrl = draft.cover ? cover?.url ?? (entry && same(draft.cover,entry.draft.cover) ? entry.coverUrl : undefined)
     : artwork?.src
   const invalidCover = !!draft.cover && !cover
@@ -196,6 +198,16 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
           {stories && editable && !entry && <label>{edition} D · 原报道
             <select value={original?.slug ?? ''} onChange={event => {
               const story = stories.find(item => item.slug === event.target.value)
+              if (library.ruilaiDesign) {
+                const previous = ruilaiStoryOrigin(article)
+                const selected = ruilaiStories.find(item=>item.slug===event.target.value)
+                const value = (key:'title'|'summary'|'content'|'eventDate'|'publishedAt') =>
+                  !draft[key] || draft[key]===previous?.[key] ? selected?.[key] ?? '' : draft[key]
+                patch({slug:selected?.slug ?? '',source:selected?.source ?? '',category:'company_news',
+                  title:value('title'),summary:value('summary'),content:value('content'),
+                  eventDate:value('eventDate'),publishedAt:value('publishedAt')})
+                return
+              }
               if (story) patch({slug:story.slug,source:story.source,
                 title:!draft.title || draft.title === original?.title ? story.title : draft.title})
               else if (original) patch({slug:'',source:'',title:draft.title === original.title ? '' : draft.title})
@@ -203,7 +215,7 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
               <option value="">自行编写</option>
               {stories.map(story => <option key={story.slug} value={story.slug}>{story.title}</option>)}
             </select>
-            <small>选用原报道会填写文章地址和来源。请逐项核对正文、日期、来源和配图，首次保存后文章地址固定。</small>
+            <small>{library.ruilaiDesign ? '选用原报道会带入可用的原文、日期和来源。' : '选用原报道会填写文章地址和来源。'}请逐项核对正文、日期、来源和配图，首次保存后文章地址固定。</small>
           </label>}
           <label>本站栏目<select value={draft.category} disabled={!editable} data-news-field="/category"
             onChange={e => patch({category:e.target.value as NewsDraft['category']})}>

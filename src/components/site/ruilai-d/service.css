@@ -1,0 +1,33 @@
+/* R14 service.css · RD10, RD41–43, RD66–68 */
+.rd-site .rd-service {
+  .sv-code {padding-block:92px;background:linear-gradient(156deg,#fbfcfc,#e3e9ef);display:grid;grid-template-columns:53% 40%;align-items:center;justify-content:space-between}
+  .sv-code h1 {font-size:76px;margin:26px 0 20px}
+  .sv-code>div {font:650 17vw/1 Arial;letter-spacing:-.09em;color:#152335;position:relative}
+  .sv-code>div i {display:inline-block;background:var(--red);margin-left:.09em;width:.13em;height:.13em}
+  .sv-code .buttons {margin-top:35px;flex-wrap:wrap}
+  .sv-more {display:grid;grid-template-columns:44% 48%;justify-content:space-between;background:#eff2f4}
+  .sv-more h2 {margin:23px 0}
+  .sv-more .ui-rows>div {grid-template-columns:8% 31% 1fr 20px;padding-block:26px;position:relative}
+  .sv-more .ui-rows b {font-size:21px}
+  .sv-more .ui-rows a::after {content:"";position:absolute;inset:0}
+  @media(max-width:1099px) {
+    .sv-more {grid-template-columns:42% 52%}
+    .sv-more .ui-rows>div {grid-template-columns:8% 36% 1fr 18px}
+    .sv-more .ui-rows b {font-size:17px}
+    .sv-more .ui-rows span {font-size:13px}
+    .sv-code {padding-block:67px}
+    .sv-code h1 {font-size:51px}
+    .sv-code .buttons {gap:19px}
+    .sv-code .cta {gap:15px}
+    .sv-code .quiet {gap:11px}
+  }
+  @media(max-width:700px) {
+    .sv-more,.sv-code {display:flex;flex-direction:column;gap:27px;align-items:stretch}
+    .sv-more h2 {margin:17px 0 11px}
+    .sv-more .ui-rows>div {grid-template-columns:1fr 20px}
+    .sv-code {padding-block:46px}
+    .sv-code>div {order:-1;font-size:27vw}
+    .sv-code h1 {font-size:42px;margin-block:18px 11px}
+  }
+}
+.rd-site:not(:has(#ruilai-search)) .sv-code .quiet {display:none}

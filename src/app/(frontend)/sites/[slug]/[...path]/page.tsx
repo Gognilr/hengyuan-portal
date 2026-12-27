@@ -7,6 +7,7 @@ import { RuilaiMap } from '@/components/site/ruilai-d/Navigation'
 import { ruilaiLayout, ruilaiScene } from '@/lib/design/ruilai-layout'
 import { ruilaiResearchAlternate } from '@/lib/site/ruilai-read'
 import { readRuilaiResearch } from '@/lib/site/ruilai-corporate'
+import { readRuilaiProcurement } from '@/lib/site/ruilai-procurement'
 import { CarbonApplication } from '@/components/site/carbon-d/Catalogue'
 import { Resources } from '@/components/site/carbon-d/Resources'
 import { SiteIndex } from '@/components/site/carbon-d/Navigation'
@@ -156,10 +157,19 @@ export default async function CustomSiteSubpage({
           back:lang==='en' ? props.site.alternate : undefined}}/>
       </div>
     }
-    const research = rdScene==='RD16' ? await readRuilaiResearch(site,lang,sp) : undefined
+    const rdContact = rdScene==='RD18' && contact
+    // Keep the original form-specific #checklist links local. A retired
+    // planner must not fall through to an unrelated submission form.
+    const rdChecklist = rdContact && (sp.view==='RD39' ||
+      sp.view===undefined && (sp.product!==undefined || sp.form!==undefined))
+    if (rdChecklist && (!ruilai || !ruilai.inquiry || !site.enabledModules.inquiries)) notFound()
+    const rdView = rdChecklist ? 'RD39' : sp.view
+    const research = rdScene==='RD16' || rdChecklist ? await readRuilaiResearch(site,lang,sp) : undefined
+    const procurement = rdScene==='RD11' || rdScene==='RD17'
+      ? await readRuilaiProcurement(site,lang,props.site.navigation ?? [],rdScene) : undefined
     const carbonScene = !props.page.state && props.site.identity?.key==='carbon' ? props.page.carbon?.scene : undefined
     const carbonContact = contact && carbonScene==='CD71'
-    const checklist = carbonContact && (sp.tab==='sales' || sp.product!==undefined || sp.grade!==undefined ||
+    const checklist = rdChecklist || carbonContact && (sp.tab==='sales' || sp.product!==undefined || sp.grade!==undefined ||
       sp.form!==undefined || sp.compare!==undefined)
     const carbonServices = carbonScene && ['CD71','CD32','CD68'].includes(carbonScene)
       ? await readCarbonServices(site,lang,pageSlug,scope,sp) : undefined
@@ -179,10 +189,10 @@ export default async function CustomSiteSubpage({
       : undefined
     const alternate = props.site.alternate
     const params = new URLSearchParams()
-    if (alternate && rdScene && typeof sp.view==='string') {
+    if (alternate && rdScene && typeof rdView==='string') {
       const enabledModules = props.site.enabledModules
       const current = planLayout({...page,locale:lang,enabledModules})
-      const view = ruilaiScene(rdScene,current.blocks,sp.view)
+      const view = ruilaiScene(rdScene,current.blocks,rdView)
       if (view!==rdScene) {
         const locale = lang==='zh' ? 'en' : 'zh'
         const other = await getSitePage(site.id,pageSlug,locale,undefined,slug,true)
@@ -227,10 +237,11 @@ export default async function CustomSiteSubpage({
     }
     if (entry?.kind === 'journal' && typeof sp.total === 'string' && entry.data.entries.some(i =>
         i.total && String(i.total) === sp.total && (!activeIssue || activeIssue.total === i.total))) params.set('total',sp.total)
-    const translatedSelection = alternate && research && (params.get('view')==='RD27' || params.get('view')==='RD28')
+    const translatedSelection = alternate && research && ['RD27','RD28','RD39'].includes(params.get('view') ?? '')
       ? await ruilaiResearchAlternate(site,lang,sp,research) : null
     translatedSelection?.forEach((value,key)=>params.set(key,value))
-    const shell = scope?.alternate === null || translatedSelection===undefined ? { ...props.site, alternate:undefined }
+    const shell = scope?.alternate === null || translatedSelection===undefined ||
+      rdChecklist && params.get('view')!=='RD39' ? { ...props.site, alternate:undefined }
       : params.size && alternate ? { ...props.site, alternate: { ...alternate,
         href: alternate.href + (alternate.href.includes('?') ? '&' : '?') + params +
           (scope?.alternate ? '#' + scope.alternate.anchor : '') } } : props.site
@@ -267,9 +278,10 @@ export default async function CustomSiteSubpage({
       data-public-version={props.publicVersion} style={{display:'contents'}}>
       <PortalPage {...props} site={shell} page={page} services={serviceData} groupBody={journalBody} carbonBody={carbonBody}
         carbonServices={carbonServices} carbonView={sp.view} ruilaiBody={ruilaiBody}
-        ruilaiData={rdScene ? {view:sp.view,sp,points,research} : undefined}
+        ruilaiData={rdScene ? {view:rdView,sp,points,research,procurement,contactPublished:!!scope?.cards.length} : undefined}
         contactPanels={contact && !checklist && scope && <ProtectedPanels siteId={site.id} siteSlug={slug} lang={lang}
-          brand={props.site.identity?.key} channels={scope.channels} privacyHref={serviceData?.links.privacy ?? shell.carbonLinks?.privacy} />}
+          brand={props.site.identity?.key} channels={scope.channels}
+          privacyHref={serviceData?.links.privacy ?? shell.carbonLinks?.privacy ?? shell.ruilaiLinks?.privacy} />}
         formFor={key =>
         intake?.kind === 'form' && embedded && key === embedded.blockKey
           ? <EmbeddedCustomForm intake={intake} siteSlug={slug} theme={site.theme} lang={lang}
@@ -278,7 +290,8 @@ export default async function CustomSiteSubpage({
         {!journal && !carbonBody && !ruilaiBody && rdScene!=='RD19' && roleContent}
         {enterprise?.content}
         {!journal && <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />}
-        {!servicePage && !carbonContact && scope && <ContactDetails site={site} lang={lang} brand={props.site.identity?.key} query={sp} scope={scope} />}
+        {!servicePage && !carbonContact && !rdChecklist && scope && <ContactDetails site={site} lang={lang}
+          brand={props.site.identity?.key} query={sp} scope={scope} hidePlanner={rdContact}/>}
         {!embedded && intake?.kind === 'inquiry' && <InquirySection intake={intake} site={inquirySite(site)}
           lang={lang} presentation={presentation} sourcePage={sourcePage} />}
       </PortalPage>

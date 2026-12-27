@@ -6,6 +6,7 @@ import {
   newsCategories, rankNews, type NewsEntry, type NewsLibrary, type NewsPreview, type NewsRules,
 } from '../../../lib/builder/news-contract'
 import { newsDate, newsLabel } from '../../../lib/site/news'
+import { RuilaiSampleIssue } from '../../site/ruilai-d/NewsIssue'
 import { newsExpired, statusOf, translationOf } from './news-reader'
 import { Notice } from './ui'
 import s from './studio.module.css'
@@ -99,6 +100,10 @@ export function NewsDisplay({library,value,locked,dirty,change,open,publish}:Pro
           </div>
         </div>
       </section>
+      {library.ruilaiDesign && library.design && <details className={a.panel}>
+        <summary>瑞来 D · 内部样刊</summary>
+        <RuilaiSampleIssue/>
+      </details>}
       <section className={a.panel}>
         <div className={n.head}><h2>主推稿件</h2>
           {library.design && value.order === 'recommended' && <button type="button" className={s.action} disabled={locked}

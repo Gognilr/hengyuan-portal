@@ -1,0 +1,53 @@
+/* R14 · Ruilai-Complete-Studio / tech.css · RD11, RD12 */
+.rd-site .rd-procurement {
+  /* Keep the original #raw and #supplies addresses usable without script.
+     The query parameter also selects the server and studio view. */
+  .rd-branch:not([data-selected]){display:none}
+  &:has(>.rd-branch:target,>.rd-branch :target) .rd-branch{display:none}
+  &:has(>.rd-branch:target)>.rd-branch:target,&:has(>.rd-branch :target)>.rd-branch:has(:target){display:block}
+  .tx-source{min-height:510px;display:flex;align-items:center;color:white;isolation:isolate;background:#12222f}
+  .tx-source:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#02111fe6,#00122573 52%,#091e3021),linear-gradient(transparent 69%,#06162388);z-index:-1}
+  .tx-source>.rd-photo{position:absolute;inset:0;z-index:-2}
+  .tx-sourcecap{position:absolute;right:var(--pad);bottom:29px;font-size:13px}
+  .tx-source .tag,.tx-source .tag *,.tx-source p{color:white}
+  .tx-source article{padding-block:55px}
+  .tx-source h1{margin:30px 0 16px}
+  .tx-source p{font-size:22px}
+  @media(width >= 1200px){
+    .tx-source0 .rd-photo[data-desk-art]:not([data-desk]) img{object-position:50% 63%}
+  }
+  .tx-guide{display:grid;grid-template-columns:40% 54%;justify-content:space-between}
+  .tx-guide .tx-ttl p{margin-top:25px;max-width:390px}
+  .tx-guide .cta{margin-top:32px}
+  .tx-supply{background:white;padding:42px}
+  .tx-supply p{margin:23px 0}
+  .tx-split>div,.tx-guide>div,.tx-notes article>div{min-width:0}
+  .ui-tabs span{padding:0}
+  .ui-tabs span a{display:block;padding-block:24px}
+  &[lang="en"] .tx-source h1{font-size:clamp(38px,5.8vw,90px)}
+  @media(max-width:1099px){
+    .tx-source{min-height:420px}
+    .tx-source p{font-size:19px}
+    .tx-guide{grid-template-columns:1fr;gap:35px}
+    .tx-guide .tx-ttl p{max-width:540px}
+    .ui-tabs span a{padding-block:21px}
+  }
+  @media(768px <= width < 1200px){
+    .tx-source0 .rd-photo[data-tablet-art]:not([data-tablet]) img{object-position:50% 63%}
+  }
+  @media(width < 768px){
+    .tx-source0 .rd-photo[data-phone-art]:not([data-phone]) img{object-position:50% 63%}
+  }
+  @media(max-width:700px){
+    .tx-source{min-height:400px}
+    .tx-source h1{margin:23px 0 13px}
+    .tx-source p{font-size:16px}
+    .tx-sourcecap{font-size:11px;bottom:22px}
+    .tx-guide{gap:26px}
+    .tx-guide .tx-ttl p{margin-top:19px}
+    .tx-supply{padding:24px 19px}
+    .tx-supply p{margin:18px 0}
+    .ui-tabs span a{padding-block:16px}
+    &[lang="en"] .ui-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:12px;font-size:12px}
+  }
+}

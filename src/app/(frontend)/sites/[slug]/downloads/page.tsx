@@ -18,6 +18,7 @@ import { documentLink } from '@/lib/trust/document-policy'
 import { ruilaiResearchAlternate } from '@/lib/site/ruilai-read'
 import { readRuilaiResearch } from '@/lib/site/ruilai-corporate'
 import { RuilaiDownloads } from '@/components/site/ruilai-d/ResearchLibrary'
+import { RuilaiAccess } from '@/components/site/ruilai-d/Service'
 import { carbonDirectory } from '@/lib/site/carbon-read'
 import { Resources, carbonDownloadAlternate, type CarbonFile } from '@/components/site/carbon-d/Resources'
 import type { SearchParams } from '@/components/site/operation-paths'
@@ -64,7 +65,8 @@ export default async function SiteDownloadsPage({
     const params = await ruilaiResearchAlternate(site,lang,sp,research)
     return <PublicModuleFrame site={site} lang={lang} path="/downloads"
       ruilaiAlternate={href=>params && (params.size ? href+(href.includes('?')?'&':'?')+params : href)}
-      ruilaiContent={shell=><RuilaiDownloads lang={lang} links={shell.ruilaiLinks ?? {home:''}} sp={sp} research={research}/>}>
+      ruilaiContent={shell=>research.withdrawn ? <RuilaiAccess site={shell} lang={lang} status={410}/> :
+        <RuilaiDownloads lang={lang} links={shell.ruilaiLinks ?? {home:''}} sp={sp} research={research}/>}>
       {null}
     </PublicModuleFrame>
   }

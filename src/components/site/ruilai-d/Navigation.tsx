@@ -87,8 +87,10 @@ function navigation({site,lang}:Props) {
     [links.news,'瑞来动态','News'],[links.disclosure,'信息公开','Disclosures'],[links.media,'媒体图库','Media'],
     [links.publications,'刊物','Publications'],[links.videos,'视频专区','Videos'])
   add('contact',[links.contact,'联系瑞来','Contact us'],
-    [links.inquiry,'产品咨询','Products'],[links.raw,'原料采购','Feedstock'],[links.supplies,'物资采购','Supplies'],
-    [links.careers,'人才招聘','Careers'])
+    [links.inquiry?.includes('view=RD39') ? links.contact : links.inquiry,'产品咨询','Products'],
+    [links.raw,'原料采购','Feedstock'],[links.supplies,'物资采购','Supplies'],
+    [links.careers,'人才招聘','Careers'],
+    [links.inquiry?.includes('view=RD39') ? links.inquiry : undefined,'咨询清单','Enquiry checklist'])
 
   // Published navigation owns its order, amended labels, approved external
   // destinations and children. Never reconstruct a URL from a displayed name.
@@ -153,7 +155,8 @@ function Header({site,lang,nav,homeApplications}:Props & {nav:Navigation;homeApp
       </nav>
       <div className="rd-tools">
         {search && <SiteSearch scope={search} lang={lang} ruilai={{
-          home:links.home,products:links.products,resources:links.resources,specifications:links.specifications,
+          home:links.home,products:links.products,prices:links.prices,resources:links.resources,specifications:links.specifications,
+          raw:links.raw,supplies:links.supplies,inquiry:links.inquiry,contact:links.contact,procurement:links.procurement,
           maleic:links.maleic,maleicIdentity:links.maleicIdentity,solid:links.solid,culture:links.culture,
         }}/>}
         {alternate && <MenuLink className="lang desk" item={alternate}>{en?'中文':'EN'}</MenuLink>}

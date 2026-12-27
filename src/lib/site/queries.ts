@@ -28,6 +28,7 @@ import { bulletinProjection, bulletinWindow, eligibleBulletins, noticeFields } f
 import { newsCovers } from './news-covers'
 import { groupNewsDate, groupNewsLabel, groupStoryCover } from './group-news'
 import { carbonStoryCover } from './carbon-stories'
+import { ruilaiNewsLabel, ruilaiStoryCover } from './ruilai-news'
 import { publicGroupLinks } from './group-links'
 import { projectApplications } from './applications'
 import { catalogueFacets, catalogueTerms, catalogueView, selectCatalogue, type CatalogueCategory, type CatalogueView } from './catalogue-contract'
@@ -249,6 +250,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const carbonTemplate = site.identity?.key === 'carbon' && plan.leadKey && !plan.finder
     ? carbonLayout(plan.blocks,lang,{slug:page.slug,role:page.pageRole}) : undefined
   if (carbonTemplate?.scene==='CD32' && !enabledModules.procurement) return null
+  if (ruilaiTemplate?.scene==='RD11' && !enabledModules.procurement) return null
   const template = chosenLayout && groupPageMatches(chosenLayout,page.slug,page.pageRole) ? chosenLayout : undefined
   // Check the original rows once. The visitor DTO intentionally omits IDs,
   // manual targets and media placement records needed for this preflight.
@@ -502,7 +504,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       : layout === 'lead' ? selected.slice(0,1) : selected
     const covers = await newsCovers(payload,site.id,lang,illustrated,req ? {req,media} : undefined)
     const groupNews = topic === 'news' && site.identity?.key === 'group'
-    const artwork = groupNews ? groupStoryCover :
+    const ruilaiNews = topic==='news' && site.identity?.key==='ruilai'
+    const artwork = groupNews ? groupStoryCover : ruilaiNews ? ruilaiStoryCover :
       topic==='news' && site.identity?.key==='carbon' ? carbonStoryCover : undefined
     if (artwork) for (const post of illustrated) {
       const cover = artwork(post,lang,covers.get(post.id))
@@ -514,7 +517,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         date:topic !== 'news' ? post.publishedAt : rules?.showDate === false ? undefined :
           groupNews ? groupNewsDate(post.publishedAt,lang) : newsDate(post.publishedAt),
         eyebrow:newsCategory(post.category) && rules?.showCategory !== false ?
-          groupNews ? groupNewsLabel(post,lang) : newsLabel(post.category,lang) : undefined,
+          groupNews ? groupNewsLabel(post,lang) : ruilaiNews ? ruilaiNewsLabel(post,lang) : newsLabel(post.category,lang) : undefined,
         image:covers.get(post.id),
         ...(visitor ? {href:href('/news/'+encodeURIComponent(post.slug))} : {disabledReason})}
     })
@@ -542,7 +545,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   // including localized labels, renamed paths and disabled-module filtering.
   const chrome = { ...shell,navigation:menu,footerLinks:menu,
     home:publicHome ? href('') : '', ...(!publicHome && !errorShell && {homeDisabledReason:disabledReason}) }
-  const destinations = site.identity?.key==='ruilai' && !preview && !overlay && !errorShell
+  const destinations = site.identity?.key==='ruilai' && !preview && !overlay
     ? await ruilaiLinks(payload,site,lang,chrome.home,menu,!!shell.searchScope) : undefined
   const originalPage = missing && destinations ? await getSitePage(site.id,path,'zh',undefined,slug,true) : undefined
   const originalTitle = originalPage && originalPage.id===page.id && originalPage.slug===path &&

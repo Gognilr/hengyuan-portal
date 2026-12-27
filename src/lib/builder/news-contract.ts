@@ -52,6 +52,7 @@ export type NewsEntry = {
 export type NewsLibrary = {
   groupDesign?:true
   carbonDesign?:true
+  ruilaiDesign?:true
   siteId:string; siteRevision:number; bilingual:boolean; create:boolean; design:boolean; entries:NewsEntry[]
   covers:{id:number;revision:number;label:string;url:string}[]
   rules:NewsRules; rulesRevision:number; publishRules:boolean; activeRules?:NewsRules; glossary:{zh:string;en:string}[]

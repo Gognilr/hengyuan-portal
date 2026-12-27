@@ -2,6 +2,8 @@ import type { Payload } from 'payload'
 import type { Locale, PortalMenu } from '../design/public-model'
 import type { RuilaiLinks, RuilaiOwner } from '../../components/site/ruilai-d/model'
 import { hasVisiblePublicationText } from '../builder/publication-language'
+import { postIdentity, visiblePost } from './news'
+import { ruilaiStoryOrigin } from './ruilai-news'
 import { planLayout } from '../design/registry'
 import { ruilaiLayout, ruilaiScene } from '../design/ruilai-layout'
 import type { SearchParams } from '../../components/site/operation-paths'
@@ -16,7 +18,7 @@ import { projectTourStops } from './tour-stops'
 // withdrawn page cannot provide a shortcut via an R14 template.
 async function destinations(payload:Payload,site:RuilaiOwner,lang:Locale) {
   const paths = ['about','tour','research','technology','contact','responsibility','privacy','sitemap',
-    'journal','media','videos','procurement']
+    'journal','media','videos','procurement','cooperation']
   const base = {draft:false,overrideAccess:false,depth:0,locale:lang,fallbackLocale:false,
     limit:0,pagination:false,context:{publicSiteScope:site.id}} as const
   const [pages,redirects] = await Promise.all([
@@ -47,13 +49,23 @@ export async function ruilaiLinks(payload:Payload,site:RuilaiOwner,lang:Locale,h
   const scope = e9Scope(site,lang)
   if (!scope || site.identity?.key!=='ruilai' || site.designVersion!=='v1') return {home:''}
   const modules = expandModules(site)
-  const [ready,products,uses] = await Promise.all([
+  const [ready,products,uses,stories] = await Promise.all([
     destinations(payload,site,lang),readRuilaiProducts(site,lang),
     modules.products ? readRuilaiApplications(site,lang) : [],
+    modules.news ? payload.find({collection:'posts',draft:false,depth:0,overrideAccess:false,locale:lang,fallbackLocale:false,
+      context:{publicSiteScope:site.id},pagination:false,limit:0,
+      where:{site:{equals:site.id},_status:{equals:'published'},slug:{in:['emergency-drill','first-batch']}},
+      select:{...postIdentity,newsSource:true}}) : undefined,
   ])
   const param = lang==='en'?'&':'?'
   const at = (slug:string) => scope.href('/'+slug)
   const live = (slug:string) => ready.has(slug) ? at(slug) : undefined
+  function story(slug:string) {
+    const rows = stories?.docs.filter(post=>post.slug===slug)
+    const row = rows?.length===1 && rows[0]
+    if (row && row.category==='company_news' && visiblePost(row,site.id,lang) &&
+        Date.parse(row.publishedAt)<=Date.now() && ruilaiStoryOrigin(row)) return at('news/'+slug)
+  }
   const preferred = ['research','technology'].find(key=>ready.get(key)?.scene==='RD16')
   const research = preferred ? at(preferred) : live('research') ?? live('technology')
   function sub(slug:string|undefined,view:string) {
@@ -67,23 +79,30 @@ export async function ruilaiLinks(payload:Payload,site:RuilaiOwner,lang:Locale,h
   const tab = (key:string) => at('products')+param+'tab='+key
   const downloads = modules.downloads ? at('downloads') : undefined
   const contact = live('contact')
+  const procurement = ['procurement','cooperation'].find(key=>ready.get(key)?.scene==='RD11')
+  const supplies = sub(procurement,'RD12')
+  const inquiry = modules.inquiries ? sub('contact','RD39') : undefined
+  const newsTab = (key:string) => modules.news ? at('news')+param+'tab='+key : undefined
   return {
     home,...products,uses,...ruilaiUseLinks(uses),
     ...(modules.products && {products:at('products'),applications:tab('applications'),
       ...(lang==='zh' && {selection:tab('selection'),supply:tab('supply')})}),
-    prices:modules.prices ? at('products')+'#pricing' : undefined,
+    prices:modules.prices ? tab('prices')+'#pricing' : undefined,
     research,downloads,resources:sub(preferred,'RD28') ?? downloads,
     specifications:sub(preferred,'RD27'),quality:sub(preferred,'RD26'),
     about:live('about'),culture:sub('about','RD30'),plant:sub('about','RD31'),tour:live('tour'),
     contact,privacy:live('privacy'),responsibility:live('responsibility'),
     sitemap:live('sitemap') ?? (home ? home+param+'tab=sitemap' : undefined),
     news:modules.news ? at('news') : undefined,careers:modules.careers ? at('careers') : undefined,
-    procurement:modules.procurement ? live('procurement') : undefined,
+    procurement:modules.procurement ? procurement ? at(procurement) : live('procurement') : undefined,
     disclosure:modules.procurement ? at('news')+param+'tab=disclosure' : undefined,
-    media:live('media'),publications:live('journal'),videos:live('videos'),
-    raw:modules.procurement ? listed('procurement/raw') : undefined,
-    supplies:modules.procurement ? listed('procurement/supplies') : undefined,
-    inquiry:modules.inquiries ? contact : undefined,
+    drill:story('emergency-drill'),project:story('first-batch'),
+    media:newsTab('media') ?? live('media'),publications:newsTab('publications') ?? live('journal'),
+    videos:newsTab('videos') ?? live('videos'),
+    raw:modules.procurement ? procurement ? at(procurement)+'#raw' : listed('procurement/raw') : undefined,
+    supplies:modules.procurement ? supplies ? supplies+'#supplies' : listed('procurement/supplies') : undefined,
+    inquiry:inquiry ?? (modules.inquiries && ready.get('contact')?.scene!=='RD18' ? contact : undefined),
+    technicalContact:inquiry,
     search:search ? '#ruilai-search' : undefined,
   }
 }

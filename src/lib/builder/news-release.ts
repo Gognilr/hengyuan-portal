@@ -9,6 +9,7 @@ import { planLayout } from '../design/registry'
 import { postIdentity, visiblePost } from '../site/news'
 import { groupStoryCover } from '../site/group-news'
 import { carbonStoryCover } from '../site/carbon-stories'
+import { ruilaiStoryCover } from '../site/ruilai-news'
 import { assignedDesignPack } from './brand-identity'
 import { routeCollisionKey } from '../site/routes'
 import { readOriginalBytes } from '../trust/original-response'
@@ -104,7 +105,8 @@ function displayFields(old:NewsRules|undefined,next:NewsRules):Field[] {
 
 function postFields(row:Story,locales:NewsLocale[],withdraw:boolean,keepEnglish:boolean,
   pack:Awaited<ReturnType<typeof assignedDesignPack>>) {
-  const artwork = pack==='group' ? groupStoryCover : pack==='carbon' ? carbonStoryCover : undefined
+  const artwork = pack==='group' ? groupStoryCover : pack==='carbon' ? carbonStoryCover :
+    pack==='ruilai' ? ruilaiStoryCover : undefined
   const fields:Field[] = []
   const {live,liveEn,draft,work,post} = row
   const field = (path:string,label:string,before:string,after:string,locale:Field['locale']='shared') =>
@@ -115,7 +117,7 @@ function postFields(row:Story,locales:NewsLocale[],withdraw:boolean,keepEnglish:
   function cover(p:typeof post|undefined,locale:NewsLocale,newsSource = p?.newsSource) {
     if (p?.coverImage) return '#'+p.coverImage+' · '+(p.coverRevision ?? '原版')
     const image = p && artwork?.({...p,newsSource},locale)
-    return image ? (pack==='carbon'?'碳材':'股份')+' D · '+image.src.split('/').pop() : '无图'
+    return image ? (pack==='ruilai'?'瑞来':pack==='carbon'?'碳材':'股份')+' D · '+image.src.split('/').pop() : '无图'
   }
   for (const locale of locales) {
     const before = textOf(locale==='zh' ? live : liveEn)

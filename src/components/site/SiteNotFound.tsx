@@ -21,6 +21,7 @@ import { legacyHeader } from './OperationFrame'
 import { listingHref } from './operation-paths'
 import { PortalFrame } from './PortalPage'
 import { CarbonMissing } from './carbon-d/Navigation'
+import { RuilaiAccess } from './ruilai-d/Service'
 import { SiteNotFoundBody } from './SiteNotFoundBody'
 import { palette } from './surface'
 
@@ -96,6 +97,9 @@ export async function SiteNotFound({ slug,lang,directory,query,neutral }: {
     ])
     if (brand==='carbon') return <PortalFrame lang={lang} site={shell}>
       <CarbonMissing site={shell} lang={lang} back={back}/>
+    </PortalFrame>
+    if (brand==='ruilai') return <PortalFrame lang={lang} site={shell}>
+      <RuilaiAccess site={shell} lang={lang} status={404} back={back} productNames={productNames}/>
     </PortalFrame>
     return <PortalFrame lang={lang} site={shell}>
       <SiteNotFoundBody lang={lang} brand={brand} name={shell.shortName || shell.name}

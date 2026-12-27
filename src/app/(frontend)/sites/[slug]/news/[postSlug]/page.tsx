@@ -12,6 +12,8 @@ import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { NewsStory } from '@/components/site/NewsStory'
 import { GroupNewsArticle } from '@/components/site/group-d/NewsArticle'
 import { CarbonNewsArticle } from '@/components/site/carbon-d/NewsArticle'
+import { RuilaiNewsArticle } from '@/components/site/ruilai-d/NewsArticle'
+import { ruilaiStoryCover } from '@/lib/site/ruilai-news'
 import { carbonStoryCover } from '@/lib/site/carbon-stories'
 import { groupStoryCover } from '@/lib/site/group-news'
 import { groupTab, groupTabMatches } from '@/lib/site/group-news-read'
@@ -63,6 +65,7 @@ export async function generateMetadata({
   if (newsCategory(post.category)) {
     const brand = site.designVersion === 'v1' ? site.identity?.key : undefined
     const image = brand === 'group' ? groupStoryCover(post,lang,cover) :
+      brand === 'ruilai' ? ruilaiStoryCover(post,lang,cover) :
       brand === 'carbon' && post.category === 'company_news' ? carbonStoryCover(post,lang,cover) : cover
     return siteMetadata(site,sp,path,{...source,description:words(post.summary),
       article:{title:post.title,publishedAt:post.publishedAt,cover:image}})
@@ -131,6 +134,11 @@ export default async function PostDetailPage({
     ))}
   </div>
   const detail = {id:post.id,revision:post.updatedAt,filters}
+  if (site.designVersion === 'v1' && site.identity?.key === 'ruilai') {
+    return <RuilaiNewsArticle site={site} lang={lang} post={post} sp={sp} cover={newsCover} notice={notice}>
+      {downloads}
+    </RuilaiNewsArticle>
+  }
   if (isNews && group) {
     return <GroupNewsArticle site={site} lang={lang} post={post} filters={filters} backHref={backHref}
       cover={groupStoryCover(post,lang,newsCover)}>{downloads}</GroupNewsArticle>

@@ -3,6 +3,7 @@ import type { BlockBinding, Locale, PortalPageModel, PortalSite } from '../../..
 import type { PlannedBlock } from '../../../lib/design/registry'
 import type { TourPoint } from '../../../lib/site/tour-stops'
 import type { RuilaiResearchData } from '../../../lib/site/ruilai-corporate'
+import type { RuilaiProcurementData } from '../../../lib/site/ruilai-procurement'
 import type { SearchParams } from '../operation-paths'
 
 export type RuilaiOwner = Pick<Site,'id'|'slug'|'siteStatus'|'_status'|'designVersion'|'enabledModules'> &
@@ -67,4 +68,6 @@ export type RuilaiHomeProps = {
   sp?:SearchParams
   points?:readonly TourPoint[]
   research?:RuilaiResearchData
+  procurement?:RuilaiProcurementData
+  contactPublished?:boolean
 }

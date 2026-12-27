@@ -6,6 +6,7 @@ import type {
   MarketDraft, MarketEntry, MarketLibrary, MarketOperation, QuoteDraft,
 } from '../../../lib/builder/market-contract'
 import { duplicateSource, quoteIssue, quoteKey, quoteOverlap } from '../../../lib/trust/quotes'
+import { ruilaiDisclosureDraft } from '../../../lib/site/ruilai-procurement-disclosure'
 import type { SiteContext } from './contracts'
 import { BulletinFields, marketSave, QuoteFields, type MarketInput } from './MarketFields'
 import { editableMarket, marketKinds, marketStatus, marketTime, marketTitle, VisitorLink } from './MarketList'
@@ -95,6 +96,12 @@ export function MarketEditor(props:Props) {
         </div>
         <fieldset className={n.copy} disabled={locked || !editable}>
           <small>以下时间均为北京时间。生效时间在将来时，核准后按计划生效。</small>
+          {library.ruilaiDesign && !entry && draft.kind==='disclosure' && editable &&
+            !draft.title && !draft.content && !draft.summary && !draft.slug && !draft.correctionOf &&
+            <button type="button" className={s.action} onClick={()=>{
+              const {title,slug,summary,content} = ruilaiDisclosureDraft
+              change({...draft,title,slug,summary,content})
+            }}>从瑞来 D 环评公示原稿填写正文</button>}
           {draft.kind === 'quote' ? <QuoteFields {...{draft,library,change}}/> :
             <BulletinFields {...{draft,library,change,entry}}/>}
         </fieldset>

@@ -5,6 +5,7 @@ import { words } from '@/lib/design/text'
 import { getSitePage, getSitePosts, getSiteProducts } from '@/lib/portal-data'
 import { readIndustryCatalogue, readIndustryPage } from '@/lib/site/industry-read'
 import { newsPage } from '@/lib/site/operation-lists'
+import { publishedRows, ruilaiNewsList } from '@/lib/site/ruilai-news-read'
 import { encodeRouteSlug, pageNumber, pageRouteEnabled, readablePageSlug } from '@/lib/site/routes'
 import { relId } from '@/lib/trust/records'
 import type { Site } from '@/payload-types'
@@ -30,7 +31,10 @@ export async function errorDirectory(site:Site & Pick<PortalSite,'identity'>, la
     let current = 1
     if (requested > 1) {
       const posts = await getSitePosts(site.id,lang)
-      const list = newsPage(site,posts.filter(row => words(row.title) && detailPath(path,row.slug)),tab,String(requested),filters)
+      const visible = posts.filter(row => words(row.title) && detailPath(path,row.slug))
+      const list = site.designVersion==='v1' && site.identity?.key==='ruilai'
+        ? await ruilaiNewsList(site,lang,publishedRows(site,lang,visible),filters,String(requested))
+        : newsPage(site,visible,tab,String(requested),filters)
       if (list.page <= list.totalPages) current = list.page
     }
     const label = tab === 'procurement' ? (en ? 'Back to procurement' : '返回招采公告')

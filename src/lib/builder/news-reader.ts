@@ -11,6 +11,7 @@ import { database, firstRow } from './store'
 import { assignedDesignPack } from './brand-identity'
 import { groupStoryCover } from '../site/group-news'
 import { carbonStoryCover } from '../site/carbon-stories'
+import { ruilaiStoryCover } from '../site/ruilai-news'
 
 function queue(req:PayloadRequest,ctx:NewsContext):NewsQueue {
   const {siteId,siteRevision,stories,bilingual} = ctx
@@ -64,7 +65,8 @@ export async function readNews(req:PayloadRequest,siteId:string):Promise<NewsLib
   }
   const images = await readSiteImageMap(req,siteId,'zh',ids)
   const pack = await assignedDesignPack(req,ctx.site)
-  const artwork = pack==='group' ? groupStoryCover : pack==='carbon' ? carbonStoryCover : undefined
+  const artwork = pack==='group' ? groupStoryCover : pack==='carbon' ? carbonStoryCover :
+    pack==='ruilai' ? ruilaiStoryCover : undefined
   const covers = [...images.values()].map(({id,revision,src,label})=>({id,revision,label,url:src}))
   for (const [index,entry] of entries.entries()) {
     const {live,liveEn,draft,post} = stories[index]
@@ -88,6 +90,7 @@ export async function readNews(req:PayloadRequest,siteId:string):Promise<NewsLib
   const display = design || publishRules ? await newsDisplay(req,siteId) : undefined
   return {siteId,siteRevision,bilingual,create,design,publishRules,entries,covers,
     ...(pack==='group' && {groupDesign:true as const}),...(pack==='carbon' && {carbonDesign:true as const}),
+    ...(pack==='ruilai' && {ruilaiDesign:true as const}),
     glossary:await glossary(req,ctx),
     rules:display?.draft ?? defaultNewsRules,rulesRevision:display?.revision ?? 0,activeRules:display?.live}
 }

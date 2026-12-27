@@ -2,6 +2,8 @@ import type { Payload, PayloadRequest, Where } from 'payload'
 import { liveSite, moduleEnabled, postEnabled } from '../../access/publicSite'
 import type { Site } from '../../payload-types'
 import { hasAsciiControl } from '../ascii-controls'
+import { publicBrand } from '../builder/brand-identity'
+import { brandProjection } from '../builder/editorial-image'
 import { hasVisiblePublicationText as visible } from '../builder/publication-language'
 import { database } from '../builder/store'
 import { planLayout } from '../design/registry'
@@ -87,8 +89,9 @@ export async function publicIndex(payload:Payload,site:PublishedSite,lang:Locale
     pagination:false,limit:0} as const)
   const scope:Where = {and:[liveSite,{id:{equals:site.id}},{slug:{equals:site.slug}}]}
   const current = await payload.find({...base(),collection:'sites',where:scope,limit:2,
+    context:{...context,...brandProjection},
     select:{slug:true,_status:true,siteStatus:true,updatedAt:true,name:true,shortName:true,
-      designVersion:true,theme:true,themeVersion:true,enabledModules:true,catalogTerms:true}})
+      designVersion:true,theme:true,themeVersion:true,enabledModules:true,catalogTerms:true,brandIdentity:true}})
   const live = current.docs[0]
   if (en && !live) return []
   if (current.docs.length !== 1 || live.id !== site.id || live.slug !== site.slug ||
@@ -180,6 +183,9 @@ export async function publicIndex(payload:Payload,site:PublishedSite,lang:Locale
   }
 
   const published = (pages?.docs ?? []).filter(row => row.site === site.id && row._status === 'published')
+  const ruilai = v1 && (!focus || focus==='page') &&
+    (enabled.prices || published.some(page=>page.slug==='contact' || page.slug==='cooperation')) &&
+    (await publicBrand(payload,{...live}))?.key==='ruilai'
   const ownsPage = uniquePaths(published)
   const homes = published.filter(row => row.isHome || row.slug === 'home')
   const topics = projectApplications({site:live,locale:lang,pages:published,products:[]}).applications
@@ -195,6 +201,7 @@ export async function publicIndex(payload:Payload,site:PublishedSite,lang:Locale
     const path = href(relative)
     const plan = v1 && page.pageRole ? planLayout({pageRole:page.pageRole,leadMode:page.leadMode ?? 'auto',
       layout:page.layout ?? [],locale:lang,enabledModules:enabled}) : undefined
+    if (ruilai && plan?.leadKey==='rd11-lead' && !enabled.procurement) continue
     const topic = topics.find(item => item.id === page.id)
     const issue = issues.find(item => item.href === path)
     const tour = page.slug === 'tour' ? projectTourStops({site:live,page,locale:lang,
@@ -205,6 +212,11 @@ export async function publicIndex(payload:Payload,site:PublishedSite,lang:Locale
     const body = plan?.blocks.flatMap(({type,fields,key}) => {
       // R14 editorial examples and document error copy do not describe a public original.
       if ((plan?.leadKey==='rd04-lead' || plan?.leadKey==='rd16-lead') && /^rd(?:29|52|53|80)-/.test(key)) return []
+      if (ruilai && plan?.leadKey==='rd18-lead' && (
+        !enabled.inquiries && key.startsWith('rd39-') ||
+        !enabled.procurement && (key==='rd18-raw' || key==='rd18-supplies') ||
+        !enabled.careers && key==='rd18-careers')) return []
+      if (ruilai && plan?.leadKey==='rd11-lead' && key.startsWith('rd12-') && !plan.blocks.some(b=>b.key==='rd12-lead')) return []
       if (type === 'richText') return [fields.title,...readingLines(fields.body).map(line => line.text)]
       if (type === 'intro' || type === 'contactInfo') return [fields.title,fields.body]
       return []
@@ -225,6 +237,12 @@ export async function publicIndex(payload:Payload,site:PublishedSite,lang:Locale
     const directory = catalogue ? addressableProducts(catalogue.docs,site.id) : productRows
     const hasServices = directory.some(row => visible(row.name) && row.entryKind === 'service')
     const sections = await indexSections(payload,live,lang,entries,hasServices,req?.transactionID,focus === 'section')
+    // RD10 is a lookup even when empty. Never copy an amount, a supplier
+    // reference or an expiring availability claim into a search snippet.
+    if (ruilai && enabled.prices) {
+      const catalogueEntry = sections.find(row=>row.href===href('/products'))
+      catalogueEntry?.terms.push(...(en ? ['Product prices','Pricing','Quotes'] : ['产品价格','参考报价','价格查询']))
+    }
     entries.push(...sections.filter(row => !focus || slug === undefined || row.href === href('/' + slug)))
   }
   const check = await payload.find({...base(),collection:'sites',where:scope,limit:2,select:{updatedAt:true}})

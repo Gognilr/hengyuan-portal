@@ -46,6 +46,7 @@ function readDraft(input:unknown):input is MarketDraft {
 }
 function readLibrary(body:unknown,siteId:string):body is MarketLibrary {
   if (!isObject(body) || body.kind !== 'market' || body.siteId !== siteId || !isRevision(body.siteRevision) ||
+      body.ruilaiDesign !== undefined && body.ruilaiDesign !== true ||
       !Array.isArray(body.create) || !body.create.every(key => string(key) && Object.hasOwn(marketKinds,key)) ||
       !Array.isArray(body.products) || !body.products.every(row => isObject(row) && isRevision(row.id) &&
         string(row.name) && string(row.revision) &&

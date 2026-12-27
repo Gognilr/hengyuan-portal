@@ -48,8 +48,8 @@ export function MenuPanel({title,close,peek,children}:{title:string;close:string
   </div>
 }
 
-export function MenuSearch({label}:{label:string}) {
-  return <a className="row" href="#ruilai-search" onClick={event=>{
+export function MenuSearch({label,inline=false}:{label:string;inline?:boolean}) {
+  return <a className={inline?'quiet':'row'} href="#ruilai-search" onClick={event=>{
     const target = event.currentTarget.ownerDocument.getElementById('ruilai-search')
     if (!target) return
     event.preventDefault()
@@ -57,5 +57,5 @@ export function MenuSearch({label}:{label:string}) {
     if (panel?.hidePopover) panel.hidePopover()
     target.focus({preventScroll:true})
     target.click()
-  }}><Icon name="search"/>{label}</a>
+  }}>{inline ? <>{label}<Icon name="search"/></> : <><Icon name="search"/>{label}</>}</a>
 }

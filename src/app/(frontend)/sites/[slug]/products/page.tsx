@@ -64,22 +64,38 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
     hasProducts ? getSiteProducts(site.id, lang) : null,
     moduleEnabled(site, 'prices') ? getSitePrices(site.id, lang) : null,
     eligible ? publicIntake(site.id, lang, 'catalogue') : null,
-    ruilaiPrices && hasProducts ? getSitePage(site.id,'contact',lang,undefined,slug,true) : null,
+    ruilaiPrices && hasProducts && site.designVersion!=='v1' ? getSitePage(site.id,'contact',lang,undefined,slug,true) : null,
   ])
   const intake = channel?.kind === 'inquiry' ? visitorIntake(channel) : null
   const canInquire = !!intake?.open && intake.optional.includes('productInterest')
   const targets = inventory && await readIndustryCatalogue(site,lang,inventory.products)
   const data = inventory && catalogue(site.id, inventory.categories, inventory.products, path, sp,targets ?? [],lang)
   const copy = catalogueTerms(site,lang,data?.hasServices)
-  const directory = ruilaiPrices ? priceDirectory(inventory?.products ?? [],'/sites/'+slug,
-    listingHref(path,lang,data?.filters,data?.result.page),lang,sp,
-    contact?.pageRole==='contact' && !!contact.title?.trim()) : undefined
-
-  if (data && inventory && site.identity?.key==='ruilai' && site.designVersion==='v1') {
+  if (site.identity?.key==='ruilai' && site.designVersion==='v1') {
     const shell = await getPublicSiteShell(slug,lang,'/products')
-    if (shell?.identity?.key!=='ruilai' || !shell.ruilaiLinks?.products) notFound()
+    if (shell?.identity?.key!=='ruilai' || !shell.ruilaiLinks) notFound()
     const links = shell.ruilaiLinks
     const tab = field(sp.tab)
+    const directory = prices && links.prices ? priceDirectory(inventory?.products ?? [],'/sites/'+slug,
+      listingHref(path,lang,{tab:'prices'}),lang,sp,false,links) : undefined
+    const ledger = prices && directory && <QuoteLedger prices={prices} siteId={site.id} lang={lang}
+      standalone={!!directory.standalone || !inventory} canInquire={false} primary={getThemeTokens(site.theme).primary}
+      ruilai={{directory,Component:RuilaiQuotes}}/>
+    if (!inventory || !data || tab==='prices' || sp.quoteProduct!==undefined || sp.quoteForm!==undefined) {
+      if (!directory || !ledger) notFound()
+      const other = en?'zh':'en'
+      let alternate = shell.alternate && {...shell.alternate,href:listingHref(path,other,{tab:'prices'})+'#pricing'}
+      if (alternate && directory.requested!==undefined) {
+        const selected = directory.requested
+        const translated = selected && (await getSiteProducts(site.id,other)).products
+        const match = translated && priceDirectory(translated,'/sites/'+slug,listingHref(path,other,{tab:'prices'}),
+          other,sp,false).requested
+        alternate = selected && match && match.id===selected.id && match.revision===selected.revision
+          ? {...alternate,href:match.tab} : undefined
+      }
+      return <PortalFrame site={{...shell,alternate}} lang={lang}>{ledger}</PortalFrame>
+    }
+    if (!links.products) notFound()
     const applications = tab==='applications'
     const selection = !en && tab==='selection'
     const supply = !en && tab==='supply'
@@ -98,10 +114,7 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
         images={await readRuilaiCovers(site,lang,inventory.products)}/>
     return <PortalFrame site={{...shell,alternate}} lang={lang}>
       {content}
-      {!applications && !selection && !supply && prices && directory &&
-        <QuoteLedger prices={prices} siteId={site.id} lang={lang} standalone={false}
-          canInquire={canInquire} primary={getThemeTokens(site.theme).primary}
-          ruilai={{directory,Component:RuilaiQuotes}}/>}
+      {!applications && !selection && !supply && ledger}
     </PortalFrame>
   }
   if (data && site.identity?.key==='carbon' && site.designVersion==='v1') {
@@ -119,6 +132,9 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
         canInquire={canInquire} primary={getThemeTokens(site.theme).primary}/>}
     </PortalFrame>
   }
+  const directory = ruilaiPrices ? priceDirectory(inventory?.products ?? [],'/sites/'+slug,
+    listingHref(path,lang,data?.filters,data?.result.page),lang,sp,
+    contact?.pageRole==='contact' && !!contact.title?.trim()) : undefined
   return <OperationFrame site={site} lang={lang} route="/products" title={heading(site, en,data?.hasServices)}
     filters={data?.filters ?? {}} page={data?.result.page ?? 1} finder={compare}
     lead={compare && data?.selectedOptions.length && !data.hasServices ? copy.lead : undefined}

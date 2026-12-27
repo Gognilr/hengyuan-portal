@@ -7,7 +7,7 @@ import { carbonReference } from '../site/materials/carbon-reference'
 import { technicalProjection } from '../site/materials/technical-access'
 import { technicalDraft, technicalIssue } from '../site/materials/technical-validation'
 import type { TechnicalDraft } from '../site/materials/technical-contract'
-import { fail, fields, id, key, positive, record, scoped, signature, type Obj, type Reply } from './command-utils'
+import { fail, fields, id, key, language, positive, record, scoped, signature, type Obj, type Reply } from './command-utils'
 import { productTitle, readProduct, versionNumber } from './delivery-records'
 import { appendEvent, beginRequest, completeRequest, getRevision } from './store'
 import type { TechnicalLibrary, TechnicalProduct } from './technical-contract'
@@ -122,7 +122,8 @@ async function update(req:PayloadRequest,scope:TechnicalScope,product:number,bod
   const apply = () => withTechnicalEdit(req,product,async()=>{
     const {locale,fallbackLocale,context} = req
     try {
-      await req.payload.update({...scoped(req),collection:'products',id:product,overrideLock:false,draft:!publish,
+      const options = scoped(req)
+      await req.payload.update({...options,locale:language(options.locale),collection:'products',id:product,overrideLock:false,draft:!publish,
         data:publish ? {_status:'published'} : {_status:'draft',technicalData:JSON.parse(JSON.stringify(draft))}})
     } finally { Object.assign(req,{locale,fallbackLocale,context}) }
   })

@@ -180,7 +180,7 @@ export function TechnicalMatrix(props:SheetFields) {
       这些行暂不计入差异或缺值。
     </Notice>}
     <small>选择指标格核对原文和方法。中英文共用原值、单位和方法编号。</small>
-    {!!visible.length ? <table className={t.matrix}>
+    {visible.length ? <table className={t.matrix}>
       <thead><tr><th scope="col">指标</th><th scope="col">{label(left.id)}</th>{right && <th scope="col">{label(right.id)}</th>}</tr></thead>
       <tbody>{visible.map(({row,label:name,one,two,state}) => <tr key={row.id} data-different={!!right && state === 'different'}>
         <th scope="row">{name || (locale === 'en' ? '缺英文指标名' : '未填写指标')}

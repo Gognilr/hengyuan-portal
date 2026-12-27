@@ -480,13 +480,56 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   fail('NOT_FOUND')
 }
 
+// With a rollback journal, an open page snapshot can still block the position
+// writer at COMMIT. Wait before BEGIN for earlier operations of the other
+// kind on this adapter. Readers remain parallel. Tickets carry no results.
+const editorActivity = new WeakMap<PayloadRequest['payload']['db'], {
+  pages: Set<Promise<void>>
+  positions: Set<Promise<void>>
+}>()
+
+function editorTransaction(read: boolean): typeof withBuilderTransaction {
+  const begin = read ? withPreviewRead : withBuilderTransaction
+  return async (req, run) => {
+    if (req.transactionID) return begin(req, run) // Preserve the nested transaction guard.
+    const adapter = req.payload.db
+    let active = editorActivity.get(adapter)
+    if (!active) {
+      active = { pages: new Set(), positions: new Set() }
+      editorActivity.set(adapter, active)
+    }
+    const own = read ? active.pages : active.positions
+    const earlier = read ? active.positions : active.pages
+    const ticket = Promise.withResolvers<void>()
+    own.add(ticket.promise)
+    try {
+      if (earlier.size) await Promise.all(earlier)
+      if (req.payload.db !== adapter) fail('RETRY_LATER')
+      return await begin(req, run)
+    } finally {
+      own.delete(ticket.promise)
+      ticket.resolve()
+    }
+  }
+}
+
 /** Only server-resolved PayloadRequest instances; do not expose a direct actor argument. */
 export function runBuilderCommand(req: PayloadRequest, method: string, parts: string[], input: unknown,
   clientScope: string | null,
 ) {
   const editions = parts[0] === 'editions'
   if (editions && (method !== 'POST' || parts.length !== 2)) fail('NOT_FOUND')
-  const transaction = editions && editionRead(parts[1]) ? withPreviewRead : withBuilderTransaction
+  // These projections can overlap after an upload or when opening the editor.
+  // Search is a POST but only reads the gallery. Uploads and position updates
+  // still need the writer and its normal commit/receipt checks.
+  const galleryRead = parts[0] === 'sites' && parts[2] === 'images' && (
+    (method === 'POST' && parts.length === 4 && parts[3] === 'search') ||
+    (method === 'GET' && parts.length === 5))
+  const pageRead = method === 'GET' && parts[0] === 'sites' && parts[2] === 'pages' &&
+    (parts.length === 4 || parts.length === 5)
+  const position = method === 'PATCH' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'position'
+  const transaction = pageRead || position ? editorTransaction(pageRead)
+    : galleryRead || (editions && editionRead(parts[1])) ? withPreviewRead : withBuilderTransaction
   const perform = (failure?:EditionAttemptError) => transaction(req, async tx => {
     // Intake-only duties have no implied page, site-draft or library access.
     const workbench = parts[0] === 'workbench' ||

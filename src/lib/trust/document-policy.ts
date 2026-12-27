@@ -3,7 +3,8 @@ import type { Document } from '../../payload-types'
 import { isoExpiry, validPhotoText } from '../builder/editorial-image'
 import { hasOriginal, relId } from './records'
 
-export const documentProjection = { documentProjection:Symbol('public document') }
+// Next and Payload can load separate copies of this module. Compare the shared symbol, never its key.
+export const documentProjection = { documentProjection:Symbol.for('hengyuan-portal.trust.public-document-projection') }
 export type DocumentLocale = 'zh' | 'en'
 export type Applicability = { productId:number; formKey:string | null }
 export const fileCategories = {

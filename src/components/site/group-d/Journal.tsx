@@ -13,7 +13,6 @@ import { Eyebrow, Heading, Icon, Photo, homeParts } from './HomeParts'
 import { archiveHref, IssueDetail, IssueIndex, IssueIntro, publicIssue, type JournalQuery } from './JournalIssues'
 import { JournalAlbum, JournalPlayer, type JournalStill } from './JournalMedia'
 import type { GroupView } from './model'
-import './journal.css'
 
 type Fields = Pick<PortalPageProps,'lang'|'page'|'bindings'>
 type Props = Fields & {

@@ -5,7 +5,6 @@ import { linkAttributes, validLink, visibleLink } from '../links'
 import { validSearchScope } from '../search-model'
 import { SiteSearch } from '../SiteSearch'
 import type { GroupView } from './model'
-import './access.css'
 
 type NavProps = {items:readonly PortalMenu[];lang:Locale;render:(item:PortalMenu)=>ReactNode}
 const number = (i:number) => String(i+1).padStart(2,'0')

@@ -7,7 +7,6 @@ import {
   PhotoCaption, Picture, Principles, Rays, Reading, Screen, Section, Split, Star, TextColumns, type Content,
 } from './CorporateParts'
 import type { GroupView } from './model'
-import './corporate.css'
 
 function About({content}:{content:Content}) {
   const {lead,profiles,get} = content

@@ -10,8 +10,6 @@ import { IntakeClosed } from '../../IntakeFeedback'
 import type { ApplicationSite } from '../../IntakeApplication'
 import { Action, Eyebrow, Heading, Icon } from './HomeParts'
 import { Section } from './CorporateParts'
-import './corporate.css'
-import './careers.css'
 
 type Position = Awaited<ReturnType<typeof getSiteJobs>>[number]
 type Props = {

@@ -2,8 +2,6 @@ import React, { type ReactNode } from 'react'
 import type { Locale, PortalItem } from '../../../lib/design/public-model'
 import { PublicFigure } from '../builder-primitives'
 import { Action, Heading, Icon } from './HomeParts'
-import './group.css'
-import './news.css'
 
 export function NewsSurface({lang,scene,children}:{lang:Locale;scene:string;children:ReactNode}) {
   return <div className={lang === 'en' ? 'gd-site en' : 'gd-site'} data-group-design={scene}>

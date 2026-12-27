@@ -5,7 +5,6 @@ import { visibleLink } from '../links'
 import { HomeHero } from './HomeHero'
 import { Action, Eyebrow, Go, Heading, homeParts, Icon, itemLink, Photo, type Part, type Parts } from './HomeParts'
 import type { GroupView } from './model'
-import './home.css'
 
 type SectionProps = { part:Parts; en:boolean }
 

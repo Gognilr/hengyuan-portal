@@ -9,7 +9,6 @@ import { Action, Eyebrow, Go, Heading, homeParts, Icon, Photo, type Part } from 
 import type { GroupView } from './model'
 import { CopyAddress } from './ServicesCopy'
 import { ProductInformation } from './ServicesProduct'
-import './services.css'
 
 export type { GroupServiceData }
 type View = GroupView & {services?:GroupServiceData}

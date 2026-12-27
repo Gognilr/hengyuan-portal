@@ -5,7 +5,6 @@ import { Action, Eyebrow, Go, Heading, homeParts, Icon, itemLink, Photo, type Pa
 import { Dial, Wood } from './IndustriesArt'
 import { IndustryContacts, IndustryDirectory } from './IndustriesDirectory'
 import type { GroupView } from './model'
-import './industries.css'
 
 function Picture({part,kind='',caption,lead=false,keepSlot=false}:{
   part?:Part;kind?:string;caption?:Part;lead?:boolean;keepSlot?:boolean

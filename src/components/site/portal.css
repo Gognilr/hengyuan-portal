@@ -1,5 +1,14 @@
 @import "./builder-primitives/primitives.css";
 @import "./news.css";
+@import "./group-d/access.css";
+@import "./group-d/group.css";
+@import "./group-d/corporate.css";
+@import "./group-d/home.css";
+@import "./group-d/industries.css";
+@import "./group-d/journal.css";
+@import "./group-d/services.css";
+@import "./group-d/news.css";
+@import "./group-d/careers.css";
 
 /* Studio miniatures are intentionally inert. They fit an inspector button as well as a preview cell. */
 .hyp-thumb {

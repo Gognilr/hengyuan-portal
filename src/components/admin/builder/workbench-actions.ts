@@ -11,7 +11,7 @@ export type LandingAction = StudioLanding | ProtectedQueue
 export type WorkAction = StudioLanding | 'preview' | 'history' | 'navigation' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'technical' | 'supply' |
-  'prices' | 'procurement' | 'disclosures' |
+  'prices' | 'procurement' | 'disclosures' | 'project' | 'proof' | 'redesign' |
   'releases' | 'releaseRules' | 'releaseAudit' | NewsView | { kind: 'newsTasks'; focusId: string } |
   {kind:'discovery';site:WorkbenchSite}
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
@@ -43,6 +43,8 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (published && readableSegment(site.slug)) {
     add('visit', '打开网站', () => window.open('/sites/' + encodeURIComponent(site.slug), '_blank', 'noopener,noreferrer'))
   }
+  if (studio && p.project) add('project','项目概览与交付',() => open(id,'project',site.readLocale))
+  if (studio && p.proof) add('proof','反馈与协作',() => open(id,'proof'))
   if (studio && p.configure) {
     add('settings', '站点设置', () => open(id, 'settings'))
     add('appearance', '品牌与页眉页脚', () => open(id, 'appearance'))
@@ -92,6 +94,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (studio && p.sharing) add('sharing','互链与资料许可',() => open(id,'sharing'))
   if (site.discovery === true) add('discovery','运营分析与收录',() => open(id,{kind:'discovery',site}))
   if (studio && canOpenReleases(site)) add('releases','送审与待核',() => open(id,'releases',site.readLocale))
+  if (studio && p.redesign) add('redesign','改版与发布计划',() => open(id,'redesign'))
   if (studio && p.releaseRules) add('releaseRules','审核和发布规则',() => open(id,'releaseRules',site.readLocale))
   if (studio && p.releaseAudit) add('releaseAudit','本站操作记录',() => open(id,'releaseAudit',site.readLocale))
   if (studio && p.history) add('history', '查看版本', () => open(id, 'history', site.readLocale))
@@ -118,7 +121,8 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
     ...(!site.news?.create ? ['translations'] : []), 'news', 'images', 'footage', 'documents', 'qualifications',
     'profiles','units','sharing','journal','tour','delivery','technical','prices','disclosures','application','supply',
     'contacts', 'routes', 'definitions', 'pages', 'site', 'jobs', ...deskQueues, 'complaint', 'report', 'forms',
-    'posts', 'procurement', 'products', 'productCategories', 'history', 'publishAppearance', 'releases', 'releaseAudit', 'discovery', 'visit')
+    'posts', 'procurement', 'products', 'productCategories', 'history', 'publishAppearance', 'releases', 'releaseAudit',
+    'project', 'proof', 'redesign', 'discovery', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
   return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page', 'releases') }
 }

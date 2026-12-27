@@ -8,11 +8,11 @@ import { releaseConfirmation, releaseDigest, type ReleaseCandidate } from './rel
 import type { LockScope } from './request'
 import { appendEvent, database, firstRow } from './store'
 
-export type Candidate = ReleaseCandidate<ReleaseTarget> & {scope:ReleaseScope}
+export type Candidate = ReleaseCandidate<ReleaseTarget> & {scope:ReleaseScope;redesignId?:string}
 type Snapshot = Pick<ReleaseChange,'scope'|'targets'|'locales'|'submittedBy'|'reviewedBy'|'reviewerId'|
   'path'|'fields'|'revisions'|'eventId'> & {
     submitGrant:string;reviewGrant?:string;ruleVersion:number;dependencies:Record<string,number>
-    submittedAt:string;timing:'immediate'|'scheduled';scheduleId?:string
+    submittedAt:string;timing:'immediate'|'scheduled';scheduleId?:string;redesignId?:string
   }
 export type ChangeRow = {
   id:number;site_id:string;basis:string;state:ReleaseState;snapshot:string;version:number;changed_at:string
@@ -32,6 +32,7 @@ async function getChange(req:PayloadRequest,siteId:string,changeId:string) {
     SELECT * FROM release_changes WHERE site_id=${siteId} AND id=${+id(changeId)}`)
   if (!row) fail('NOT_FOUND')
   const item = unpack(row)
+  if (item.data.redesignId) fail('NOT_FOUND')
   const {publisher} = requireRelease(req.user,siteId,item.data.scope,pageOf(item.data))
   if (!publisher && item.data.submittedBy !== String(req.user!.id)) fail('NOT_FOUND')
   return item
@@ -89,6 +90,7 @@ export async function decisionFor(req:PayloadRequest,candidate:Candidate,revisio
     if (!row || selected.row.id !== row.id || selected.row.basis !== basis) stale()
   }
   const active = row && row.state !== 'withdrawn' && row.state !== 'published' ? unpack(row) : undefined
+  if (active && active.data.redesignId !== candidate.redesignId) stale()
   const valid = active && await decisionsCurrent(req,active)
   const change = active && visibleChange(req,active.row)
   if (changeId !== undefined && (!valid || !change)) stale()
@@ -116,6 +118,7 @@ async function createChange(req:PayloadRequest,decision:Decision,state:'submitte
   const {candidate,basis,release} = decision
   const {siteId,scope,locales,targets,fields,revisions} = candidate
   const data:Snapshot = {scope,targets,locales,fields,revisions,submittedBy:String(req.user!.id),
+    ...(candidate.redesignId && {redesignId:candidate.redesignId}),
     dependencies:candidate.dependencies,ruleVersion:decision.ruleVersion,timing:'immediate',submittedAt:new Date().toISOString(),
     submitGrant:grantStamp(req.user,siteId),reviewerId:release.reviewerId,eventId:''}
   const row = await firstRow<ChangeRow>(await database(req),sql`
@@ -155,6 +158,23 @@ export async function withdrawChange(req:PayloadRequest,siteId:string,body:Obj,r
   const doc = await documentById(req,page ? 'page':'site',page ?? siteId)
   if (page && String(doc.site) !== siteId) fail('NOT_FOUND')
   return recordDecision(req,item,'withdrawn',requestId)
+}
+
+// Closing a complete redesign invalidates only the decisions attached to
+// that branch. Preserve each review and its field snapshot for the audit log.
+export async function closeRedesignReviews(req:PayloadRequest,siteId:string,redesignId:string,
+  targets:string[],requestId:string) {
+  const rows = await (await database(req)).all<ChangeRow>(sql`
+    SELECT * FROM release_changes WHERE site_id=${siteId} AND state IN ('submitted','approved','returned')
+      AND json_extract(CASE WHEN json_valid(snapshot) THEN snapshot END,'$.redesignId')=${redesignId}`)
+  for (const row of rows) {
+    const item = unpack(row)
+    const {data} = item
+    if (data.redesignId !== redesignId || data.targets.length !== 1 ||
+        !targets.includes(data.targets[0].kind+'/'+data.targets[0].id) ||
+        !requireRelease(req.user,siteId,data.scope,pageOf(data)).publisher) fail('DENIED')
+    await recordDecision(req,item,'withdrawn',requestId)
+  }
 }
 
 export async function actOnChange(req:PayloadRequest,decision:Decision,body:Obj,requestId:string) {

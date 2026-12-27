@@ -4,7 +4,13 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { ArrowLeft } from 'lucide-react'
 import { BlockPreview, SitePlanPreview } from '../../site/preview'
 import '../../site/portal.css'
-import { BuilderDashboard } from './BuilderDashboard'
+import { BuilderDashboard, initialWorkbench } from './BuilderDashboard'
+import { ProjectDesk } from './ProjectDesk'
+import { projectRead, validProject } from './project-view'
+import type { ProjectView } from '../../../lib/builder/project-contract'
+import { proofId } from '../../../lib/builder/proof-contract'
+import { ProofDesk } from './ProofDesk'
+import { RedesignDesk } from './RedesignDesk'
 import type { LandingAction } from './workbench-actions'
 import { clearWorkbenchReturn } from './workbench-return'
 import { workPosition } from './work-position'
@@ -60,7 +66,7 @@ import {
 import type { SiteLanguages } from './site-translation'
 import { AccessChanged, bootstrap, readHistory, readManagement, readSettings, readSite, readSiteLanguages, readSnapshot, resumeCreation, type HistoryTarget, type Identity, type SiteBook } from './reader'
 import { defaultIntent, planFor } from './starter'
-import { accessLost, api, requestKey } from './transport'
+import { accessLost, api, numericId, requestKey } from './transport'
 import { Dialog, Notice, Viewport, type IssueDestination } from './ui'
 import s from './studio.module.css'
 import n from './navigation-review.module.css'
@@ -69,7 +75,7 @@ export type BuilderWorkspaceProps = Identity & {
   assistEnabled?: boolean; startCreate?: boolean; startOverview?: boolean
   landing?: { siteId: string; action: LandingAction }
 }
-type NewsRoute = { kind: NewsView; focusId?: string; focusPath?:string }
+type NewsRoute = { kind: NewsView; focusId?: string; focusPath?:string; scheduleId?:string }
 type Route =
   | { kind: 'edit'; focusPath?: string; position?: WorkPosition; expected?:PreviewProps['expected']; newPage?: boolean }
   | { kind: 'assist'; blockKey?: string; undoRequestId?: string }
@@ -78,15 +84,26 @@ type Route =
   | { kind: 'trial'; blockKey?: string }
   | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string; editionJobId?:string }
   | { kind: 'images' }
+  | { kind: 'project'; startHandover?:boolean }
+  | { kind: 'proof' | 'redesign'; initialId?:string }
   | { kind: 'footage' | 'documents' | 'qualifications' | 'profiles' | 'units' | 'sharing' | 'delivery' | 'technical' | 'supply'; focusId?:number }
   | { kind: 'prices' | 'procurement' | 'disclosures'; focusId?:number }
   | { kind: 'journal' | 'tour' | 'application'; focusId?:string }
   | NewsRoute
   | { kind: 'links' | 'accounts'; fromBrand?: boolean; focusId?:string }
   | { kind: 'publish'; scope: PublishScope; candidateId?:string; fromLibrary?:'journal'|'tour'|'application'; changeId?:string; fromDesk?:boolean }
-  | { kind: ReleaseSection }
+  | { kind: ReleaseSection; changeId?:string; scheduleId?:string }
   | { kind: 'history'; filter?: HistoryTarget }
-type Location = { siteId: string; pageId?: string; locale: Locale; route: Route }
+type Location = { siteId: string; pageId?: string; locale: Locale; route: Route; from?: Location }
+function linkedProofSite(hash: string) {
+  const [prefix,siteId,recordId,extra] = hash.split('/')
+  return prefix === '#proof' && numericId(siteId) && proofId(recordId) && extra === undefined ? siteId : undefined
+}
+function forgetProofLink() {
+  if (window.location.hash.startsWith('#proof/')) {
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+  }
+}
 function isNewsView(kind: Route['kind']): kind is NewsView {
   return kind === 'news' || kind === 'writeNews' || kind === 'translations' ||
     kind === 'newsTasks' || kind === 'newsDisplay'
@@ -104,6 +121,7 @@ const siteField = (path?: string) => path === '/site/name' || path === '/site/sh
 type Scene =
   | { kind: 'loading' | 'denied' }
   | { kind: 'failed'; retry: () => void }
+  | { kind: 'proofUnavailable'; access: BuilderAccess }
   | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[]; initial?: WorkbenchQuery
       startAction?: LandingAction; returnPoint: Awaited<ReturnType<typeof bootstrap>>['returnPoint'] }
   | { kind: 'intake'; access: BuilderAccess; site: WorkbenchSite; view: IntakeView | ProtectedQueue
@@ -116,7 +134,7 @@ type Scene =
   | { kind: 'assistConfig'; access: BuilderAccess }
   | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
       snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview
-      channels?: ChannelReview; desk?: ReleaseDesk; resumeNotice?: string; writer?: ReturnType<typeof workPosition> }
+      channels?: ChannelReview; desk?: ReleaseDesk; project?: ProjectView; resumeNotice?: string; writer?: ReturnType<typeof workPosition> }
 
 /** Only the server-projected identity is passed through the RSC boundary. The
  * transport is built here, and the session binding never goes into a URL,
@@ -181,7 +199,9 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       activeScope.current = undefined
       clearTimeout(expiry.current)
       const requestedAt = Date.now()
-      const start = await bootstrap({ actorId, role }, signal, journal.current, typeof created === 'object' ? created.siteId : undefined)
+      const hash = !created && window.location.hash.startsWith('#proof/') ? window.location.hash : ''
+      const linkedSite = linkedProofSite(hash)
+      const start = await bootstrap({ actorId, role }, signal, journal.current, typeof created === 'object' ? created.siteId : linkedSite)
       if (signal.aborted) {
         if (start.publications !== journal.current) start.publications?.close()
         return
@@ -211,6 +231,16 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
           requestNamespace: actorId, publications: start.publications, draftRedo: start.draftRedo,
           onAccessLost: () => { if (activeScope.current === scopeKey) deny() },
         },
+      }
+      if (hash) {
+        if (window.location.hash !== hash) return void refresh()
+        entry.current = undefined
+        returnTo.current = initialWorkbench
+        const site = start.sites.find(item => item.id === linkedSite && item.permissions.proof)
+        if (!site) return setScreen({ kind:'proofUnavailable', access })
+        selectedSite.current = site.id
+        return setScreen({ kind:'site', access, book:{site,pages:[]},
+          location:{siteId:site.id,locale:'zh',route:{kind:'proof'}} })
       }
       if ((created === 'lifecycle' || created === 'enterprise') && management) {
         return setScreen({ kind: 'lifecycle', access, addEnterprise: created === 'enterprise' })
@@ -268,6 +298,14 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       journal.current?.close(); journal.current = undefined
     }
   }, [home, deny, startCreate])
+  useEffect(() => {
+    if (screen.kind !== 'dashboard' && screen.kind !== 'proofUnavailable') return
+    function followLink() {
+      if (window.location.hash.startsWith('#proof/')) void home()
+    }
+    window.addEventListener('hashchange', followLink)
+    return () => window.removeEventListener('hashchange', followLink)
+  }, [home, screen.kind])
   const currentAccess = 'access' in screen ? screen.access : undefined
   useEffect(() => {
     if (!currentAccess) return
@@ -319,6 +357,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
           (route.kind === 'preview' && (!grant.preview || !current)) ||
           (route.kind === 'trial' && (!grant.preview || !grant.edit || !current?.permissions?.previewLocales.includes(locale))) ||
           (route.kind === 'images' && !grant.edit && !grant.upload) ||
+          ((route.kind === 'project' || route.kind === 'proof' || route.kind === 'redesign') && !grant[route.kind]) ||
           ((route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications' ||
             route.kind === 'profiles' || route.kind === 'units' || route.kind === 'sharing' ||
             route.kind === 'journal' || route.kind === 'tour' || route.kind === 'application' ||
@@ -388,6 +427,12 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         if (accessLost(reply.status)) return deny()
         if (reply.status !== 200 || !validReleaseDesk(reply.body,site)) throw new Error('Invalid release desk')
         scene.desk = reply.body
+      } else if (route.kind === 'project') {
+        const reply = await access.request(projectRead(siteId),signal)
+        if (signal.aborted) return
+        if (accessLost(reply.status)) return deny()
+        if (reply.status !== 200 || !validProject(reply.body,siteId)) throw new Error('Invalid project')
+        scene.project = reply.body
       } else if (route.kind === 'settings') {
         scene.settings = await readSettings(access.request, site, signal)
       } else if (route.kind === 'translation' && site.locales.includes('en')) {
@@ -419,7 +464,11 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     if (screen.kind === 'failed') return <div className={s.studio}><div className={s.panel}>
       <Notice tone="danger">读取未完成，或内容在读取时发生变化。请重试。旧版站点仍由原后台管理。</Notice>
       <div className={s.row}><button type="button" onClick={screen.retry}>重新读取</button>
-        <button type="button" onClick={() => void home()}>返回工作台</button></div>
+        <button type="button" onClick={() => { forgetProofLink(); void home() }}>返回工作台</button></div>
+    </div></div>
+    if (screen.kind === 'proofUnavailable') return <div className={s.studio}><div className={s.panel}>
+      <Notice tone="warning">无法打开这次试阅。请核对登录账号、邀请范围和有效期，或联系项目负责人。</Notice>
+      <button type="button" onClick={() => { forgetProofLink(); void home() }}>返回工作台</button>
     </div></div>
     if (screen.kind === 'denied' || !('access' in screen)) return <div className={s.studio}><div className={s.panel}>
       <Notice tone="warning">账号或可管理范围发生变化。已关闭编辑，请重新核对登录状态。</Notice>
@@ -428,10 +477,13 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     </div></div>
     const { access } = screen
     const origin = discovery.current
-    const originLabel = origin?.point.section && discoveryTitles[origin.point.section]
+    const from = screen.kind === 'site' ? screen.location.from : undefined
+    const originLabel = from?.route.kind === 'project' ? '项目概览与交付' : from?.route.kind === 'settings' ? '站点设置' :
+      from?.route.kind === 'releases' ? '发布中心' : origin?.point.section && discoveryTitles[origin.point.section]
     const backLabel = originLabel ?? (returnTo.current?.size === 5 ? '多站中心' : '工作台')
     const dashboard = () => {
       if (activeScope.current !== access.session.scopeKey) return
+      if (from) return void open(access,from)
       if (!origin) return void home()
       const signal = load()
       void finishPosition().then(() => {
@@ -594,9 +646,33 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     const enter = (next: Route, pageId = current?.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
     const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
     const back = () => current?.permissions?.readable ? edit() : dashboard()
+    const linked = (kind:'project'|'proof'|'redesign'|'settings'|'releases'|'edit') => () => {
+      if (from?.route.kind === kind) return dashboard()
+      void open(access, {siteId:site.id,route:{kind},locale:site.readLocale ?? 'zh',from:screen.location})
+    }
+    if (route.kind === 'proof') return <ProofDesk {...access} site={site} initialId={route.initialId}
+      backLabel={backLabel} onBack={dashboard} />
+    if (route.kind === 'redesign') return <RedesignDesk {...access} site={site} initialId={route.initialId}
+      backLabel={backLabel} onBack={dashboard} />
+    if (route.kind === 'project' && screen.project) return <ProjectDesk {...access} site={site} initial={screen.project}
+      backLabel={backLabel} onBack={dashboard} onReload={() => void open(access,screen.location)} startHandover={route.startHandover}
+      onPending={target => {
+        const p = site.permissions
+        const next:Route = target.kind === 'releases' && target.scheduleId && !p.first && !p.publish && !p.singlePage && site.news
+          ? {kind:'news',scheduleId:target.scheduleId} : target
+        void open(access,{siteId:site.id,locale:site.readLocale ?? 'zh',route:next,
+          from:{...screen.location,route:{kind:'project',startHandover:true}}})
+      }}
+      destinations={{
+        settings:site.permissions.configure ? linked('settings') : undefined,
+        proof:site.permissions.proof ? linked('proof') : undefined,
+        redesign:site.permissions.redesign ? linked('redesign') : undefined,
+        release:canOpenReleases(site) ? linked('releases') : undefined,
+        pages:pages.some(page => page.permissions?.readLocales.includes(site.readLocale ?? 'zh')) ? linked('edit') : undefined,
+      }} />
     if (isNewsRoute(route)) {
       return <NewsManagement {...access} site={site} onBack={dashboard} initialView={route.kind}
-        focusId={route.focusId} focusPath={route.focusPath} returnLabel={originLabel} />
+        focusId={route.focusId} focusPath={route.focusPath} scheduleId={route.scheduleId} returnLabel={originLabel} />
     }
     if (route.kind === 'profiles' || route.kind === 'units') {
       return <EnterpriseManagement {...access} site={site} kind={route.kind} onBack={dashboard} backLabel={backLabel} />
@@ -659,9 +735,12 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     }
     if (screen.desk && (route.kind === 'releases' || route.kind === 'releaseRules' || route.kind === 'releaseAudit')) {
       return <ReleaseDeskPanel {...access} site={site} pages={pages} section={route.kind} desk={screen.desk} back={dashboard}
+        backLabel={originLabel} openRedesign={site.permissions.redesign ? linked('redesign') : undefined}
+        initialChangeId={route.changeId} initialScheduleId={route.scheduleId}
         openNews={(kind,focusId) => enter({kind,focusId})}
         open={(scope,pageId,changeId) => launch(site.id,{kind:'publish',scope,changeId,fromDesk:true},pageId,locale)}
-        reload={releases} locate={locate} />
+        reload={kind => from ? void open(access,{...screen.location,route:kind === route.kind ? route : {kind}}) : releases(kind)}
+        locate={locate} />
     }
     function navigate(to: Destination) {
       if (to.kind === 'dashboard') dashboard()
@@ -816,6 +895,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
           route.scope === 'appearance' && site.permissions.configure ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />
     }
     if (route.kind === 'settings' && screen.settings) return <SiteManagement {...access} site={site} initial={screen.settings}
+      onProject={site.permissions.project && !from ? linked('project') : undefined}
       startContact={route.focusPath === '/site/contact'} returnLabel={originLabel}
       focusPath={route.focusPath} initialLocale={locale}
       startCopyright={route.focusPath === '/site/footer/copyright' ? locale : undefined}

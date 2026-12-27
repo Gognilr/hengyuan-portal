@@ -23,6 +23,7 @@ import n from './news-desk.module.css'
 
 type Props = BuilderAccess & {
   site:SiteContext;onBack:() => void;initialView:NewsView;focusId?:string;focusPath?:string;returnLabel?:string
+  scheduleId?:string
 }
 type Attempt = NewsWrite & {requestId:string}
 const changesPublic = (command:NewsWrite) =>
@@ -59,7 +60,7 @@ function Desk(props:Props) {
   const [leave,setLeave] = useState<Leave>()
   const [attempt,setAttempt] = useState<Attempt>()
   const [lookupState,setLookupState] = useState<'unknown'|'queried'|'retryable'>('unknown')
-  const [plans,setPlans] = useState(false)
+  const [plans,setPlans] = useState(!!props.scheduleId)
   const [stale,setStale] = useState(false)
   const [waiting,setWaiting] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -353,7 +354,8 @@ function Desk(props:Props) {
           claim={row => void write({siteRevision:queue.siteRevision,postId:row.id,baseRevision:row.revision,action:'claim'})}
           defer={(row,until,reason) => void write({siteRevision:queue.siteRevision,postId:row.id,baseRevision:row.revision,
             action:'defer',until,reason})}/>}
-      {plans && library && list && canPlan && <ScheduleDesk {...props} news={library} close={() => setPlans(false)}
+      {plans && library && list && !canPlan && <Notice tone="warning">当前无法查看该排期，请返回项目重新核对。</Notice>}
+      {plans && library && list && canPlan && <ScheduleDesk {...props} news={library} initialScheduleId={props.scheduleId} close={() => setPlans(false)}
         check={item => (item.scope === 'newsDisplay' ? library.publishRules :
           library.entries.some(row => row.id === item.objectId && row.publish)) ? () => void inspectPlan(item) : undefined}/>}
       {library && (review ? <NewsReview key={review} {...{site,library,entry,locked,check,write,schedule}} operation={review}

@@ -17,6 +17,10 @@ type Props = BuilderAccess & {
   site:SiteContext; pages:PageSummary[]; desk:ReleaseDesk; section:ReleaseSection
   open:(scope:PublishScope,pageId?:string,changeId?:string) => void
   openNews?:(kind:'news'|'newsDisplay',focusId?:string) => void
+  openRedesign?:() => void
+  backLabel?:string
+  initialChangeId?:string
+  initialScheduleId?:string
   locate:(field:ReleaseField) => void
   back:() => void
   reload:(section:ReleaseSection) => void
@@ -41,7 +45,8 @@ function RecordedFields({fields,path}:{fields:ReleaseField[];path?:string}) {
 export function ReleaseDeskPanel(props:Props) {
   const {site,desk,section,pages,open,back,reload} = props
   const [pending,setPending] = useState<ReleaseChange>()
-  const [plans,setPlans] = useState(false)
+  const [plans,setPlans] = useState(!!props.initialScheduleId)
+  const [changeId,setChangeId] = useState(props.initialChangeId)
   const [receipt,setReceipt] = useState('')
   const [filter,setFilter] = useState('')
   const operation = useReleaseRequest(props)
@@ -53,7 +58,7 @@ export function ReleaseDeskPanel(props:Props) {
   const choices = pages.filter(p => canCheckRelease(site,'page',pages,p.id))
   const other = (['first','appearance','navigation','footer'] as const).filter(key =>
     (key !== 'first' || pages.length > 0) && canCheckRelease(site,key,pages))
-  const visible = desk.changes.filter(change => !filter || change.state === filter)
+  const visible = desk.changes.filter(change => changeId ? change.changeId === changeId : !filter || change.state === filter)
   const canPlan = !!(site.permissions.first || site.permissions.publish || site.permissions.singlePage)
   const locked = operation.locked || !!receipt
   async function withdraw(change:ReleaseChange) {
@@ -108,7 +113,7 @@ export function ReleaseDeskPanel(props:Props) {
       <div className={s.split}>
         <div><small>工作台　/　{site.name}　/　{section === 'releases' ? '审核发布' : '管理设置'}</small>
           <h1>{sections[section]}</h1></div>
-        <div className={s.row}><button type="button" disabled={operation.busy} onClick={back}>返回工作台</button>
+        <div className={s.row}><button type="button" disabled={operation.busy} onClick={back}>返回{props.backLabel ?? '工作台'}</button>
           <button type="button" disabled={operation.locked} onClick={() => reload(section)}>重新读取</button></div>
       </div>
       <div className={s.split}>
@@ -123,17 +128,23 @@ export function ReleaseDeskPanel(props:Props) {
       {receipt && <Notice tone="success">{receipt} 请重新读取最新记录。</Notice>}
       {section === 'releases' && <div className={a.layout}>
         <div className={s.stack}>
-          <div className={s.row}><label>变更单状态
+          {changeId ? <div className={s.row}>
+            <strong>交接事项 · 变更单 {changeId}</strong>
+            <button type="button" onClick={() => setChangeId(undefined)}>查看全部变更单</button>
+          </div> : <div className={s.row}><label>变更单状态
             <select value={filter} onChange={event => setFilter(event.target.value)}>
               <option value="">全部</option>{Object.entries(changeStates).map(([key,value]) =>
-                <option key={key} value={key}>{value}</option>)}</select></label></div>
-          {visible.length ? visible.map(row) : <div className={a.panel}><p className={a.body}>暂无符合条件的变更单。</p></div>}
+                <option key={key} value={key}>{value}</option>)}</select></label></div>}
+          {visible.length ? visible.map(row) : <div className={a.panel}><p className={a.body}>
+            {changeId ? '原变更单已不在当前可见范围，请返回项目重新核对。' : '暂无符合条件的变更单。'}</p></div>}
         </div>
         <aside className={a.panel}>
           <header className={a.head}><h2>发布中心</h2></header>
           <div className={a.body}>
             <p>逐项对照公开版和草稿。核对通过后仍需确认发布。</p>
             {canPlan && <button type="button" disabled={locked} onClick={() => setPlans(true)}>计划与到期</button>}
+            {props.openRedesign && site.permissions.redesign &&
+              <button type="button" disabled={locked} onClick={props.openRedesign}>改版与发布计划</button>}
             {other.map(key => <button key={key} type="button" disabled={locked} onClick={() => open(key)}>{scopeLabels[key]}</button>)}
             {!!choices.length && <label>单独核对页面
               <select value="" disabled={locked} onChange={e => { if (e.target.value) open('page',e.target.value) }}>
@@ -154,6 +165,7 @@ export function ReleaseDeskPanel(props:Props) {
           <Notice tone="warning">未取得本站可设置的规则，请重新读取。</Notice>}
       </section>}
       {section === 'releaseAudit' && <Audit {...props} />}
+      {section === 'releases' && !canPlan && plans && <Notice tone="warning">当前无法查看该排期，请返回项目重新核对。</Notice>}
       {section === 'releases' && canPlan && plans && <ScheduleDesk {...props} close={() => setPlans(false)}
         check={({scope,objectId}) => {
           if (scope === 'news' || scope === 'newsDisplay') {

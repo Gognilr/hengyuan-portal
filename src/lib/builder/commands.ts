@@ -11,6 +11,7 @@ import { permission, replay, write, type LockScope, type Mutation } from './requ
 import { readStudio } from './reader'
 import { workbenchCommand } from './workbench-command'
 import { editionCommand, editionDraft, editionRead, EditionAttemptError, replayEdition } from './edition-command'
+import { isProjectKind, projectCommand, replayProjectCommand } from './project-command'
 import { writeImage } from './image-command'
 import { readFootage, writeFootage } from './footage-command'
 import { readEnterprise, writeEnterprise } from './enterprise-command'
@@ -174,6 +175,9 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   const [resource, objectId, action] = parts
   if (resource === 'workbench') return { status: 200, body: await workbenchCommand(req, method, parts, input) }
   const post = method === 'POST'
+  if (post && resource === 'sites' && parts.length === 4 && isProjectKind(action)) {
+    return projectCommand(req,id(objectId),action,parts[3],input)
+  }
   if (resource === 'assist' && objectId === 'config') {
     if (parts.length === 2 && method === 'GET') return runAssistConfig(req, 'read', {})
     if (parts.length === 2 && method === 'PATCH') return runAssistConfig(req, 'save', record(input))
@@ -255,6 +259,11 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   if (method === 'GET' && parts.length === 2 && resource === 'requests') {
     const row = await readRequest(req, { actorId: req.user!.id, requestId: key(objectId) })
     if (!row) return preparedStatus(req, objectId)
+    if (/^sites\/[1-9]\d*\/(project|proof|redesign)\/write$/.test(row.operation)) {
+      if (row.state !== 'ready') fail('NOT_FOUND')
+      const receipt = await replayProjectCommand(req,row.operation,row.siteId,row.result)
+      return {status:200,body:{...receipt,state:'ready',step:'complete',retryable:false}}
+    }
     if (row.operation.startsWith('editions/')) {
       if (row.state !== 'ready') fail('NOT_FOUND')
       const receipt = await replayEdition(req,row.operation,row.siteId,row.result)
@@ -439,6 +448,7 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
     const run = () => editions ? editionCommand(tx,parts[1],input,failure) : dispatch(tx,method,parts,input)
     const writesVersion = method !== 'GET' && (
       (editions && !failure && editionDraft(parts[1])) ||
+      (parts[0] === 'sites' && parts[2] === 'redesign' && parts[3] === 'write') ||
       (parts[0] === 'sites' && (parts.length === 1 || ['pages','draft','publish','restore','directory-publish',
         'directory','settings','settings-publish','lifecycle','journal','tour','application'].includes(parts[2]))) ||
       (parts[0] === 'pages' && ['draft','unpublish'].includes(parts[2])) ||

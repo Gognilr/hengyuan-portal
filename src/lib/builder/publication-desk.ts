@@ -79,9 +79,13 @@ function ruleValues(value:unknown) {
   }
 }
 
-async function changes(req:PayloadRequest,siteId:string,pages:Set<string>) {
+async function changes(req:PayloadRequest,siteId:string,pages:Set<string>,pendingOnly=false) {
+  // An independent plan can only be reviewed against its complete merge.
+  // History below still records its real review and publication events.
   const rows = await (await database(req)).all<ChangeRow>(sql`
-    SELECT * FROM release_changes WHERE site_id=${siteId} ORDER BY id DESC`)
+    SELECT * FROM release_changes WHERE site_id=${siteId}
+      AND json_extract(CASE WHEN json_valid(snapshot) THEN snapshot END,'$.redesignId') IS NULL
+    ORDER BY id DESC`)
   const seen = new Set<string>()
   const result:ReleaseChange[] = []
   const rules = new Map<string,number>()
@@ -107,6 +111,7 @@ async function changes(req:PayloadRequest,siteId:string,pages:Set<string>) {
     // else must not revive the former submitter's obsolete pending task.
     const older = seen.has(row.basis)
     seen.add(row.basis)
+    if (pendingOnly && (older || row.state === 'withdrawn' || row.state === 'published')) continue
     if (older && (row.state === 'submitted' || row.state === 'approved')) continue
     const data = snapshot(row)
     if (!data || data.targets.some(t => t.kind === 'page' && !pages.has(t.id))) continue
@@ -117,7 +122,7 @@ async function changes(req:PayloadRequest,siteId:string,pages:Set<string>) {
       change.canPublish = false
       change.canReview = false
     }
-    change.fields = visibleFields(req,siteId,pages,data)
+    change.fields = pendingOnly ? [] : visibleFields(req,siteId,pages,data)
     if (change.path && !safePath(change.path)) delete change.path
     if (older) change.canWithdraw = false
     result.push(change)
@@ -192,6 +197,15 @@ async function audit(req:PayloadRequest,siteId:string,pages:Set<string>,before?:
     events.push(event)
   }
   return {events,...(rows.length > pageSize && {nextBefore:String(rows[pageSize-1].id)})}
+}
+
+// Project handovers need only the references that would be visible in A17.
+// Do not include field values, review comments, audit history or rule membership.
+export async function pendingReleaseRefs(req:PayloadRequest,siteId:string) {
+  if (!can(req.user,'configure',siteId,'sites')) fail('DENIED')
+  const owned = await (await database(req)).all<{id:number}>(sql`SELECT id FROM pages WHERE site_id=${+id(siteId)}`)
+  const visible = await changes(req,siteId,new Set(owned.map(page => String(page.id))),true)
+  return visible.map(item => ({id:item.changeId,version:item.version,state:item.state,stale:!!item.stale}))
 }
 
 export async function readReleaseDesk(req:PayloadRequest,siteId:string,before?:string):Promise<ReleaseDesk> {

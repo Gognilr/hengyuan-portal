@@ -26,7 +26,8 @@ const order = ([a]: [number,unknown], [b]: [number,unknown]) => a - b
  * English edition still being prepared have no such shell. Never preview an
  * unrelated pending navigation release as if it accompanied a page edit. */
 export async function pageCandidate(req: PayloadRequest, siteId: string, pageId: string, locale: Language,
-  action: 'preview' | 'publish' | 'edit' = 'preview', recovery?:{site:Obj;page:Obj}) {
+  action: 'preview' | 'publish' | 'edit' = 'preview', recovery?:{site:Obj;page:Obj},
+  redesign?:Obj, proofPage?:Obj) {
   requireGrant(req,siteId,'page',action,pageId,locale)
   if (!can(req.user,'read',siteId,'pages',pageId,locale)) fail('DENIED')
   const base = scoped(req,locale)
@@ -45,10 +46,17 @@ export async function pageCandidate(req: PayloadRequest, siteId: string, pageId:
   if (recovery && (action !== 'preview' || opening || recovery.site.id !== live.id ||
       recovery.site.designVersion !== 'v1' || recovery.site.slug !== live.slug ||
       recovery.page.id !== persisted.id || recovery.page.site !== live.id)) fail('DENIED')
+  if (redesign && (action !== 'publish' || recovery || redesign.id !== persisted.id ||
+      redesign.site !== persisted.site || redesign.slug !== persisted.slug || redesign._status !== 'draft')) fail('DENIED')
+  // A proof can predate first publication. Only the page comes from the
+  // invitation. Resolve the shell and all file rights against live policy.
+  if (proofPage && (action !== 'preview' || recovery || redesign || proofPage.id !== persisted.id ||
+      proofPage.site !== persisted.site || draft.siteStatus === 'paused' || live.siteStatus === 'paused' ||
+      !pageRouteEnabled(draft,persisted.slug,!!persisted.isHome))) fail('DENIED')
   // A site comparison uses a complete published homepage. Merging in the
   // current draft would leak fields that are absent from that public version.
   const site = recovery ? recovery.site as unknown as typeof live : opening ? draft : live
-  const page = recovery ? recovery.page as unknown as typeof persisted : persisted
+  const page = (recovery?.page ?? redesign ?? proofPage ?? persisted) as typeof persisted
   if (!validSlug(site.slug) || !pageRouteEnabled(site,page.slug,!!page.isHome) ||
       (page.slug === 'home') !== !!page.isHome || (page.pageRole === 'home') !== !!page.isHome) fail('INVALID_PLAN')
   const siteRevision = positive(await getRevision(req,'site',siteId))

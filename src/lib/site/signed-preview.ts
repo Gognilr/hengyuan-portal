@@ -11,6 +11,7 @@ import { previewBinding, previewCookie, readPreviewGrant, type PreviewTarget } f
 import { scoped } from '../builder/command-utils'
 import { navigationPreviewCandidate } from '../builder/navigation-preview'
 import { pageCandidate, type PageCandidate } from '../builder/page-preview'
+import { proofPreviewCandidate, requireProofAccess } from '../builder/proof-preview'
 import { recoveryPreviewCandidate } from '../builder/recovery-preview'
 import { siteImageCandidate, siteImageSelect } from '../builder/media-picker'
 import { withPreviewRead } from '../builder/store'
@@ -34,7 +35,8 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
     if (purpose === 'theme' && (grant.view !== 'studio' ||
         !(can(actor,'configure',grant.s,'sites',grant.s) || hasAction(actor,'edit',grant.s,'pages')))) return null
     if (!grant.candidateId) return target ? { legacy:true } as const : null
-    if ((grant.view === 'studio' || grant.view === 'navigation') && (await cookies()).get(previewCookie)?.value !== previewBinding(token)) return null
+    if ((grant.view === 'studio' || grant.view === 'navigation' || grant.view === 'proof') &&
+        (await cookies()).get(previewCookie)?.value !== previewBinding(token)) return null
     if (grant.view === 'recovery' && (!grant.renderId || (await cookies()).get(previewCookie)?.value !== previewBinding(grant.renderId))) return null
     if (grant.lang !== 'zh' && grant.lang !== 'en') return null
     const locale = grant.lang
@@ -42,7 +44,9 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
       const current = await currentAccount(tx)
       if (!current || !readPreviewGrant(payload.secret,current,token)) return null
       tx.user = current
-      const candidate = grant.view === 'navigation'
+      const candidate = grant.view === 'proof'
+        ? await proofPreviewCandidate(tx,String(grant.s),String(grant.p),locale,grant.proofId)
+        : grant.view === 'navigation'
         ? await navigationPreviewCandidate(tx,String(grant.s),String(grant.p),locale)
         : grant.view === 'recovery'
           ? await recoveryPreviewCandidate(tx,String(grant.s),String(grant.p),locale,grant.recovery,grant.side)
@@ -56,7 +60,13 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
       return { legacy:false, value } as const
     })
     // A revocation committed while the snapshot was open must win.
-    return result && readPreviewGrant(payload.secret,await currentAccount(req),token) ? result : null
+    const latest = result && await currentAccount(req)
+    if (!latest || !readPreviewGrant(payload.secret,latest,token)) return null
+    if (grant.view === 'proof') {
+      req.user = latest
+      await requireProofAccess(req,String(grant.s),String(grant.p),locale,grant.proofId)
+    }
+    return result
   } catch {
     // Preview failures expose neither the draft title nor the failing dependency.
     return null

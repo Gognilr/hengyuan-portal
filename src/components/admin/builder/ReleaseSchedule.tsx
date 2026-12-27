@@ -131,6 +131,7 @@ export function ScheduleDialog({children,news,locked,close,submit}:{
 
 type DeskProps = BuilderAccess & {
   site:SiteContext; pages?:PageSummary[]; news?:NewsLibrary; close:() => void
+  initialScheduleId?:string
   check:(item:ScheduleItem) => (() => void)|undefined
 }
 export function ScheduleDesk(props:DeskProps) {
@@ -138,6 +139,7 @@ export function ScheduleDesk(props:DeskProps) {
   const {busy,denied,run} = useOperation(props)
   const operation = useReleaseRequest(props)
   const [items,setItems] = useState<ScheduleItem[]>()
+  const [scheduleId,setScheduleId] = useState(props.initialScheduleId)
   const [error,setError] = useState('')
   const [receipt,setReceipt] = useState('')
   const [pending,setPending] = useState<ScheduleItem>()
@@ -170,6 +172,7 @@ export function ScheduleDesk(props:DeskProps) {
     setPending(undefined)
   }
   if (denied || operation.denied) return <NoAccess/>
+  const visible = scheduleId ? items?.filter(row => row.scheduleId === scheduleId) : items
   return <Dialog title="计划与到期" size="wide" close={close} busy={busy || operation.busy || operation.awaitingLookup}>
     <div className={s.split}>
       <strong>{site.name} · {news ? '新闻与展示规则' : '审核发布'} · 北京时间（{scheduleZone}）</strong>
@@ -179,8 +182,12 @@ export function ScheduleDesk(props:DeskProps) {
     {receipt && <Notice tone="success">{receipt}</Notice>}
     {error && <Notice tone="warning">{error}</Notice>}
     {busy && <Notice>正在读取排期…</Notice>}
-    {items?.length === 0 && <p>暂无可查看的排期。</p>}
-    {items?.map(row => {
+    {scheduleId && <div className={s.row}>
+      <strong>交接事项 · 计划 {scheduleId}</strong>
+      <button type="button" disabled={locked} onClick={() => setScheduleId(undefined)}>查看全部排期</button>
+    </div>}
+    {visible?.length === 0 && <p>{scheduleId ? '原排期已不在当前可见范围，请返回项目重新核对。' : '暂无可查看的排期。'}</p>}
+    {visible?.map(row => {
       const review = check(row)
       return <article key={row.scheduleId} className={a.panel}>
         <header className={a.head}>

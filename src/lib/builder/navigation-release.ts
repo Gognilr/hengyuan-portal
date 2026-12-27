@@ -97,7 +97,8 @@ export async function navigationCandidate(req: PayloadRequest, live: Obj, latest
 }
 
 export async function planSiteRelease(req: PayloadRequest, siteId:string, scope:'appearance'|'navigation'|'footer',
-  revisionSet: Record<string,number>, issues:Issue[], compare:boolean) {
+  revisionSet: Record<string,number>, issues:Issue[], compare:boolean,
+  redesign?:{navigation:Obj[];retained:Obj[]}) {
   if (scope === 'navigation' || scope === 'footer') requireGrant(req,siteId,'site','configure')
   const live = await documentById(req,'site',siteId,'all',false)
   const latest = await documentById(req,'site',siteId,'all')
@@ -105,11 +106,18 @@ export async function planSiteRelease(req: PayloadRequest, siteId:string, scope:
   let projection: Projection
   let summary: (Partial<ReturnType<typeof compareNavigation>> & { footerChanges?:Change[] }) | undefined
   if (scope === 'navigation') {
-    const candidate = await navigationCandidate(req,live,latest,latest.navigation,revisionSet)
+    const tree = redesign?.navigation ?? latest.navigation
+    const candidate = await navigationCandidate(req,live,latest,tree,revisionSet)
     projection = siteReleaseProjection(live,latest,{ scope,navigation:candidate.navigation })
+    if (redesign && latest._status==='draft' &&
+        !isDeepStrictEqual(navigationContent(live.navigation),navigationContent(latest.navigation)) &&
+        !isDeepStrictEqual(navigationContent(candidate.navigation),navigationContent(redesign.retained))) {
+      projection.retained.navigation = redesign.retained
+      projection.pending.push('navigation')
+    }
     issues.push(...candidate.issues)
-    if (latest._status !== 'draft' ||
-        isDeepStrictEqual(navigationContent(live.navigation),navigationContent(latest.navigation))) {
+    if ((!redesign && latest._status !== 'draft') ||
+        isDeepStrictEqual(navigationContent(live.navigation),navigationContent(tree))) {
       issues.push({path:'/navigation',code:'NO_CHANGE',severity:'error',message:'当前没有待生效的菜单改动。'})
     }
     if (compare) summary = compareNavigation(candidate.current,candidate.navigation)

@@ -12,7 +12,8 @@ import { releaseScope, requireRelease } from './publication-access'
 import { actOnChange, beginPublication, decisionFor } from './publication-changes'
 import type { ReleaseField } from './publication-contract'
 import { releaseSnapshot, specialFields, type PublicationPair } from './publication-snapshot'
-import { verifyWriteSet } from './release-candidate'
+import { releaseDigest, verifyWriteSet } from './release-candidate'
+import { installRedesignPage, type RedesignProjection } from './redesign-projection'
 import { matchesPagePublication } from './page-draft-effect'
 import { reviewNavigation } from './navigation-tree'
 import { publishPageRoute, reviewPageRoute } from './page-routes'
@@ -81,8 +82,11 @@ function siteProblems(site: Obj, first: boolean): Issue[] {
 
 /** Re-read the exact objects in the same transaction as publication. Never use the
  * caller's revisionSet to choose the write set, or a draft site to validate a live page. */
-async function review(req: PayloadRequest, siteId: string, body: Obj, compare = false, submit = false) {
+async function review(req: PayloadRequest, siteId: string, body: Obj, compare = false, submit = false,
+  redesign?:RedesignProjection) {
   const { scope, targets, locales } = publicationScope(body, siteId)
+  if (redesign && (redesign.scope !== scope || redesign.id !== targets[0].id)) fail('SCOPE_VIOLATION')
+  const proposed = redesign?.scope === 'page' ? redesign : undefined
   const right = requireRelease(req.user,siteId,scope,scope === 'page' ? targets[0].id : undefined)
   if (!right.publisher && !submit) fail('DENIED')
   const pageAction = right.publisher ? 'publish' : 'edit'
@@ -101,7 +105,8 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
     fail('STALE', '/scope', '站点状态变化，请重新核对发布范围')
   }
   const independent = scope === 'appearance' || scope === 'navigation' || scope === 'footer'
-    ? await planSiteRelease(req,siteId,scope,revisionSet,issues,true) : undefined
+    ? await planSiteRelease(req,siteId,scope,revisionSet,issues,true,
+        redesign?.scope === 'navigation' ? redesign : undefined) : undefined
   const site = independent?.projection.published ?? source
   let projection = independent?.projection
   if (independent) pairs.set('site/'+siteId,{draft:site,published:independent.live})
@@ -146,9 +151,9 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
   for (const target of obj) {
     requireGrant(req,siteId,target.kind,target.kind === 'page' ? pageAction : right.publisher ? 'publish':'configure',target.id)
     if (target.kind === 'page') {
-      const page = await documentById(req, 'page', target.id)
+      const page = proposed?.pages.zh ?? await documentById(req, 'page', target.id)
       if (String(page.site) !== siteId) fail('NOT_FOUND')
-      const pair = {draft:await documentById(req,'page',target.id,'all'),
+      const pair = {draft:proposed?.draft ?? await documentById(req,'page',target.id,'all'),
         published:await documentById(req,'page',target.id,'all',false)}
       pairs.set(ref(target),pair)
       if (scope === 'page' && pair.published._status === 'published' &&
@@ -212,7 +217,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
     issues.push(...[...siteProblems(localized, first), ...(stagedEnglish ? [] : siteLanguageIssues(localized, locale, false))]
       .map(i => ({ ...i, message: locale + ' · ' + i.message })))
     for (const [index, objectId] of [...pageIds].entries()) {
-      const page = await documentById(req, 'page', objectId, locale)
+      const page = proposed ? proposed.pages[locale] ?? fail('STALE') : await documentById(req, 'page', objectId, locale)
       if (String(page.site) !== siteId) fail('NOT_FOUND')
       if (scope === 'page' && locale === 'zh' && !page.isHome && pageRouteEnabled(localized,page.slug,false)) {
         visitorPath += '/' + encodeRouteSlug(page.slug)
@@ -239,7 +244,7 @@ async function review(req: PayloadRequest, siteId: string, body: Obj, compare = 
       // versions as A08/A15. A dependency never becomes a publication target.
       if (!local.some(i => i.severity === 'error')) {
         try {
-          const snapshot = await pageCandidate(req,siteId,objectId,locale,pageAction)
+          const snapshot = await pageCandidate(req,siteId,objectId,locale,pageAction,undefined,proposed?.pages[locale])
           const {candidateId} = snapshot
           contentStamps.push(snapshot.contentStamp)
           Object.assign(clocks,snapshot.revisionSet)
@@ -328,8 +333,52 @@ export async function planPublication(req:PayloadRequest,siteId:string,body:Obj,
 
 export async function publish(req: PayloadRequest, siteId: string, body: Obj, requestId: string) {
   fields(body, ['scope','targets','locales','requestId','revisionSet'])
+  return commitPublication(req,siteId,requestId,await confirmed(req,siteId,body))
+}
+
+// A redesign shares all ordinary release gates. Bind every approval to the
+// entire server-side merge so neither a daily draft nor another project can
+// consume it. Authorize the complete batch before advancing its first target.
+export async function planRedesignPublication(req:PayloadRequest,siteId:string,projection:RedesignProjection,
+  redesignId:string,binding:string,proof?:string) {
+  const {scope,id:objectId,locales} = projection
+  const targets = [{kind:scope === 'page' ? 'page' : 'site',id:objectId}]
+  const result = await review(req,siteId,{scope,targets,locales},false,false,projection)
+  const {checked,candidate,imageCheck} = result
+  if (!checked.canPublish) throw new CommandError('PUBLISH_BLOCKED',checked.issues)
+  if (imageCheck) {
+    if (proof === undefined) await rememberImages(req,siteId,imageCheck)
+    else await requireImages(req,siteId,imageCheck)
+  }
+  candidate.redesignId = redesignId
+  candidate.basis = releaseDigest(req,{redesignId,redesign:binding,content:candidate.basis})
+  const supplied = proof === undefined ? undefined : {...checked.revisionSet,[proof]:1}
+  const decision = await decisionFor(req,candidate,checked.revisionSet,undefined,supplied)
+  const {release,confirmation} = decision
+  return {
+    release,proof:confirmation.key,issues:checked.issues,
+    review:async(action:'submit'|'approve'|'return',requestId:string,path?:string) => {
+      if (!supplied) fail('STALE')
+      const change = release.change
+      return actOnChange(req,decision,{action,path,...(action !== 'submit' && {
+        changeId:change?.changeId,version:change?.version,
+      })},requestId)
+    },
+    publish:async(requestId:string) => {
+      if (!supplied || !release.canConfirm) fail('PUBLISH_BLOCKED')
+      confirmation.assertFresh()
+      if (projection.scope === 'page') await installRedesignPage(req,projection,false)
+      const receipt = await commitPublication(req,siteId,requestId,{...result,decision})
+      if (projection.scope === 'page') await installRedesignPage(req,projection,true)
+      return receipt.result
+    },
+  }
+}
+
+async function commitPublication(req:PayloadRequest,siteId:string,requestId:string,
+  plan:Awaited<ReturnType<typeof confirmed>>) {
   const { obj, scope, visitorPath, required, checked, photos, applications, imageCheck, projection,
-    pairs,candidate,decision } = await confirmed(req,siteId,body)
+    pairs,candidate,decision } = plan
   const publication = await beginPublication(req,decision)
   const revisions = new Map<string, number>()
   let eventId = ''

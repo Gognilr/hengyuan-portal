@@ -55,6 +55,13 @@ async function directory(req:PayloadRequest) {
   return docs.map(user => ({...user,accessPolicy:byId.get(String(user.id))}))
 }
 
+export async function sitePeople(req:PayloadRequest,siteId:string,accept:(user:unknown)=>boolean) {
+  if (!siteIds(req.user).includes(+id(siteId))) fail('NOT_FOUND')
+  const names = can(req.user,'people',siteId,'sites')
+  return (await directory(req)).filter(user => siteIds(user).includes(+siteId) && accept(user))
+    .map(user => ({id:String(user.id),name:names || user.id === req.user?.id ? user.displayName : '账号 #' + user.id}))
+}
+
 export async function hasPublisher(req:PayloadRequest,siteId:string,scope:ReleaseScope,pageId?:string) {
   return (await directory(req)).some(user => releaseAccess(user,siteId,scope,pageId).publisher)
 }

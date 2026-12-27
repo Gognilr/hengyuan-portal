@@ -25,6 +25,7 @@ type Props = BuilderAccess & {
   startCopyright?: Locale
   onReleaseFooter?: () => void
   onRestoreFooter?: () => void
+  onProject?: () => void
   startContact?: boolean
   returnLabel?: string
   onBack: () => void
@@ -303,6 +304,8 @@ export function SiteManagement(props: Props) {
           <div className={a.body}>
             <div className={a.summary}><strong>{base.draft.profile.zh.name}</strong>
               <small>{states[base.state]} · /sites/{site.slug}</small></div>
+            {panel === 'profile' && site.permissions.project && props.onProject &&
+              <button type="button" disabled={disabled} onClick={props.onProject}>项目概览与交付</button>}
             {panel === 'modules' && <>
               <h3>{moduleCatalog[selected][0]}</h3>
               <small>公开版　{!base.current ? '未首发' : base.current.modules[selected] ? '开启' : '关闭'}</small>

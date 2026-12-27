@@ -72,6 +72,7 @@ function isSite(s: unknown): s is SiteContext {
     [grants.links,grants.accounts,grants.footage,grants.documents,grants.qualifications,
       grants.profiles,grants.units,grants.sharing,grants.journal,grants.tour,grants.application,
       grants.delivery,grants.technical,grants.prices,grants.procurement,grants.disclosures,grants.supply,
+      grants.project,grants.proof,grants.redesign,
       grants.releaseRules,grants.releaseAudit,grants.historyAppearance,grants.historyNavigation]
       .every(v => v === undefined || typeof v === 'boolean') &&
     (grants.publishIds === undefined || (Array.isArray(grants.publishIds) && grants.publishIds.every(numericId))) &&
@@ -117,10 +118,10 @@ export async function readManagement(request: BuilderTransport, signal: AbortSig
   return { enterprises, managedSites }
 }
 
-export async function bootstrap(identity: Identity, signal: AbortSignal, prior?: PublicationJournal, created?: string) {
+export async function bootstrap(identity: Identity, signal: AbortSignal, prior?: PublicationJournal, requestedSite?: string) {
   const { sessionScope, ...access } = await studioAccess(identity, signal)
   const candidates = new Set(publicationSiteIds(prior))
-  if (created) candidates.add(created)
+  if (requestedSite) candidates.add(requestedSite)
   const sites: SiteContext[] = []
   const requested = [...candidates]
   for (let offset = 0; offset < requested.length; offset += 25) {

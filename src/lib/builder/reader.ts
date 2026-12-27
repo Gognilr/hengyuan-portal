@@ -17,6 +17,9 @@ import { assistAvailable } from './offline/config'
 import { history } from './history'
 import { footerHistory } from './footer-release'
 import { releasePermissions } from './publication-access'
+import { projectAccess } from './project-access'
+import { proofAvailable } from './proof-command'
+import { redesignAccess } from './redesign-access'
 import { checkReferences } from './draft'
 import { mediaPickerPage, readSiteImages } from './media-picker'
 import { imageUsage, projectPageImages } from './page-images'
@@ -105,6 +108,8 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
       releases.releaseAudit && '发布记录'].filter(Boolean).join(' · ') || (previewLocale ? '预览' : '只读'),
     permissions: {
       ...releases,
+      project:projectAccess(req.user,siteId), proof:await proofAvailable(req,siteId),
+      redesign:live._status === 'published' && redesignAccess(req.user,siteId),
       ...libraries, technical, prices, procurement, disclosures,
       links:!!channels?.links, accounts:!!channels?.accounts,
       edit, createPage: canWriteSite(req.user, siteId, 'page'), preview: !!previewLocale,

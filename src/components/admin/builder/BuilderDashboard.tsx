@@ -37,6 +37,7 @@ const empty: WorkbenchPage = { sites: [], enterprises: [], matched: 0, total: 0,
 const inboxKeys = new Set([...deskQueues, 'complaint', 'report', 'forms'])
 const initial: WorkbenchQuery = { size: 3, page: 1, search: '', draft: false, favorite: false,
   locale: '', state: '', enterprise: '', sort: 'updated' }
+export { initial as initialWorkbench }
 
 function Counts({ data }: { data: Pick<WorkbenchPage, 'pageCount' | 'productCount'> }) {
   if (data.pageCount == null && data.productCount == null) return null
@@ -105,7 +106,8 @@ export function BuilderDashboard(props: DashboardProps) {
           const { actions, primary } = actionsFor(site, onOpen, onIntake, onNative)
           const duties = [...actions.keys()].filter(key => key !== 'visit')
           if (primary && site.studio &&
-              ['resume', 'edit', 'images', 'settings', 'newsTasks', 'translations', 'news', 'discovery'].includes(primary.key)) primary.run()
+              ['resume', 'edit', 'images', 'settings', 'newsTasks', 'translations', 'news', 'discovery',
+                'project', 'proof', 'redesign'].includes(primary.key)) primary.run()
           else if (primary && duties.length === 1 && inboxKeys.has(primary.key) &&
             performance.getEntriesByType('navigation').every(item =>
               (item as PerformanceNavigationTiming).type !== 'back_forward')) primary.run()

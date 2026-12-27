@@ -61,7 +61,9 @@ async function handle(req: Request, { params }: { params: Promise<{ segments: st
     // Rotating the active studio preview also invalidates a copied old URL
     // in the same browser. Each thumbnail is independent of this selection.
     const recovery = segments[0] === 'sites' && segments[2] === 'restore-preview'
-    if (recovery || (segments[0] === 'pages' && segments[2] === 'preview') ||
+    const proof = segments[0] === 'sites' && segments[2] === 'proof' && segments[3] === 'read' &&
+      record(result.body).previewPath !== undefined
+    if (proof || recovery || (segments[0] === 'pages' && segments[2] === 'preview') ||
         (segments[0] === 'sites' && segments[2] === 'navigation-preview')) {
       const path = recovery ? record(record(result.body).current).previewPath : record(result.body).previewPath
       if (typeof path !== 'string') fail('DENIED')
@@ -70,6 +72,11 @@ async function handle(req: Request, { params }: { params: Promise<{ segments: st
       // The two independently signed frames share one rotation. Neither
       // frame can displace its peer or revive the previous comparison.
       let binding = token
+      if (proof) {
+        const grant = readPreviewGrant(payload.secret,tx.user,token)
+        if (grant?.view !== 'proof' || String(grant.s) !== segments[1] ||
+            !grant.proofId || grant.proofId !== record(result.body).recordId) fail('DENIED')
+      }
       if (recovery) {
         const grant = readPreviewGrant(payload.secret,tx.user,token)
         if (grant?.view !== 'recovery' || grant.side !== 'current' || !grant.renderId) fail('DENIED')

@@ -60,6 +60,8 @@ export const builderBlocks: Block[] = [
     plain('title', '标题', 80, true),
     pick('source', '来源', ['manual', 'pages', 'products', 'news', 'procurement']),
     { name: 'limit', label: '最大条数', type: 'number', required: true, min: 1, max: 12 },
+    { name: 'catalogView', label: '产品与服务展示规则', type: 'json', admin: { hidden: true },
+      access: { read: ({ req }) => req.payloadAPI === 'local' } },
     { name: 'items', label: '手工条目', type: 'array', maxRows: 12, fields: [
       plain('label', '标题', 24, true),
       { name: 'pageId', label: '目标页面', type: 'relationship', relationTo: 'pages', required: true },

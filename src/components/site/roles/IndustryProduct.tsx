@@ -46,7 +46,7 @@ function gradeQuery(lang: Locale, filters: IndustryProductProps['filters']) {
   const en = lang === 'en'
   const query = new URLSearchParams()
   if (en) query.set('lang', 'en')
-  for (const key of ['q', 'category', 'use', 'app'] as const) {
+  for (const key of ['q', 'category', 'use', 'app', 'kind', 'order'] as const) {
     const input = field(filters?.[key])
     if (input) query.set(key, input)
   }
@@ -55,37 +55,38 @@ function gradeQuery(lang: Locale, filters: IndustryProductProps['filters']) {
   return query
 }
 
-function GradeForm({ path, lang, options, codes, query, reset }: {
+function GradeForm({ path, lang, options, codes, query, reset, codeLabel }: {
   path: string; lang: Locale; options: readonly Grade[]; codes: string[]
-  query: URLSearchParams; reset: string
+  query: URLSearchParams; reset: string; codeLabel:string
 }) {
   const en = lang === 'en'
   const gradeId = useId()
   return <form method="get" action={path + '#material-grades'} className="hyp-search hyr-grade-form"
-    aria-label={en ? 'Grade selection' : '牌号选择'}>
+    aria-label={en ? 'Select · ' + codeLabel : '选择' + codeLabel}>
     {Array.from(query, ([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}
     {[0, 1].map(i => <label key={i}>
       <span id={gradeId + '-' + i}>
-        {i === 0 ? (en ? 'First grade' : '第一牌号') : (en ? 'Compare with (optional)' : '对照牌号（可不选）')}
+        {i === 0 ? (en ? codeLabel : '第一' + codeLabel) : (en ? 'Compare with (optional)' : '对照' + codeLabel + '（可不选）')}
       </span>
       <select name="grade" defaultValue={codes[i] ?? ''} aria-labelledby={gradeId + '-' + i} required={i === 0}>
         {(i === 1 || !codes[i]) && <option value="" disabled={i === 0}>
-          {i === 1 ? (en ? 'Show one grade' : '仅查看第一牌号') : (en ? 'Select a grade' : '请选择牌号')}
+          {i === 1 ? (en ? 'Show one column' : '仅查看第一列') : (en ? 'Select' : '请选择' + codeLabel)}
         </option>}
         {options.map(g => <option key={g.gradeCode} value={g.gradeCode}>{label(g)}</option>)}
       </select>
     </label>)}
     <button className="hyb-action" type="submit">{en ? 'Show values' : '查看参数'}</button>
-    <a href={reset}>{en ? 'Reset grades' : '重置牌号'}</a>
+    <a href={reset}>{en ? 'Reset selection' : '重置' + codeLabel}</a>
   </form>
 }
 
-function GradeSection({ table, grades, lang, product, filters, separateTable }: IndustryProductProps) {
+function GradeSection({ table, grades, lang, product, filters, separateTable, codeLabel }: IndustryProductProps) {
   const en = lang === 'en'
+  const term = codeLabel || (en ? 'Specification' : '规格')
   if (table.state === 'no-grades' && !table.rows.some(row => row.original)) return null
   if (table.state === 'needs-review') return <p className="hyb-wrap hyr-info" role="status">
-    {en ? 'Grade-code mapping is awaiting review. Any legacy values keep their original order.'
-      : '按牌号编码的指标对照待核实。旧表如有数据，仍按原顺序展示。'}
+    {en ? 'The column mapping is awaiting review. Any legacy values keep their original order.'
+      : '按' + term + '编码的指标对照待核实。旧表如有数据，仍按原顺序展示。'}
   </p>
   const codes = table.columns.map(g => g.gradeCode)
   const options = grades ?? table.columns
@@ -99,16 +100,16 @@ function GradeSection({ table, grades, lang, product, filters, separateTable }: 
   const reset = path + (query.size ? '?' + query : '') + '#material-grades'
   return <section id="material-grades" tabIndex={-1} className="hyr-grades hyr-section" aria-labelledby="hyr-spec-title">
     <div className="hyb-wrap hyr-copy">
-      <h2 id="hyr-spec-title">{pair ? (en ? 'Compare grades' : '牌号对照') : (en ? 'Specifications' : '技术参数')}</h2>
-      {options.length > 1 && <GradeForm path={path} lang={lang} options={options} codes={codes} query={query} reset={reset} />}
+      <h2 id="hyr-spec-title">{pair ? (en ? 'Compare · ' + term : term + '对照') : (en ? 'Specifications' : '技术参数')}</h2>
+      {options.length > 1 && <GradeForm path={path} lang={lang} options={options} codes={codes} query={query} reset={reset} codeLabel={term} />}
       {options.length > 0 && (changed || !codes.length) && <p role="status">
-        {en ? 'Select up to two distinct, published grades.'
-          : '请选择已发布的牌号，最多两种，不能重复。'}
+        {en ? 'Select up to two distinct, published options.'
+          : '请选择已发布的' + term + '，最多两种，不能重复。'}
         {!codes.length && options.length < 2 && <a href={reset}>
-          {en ? 'View available grades' : '查看可用牌号'}</a>}
+          {en ? 'View available options' : '查看可用' + term}</a>}
       </p>}
       {codes.length > 0 && !table.rows.length && <p>
-        {en ? 'No specifications have been published for this selection.' : '所选牌号暂未发布可查指标。'}
+        {en ? 'No specifications have been published for this selection.' : '所选' + term + '暂未发布可查指标。'}
       </p>}
       {pair && table.rows.length > 0 && <>
         <details className="hyr-diff">
@@ -121,7 +122,7 @@ function GradeSection({ table, grades, lang, product, filters, separateTable }: 
           <p>{en ? 'Only the published text is compared. No conversion or ranking is implied.'
             : '仅对照已发布的文字，不换算单位，也不作优劣判断。'}</p>
         </details>
-        {!separateTable && <p className="hyr-note">{en ? 'Select a column heading to highlight that grade.' : '点选表头可突出显示对应牌号。'}</p>}
+        {!separateTable && <p className="hyr-note">{en ? 'Select a heading to highlight the column.' : '点选表头可突出显示对应列。'}</p>}
         <div className="hyr-grades-key">{codes.map((code, i) =>
           <span key={code} id={'grade-column-' + (i + 1)} tabIndex={-1}>
             {i === 0 ? 'A' : 'B'} · <bdi>{code}</bdi>

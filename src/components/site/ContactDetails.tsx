@@ -61,6 +61,7 @@ async function plannerChoices(site: Site, lang: Locale, query: ContactQuery) {
     const href = '/sites/' + site.slug + path + (lang === 'en' ? '?lang=en' : '')
     if (query.product === product.slug && query.form === undefined) initial = choices.length
     choices.push({ title: product.name, href })
+    if (product.entryKind === 'service') continue
     for (const [key, name] of publicFormNames(product.forms)) {
       if (query.product === product.slug && query.form === key) initial = choices.length
       choices.push({ title: product.name + ' · ' + name, href: productFormHref(href, key) })

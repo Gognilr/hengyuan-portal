@@ -3,6 +3,7 @@ import { planLayout } from '../../lib/design/registry'
 import type { BlockBinding, Locale, PortalPageProps, PortalSite } from '../../lib/design/public-model'
 import { resolveDesign } from '../../lib/design/resolve'
 import { records, words } from '../../lib/design/text'
+import { catalogueTerms } from '../../lib/site/catalogue-contract'
 import { PortalBlock } from '../blocks/PortalBlocks'
 import { PublicFigure, SiteFrame } from './builder-primitives'
 import { Comparison } from './Comparison'
@@ -62,7 +63,7 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
     (first.type !== 'heroSlider' || records(first.fields.slides).some(row => words(row.title)))
   const finder = plan.finder && (page.finder || {
     action: site.home.split(/[?#]/)[0].replace(/\/$/, '') + '/products',
-    label: en ? 'Product or grade' : '产品名称或牌号',
+    label: catalogueTerms({},lang).search,
   })
   const leadMode = page.leadMode === 'story' || page.leadMode === 'split' || page.leadMode === 'gallery' ? page.leadMode : undefined
   const bindingOf = (key: string): BlockBinding => Object.hasOwn(bindings, key) ? bindings[key] : {}

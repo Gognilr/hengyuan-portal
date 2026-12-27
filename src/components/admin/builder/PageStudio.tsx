@@ -8,6 +8,7 @@ import { canCheckRelease, language, type BuilderAccess, type EditableBlock, type
 import { BlockInspector, blockName, blockTitle, cloneBlock, supported } from './BlockInspector'
 import { BlockPicker, place, type Position } from './BlockPicker'
 import { LiveCanvas, type CanvasData } from './LiveCanvas'
+import { useCatalogueSource } from './catalogue-source'
 import { MotionTrial } from './MotionTrial'
 import { availableEffects, resolveBlockMotion } from '../../../lib/motion/options'
 import type { Appearance } from './SiteSettings'
@@ -57,7 +58,7 @@ const statuses = {
 }
 const roleNames = { home: '首页', standard: '普通页', contact: '联系页', feature: '专题页' }
 const modeNames: Record<PageFields['leadMode'], string> = {
-  auto: '跟随主题', story: '叙事', finder: '选材', split: '分栏', gallery: '图廊', none: '无',
+  auto: '跟随主题', story: '叙事', finder: '目录检索', split: '分栏', gallery: '图廊', none: '无',
 }
 
 // A missing location name is reported at the bare slot. A scoped address
@@ -149,6 +150,8 @@ function Editor(props: StudioProps) {
   const pending = !['clean', 'denied'].includes(phase)
   const allowLayout = base.editableLayout && fields.layout.every(supported)
   const canArrange = editable && allowLayout && base.canArrange === true
+  const catalogue = useCatalogueSource(props,base,canArrange && !locked && site.modules.includes('products') &&
+    selected?.blockType === 'contentList' && selected.source === 'products')
   const manager = site.permissions.configure
   const visible = new Map(pages.map(p => [p.id, p]))
   visible.set(page.id, { ...details, role: fields.pageRole ?? details.role, title: fields.title,
@@ -156,7 +159,7 @@ function Editor(props: StudioProps) {
     untranslated: !fields.title.trim() })
   const live = visible.get(page.id)!
   const canvasData: CanvasData = { site, fields, pages:[...visible.values()], role:live.role,
-    appearance:props.appearance, images, locale:page.locale }
+    appearance:props.appearance, images, locale:page.locale, catalogue:catalogue?.data ?? undefined }
   const canPreview = site.permissions.preview && details.permissions?.previewLocales.includes(page.locale) === true
   const showSaved = canPreview && phase === 'clean' && !preview
   function forVersion(candidate: PreviewProps['expected'], revision: number) {
@@ -564,6 +567,7 @@ function Editor(props: StudioProps) {
     <fieldset disabled={locked} className={s.stack}>
       {selected && allowLayout ? <BlockInspector key={selected.blockKey} block={selected} canArrange={canArrange} page={live} pages={[...visible.values()]}
         {...{basis,images,imageFocus,replaceImages}} layout={fields.layout} canEditShared={base.canEditShared === true}
+        catalogue={catalogue} leadGallery={fields.leadMode === 'gallery' && fields.layout.find(row => !row.hidden) === selected}
         site={site} session={session} index={current} count={fields.layout.length}
         request={request} locale={page.locale} imagePickerEnabled={props.imagePickerEnabled && !locked}
         move={delta => move(selected.blockKey, current + delta)}
@@ -631,7 +635,7 @@ function Editor(props: StudioProps) {
               <option value={key} key={key} disabled={key === 'finder' && !site.modules.includes('products')}>{name}</option>)}
           </select>
         </label>}
-        {canArrange && !site.modules.includes('products') && <small>选材布局需由管理员启用产品模块。</small>}
+        {canArrange && !site.modules.includes('products') && <small>目录检索需由管理员启用产品与服务模块。</small>}
         {editable && allowLayout && !canArrange && <small>版式已锁定，选择章节可改文字、图片和链接。</small>}
         {!allowLayout && <Notice tone="warning">此页含旧区块或复杂富文本，原布局只读。可在预览中核对已存内容。</Notice>}
         {site.locales.length > 1 && <Notice>路径、区块顺序和设备设置跨语言共用。标题与正文只修改当前语言。</Notice>}

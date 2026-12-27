@@ -3,7 +3,7 @@ import type { Locale, PortalDirectory } from '../../lib/design/public-model'
 
 export type SearchParams = Record<string, string | string[] | undefined>
 export type SiteRequest = { params: Promise<{ slug: string }>; searchParams: Promise<SearchParams> }
-export type ListingFilters = Partial<Record<'tab' | 'category' | 'use' | 'app' | 'q' | 'year', string>> & { grade?: readonly string[] }
+export type ListingFilters = Partial<Record<'tab' | 'category' | 'use' | 'app' | 'q' | 'year' | 'kind' | 'order', string>> & { grade?: readonly string[] }
 type PageInfo = { page: number; totalPages: number; totalDocs: number }
 
 /** Do not flatten incoming searchParams. The fields below are the only shareable state. */
@@ -14,7 +14,7 @@ export function field(value: unknown) {
 export function listingHref(path: string, lang: Locale, filters: ListingFilters = {}, page = 1) {
   const query = new URLSearchParams()
   if (lang === 'en') query.set('lang', 'en')
-  for (const key of ['tab', 'category', 'use', 'app', 'q', 'year'] as const) {
+  for (const key of ['tab', 'category', 'use', 'app', 'q', 'year', 'kind', 'order'] as const) {
     const value = field(filters[key])
     if (value) query.set(key, value)
   }

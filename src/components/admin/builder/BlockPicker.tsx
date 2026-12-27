@@ -149,7 +149,7 @@ export function BlockPicker({ data, access, basis, index, start, allowImage, app
         {type === 'contentList' && !replace && <label>内容来源
           <select value={block.source} onChange={event => setDraft({ ...draft, source:event.target.value as EditableBlock['source'] })}>
             <option value="pages">本站页面</option>
-            <option value="products" disabled={!site.modules.includes('products')}>产品</option>
+            <option value="products" disabled={!site.modules.includes('products')}>本站产品与服务档案</option>
             <option value="news" disabled={!site.modules.includes('news')}>新闻</option>
             <option value="procurement" disabled={!site.modules.includes('procurement')}>采购与披露</option>
           </select>

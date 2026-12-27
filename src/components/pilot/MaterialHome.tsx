@@ -1,7 +1,7 @@
 import React from 'react'
-import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
 import type { LocaleCode } from '../../lib/format'
-import { applicationFacets, catalogueHref, type Material } from './materials'
+import { catalogueFacets, catalogueTerms } from '../../lib/site/catalogue-contract'
+import { catalogueHref, type Material } from './materials'
 import styles from './pilot.module.css'
 
 // The drawing is a brand illustration, not a micrograph, plant, scale or product measurement.
@@ -14,16 +14,25 @@ function SectionDrawing() {
       <path d="M32 28h21m-21 0v21m495 267h-21m21 0v-21" opacity=".65"/>
     </g></svg>
 }
-export function MaterialHome({site,lang,products}: {site:{slug:string;shortName?:string|null;name:string};lang:LocaleCode;products:Material[]}) {
-  const en=lang==='en', uses=applicationFacets(products)
+export function MaterialHome({site,lang,products}: {site:{slug:string;shortName?:string|null;name:string;catalogTerms?:unknown};lang:LocaleCode;products:Material[]}) {
+  const en=lang==='en', uses=catalogueFacets(products)
+  const copy = catalogueTerms(site,lang,products.some(row => row.entryKind === 'service'))
   return <header className={styles.hero} lang={en?'en':'zh-CN'}>
-    <div className={styles.shell}><div className={styles.eyebrow}>{site.shortName||site.name}<span aria-hidden="true"> / </span>{en?'Material selection':'材料选型'}</div>
-      <div className={styles.heroGrid}><div><h1>{en?'Carbon materials for your application':'从用途开始，选择碳材料'}</h1>
-        <p className={styles.lede}>{en?'Find a material by application, compare grade specifications and view approved technical data sheets.':'按应用筛选材料，对照牌号参数，查阅核准的技术资料。'}</p>
-        <a href={catalogueHref(site.slug,lang)+'#material-finder'} className={styles.action}>{en?'Find by application':'按用途选材'} <ArrowDownRight aria-hidden="true" size={18}/></a></div>
+    <div className={styles.shell}><div className={styles.eyebrow}>{site.shortName||site.name}<span aria-hidden="true"> / </span>{copy.item}</div>
+      <div className={styles.heroGrid}><div><h1>{copy.title}</h1>
+        {!!uses.length && <p className={styles.lede}>{copy.lead}</p>}
+        <form action={catalogueHref(site.slug,'zh')} method="get" role="search" className={styles.filters} aria-label={copy.filter}>
+          {en && <input type="hidden" name="lang" value="en" />}
+          <label>{copy.search}<input name="q" type="search" maxLength={128} enterKeyHint="search" /></label>
+          {!!uses.length && <label>{copy.use}<select name="use">
+            <option value="">{en ? 'All' : '全部'}</option>
+            {uses.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+          </select></label>}
+          <button className={styles.action} type="submit">{en ? 'Search' : '查询'}</button>
+        </form></div>
         <figure className={styles.drawing}><SectionDrawing/><figcaption>{en?'LAYER STUDY / Concept illustration':'层构图 / 设计示意，非实物图'}</figcaption></figure>
       </div>
-      {uses.length>0&&<nav className={styles.useRail} aria-label={en?'Applications':'应用入口'}><small>{en?'Applications':'应用入口'}</small>{uses.slice(0,5).map(u=><a key={u.key} href={catalogueHref(site.slug,lang,u.key)+'#material-finder'}>{u.label}<ArrowUpRight aria-hidden="true" size={14}/></a>)}</nav>}
+      {uses.length>0&&<nav className={styles.useRail} aria-label={copy.use}><small>{copy.use}</small>{uses.slice(0,5).map(u=><a key={u.key} href={catalogueHref(site.slug,lang,u.key)+'#material-finder'}>{u.label}</a>)}</nav>}
     </div>
   </header>
 }

@@ -28,7 +28,7 @@ function differences(live: Obj, latest: Obj) {
         isDeepStrictEqual(live[name], latest[name])) continue
     labels.add(appearanceKeys.includes(name) ? '外观' : name === 'navigation' ? '导航' :
       ['name','shortName'].includes(name) ? '中英文名称' :
-        ['enabledModules','catalogMode'].includes(name) ? '模块设置' : '其他站点字段')
+        ['enabledModules','catalogMode','catalogTerms'].includes(name) ? '模块设置' : '其他站点字段')
   }
   return [...labels]
 }

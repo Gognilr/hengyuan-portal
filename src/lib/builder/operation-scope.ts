@@ -52,7 +52,7 @@ export function appearanceConflict(draft: Snapshot, published: Snapshot): boolea
 // unrelated fields explicitly and keep their originals for the next draft.
 // Never replay identity, lifecycle or an unrecognised future field this way.
 const reversible = new Set([...appearanceKeys, 'navigation', 'name', 'shortName', 'industrySector',
-  'tagline', 'overview', 'catalogMode', 'enabledModules', 'contact', 'seo', 'filing',
+  'tagline', 'overview', 'catalogMode', 'catalogTerms', 'enabledModules', 'contact', 'seo', 'filing',
   'listed', 'directoryGroup'])
 
 // Never replay the legacy registration fields or a future footer member. A

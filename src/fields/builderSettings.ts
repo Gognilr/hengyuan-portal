@@ -3,6 +3,7 @@ import { platformField } from '../access/tenantAccess'
 import { can } from '../access/policy'
 import { isBuilderTransaction } from '../lib/builder/store'
 import { brandProjection } from '../lib/builder/editorial-image'
+import { readCatalogueTerms } from '../lib/site/catalogue-contract'
 
 const groupOnly = { create: platformField('site.create'), update: platformField('directory') }
 function select(name: string, label: string, ...options: string[]): Field {
@@ -26,6 +27,8 @@ export const siteSettings: Field[] = [
   { type: 'number', name: 'themeVersion', label: '主题版本', min: 1 },
   select('colorMode', '品牌色模式', 'inherit', 'custom'),
   select('catalogMode', '产品目录', 'standard', 'compare'),
+  { type: 'json', name: 'catalogTerms', label: '产品与服务目录用词', admin: { hidden: true },
+    validate: value => readCatalogueTerms(value) !== null || '请核对产品目录的中英文用词。' },
   select('primaryLocale', '主语言', 'zh'),
   { type: 'checkbox', name: 'listed', label: '列入公开目录', access: groupOnly },
   { type: 'text', name: 'directoryGroup', label: '站群组键', access: groupOnly },

@@ -5,6 +5,7 @@ import { spaceAsciiControls } from '../ascii-controls'
 import { isBrandIdentity } from '../design/brand-contract'
 import { readingLines, record, records } from '../design/text'
 import { canReadPage } from '../site/context'
+import { catalogueKeys, catalogueLabels, catalogueView, readCatalogueTerms } from '../site/catalogue-contract'
 import { readablePageSlug, validSlug } from '../site/routes'
 import { scoped, type Language, type Obj } from './command-utils'
 import { filingLabels, filingValue, validFiling } from './filing-contract'
@@ -136,6 +137,8 @@ function project(scope:Scope, doc:Obj, locale:Language, references?:HistoryRefer
     group('','',doc,{ slug:'站点路径', siteStatus:'开放状态', primaryLocale:'默认语言', catalogMode:'产品展示方式',
       logoMonogram:'文字标志' })
     group('/enabledModules','模块 · ',doc.enabledModules,modules)
+    const vocabulary = readCatalogueTerms(doc.catalogTerms)?.[locale]
+    for (const key of catalogueKeys) add('/catalogTerms/' + key,'目录 · ' + catalogueLabels[key],vocabulary?.[key],locale)
     group('/contact','联系信息 · ',doc.contact,{phone:'电话',email:'邮箱',stockOrCode:'代码'})
     group('/contact','联系信息 · ',doc.contact,{address:'地址',workHours:'服务时间'},true)
     relation('/logo','标志原图',doc.logo,'已选图片')
@@ -170,6 +173,18 @@ function project(scope:Scope, doc:Obj, locale:Language, references?:HistoryRefer
     add(root + '/body',heading + '正文',body,locale,summaryText(typeof body === 'string'
       ? body : readingLines(body).map(line => line.text).join('\n')))
     group(root,heading,row,{variant:'版式',hidden:'隐藏',tone:'色调',density:'间距',limit:'显示数量',source:'列表来源'})
+    if (row.blockType === 'contentList') {
+      const view = catalogueView(row.catalogView)
+      if (view) {
+        const path = root + '/catalogView/'
+        const order = {name:'名称升序',nameDesc:'名称降序',newest:'最近更新',category:'分类顺序',recommended:'推荐优先'}
+        add(path + 'kind',heading + '档案类型',view.kind,'shared',view.kind === 'service' ? '服务' : '产品')
+        add(path + 'order',heading + '排序',view.order,'shared',view.order && order[view.order])
+        add(path + 'featuredOnly',heading + '仅推荐',view.featuredOnly)
+        add(path + 'categoryId',heading + '分类编号',view.categoryId)
+        add(path + 'use',heading + '用途标识',view.use)
+      }
+    }
     group(root + '/motion',heading,row.motion,{key:'动效',version:'动效版本',mobile:'手机动效',intensity:'强度',periodMs:'周期（毫秒）'})
     relation(root + '/targetPageId',heading + '去向',row.targetPageId,'站内页面',references?.pages)
     for (const [j,item] of records(row.items).entries()) {

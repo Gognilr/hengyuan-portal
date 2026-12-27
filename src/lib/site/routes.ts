@@ -162,7 +162,7 @@ export function listHref(slug: string, list: 'products' | 'news', lang: 'zh' | '
   filters: Record<string, unknown>) {
   const params = new URLSearchParams()
   if (lang === 'en') params.set('lang', 'en')
-  for (const key of list === 'products' ? ['q','category','use','app'] : ['tab','year','q']) {
+  for (const key of list === 'products' ? ['q','category','use','app','kind','order'] : ['tab','year','q']) {
     const value = filters[key]
     if (typeof value === 'string' && value && value.length <= 128 && !hasAsciiControl(value)) {
       params.set(key,value)

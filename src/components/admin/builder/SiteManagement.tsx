@@ -3,6 +3,7 @@
 import React, { useState } from 'react'
 import { Building2, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react'
 import { businessKeys, moduleCatalog, moduleImpacts, moduleKeys } from '../../../lib/site/module-catalog'
+import { catalogueDefaults, catalogueKeys, catalogueLabels, materialTerms } from '../../../lib/site/catalogue-contract'
 import { editableKeys, profileFields, settingDifferences, validReview,
   type SiteReview, type ProfileKey, type Settings, type Term } from '../../../lib/builder/settings-contract'
 import { filingInputs } from '../../../lib/builder/filing-contract'
@@ -50,7 +51,8 @@ export function SiteManagement(props: Props) {
   const [terms,setTerms] = useState(initial.preferences.terms)
   const [domain,setDomain] = useState(initial.preferences.requestedDomain ?? '')
   const [panel,setPanel] = useState<Panel>(props.startCopyright ? 'copyright' : props.startFiling ? 'filing' :
-    props.focusPath?.startsWith('/site/enabledModules/') || props.focusPath === '/site/catalogMode' ? 'modules' : 'profile')
+    props.focusPath?.startsWith('/site/enabledModules/') || props.focusPath?.startsWith('/site/catalogTerms/') ||
+      props.focusPath === '/site/catalogMode' ? 'modules' : 'profile')
   const [locale,setLocale] = useState<Locale>(props.startCopyright ?? props.initialLocale ?? 'zh')
   const [selected,setSelected] = useState<keyof Settings['modules']>('products')
   const [confirm,setConfirm] = useState<Confirm>()
@@ -63,10 +65,11 @@ export function SiteManagement(props: Props) {
   const root = api + '/sites/' + site.id + '/settings'
   const preferences = panel === 'terms' || panel === 'domain'
   const local = settingDifferences(base.draft,draft)
+  const changingCopy = local.some(row => row.path.startsWith('catalogTerms.'))
   const pending = base.current ? settingDifferences(base.current,base.draft) : []
   const dirty = !!local.length || !same(terms,base.preferences.terms) || domain !== (base.preferences.requestedDomain ?? '')
   const locked = busy || waiting || !!attempt || stale
-  const invalid = panel === 'modules' && !draft.modules.products && draft.catalogMode === 'compare'
+  const invalid = panel === 'modules' && !draft.modules.products && (draft.catalogMode === 'compare' || changingCopy)
   const disabled = locked || dirty
   const hasCopyright = pending.some(item => item.path.endsWith('footer.copyright'))
   const canRelease = !hasCopyright && !!base.current && base.state === 'active' && site.permissions.publish &&
@@ -118,6 +121,7 @@ export function SiteManagement(props: Props) {
       return { section:'profile', locale, changes }
     }
     return { section:'modules', changes:{ modules:businessKeys.filter(key => draft.modules[key]),
+      ...(changingCopy && {catalogTerms:draft.catalogTerms}),
       catalogMode:draft.catalogMode,locales:draft.modules.bilingual ? ['zh','en'] : ['zh'] } }
   }
   async function commit(publish: boolean) {
@@ -253,7 +257,29 @@ export function SiteManagement(props: Props) {
                 <label className={a.switch}><input type="checkbox" disabled={locked || !draft.modules.products && !invalid}
                   checked={draft.catalogMode === 'compare'} onChange={e => setDraft({ ...draft,catalogMode:e.target.checked ? 'compare' : 'standard' })} />
                   允许产品对比</label>
-                {invalid && <Notice tone="warning">关闭产品与服务前，请取消产品对比。</Notice>}
+                {invalid && <Notice tone="warning">{changingCopy ? '请先保存或放弃目录用词改动，再关闭产品与服务。' :
+                  '关闭产品与服务前，请取消产品对比。'}</Notice>}
+                {draft.modules.products && <details open={props.focusPath?.startsWith('/site/catalogTerms/') || undefined}>
+                  <summary>产品与服务目录用词</summary>
+                  <p>首页查找和目录共用本站用词。留空时采用通用名称，切换对比方式不会改动这些文字。</p>
+                  {(['zh','en'] as const).map(lang => {
+                    if (lang === 'en' && !draft.modules.bilingual) return null
+                    const labels = draft.catalogTerms?.[lang] ?? {}
+                    const update = (value: typeof labels) => setDraft({...draft,catalogTerms:{...draft.catalogTerms,[lang]:value}})
+                    return <div className={a.fields} key={lang}>
+                      <div className={a.full}><div className={s.row}>
+                        <h3>{language(lang)}</h3>
+                        <button type="button" disabled={locked} onClick={() => update(materialTerms[lang])}>使用材料用词</button>
+                        <button type="button" disabled={locked} onClick={() => update({})}>恢复通用用词</button>
+                      </div></div>
+                      {catalogueKeys.map(key => <label key={key}>{catalogueLabels[key]}
+                        <input type="text" readOnly={stale} maxLength={64} value={labels[key] ?? ''}
+                          placeholder={catalogueDefaults[lang][key]} autoFocus={lang === locale && props.focusPath === '/site/catalogTerms/' + key}
+                          onChange={event => update({...labels,[key]:event.target.value})} />
+                      </label>)}
+                    </div>
+                  })}
+                </details>}
               </div>
             </>}
             {panel === 'language' && <div className={a.body}>

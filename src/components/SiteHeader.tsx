@@ -98,7 +98,7 @@ export function SiteHeader({ site, allSites, lang, selectedGrades, selectedForm,
     // A preview signature grants one language on one path. Never duplicate
     // arbitrary query parameters while switching a public view.
     const params = new URLSearchParams()
-    for (const key of ['q','category','use','app','tab','year','page','grade']) {
+    for (const key of ['q','category','use','app','tab','year','page','grade','kind','order']) {
       const values = key === 'grade' && selectedGrades ? selectedGrades : searchParams?.getAll(key) ?? []
       if (key !== 'grade' && values.length > 1) continue
       for (const value of new Set(values)) {

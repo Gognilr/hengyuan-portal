@@ -10,7 +10,7 @@ export function OriginalCells({ original, lang }: { original: OriginalValues; la
   const pending = original.reason === 'LEGACY_PROOF_REQUIRED' || original.reason === 'LEGACY_PROOF_MISMATCH'
   const missing = en ? 'Not provided' : '未提供'
   return <>
-    <small>{pending ? (en ? 'Original order, grade mapping pending review' : '原列序，牌号对应关系待核实')
+    <small>{pending ? (en ? 'Original order, column mapping pending review' : '原列序，编码对应关系待核实')
       : (en ? 'Original values pending review' : '原值待核实')}</small>
     {original.values.length ? original.values.map((cell, i) => <div key={i}>
       <bdi>{cell.gradeCode ?? (en ? 'Column ' + (i + 1) : '原第 ' + (i + 1) + ' 列')}</bdi>

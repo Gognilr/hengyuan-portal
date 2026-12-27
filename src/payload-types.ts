@@ -219,6 +219,15 @@ export interface Site {
   themeVersion?: number | null;
   colorMode?: ('inherit' | 'custom') | null;
   catalogMode?: ('standard' | 'compare') | null;
+  catalogTerms?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   primaryLocale?: 'zh' | null;
   listed?: boolean | null;
   directoryGroup?: string | null;
@@ -818,6 +827,15 @@ export interface Page {
             title: string;
             source?: ('manual' | 'pages' | 'products' | 'news' | 'procurement') | null;
             limit: number;
+            catalogView?:
+              | {
+                  [k: string]: unknown;
+                }
+              | unknown[]
+              | string
+              | number
+              | boolean
+              | null;
             items?:
               | {
                   label: string;
@@ -881,7 +899,7 @@ export interface Page {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * 管理各公司核心工业产品，支持多牌号技术参数对比矩阵表、应用场景、执行标准与 TDS/SDS PDF 技术手册下载。
+ * 选择所属站点和分类，维护名称、简介、用途与展示图。服务无需填写产品规格。
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "products".
@@ -889,32 +907,12 @@ export interface Page {
 export interface Product {
   id: number;
   /**
-   * 核对正式 PDF 后登记版本、签发日期、附件媒体 ID、原件 SHA-256。四项齐全且文件逐字节匹配才允许下载。撤回请清空摘要。
+   * 未选择时按产品处理。切换类型保留已登记的产品资料。
    */
-  originalApproval?: {
-    revision?: string | null;
-    issuedAt?: string | null;
-    mediaId?: number | null;
-    sha256?: string | null;
-  };
-  supplyState?: ('available' | 'research' | 'illustrative' | 'unverified') | null;
-  substanceId?: number | null;
-  forms?:
-    | {
-        key: string;
-        name: string;
-        packaging?: string | null;
-        inquiry?: string | null;
-        image?: number | null;
-        imageRevision?: number | null;
-        producedAt?: string | null;
-        productionRef?: string | null;
-        id?: string | null;
-      }[]
-    | null;
+  entryKind?: ('product' | 'service') | null;
   site: number | Site;
   category?: (number | null) | ProductCategory;
-  seriesCode: string;
+  seriesCode?: string | null;
   name: string;
   /**
    * 新标识限 1 至 48 位小写字母、数字和单个连接短横线。已有地址请保留原文。
@@ -923,8 +921,16 @@ export interface Product {
   featured?: boolean | null;
   subtitle?: string | null;
   summary: string;
+  /**
+   * 请选择本站已授权图片。图片失效后只展示文字。
+   */
   image?: (number | null) | Media;
   imageUrl?: string | null;
+  imageRevision?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+  mobileFocalX?: number | null;
+  mobileFocalY?: number | null;
   applications?:
     | {
         label: string;
@@ -975,6 +981,30 @@ export interface Product {
       }[]
     | null;
   packaging?: string | null;
+  supplyState?: ('available' | 'research' | 'illustrative' | 'unverified') | null;
+  substanceId?: number | null;
+  forms?:
+    | {
+        key: string;
+        name: string;
+        packaging?: string | null;
+        inquiry?: string | null;
+        image?: number | null;
+        imageRevision?: number | null;
+        producedAt?: string | null;
+        productionRef?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * 核对正式 PDF 后登记版本、签发日期、附件媒体 ID、原件 SHA-256。四项齐全且文件逐字节匹配才允许下载。撤回请清空摘要。
+   */
+  originalApproval?: {
+    revision?: string | null;
+    issuedAt?: string | null;
+    mediaId?: number | null;
+    sha256?: string | null;
+  };
   tdsTitle?: string | null;
   tdsVersion?: string | null;
   sdsAvailable?: boolean | null;
@@ -1000,17 +1030,32 @@ export interface Product {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * 按公司维护产品大类，用于前台产品中心分类筛选与导航组织。
+ * 按站点整理产品与服务。移动分类时，原有档案和下级分类保持关联。
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "product-categories".
  */
 export interface ProductCategory {
   id: number;
+  /**
+   * 合并前请先调整关联和下级分类。仍有引用时不能删除。
+   */
+  impact?: string | null;
   site: number | Site;
   name: string;
+  /**
+   * 新建时请避开保留值 all。移动分类时保留原标识。
+   */
   slug: string;
   sortOrder?: number | null;
+  /**
+   * 选择本站的上级分类。留空即为一级分类。
+   */
+  parentId?: (number | null) | ProductCategory;
+  /**
+   * 多个别名用逗号或换行分隔。
+   */
+  aliases?: string | null;
   code?: string | null;
   imageUrl?: string | null;
   description?: string | null;
@@ -1927,6 +1972,7 @@ export interface SitesSelect<T extends boolean = true> {
   themeVersion?: T;
   colorMode?: T;
   catalogMode?: T;
+  catalogTerms?: T;
   primaryLocale?: T;
   listed?: T;
   directoryGroup?: T;
@@ -2433,6 +2479,7 @@ export interface PagesSelect<T extends boolean = true> {
               title?: T;
               source?: T;
               limit?: T;
+              catalogView?: T;
               items?:
                 | T
                 | {
@@ -2496,10 +2543,13 @@ export interface PagesSelect<T extends boolean = true> {
  * via the `definition` "product-categories_select".
  */
 export interface ProductCategoriesSelect<T extends boolean = true> {
+  impact?: T;
   site?: T;
   name?: T;
   slug?: T;
   sortOrder?: T;
+  parentId?: T;
+  aliases?: T;
   code?: T;
   imageUrl?: T;
   description?: T;
@@ -2511,29 +2561,7 @@ export interface ProductCategoriesSelect<T extends boolean = true> {
  * via the `definition` "products_select".
  */
 export interface ProductsSelect<T extends boolean = true> {
-  originalApproval?:
-    | T
-    | {
-        revision?: T;
-        issuedAt?: T;
-        mediaId?: T;
-        sha256?: T;
-      };
-  supplyState?: T;
-  substanceId?: T;
-  forms?:
-    | T
-    | {
-        key?: T;
-        name?: T;
-        packaging?: T;
-        inquiry?: T;
-        image?: T;
-        imageRevision?: T;
-        producedAt?: T;
-        productionRef?: T;
-        id?: T;
-      };
+  entryKind?: T;
   site?: T;
   category?: T;
   seriesCode?: T;
@@ -2544,6 +2572,11 @@ export interface ProductsSelect<T extends boolean = true> {
   summary?: T;
   image?: T;
   imageUrl?: T;
+  imageRevision?: T;
+  focalX?: T;
+  focalY?: T;
+  mobileFocalX?: T;
+  mobileFocalY?: T;
   applications?:
     | T
     | {
@@ -2588,6 +2621,29 @@ export interface ProductsSelect<T extends boolean = true> {
         id?: T;
       };
   packaging?: T;
+  supplyState?: T;
+  substanceId?: T;
+  forms?:
+    | T
+    | {
+        key?: T;
+        name?: T;
+        packaging?: T;
+        inquiry?: T;
+        image?: T;
+        imageRevision?: T;
+        producedAt?: T;
+        productionRef?: T;
+        id?: T;
+      };
+  originalApproval?:
+    | T
+    | {
+        revision?: T;
+        issuedAt?: T;
+        mediaId?: T;
+        sha256?: T;
+      };
   tdsTitle?: T;
   tdsVersion?: T;
   sdsAvailable?: T;

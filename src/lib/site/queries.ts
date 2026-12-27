@@ -7,7 +7,7 @@ import { publicChannels } from '../builder/channel-public'
 import { rankNews, type NewsRules } from '../builder/news-contract'
 import { publicNewsRules } from '../builder/news-display-store'
 import config from '@payload-config'
-import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
+import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PortalSearch, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
 import { planLayout } from '../design/registry'
 import { resolveDesign } from '../design/resolve'
 import { record, records, words } from '../design/text'
@@ -19,8 +19,10 @@ import { encodeRouteSlug, pageRouteEnabled, readablePageSlug, routeEnabled, vali
 import { publicModulePath } from './module-path'
 import { newsCategory, newsDate, newsLabel, postIdentity, visiblePost } from './news'
 import { newsCovers } from './news-covers'
-import { productPath } from './product-routes'
-import { publishedProductOwners } from './product-read'
+import { projectApplications } from './applications'
+import { catalogueFacets, catalogueTerms, catalogueView, selectCatalogue, type CatalogueCategory, type CatalogueView } from './catalogue-contract'
+import { productCovers } from './product-covers'
+import { addressableProducts, productPath } from './product-routes'
 import { liveSite } from '../../access/publicSite'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { hasVisiblePublicationText } from '../builder/publication-language'
@@ -32,6 +34,7 @@ import { getRevision } from '../builder/store'
 import { resolveImage, slotsOf } from '../builder/image-slots'
 
 type Row = Readonly<Record<string,unknown>>
+type ProductIndex = { key:string; view:CatalogueView; gallery:boolean; limit:number }
 const num = (v: unknown) => Number(relId(v))
 function dimensions(width: unknown, height: unknown) {
   if (typeof width !== 'number' || !Number.isSafeInteger(width) || width < 1 ||
@@ -366,24 +369,83 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   }
   // A staging site may already have independently approved products/posts.
   // Keep the same published filter and ordering; never draw from queue drafts.
-  function listScope(collection:'products'|'posts') {
+  function listScope(collection:'products'|'product-categories'|'posts') {
     if (visitor) return {...anonymous(),...base}
     if (!req || site.siteStatus === 'paused' ||
         !scopes(req.user,'read',collection).some(g => g.site === site.id && (!g.locale || g.locale === lang))) return
     return {...scoped(req,lang),draft:false as const}
   }
-  const products = listLimits.products && enabledModules.products ? listScope('products') : undefined
+  const productLists = new Map<string,PortalItem[]>()
+  const options: {value:string;label:string}[] = []
+  let hasServices = false
+  const finderEnabled = !missing && plan.finder
+  const indexes = plan.blocks.flatMap<ProductIndex>(block => {
+    const {fields:f} = block
+    if (block.type === 'featuredProducts') {
+      return [{key:block.key,view:{featuredOnly:true},gallery:true,limit:positiveId(f.maxItems) ? f.maxItems : 6}]
+    }
+    if (block.type !== 'contentList' || f.source !== 'products') return []
+    const view = catalogueView(f.catalogView)
+    if (!view) return []
+    const gallery = block.variant === 'gallery' || (page.leadMode === 'gallery' && block === plan.blocks[0])
+    return [{key:block.key,view,gallery,limit:Number(f.limit)}]
+  })
+  const products = (indexes.length || finderEnabled) && enabledModules.products &&
+    (!visitor || visitor.enabledModules?.products === true) ? listScope('products') : undefined
   if (products) {
-    const {docs} = await payload.find({...products,collection:'products',where:permitted,sort:['name','id'],limit:12,
-      select:{site:true,slug:true,name:true,summary:true,_status:true,updatedAt:true}})
-    const owners = visitor && await publishedProductOwners(payload,site.id,lang,docs.map(p=>p.slug),req?.transactionID)
-    lists.products = docs.filter(p => num(p.site) === site.id && p._status==='published' && productPath(p.slug) && words(p.name) &&
-      (!visitor || owners?.get(p.slug) === p.id) &&
-      (visitor || req && can(req.user,'read',site.id,'products',p.id,lang)))
-      .slice(0,listLimits.products).map(p => {
-        if (req) referencesUsed.push(['product',p.id,p.updatedAt])
-        return {title:p.name,summary:words(p.summary),...(visitor ? {href:href(productPath(p.slug)!)} : {disabledReason})}
-      })
+    // Check the complete owner set before language, category or display limits.
+    // An exact duplicate with a missing translation is still ambiguous.
+    const {docs} = await payload.find({...products,collection:'products',where:permitted,
+      sort:['name','id'],limit:0,pagination:false,select:{site:true,slug:true,name:true,_status:true,updatedAt:true,
+        applications:true,summary:true,entryKind:true,featured:true,category:true,
+        image:true,imageRevision:true,focalX:true,focalY:true,mobileFocalX:true,mobileFocalY:true,
+        ...(finderEnabled && visitor && {forms:{key:true as const,name:true as const}})}})
+    const rows = addressableProducts(docs,site.id).filter(row => hasVisiblePublicationText(row.name) &&
+      (visitor || req && can(req.user,'read',site.id,'products',row.id,lang)))
+    const categories:CatalogueCategory[] = []
+    const categoryScope = rows.length && indexes.some(({view}) => view.categoryId || view.order === 'category')
+      ? listScope('product-categories') : undefined
+    if (categoryScope) {
+      const categoryRows = await payload.find({...categoryScope,collection:'product-categories',
+        where:{site:{equals:site.id}},sort:['sortOrder','id'],limit:0,pagination:false,
+        select:{site:true,name:true,slug:true,parentId:true,sortOrder:true}})
+      for (const category of categoryRows.docs) {
+        if (num(category.site) === site.id && words(category.slug) && hasVisiblePublicationText(category.name) &&
+            (visitor || req && can(req.user,'read',site.id,'product-categories',category.id))) categories.push(category)
+      }
+    }
+    const selectedIndexes = indexes.map(index => ({...index,
+      rows:selectCatalogue(rows,categories,index.view,lang).slice(0,index.limit)}))
+    // A rows-only block cannot mint a grant, even when another block uses the
+    // same product. Resolve the union of the independently selected galleries.
+    const illustrated = selectedIndexes.flatMap(index => index.gallery ? index.rows : [])
+    const covers = await productCovers(payload,site.id,lang,illustrated,req ? {req,media} : undefined)
+    for (const index of selectedIndexes) {
+      productLists.set(index.key,index.rows.map(row => {
+        if (req) referencesUsed.push(['product',index.key,row.id,row.updatedAt])
+        return {title:row.name,summary:words(row.summary),image:index.gallery ? covers.get(row.id) : undefined,
+          ...(visitor ? {href:href(productPath(row.slug)!)} : {disabledReason})}
+      }))
+    }
+    if (finderEnabled && rows.length) {
+      hasServices = rows.some(row => row.entryKind === 'service')
+      // A topic may apply to one delivery form only. Use the same published
+      // relationship graph and distinct page: IDs as the full catalogue.
+      if (visitor) {
+        const pages = await payload.find({...anonymous(),...base,collection:'pages',limit:0,pagination:false,sort:'id',
+          where:{and:[permitted,{featureKind:{equals:'application'}}]},
+          select:{site:true,_status:true,featureKind:true,relatedProducts:true,slug:true,title:true,
+            applicationForms:true,isHome:true,pageHero:{summary:true}}})
+        const graph = projectApplications({site:visitor,locale:lang,pages:pages.docs,products:rows})
+        for (const topic of graph.applications) {
+          if (topic.products.length) options.push({value:'page:'+topic.id,
+            label:[topic.title,topic.summary,'#'+topic.id].filter(Boolean).join(' · ')})
+        }
+      }
+      for (const {key,label} of catalogueFacets(rows)) {
+        if (hasVisiblePublicationText(label)) options.push({value:key,label})
+      }
+    }
   }
   let newsRules:NewsRules|undefined
   for (const topic of ['news','procurement'] as const) {
@@ -458,16 +520,21 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       const items = f.source === 'manual' ? records(f.items).flatMap(item => {
         const dest = action(num(item.pageId),words(item.label))
         return dest ? [{title:dest.label,href:dest.href,disabledReason:dest.disabledReason}] : []
-      }) : lists[words(f.source)] ?? []
+      }) : f.source === 'products' ? productLists.get(b.key) ?? [] : lists[words(f.source)] ?? []
       const rules = f.source === 'news' ? newsRules : undefined
       out.items = items.slice(0,rules?.limit ?? Number(f.limit))
       if (f.source === 'news') out.news = {brand:site.identity?.key,layout:rules?.layout ??
         (site.identity?.key ? 'lead' : b.variant === 'gallery' ? 'cards' : 'list')}
-      if (req && !out.items.length && !visitor && f.source !== 'manual') out.directory = {
+      if (req && !out.items.length && !visitor && f.source !== 'manual' && f.source !== 'products') out.directory = {
         message:lang === 'en' ? 'No public items are available yet.' : '当前列表尚无可公开访问的内容。',
       }
     }
     bindings[b.key] = out
+    if (b.type === 'featuredProducts') {
+      out.items = productLists.get(b.key) ?? []
+      return {...fields(f),blockKey:b.key,heading:words(f.heading),eyebrow:words(f.eyebrow),
+        description:words(f.description),maxItems:positiveId(f.maxItems) ? f.maxItems : 6}
+    }
     if (b.type === 'contentList' && f.source === 'news' && newsRules) {
       return {...fields(f),limit:newsRules.limit}
     }
@@ -508,10 +575,13 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         href:root+currentPath+(lang==='zh'?'?lang=en':'')}
     }
   }
-  const finder = (req || overlay) && plan.finder
-    ? { action:'',label:lang === 'en' ? 'Product or grade' : '产品名称或牌号',
-        disabledReason:!visitor?.enabledModules?.products ? disabledReason :
-          lang === 'en' ? 'Search is unavailable in read-only preview.' : '只读预览不可提交查询。' } : undefined
+  const terms = catalogueTerms(site,lang,hasServices)
+  const finder:PortalSearch|undefined = finderEnabled ? {
+    action:req || overlay ? '' : root+'/products',label:terms.search,
+    fields:options.length ? [{name:'use',label:terms.use,options}] : undefined,
+    ...((req || overlay) && {disabledReason:!visitor?.enabledModules?.products ? disabledReason :
+      lang === 'en' ? 'Search is unavailable in read-only preview.' : '只读预览不可提交查询。'}),
+  } : undefined
   return result({lang,site:{...chrome,alternate},
     page:{title:words(page.title),breadcrumbs,pageRole:page.pageRole,leadMode:page.leadMode??'auto',layout,
       ...(finder && {finder}),description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings})

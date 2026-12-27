@@ -11,6 +11,7 @@ import { SiteFrame } from '../../site/builder-primitives'
 import { isImagePath } from '../../site/links'
 import { palette } from '../../site/surface'
 import { CanvasControls, type ControlProps } from './CanvasFrame'
+import { catalogueRows, type CatalogueDisplay } from './catalogue-source'
 import type { EditableBlock, Locale, MediaChoice, PageFields, PageSummary, SiteContext } from './contracts'
 import { deviceHeight } from './DraftPreview'
 import type { Appearance } from './SiteSettings'
@@ -25,6 +26,7 @@ export type CanvasData = {
   pages: PageSummary[]
   images: MediaChoice[]
   locale: Locale
+  catalogue?: CatalogueDisplay
 }
 
 // No template, user markup, preview URL or script enters srcDoc. React renders
@@ -106,7 +108,16 @@ function bind(data: CanvasData, block: EditableBlock, width: number): BlockBindi
     action(row.pageId) && row.label ? [{ title:row.label }] : []) }
   if (block.source === 'pages') return { items:pages.filter(page =>
     page.publicLocales?.includes(locale) && !page.withdrawn).map(page => ({ title:page.title })) }
-  // Business collections are bound only by the signed server renderer.
+  const catalogue = data.catalogue
+  if (block.source === 'products' && site.modules.includes('products') &&
+      catalogue && catalogue.siteId === site.id && catalogue.locale === locale) {
+    const gallery = block.variant === 'gallery' || data.fields.leadMode === 'gallery' &&
+      data.fields.layout.find(row => !row.hidden)?.blockKey === block.blockKey
+    return {items:catalogueRows(catalogue,block).map(row => ({
+      title:row.name,summary:row.summary,image:gallery ? row.image : undefined,
+    }))}
+  }
+  // Other business collections are bound only by the signed server renderer.
   return {}
 }
 
@@ -170,7 +181,8 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
             }
             return <PortalBlock key={view.key} block={{ ...view, motion:null }} binding={binding}
               design={design} lang={locale} isLead={lead}
-              leadMode={lead && (mode === 'split' || mode === 'story' || mode === 'gallery') ? mode : undefined} />
+              leadMode={mode === 'gallery' && view === blocks[0] && view.type === 'contentList' ? 'gallery' :
+                lead && (mode === 'split' || mode === 'story' || mode === 'gallery') ? mode : undefined} />
           })}
         </SiteFrame>
       </div>, doc.body)}

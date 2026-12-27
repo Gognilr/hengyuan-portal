@@ -99,7 +99,8 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (!studio && native.posts) collection('posts', native.writePost ? '管理新闻' : '新闻与招采', 'posts')
   if (native.procurement) collection('procurement','招采与相关公示','posts','&where[category][in][0]=procurement&where[category][in][1]=disclosure')
   if (native.jobs) collection('jobs', '岗位与招聘信息', 'jobs')
-  if (native.products) collection('products', native.editProduct ? '更新产品' : '产品', 'products')
+  if (native.products) collection('products','产品与服务档案','products')
+  if (native.productCategories) collection('productCategories','分类与筛选','product-categories')
   if (native.inbox) add('inbox', deskQueues.some(queue => site.intake?.[queue]) ? '其他业务收件' : '本站收件',
     () => openNative('/admin?inboxSite=' + id + '#inbox', id))
   if (native.forms) collection('forms', '表单来件', 'form-submissions')
@@ -112,7 +113,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
     ...(!site.news?.create ? ['translations'] : []), 'news', 'images', 'footage', 'documents', 'qualifications',
     'profiles','units','sharing','journal','tour','delivery','application','supply',
     'contacts', 'routes', 'definitions', 'pages', 'site', 'jobs', ...deskQueues, 'inbox', 'forms',
-    'anonymous', 'posts', 'procurement', 'products', 'history', 'publishAppearance', 'releases', 'releaseAudit', 'visit')
+    'anonymous', 'posts', 'procurement', 'products', 'productCategories', 'history', 'publishAppearance', 'releases', 'releaseAudit', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
   return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page', 'releases') }
 }

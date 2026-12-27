@@ -46,11 +46,12 @@ export async function errorDirectory(site:Site, lang:Locale, directory:string, q
       return {label,href:listingHref(path,lang,{q:field(query.get('q'))})}
     }
     const sp:SearchParams = { q:field(query.get('q')),category:field(query.get('category')),
+      kind:field(query.get('kind')), order:field(query.get('order')),
       app:field(query.get('app')),use:field(query.get('use')),grade:query.getAll('grade'),page:String(page) }
     const {categories,products} = await getSiteProducts(site.id,lang)
     const targets = page > 1 || field(sp.use).startsWith('page:')
       ? await readIndustryCatalogue(site,lang,products) : []
-    const list = () => catalogue(site.id,categories,products,path,sp,targets)
+    const list = () => catalogue(site.id,categories,products,path,sp,targets,lang)
     let data = list()
     if (sp.app && !data.preferred) {
       delete sp.app

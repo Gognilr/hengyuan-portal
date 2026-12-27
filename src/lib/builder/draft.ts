@@ -5,6 +5,7 @@ import { editableVariant, planLayout } from '../design/registry'
 import { resolveBlockMotion } from '../motion/options'
 import { resolveDesign } from '../design/resolve'
 import { moduleKeys } from '../site/context'
+import { catalogueView } from '../site/catalogue-contract'
 import { pageRouteEnabled, readablePageSlug, reservedRoots, specialPage, validOrdinarySlug, validSlug } from '../site/routes'
 import { assertPagePathAvailable, BuilderStoreError } from './store'
 import { paragraphs } from './compile'
@@ -17,6 +18,7 @@ import { slotsOf } from './image-slots'
 import { planNavigationDraft } from './navigation-tree'
 import { byType, canArrange, editableLayout, requireContentOnly, shared } from './editable-layout'
 import { validateFeature } from './page-feature'
+import { validateCatalogueViews } from './page-catalogue'
 import {
   fail, fields, documentById, positive, record, scoped, type Issue, type Language, type Obj,
 } from './command-utils'
@@ -68,6 +70,7 @@ export async function checkReferences(req: PayloadRequest, siteId: string, page:
     }
   }
   if (mode === 'read') return []
+  if (mode === 'publish' && site) await validateCatalogueViews(req,site,layout,locale)
   const available = await readSiteImageMap(req, siteId, locale, media)
   const issues = imageIssues(layout,available,locale)
   const og = page.seo && record(page.seo).ogImage
@@ -127,6 +130,20 @@ function normalizeLayout(input: unknown, old: Obj[], restore: boolean, reinserts
       }
     }
     if (row.hidden != null && typeof row.hidden !== 'boolean') fail('FORMAT')
+    if (type === 'contentList') {
+      if (row.source === 'products' && (typeof row.limit !== 'number' || !Number.isInteger(row.limit) ||
+          row.limit < 1 || row.limit > 12)) fail('INVALID_PLAN','/layout/' + index + '/limit','展示数量应为 1 至 12 的整数。')
+      // Readers without access to archive details omit the shared rule. Only
+      // an explicit clear or a change of source may detach it from this row.
+      if (!restore && row.source === 'products' && prior?.source === 'products' &&
+          prior.catalogView != null && !Object.hasOwn(row,'catalogView')) row.catalogView = prior.catalogView
+      if (row.catalogView != null) {
+        const view = catalogueView(row.catalogView)
+        if (row.source !== 'products' || !view) fail('INVALID_PLAN','/layout/' + index + '/catalogView',
+          '请核对本站档案来源、分类、用途及排序。')
+        row.catalogView = view
+      } else if (prior?.catalogView != null) row.catalogView = null
+    }
     short(row.title, type === 'contactInfo' || type === 'contentList' ? 80 : 120)
     short(row.alt, 160)
     if (type === 'richText') {
@@ -195,8 +212,14 @@ export async function pageDraft(
     const previous = rows(page.layout ?? [], 24)
     const next = normalizeLayout(changes.layout, previous, restore, reinserts)
     recovered = await recoverDraftRows(req,page,locale,reinserts,next)
+    for (const row of next) {
+      const prior = recovered.get(String(row.id))
+      if (row.blockType === 'contentList' && row.source === 'products' && prior?.source === 'products' &&
+          prior.catalogView != null && !Object.hasOwn(row,'catalogView')) row.catalogView = prior.catalogView
+    }
     imageChanges = await prepareImageWrite(req,site,page,next,locale,restore,imageBasis,!contentOnly,recovered)
     if (contentOnly) requireContentOnly(previous, next)
+    await validateCatalogueViews(req,site,next,locale,previous)
     changes.layout = next
   }
   if (!restore && ('pageHero' in changes && changes.pageHero == null || 'seo' in changes && changes.seo == null)) fail('FORMAT')

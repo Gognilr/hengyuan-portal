@@ -86,7 +86,7 @@ function coverage(req: PayloadRequest, entries: Map<number, Entry>, resource: Re
     if (resource === 'posts' && grant.newsOnly) continue
     const entry = entries.get(grant.site)
     const locale = grant.locale ?? 'zh'
-    if (!entry?.locales.includes(locale)) continue
+    if (!entry?.locales.includes(locale) || (resource === 'products' && !moduleEnabled(entry.site, 'products'))) continue
     const group: ReadGroup = allowed.get(grant.site) ?? { objects: new Map() }
     if (grant.objectId == null) group.whole = locale
     else group.objects.set(grant.objectId, locale)
@@ -190,6 +190,7 @@ function nativeActions(req: PayloadRequest, entry: Entry & { jobs: boolean }, ha
   if (native.posts && moduleEnabled(site, 'news') && can(req.user, 'edit', id, 'posts')) native.writePost = true
   if (entry.jobs) native.jobs = true
   if (hasProducts && moduleEnabled(site, 'products')) native.products = true
+  if (moduleEnabled(site,'products') && hasAction(req.user,'read',id,'product-categories')) native.productCategories = true
   if (native.products && can(req.user, 'edit', id, 'products')) native.editProduct = true
   if (hasAction(req.user, 'read', id, 'media') || legacy && hasAction(req.user, 'upload', id, 'media')) native.media = true
   if (receives('complaint') && moduleEnabled(live, 'inquiries')) native.inbox = true
@@ -252,7 +253,8 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
     const libraries = site.designVersion === 'v1' && libraryPermissions(req.user,id)
     const articles = news.get(id)
     if (keyword && ![name, site.shortName, owner?.name, live.name, live.shortName, live.domain, '/sites/' + live.slug,
-      products.has(id) && moduleEnabled(site,'products') ? '产品与服务档案 更新产品 产品目录' : '',
+      products.has(id) && moduleEnabled(site,'products') ? '产品与服务档案 更新产品 增加服务 产品目录' : '',
+      moduleEnabled(site,'products') && hasAction(req.user,'read',id,'product-categories') ? '分类与筛选 整理目录 产品分类' : '',
       posts.has(id) && moduleEnabled(site,'procurement') ? '招采与相关公示 采购 招投标 招标' : '',
       isLegacySite(site) && posts.has(id) && moduleEnabled(site,'news') ? '新闻与公告 管理新闻' : '',
       isLegacySite(site) && moduleEnabled(site,'downloads') && hasAction(req.user,'read',id,'documents') ? '资料与文件版本 下载' : '',

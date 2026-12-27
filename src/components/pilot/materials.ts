@@ -5,7 +5,8 @@ import { gradeOptions, selectedGrades } from '../../lib/site/materials/grade-mat
 
 export interface Application { id?: string | null; label?: string | null }
 export interface Material {
-  id: number | string; slug: string; name: string; seriesCode: string;
+  id: number | string; slug: string; name: string; seriesCode?: string | null;
+  entryKind?: 'product' | 'service' | null
   summary?: string | null; subtitle?: string | null; standardCode?: string | null; packaging?: string | null;
   applications?: Application[] | null
   grades?: { gradeCode:string; gradeTag?:string|null }[] | null
@@ -31,7 +32,7 @@ export function applications(products:Material[]):string[] {
   return Array.from(new Set(products.flatMap(p=>(p.applications||[]).map(a=>(a.label||'').trim()).filter(Boolean))))
 }
 /** A Payload array row ID survives localization. Group duplicates by the label in the current locale. */
-export function applicationFacets(products:Material[]) {
+export function applicationFacets(products:readonly Pick<Material,'applications'>[]) {
   const byLabel=new Map<string,{key:string;label:string}>()
   for(const p of products)for(const a of p.applications||[]) {
     const label=a.label?.trim(),key=a.id

@@ -3,10 +3,11 @@
 import React, { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Locale } from '../../lib/design/public-model'
+import { catalogueTerms, type CatalogueCopy } from '../../lib/site/catalogue-contract'
 import { listingHref } from './operation-paths'
 
 type Options = { value: string; label: string }[]
-type Selection = { category: string; q: string; use: string; app?: string; grade?: readonly string[] }
+type Selection = { category: string; q: string; use: string; app?: string; grade?: readonly string[]; kind?:string; order?:string }
 
 // A native edit can precede hydration or the render for another control.
 // Take one snapshot of the visible fields, retaining the product-specific
@@ -16,15 +17,18 @@ function formSelection(form: HTMLFormElement, current: Selection): Selection {
   const use = String(fields.get('use') ?? current.use)
   return {
     ...current, use, app: use === current.use ? current.app : undefined,
+    kind: String(fields.get('kind') ?? current.kind ?? '') || undefined,
+    order: String(fields.get('order') ?? current.order ?? '') || undefined,
     category: String(fields.get('category') ?? current.category),
     q: String(fields.get('q') ?? current.q),
   }
 }
 
 /** Only facet labels/keys reach this island. The results, total and every page remain server-owned. */
-export function CatalogueFilters({ lang, path, compare, categories, applications, initial, hasSubstances }: {
+export function CatalogueFilters({ lang, path, compare, categories, applications, initial, hasSubstances, hasServices,
+  copy = catalogueTerms({},lang,hasServices) }: {
   lang: Locale; path: string; compare: boolean; categories: Options; applications: Options; initial: Selection
-  hasSubstances?: boolean
+  hasSubstances?: boolean; hasServices?: boolean; copy?:CatalogueCopy
 }) {
   const en = lang === 'en'
   const router = useRouter()
@@ -36,11 +40,9 @@ export function CatalogueFilters({ lang, path, compare, categories, applications
   const composing = useRef(false)
   const latest = useRef('')
   const hydrated = useRef(false)
-  const initiallyFiltered = useRef(Boolean(initial.q || initial.use || initial.category))
+  const initiallyFiltered = useRef(Boolean(initial.q || initial.use || initial.category || initial.kind || initial.order))
   const clear = listingHref(path, lang)
-  const search = hasSubstances ? (en ? 'Product name or CAS number' : '产品名称或 CAS 号')
-    : compare ? (en ? 'Material or grade code' : '材料名称或牌号') : (en ? 'Product or grade code' : '产品名称或牌号')
-  const filterLabel = compare ? (en ? 'Filter materials' : '筛选材料') : (en ? 'Filter products' : '筛选产品')
+  const search = hasSubstances ? copy.name + (en ? ' or CAS number' : '或 CAS 号') : copy.search
 
   const cancel = useCallback(() => {
     clearTimeout(timer.current)
@@ -68,7 +70,8 @@ export function CatalogueFilters({ lang, path, compare, categories, applications
     const form = owner.current?.querySelector('form')
     if (!form || latest.current || composing.current) return
     const edited = formSelection(form, initial)
-    if (edited.use === initial.use && edited.category === initial.category && edited.q === initial.q) return
+    if (edited.use === initial.use && edited.category === initial.category && edited.q === initial.q &&
+        edited.kind === initial.kind && edited.order === initial.order) return
     initiallyFiltered.current = true
     update(edited, true)
   }, [initial, update])
@@ -109,25 +112,33 @@ export function CatalogueFilters({ lang, path, compare, categories, applications
       event.currentTarget.querySelector('summary')?.focus()
     }}>
       <summary>{en ? 'Filter results' : '筛选结果'}</summary>
-      <form className="hyp-search" role="search" aria-label={filterLabel} aria-busy={pending}
+      <form className="hyp-search" role="search" aria-label={copy.filter} aria-busy={pending}
         method="get" action={path} onSubmit={event => {
           event.preventDefault()
           update(formSelection(event.currentTarget, draft), true)
         }}>
         {en && <input type="hidden" name="lang" value="en" />}
         {draft.grade?.map(code => <input key={code} type="hidden" name="grade" value={code} />)}
-        {(compare || applications.length > 0 || draft.use) && <label>
-          <span id={filterId + '-use'}>{en ? 'Application' : '应用用途'}</span>
+        {(hasServices || draft.kind) && <label>
+          <span>{en ? 'Type' : '类型'}</span>
+          <select name="kind" value={draft.kind ?? ''} onChange={event => edit(event.currentTarget,true)}>
+            <option value="">{en ? 'Products and services' : '产品与服务'}</option>
+            <option value="product">{en ? 'Products' : '产品'}</option>
+            <option value="service">{en ? 'Services' : '服务'}</option>
+          </select>
+        </label>}
+        {(applications.length > 0 || draft.use) && <label>
+          <span id={filterId + '-use'}>{copy.use}</span>
           <select name="use" value={draft.use} aria-labelledby={filterId + '-use'}
             onChange={event => edit(event.currentTarget, true)}>
-            <option value="">{en ? 'All applications' : '全部用途'}</option>
+            <option value="">{en ? 'All' : '全部'}</option>
             {draft.use && !applications.some(option => option.value === draft.use) &&
               <option value={draft.use}>{en ? 'Unavailable application' : '此用途已不可用'}</option>}
             {applications.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>}
         {(categories.length > 0 || draft.category) && <label>
-          <span id={filterId + '-category'}>{en ? 'Category' : '产品分类'}</span>
+          <span id={filterId + '-category'}>{en ? 'Category' : '分类'}</span>
           <select name="category" value={draft.category} aria-labelledby={filterId + '-category'}
             onChange={event => edit(event.currentTarget, true)}>
             <option value="">{en ? 'All categories' : '全部分类'}</option>
@@ -141,6 +152,16 @@ export function CatalogueFilters({ lang, path, compare, categories, applications
             onCompositionStart={() => { composing.current = true; cancel() }}
             onCompositionEnd={event => { composing.current = false; edit(event.currentTarget) }}
             onChange={event => edit(event.currentTarget)} />
+        </label>
+        <label><span>{en ? 'Sort by' : '排序'}</span>
+          <select name="order" value={draft.order ?? ''} onChange={event => edit(event.currentTarget,true)}>
+            <option value="">{en ? 'Default' : '默认顺序'}</option>
+            <option value="recommended">{en ? 'Recommended first' : '推荐优先'}</option>
+            <option value="category">{en ? 'Category' : '分类顺序'}</option>
+            <option value="name">{en ? 'Name A–Z' : '名称升序'}</option>
+            <option value="nameDesc">{en ? 'Name Z–A' : '名称降序'}</option>
+            <option value="newest">{en ? 'Recently updated' : '最近更新'}</option>
+          </select>
         </label>
         <div className="hyp-actions">
           <button type="submit" className="hyb-action">{en ? 'Search' : '查询'}</button>

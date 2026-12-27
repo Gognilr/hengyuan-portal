@@ -1,6 +1,7 @@
 import type { PayloadRequest } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
 import { businessKeys, completeModules, type Switches } from '../site/module-catalog'
+import { readCatalogueTerms } from '../site/catalogue-contract'
 import { records } from '../design/text'
 import { moduleKeys as navigationModules } from './navigation-destinations'
 import { appearanceKeys } from './operation-scope'
@@ -31,13 +32,15 @@ function profileValue(doc: Obj, path: ProfileKey, locale: Language) {
 }
 function projection(doc: Obj): Settings {
   const { enabledModules, catalogMode } = doc
+  const terms = readCatalogueTerms(doc.catalogTerms)
+  if (!terms) stale()
   if (!completeModules(enabledModules) || (catalogMode !== 'standard' &&
       !(catalogMode === 'compare' && enabledModules.products))) stale()
   function profile(locale: Language): Profile {
     return Object.fromEntries(editableKeys(locale).map(key => [key,profileValue(doc,key,locale)]))
   }
   return { profile: { zh: profile('zh'), en: profile('en') }, filing:filingProjection(doc.filing),
-    modules: enabledModules, catalogMode }
+    modules: enabledModules, catalogMode, ...(Object.keys(terms).length && {catalogTerms:terms}) }
 }
 
 // Flat, allow-listed fields only. A partial group is never treated as a request
@@ -83,7 +86,7 @@ function profilePatch(all: Obj, locale: Language, input: unknown) {
 }
 
 function modulePatch(input: unknown) {
-  const { modules, locales, catalogMode } = fields(input,['modules','locales','catalogMode'])
+  const { modules, locales, catalogMode, catalogTerms } = fields(input,['modules','locales','catalogMode','catalogTerms'])
   if (!Array.isArray(modules) || new Set(modules).size !== modules.length ||
       modules.some(key => !businessKeys.includes(key)) ||
       !Array.isArray(locales) || locales[0] !== 'zh' ||
@@ -94,7 +97,7 @@ function modulePatch(input: unknown) {
   if (catalogMode === 'compare' && !enabledModules.products) {
     invalid('/settings/catalogMode','请先将产品目录改为标准模式，再关闭产品与服务。')
   }
-  return { enabledModules, catalogMode }
+  return { enabledModules, catalogMode, catalogTerms }
 }
 
 function content(doc: Obj) {
@@ -108,6 +111,7 @@ function unrelated(doc: Obj) {
   const data = structuredClone(content(doc))
   delete data.enabledModules
   delete data.catalogMode
+  delete data.catalogTerms
   // The S10 projection and release checks run separately. Historic unreviewed
   // footer.icp and footer.policeRecord remain outside the settings write scope.
   delete data.filing
@@ -233,10 +237,18 @@ export async function saveSettings(req: PayloadRequest, siteId: string, body: Ob
   if (body.section === 'modules') {
     const mods = modulePatch(body.changes)
     const original = projection(all)
-    if (isDeepStrictEqual(original.modules,mods.enabledModules) && original.catalogMode === mods.catalogMode) {
+    const terms = mods.catalogTerms === undefined ? original.catalogTerms ?? {} : readCatalogueTerms(mods.catalogTerms)
+    if (!terms) invalid('/settings/catalogTerms','目录用词每项最多 64 个字符，请核对后再保存。')
+    const changed = !isDeepStrictEqual(original.catalogTerms ?? {},terms)
+    if (changed && (!mods.enabledModules.products ||
+        (!mods.enabledModules.bilingual && !isDeepStrictEqual(terms.en,original.catalogTerms?.en)))) {
+      invalid('/settings/catalogTerms','请在产品目录和对应语言开启时修改用词。')
+    }
+    if (!changed && isDeepStrictEqual(original.modules,mods.enabledModules) && original.catalogMode === mods.catalogMode) {
       invalid('/settings','没有需要保存的模块变更。')
     }
-    patch = (await siteDraft(req,all,mods)).changes
+    patch = (await siteDraft(req,all,{enabledModules:mods.enabledModules,catalogMode:mods.catalogMode})).changes
+    if (changed) patch.catalogTerms = terms
     expected = { ...all,...structuredClone(patch) }
   } else if (body.section === 'profile') {
     const update = profilePatch(all,locale,body.changes)

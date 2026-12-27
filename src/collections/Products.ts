@@ -1,4 +1,5 @@
 import { validateProductFacts } from '../lib/site/industry-guards'
+import { guardCatalogEntry, selectedImageRevision } from '../lib/site/catalog-guards'
 import { guardProductAddress, indexProductAddress, releaseProductAddress } from '../lib/site/product-claims'
 import { gradeFields, supplyField } from '../fields/industry'
 import { deliveryFields, guardDelivery } from '../lib/builder/delivery-guard'
@@ -13,18 +14,19 @@ import {
 } from '../access/tenantAccess'
 import { seoFields } from '../fields/seo'
 
+const forProducts = (data: { entryKind?: unknown }) => data?.entryKind !== 'service'
+
 export const Products: CollectionConfig = {
   slug: 'products',
   labels: {
-    singular: '产品',
-    plural: '产品与牌号中心',
+    singular: '产品或服务',
+    plural: '产品与服务档案',
   },
   admin: {
     group: '产品与商务',
     useAsTitle: 'name',
-    defaultColumns: ['name', 'seriesCode', 'site', 'category', 'featured', '_status'],
-    description:
-      '管理各公司核心工业产品，支持多牌号技术参数对比矩阵表、应用场景、执行标准与 TDS/SDS PDF 技术手册下载。',
+    defaultColumns: ['name', 'entryKind', 'site', 'category', 'featured', '_status'],
+    description: '选择所属站点和分类，维护名称、简介、用途与展示图。服务无需填写产品规格。',
   },
   versions: {
     drafts: true,
@@ -39,20 +41,24 @@ export const Products: CollectionConfig = {
   },
   hooks: {
     beforeOperation: [tenantOperation],
-    beforeChange: [validateProductFacts, guardDelivery, guardProductAddress],
+    beforeChange: [guardCatalogEntry, validateProductFacts, guardDelivery, guardProductAddress],
     afterChange: [indexProductAddress],
     afterDelete: [releaseProductAddress],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
-    originalApproval('products'),
-    supplyField,
-    ...deliveryFields,
+    {
+      name: 'entryKind',
+      type: 'select',
+      label: '档案类型',
+      options: [{ label: '产品', value: 'product' }, { label: '服务', value: 'service' }],
+      admin: { description: '未选择时按产品处理。切换类型保留已登记的产品资料。' },
+    },
     {
       type: 'tabs',
       tabs: [
         {
-          label: '产品档案与视觉',
+          label: '基本资料',
           fields: [
             {
               type: 'row',
@@ -69,15 +75,18 @@ export const Products: CollectionConfig = {
                   name: 'category',
                   type: 'relationship',
                   relationTo: 'product-categories',
-                  label: '产品分类',
+                  label: '目录分类',
+                  filterOptions: ({ data }) => {
+                    const site = data?.site?.id ?? data?.site
+                    return site ? { site: { equals: site } } : false
+                  },
                   admin: { width: '33%' },
                 },
                 {
                   name: 'seriesCode',
                   type: 'text',
-                  label: '牌号系列编码',
-                  required: true,
-                  admin: { width: '33%', placeholder: 'HY-PNC / RL-C9' },
+                  label: '系列编码',
+                  admin: { width: '33%', condition: forProducts },
                 },
               ],
             },
@@ -87,7 +96,7 @@ export const Products: CollectionConfig = {
                 {
                   name: 'name',
                   type: 'text',
-                  label: '产品名称',
+                  label: '名称',
                   required: true,
                   localized: true,
                   admin: { width: '45%' },
@@ -114,13 +123,13 @@ export const Products: CollectionConfig = {
             {
               name: 'subtitle',
               type: 'text',
-              label: '核心定位 / 一句话卖点',
+              label: '一句话介绍',
               localized: true,
             },
             {
               name: 'summary',
               type: 'textarea',
-              label: '产品技术概述',
+              label: '简介',
               required: true,
               localized: true,
             },
@@ -131,26 +140,52 @@ export const Products: CollectionConfig = {
                   name: 'image',
                   type: 'upload',
                   relationTo: 'media',
-                  label: '产品高清实景图（媒体库）',
-                  admin: { width: '50%' },
+                  label: '展示图',
+                  admin: { width: '50%', description: '请选择本站已授权图片。图片失效后只展示文字。' },
                 },
                 {
                   name: 'imageUrl',
                   type: 'text',
-                  label: '产品图路径（静态资产）',
-                  admin: { width: '50%', placeholder: '/images/hero-carbon-material.jpg' },
+                  label: '原有静态图路径',
+                  admin: { width: '50%', readOnly: true, condition: data => !!data?.imageUrl },
+                },
+              ],
+            },
+            {
+              name: 'imageRevision', type: 'number', label: '图片授权版本', min: 1,
+              hooks: { beforeValidate: [selectedImageRevision] },
+              admin: { hidden: true, readOnly: true },
+            },
+            {
+              type: 'collapsible',
+              label: '图片取景',
+              admin: { condition: data => !!data?.image, initCollapsed: true },
+              fields: [
+                {
+                  type: 'row',
+                  fields: [
+                    { name: 'focalX', type: 'number', label: '左右焦点（0 左至 1 右）', min: 0, max: 1, admin: { step: 0.01 } },
+                    { name: 'focalY', type: 'number', label: '上下焦点（0 上至 1 下）', min: 0, max: 1, admin: { step: 0.01 } },
+                  ],
+                },
+                {
+                  type: 'row',
+                  fields: [
+                    { name: 'mobileFocalX', type: 'number', label: '手机左右焦点（留空沿用）', min: 0, max: 1, admin: { step: 0.01 } },
+                    { name: 'mobileFocalY', type: 'number', label: '手机上下焦点（留空沿用）', min: 0, max: 1, admin: { step: 0.01 } },
+                  ],
                 },
               ],
             },
             {
               name: 'applications',
               type: 'array',
-              label: '核心应用领域',
+              label: '用途',
               fields: [
                 {
                   name: 'label',
                   type: 'text',
-                  label: '应用场景名称',
+                  label: '用途名称',
                   required: true,
                   localized: true,
                 },
@@ -159,19 +194,19 @@ export const Products: CollectionConfig = {
             {
               name: 'highlights',
               type: 'array',
-              label: '核心工艺与性能优势',
+              label: '特点',
               fields: [
                 {
                   name: 'title',
                   type: 'text',
-                  label: '优势标题',
+                  label: '标题',
                   required: true,
                   localized: true,
                 },
                 {
                   name: 'detail',
                   type: 'textarea',
-                  label: '优势详述',
+                  label: '说明',
                   localized: true,
                 },
               ],
@@ -179,7 +214,8 @@ export const Products: CollectionConfig = {
           ],
         },
         {
-          label: '多牌号技术参数对比矩阵',
+          label: '产品规格与技术指标',
+          admin: { condition: forProducts },
           fields: [
             {
               name: 'standardCode',
@@ -275,8 +311,15 @@ export const Products: CollectionConfig = {
           ],
         },
         {
-          label: 'TDS / SDS 技术资料下载',
+          label: '物质与交付',
+          admin: { condition: forProducts },
+          fields: [supplyField, ...deliveryFields],
+        },
+        {
+          label: '技术资料下载',
+          admin: { condition: forProducts },
           fields: [
+            originalApproval('products'),
             {
               type: 'row',
               fields: [

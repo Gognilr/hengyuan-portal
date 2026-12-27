@@ -29,6 +29,7 @@ export type PublishedApplicationInput = PublishedInput & Readonly<{
 
 export type PublishedProductInput = PublishedInput & Readonly<{
   name?: unknown
+  entryKind?: unknown
   updatedAt?: unknown
   supplyState?: unknown
   forms?: unknown
@@ -47,7 +48,7 @@ export type VerifiedSupplyInput = Readonly<{
 }>
 
 type Link = Readonly<{ id: number; title: string; href: string; summary?: string }>
-type ProductLink = Link & Readonly<{ supplyState: SupplyState; formKey?: string; productName?: string }>
+type ProductLink = Link & Readonly<{ supplyState: SupplyState; service?: true; formKey?: string; productName?: string }>
 
 export function e9Id(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return value
@@ -189,6 +190,10 @@ export function projectApplications(input: {
     if (!title) continue
     const href = scope.href(path)
     const key = id + '/'
+    if (row.entryKind === 'service') {
+      productIndex.set(key,{id,title,href,service:true,supplyState:'unverified'})
+      continue
+    }
     productIndex.set(key, { id, title, href,
       supplyState: input.supply ? input.supply.get(key) ?? 'unverified'
         : reviewedSupply(row, scope.siteId, id, input.verifiedSupply?.get(id)) })

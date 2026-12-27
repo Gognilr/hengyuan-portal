@@ -35,6 +35,7 @@ export type IndustryPageProps = {
 }
 export type IndustryProductProps = {
   lang: Locale
+  codeLabel?: string
   product: ProductLinks
   delivery?: NonNullable<Awaited<ReturnType<typeof readIndustryProduct>>>['delivery']
   table: GradeTable

@@ -2,6 +2,7 @@ import type { BuilderTransport, Enterprise, HistoryVersion, LifecycleData, Local
 import { moduleNames, themeNames } from './contracts'
 import { accessLost, api, isObject, isRevision, makeTransport, numericId, validSegment } from './transport'
 import { readablePageSlug, readableSegment } from '../../../lib/site/routes'
+import { catalogueView } from '../../../lib/site/catalogue-contract'
 import { openPublicationJournal, publicationSiteIds, type PublicationJournal } from './publication-journal'
 import { taskKeys, type TaskKey } from '../../../lib/builder/workbench-contract'
 import type { NewsSummary } from '../../../lib/builder/news-contract'
@@ -256,6 +257,8 @@ function isSnapshot(value: unknown): value is PageSnapshot {
         isObject(image.owner) && image.owner.siteId === value.siteId && typeof image.alt === 'string' &&
         typeof image.src === 'string' && /^\/api\/media\/file\/[^/\\?#]+$/.test(image.src)))) return false
   if (value.canArrange !== undefined && typeof value.canArrange !== 'boolean' ||
+      value.canReadCatalogue !== undefined && (typeof value.canReadCatalogue !== 'boolean' ||
+        value.canReadCatalogue && !value.canArrange) ||
       value.embeddedIntake !== undefined && (typeof value.embeddedIntake !== 'boolean' || value.fields.pageRole !== 'contact') ||
       value.fields.intakePlacement !== undefined && (value.fields.pageRole !== 'contact' ||
         !oneOf(value.fields.intakePlacement, 'none', 'contact', 'legacy')) ||
@@ -279,6 +282,8 @@ function isSnapshot(value: unknown): value is PageSnapshot {
     if (!isObject(b) || !text(b.blockKey) || !validSegment(b.blockKey) || keys.has(b.blockKey) ||
         !acceptId(b.id) || !editableVariant(b.blockType,b.variant) || !editableLocations(b) ||
         !text(b.variant) || b.version !== 1 || typeof b.hidden !== 'boolean' || !validImageBlock(b) ||
+        b.catalogView != null && (b.blockType !== 'contentList' || b.source !== 'products' ||
+          !value.canReadCatalogue || !catalogueView(b.catalogView)) ||
         Array.isArray(b.imageSlots) && !b.imageSlots.every(row => validPlacement(row,true)) ||
         ![b.title, b.body, b.alt].every(x => x === undefined || text(x)) ||
         !safeItems(b) || Array.isArray(b.items) && b.items.some(item => !acceptId(item.id) || 'localKey' in item)) return false

@@ -1,4 +1,6 @@
 import { projectFeature } from './page-feature'
+import { canReadCatalogue, readCatalogueDisplay } from './page-catalogue'
+import { omitFields } from './omit-fields'
 import type { PayloadRequest } from 'payload'
 import { canReadPage, canWriteSite, libraryPermissions, moduleKeys, studioPlatform, studioSites } from '../site/context'
 import { can, hasAction, hasPlatform, pageHistoryAccess, scopes, siteHistoryAccess } from '../../access/policy'
@@ -152,20 +154,26 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
     if (parts[3] === 'footer') return footerHistory(req,id(parts[1]),id(parts[4]))
     return history(req, id(parts[1]), parts[3], id(parts[4]))
   }
-  if (parts[0] !== 'sites' || parts[2] !== 'pages' || ![4,5].includes(parts.length)) fail('NOT_FOUND')
+  const catalogue = parts.length === 6 && parts[4] === 'catalogue'
+  if (parts[0] !== 'sites' || parts[2] !== 'pages' || !catalogue && ![4,5].includes(parts.length)) fail('NOT_FOUND')
   const siteId = id(parts[1])
   if (!studioSites(req.user).includes(+siteId)) fail('NOT_FOUND')
   const locale = language(parts.at(-1))
   const site = await documentById(req, 'site', siteId)
   if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('NOT_FOUND')
-  if (parts.length === 5) {
+  if (parts.length === 5 || catalogue) {
     const pageId = id(parts[3])
     if (!canReadPage(req.user, siteId, pageId, locale)) fail('NOT_FOUND')
     const page = await documentById(req, 'page', pageId, locale)
     if (String(page.site) !== siteId) fail('NOT_FOUND')
     const layout = editableLayout(page.layout)
+    if (catalogue) {
+      if (!layout) fail('NOT_FOUND')
+      return readCatalogueDisplay(req,site,page,locale)
+    }
     if (layout) await checkReferences(req, siteId, page, false, undefined, 'read',locale)
     const { layout: editable, ...photos } = layout ? await projectPageImages(req,site,page,layout,locale) : { layout:[] }
+    const catalogueAccess = !!layout && canReadCatalogue(req,site,page,locale)
     const feature = await projectFeature(req, site, page, locale)
     const hero = record(page.pageHero ?? {})
     const revision = await getRevision(req, 'page', pageId)
@@ -176,13 +184,15 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
       ...(page.pageRole === 'contact' && Array.isArray(page.layout) &&
         page.layout.some(block => block?.blockType === 'embeddedForm' && block.hidden !== true) && { embeddedIntake: true }),
       canArrange: canArrange(req.user, siteId, pageId), featureChoices: feature.featureChoices,
+      ...(catalogueAccess && {canReadCatalogue:true}),
       ...(!layout && Array.isArray(page.layout) && { lockedBlocks: page.layout.slice(0,24).map(row => ({
         type: registeredType(row?.blockType) ? row.blockType : null,
         version: Number.isSafeInteger(row?.version) && row.version > 0 ? row.version : null,
         hidden: row?.hidden === true,
       })) }),
       ...photos,
-      fields: { title: page.title ?? '', slug: page.slug, leadMode: page.leadMode, layout: editable,
+      fields: { title: page.title ?? '', slug: page.slug, leadMode: page.leadMode,
+        layout: catalogueAccess ? editable : editable.map(row => omitFields(row,'catalogView')),
         ...(page.pageRole === 'contact' && { intakePlacement: page.intakePlacement ?? 'none' }),
         ...feature.fields, ...(!page.isHome && { pageHero: {
           ...(typeof hero.eyebrow === 'string' && { eyebrow: hero.eyebrow }),

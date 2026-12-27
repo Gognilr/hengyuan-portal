@@ -1,5 +1,6 @@
 import { resolveImage, slotsOf, validImageBlock } from '../builder/image-slots'
 import { resolveBlockMotion, type MotionConfig } from '../motion/options'
+import { catalogueView } from '../site/catalogue-contract'
 import { readingLines, record, words } from './text'
 
 const roles = ['home', 'standard', 'contact', 'feature'] as const
@@ -30,7 +31,7 @@ export const blockRegistry = {
   intro: describe('intro', '引言', ['text', 'split', 'locations'], ['title', 'body', 'media', 'targetPageId', 'locations', 'imageSlots'], '无图按文字排版'),
   richText: describe('richText', '正文', ['reading'], ['title', 'body'], '不输出空段落'),
   mediaFigure: describe('mediaFigure', '图片与题注', ['wide', 'portrait'], ['media', 'alt', 'body', 'imageSlots'], '撤图保留核准题注'),
-  contentList: describe('contentList', '内容索引', ['rows', 'gallery'], ['title', 'source', 'limit', 'items'], '推荐收起，目录提供重置'),
+  contentList: describe('contentList', '内容索引', ['rows', 'gallery'], ['title', 'source', 'limit', 'items', 'catalogView'], '推荐收起，目录提供重置'),
   contactInfo: describe('contactInfo', '联系说明', ['inline', 'columns'], ['title', 'body'], '不补默认联系方式'),
   heroSlider: describe('heroSlider', '首屏专题', ['story'], ['slides'], '无图保留索引和标题'),
   editorialSplit: describe('editorialSplit', '图文分栏', ['split'], ['eyebrow', 'heading', 'body', 'image', 'imagePosition', 'bullets', 'ctaLabel', 'ctaHref'], '正文独立成栏'),
@@ -108,7 +109,7 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
   const finder = leadMode === 'finder' && enabled('products')
   if (leadMode === 'finder') {
     if (finder) dependencies.add('products')
-    else report('/leadMode', 'MODULE_OFF', '选材入口需要启用产品。')
+    else report('/leadMode', 'MODULE_OFF', '目录检索入口需要启用产品与服务。')
   }
   if (!Array.isArray(request.layout)) {
     report('/layout', 'FORMAT', '区块列表格式错误。')
@@ -139,6 +140,10 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
     }
     if (f.version != null && f.version !== 1) {
       report(path + '/version', 'UNSUPPORTED_VERSION', '区块版本不受支持。', legacy)
+      continue
+    }
+    if (f.catalogView != null && (type !== 'contentList' || f.source !== 'products' || !catalogueView(f.catalogView))) {
+      report(path + '/catalogView', 'FORMAT', '产品与服务的展示规则无效，请核对来源和筛选条件。')
       continue
     }
     if (f.hidden === true) continue
@@ -246,7 +251,7 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
   // A text-only intro may title a finder (the P06 catalog starter). A separate hero never may.
   const firstTitle = first?.type === 'intro' && !!words(first.fields.title)
   if (firstTitle && leadMode === 'finder' && (first.variant === 'split' || visibleMedia(first.fields, locale))) {
-    report('/layout/' + first.index + '/variant', 'LEAD_CONFLICT', '选材首屏不能再叠加图片主视觉。')
+    report('/layout/' + first.index + '/variant', 'LEAD_CONFLICT', '目录检索首屏不能再叠加图片主视觉。')
   }
   const leadKey = leadMode !== 'none' && (firstTitle || first?.type === 'heroSlider') ? first.key : undefined
   return { blocks, issues, dependencies: Array.from(dependencies), finder, leadKey }

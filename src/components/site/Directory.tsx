@@ -8,8 +8,8 @@ export function anchorId(value?: string) {
   return value && /^[a-zA-Z][\w-]{0,95}$/.test(value) && value !== 'hyb-main' ? value : undefined
 }
 
-export function IndexList({ items, variant = 'rows', heading = 'h3' }: {
-  items: readonly PortalItem[]; variant?: 'rows' | 'gallery'; heading?: 'h2' | 'h3'
+export function IndexList({ items, variant = 'rows', heading = 'h3', showArrow = true }: {
+  items: readonly PortalItem[]; variant?: 'rows' | 'gallery'; heading?: 'h2' | 'h3'; showArrow?: boolean
 }) {
   const list = items.filter(item => item.title.trim() && (!item.href || isPublicPath(item.href)))
   if (!list.length) return null
@@ -27,7 +27,7 @@ export function IndexList({ items, variant = 'rows', heading = 'h3' }: {
             <Title>{item.href || item.disabledReason ? <a {...linkAttributes({
               label:item.title,href:item.href ?? '',disabledReason:item.disabledReason,
             })}>
-              <span>{item.title}</span><span aria-hidden="true">↗</span>
+              <span>{item.title}</span>{showArrow && <span aria-hidden="true">↗</span>}
             </a> : item.title}</Title>
             {item.summary && <p>{item.summary}</p>}
           </div>

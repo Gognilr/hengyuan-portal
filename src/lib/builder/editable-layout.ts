@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { can } from '../../access/policy'
 import { validSlug } from '../site/routes'
+import { catalogueView } from '../site/catalogue-contract'
 import { editableVariant, type EditableType } from '../design/registry'
 import { paragraphs } from './compile'
 import { editableLocations, validImageBlock } from './image-slots'
@@ -32,13 +33,13 @@ export const byType: Record<string, string[]> = {
   mediaFigure: ['alt','body',...mediaFields],
   richText: ['title','body'],
   contactInfo: ['title','body'],
-  contentList: ['title','limit','source','items'],
+  contentList: ['title','limit','source','items','catalogView'],
 } satisfies Record<EditableType, string[]>
 
 // Check structure independently of content, also for callers bypassing the UI.
 function structure(rows: Obj[]) {
   return rows.map(row => ({
-    ...Object.fromEntries([...shared, 'source', 'limit'].filter(k => k !== 'blockName' && row[k] != null)
+    ...Object.fromEntries([...shared, 'source', 'limit', 'catalogView'].filter(k => k !== 'blockName' && row[k] != null)
       .map(k => [k, row[k]])),
     items: Array.isArray(row.items) ? row.items.map(item => record(item).id) : [],
   }))
@@ -76,7 +77,7 @@ export function editableLayout(input: unknown) {
   for (const raw of input) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
     const row = record(raw)
-    const { motion, items, body, imageSlots, locations, blockName: _label, ...scalar } = row
+    const { motion, items, body, imageSlots, locations, catalogView, blockName: _label, ...scalar } = row
     if (typeof row.blockType !== 'string' || !Object.hasOwn(byType, row.blockType) ||
         !identity(row.id) || (_label != null && typeof _label !== 'string')) return
     const keys = new Set([...shared, ...byType[row.blockType]])
@@ -85,6 +86,11 @@ export function editableLayout(input: unknown) {
         !validSlug(next.blockKey) || seen.has(next.blockKey) || next.version !== 1 ||
         !editableVariant(next.blockType, next.variant) || typeof next.hidden !== 'boolean') return
     seen.add(next.blockKey)
+    if (catalogView != null) {
+      const view = catalogueView(catalogView)
+      if (!keys.has('catalogView') || row.source !== 'products' || !view) return
+      next.catalogView = view
+    }
     if (imageSlots != null) {
       if (!keys.has('imageSlots') || !validImageBlock(row)) return
       next.imageSlots = imageSlots

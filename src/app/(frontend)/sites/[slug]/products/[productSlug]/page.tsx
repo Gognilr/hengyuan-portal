@@ -3,7 +3,10 @@ import '@/components/site/roles/roles.css'
 import { IndustryProduct } from '@/components/site/roles'
 import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { OriginalCells } from '@/components/site/Comparison'
-import { industryImage, readIndustryProduct } from '@/lib/site/industry-read'
+import { readProductCover, readIndustryProduct } from '@/lib/site/industry-read'
+import { catalogueTerms } from '@/lib/site/catalogue-contract'
+import { PublicFigure } from '@/components/site/builder-primitives'
+import { Relations } from '@/components/site/roles/IndustryPage'
 import { publicFormNames } from '@/lib/site/applications'
 import { listHref } from '@/lib/site/routes'
 import { productPageParam, productPath } from '@/lib/site/product-routes'
@@ -26,7 +29,7 @@ import {
   getSitePrices,
   parseLocale,
 } from '@/lib/portal-data'
-import { getThemeTokens, resolveMediaUrl } from '@/lib/themes'
+import { getThemeTokens } from '@/lib/themes'
 import { SiteHeader } from '@/components/SiteHeader'
 import { SubpageHero } from '@/components/SubpageHero'
 import { MaterialWorkbench } from '@/components/pilot/MaterialWorkbench'
@@ -41,7 +44,7 @@ export const dynamic = 'force-dynamic'
 type DetailRequest = {
   params: Promise<{ slug: string; productSlug: string }>
   searchParams: Promise<{ lang?:string; category?:string; page?:string; use?:string; app?:string; q?:string
-    grade?:string | string[]; form?:string | string[] }>
+    grade?:string | string[]; form?:string | string[]; kind?:string; order?:string }>
 }
 
 export async function generateMetadata({
@@ -57,7 +60,7 @@ export async function generateMetadata({
   const product = key && await getProductBySlug(site.id, key, lang,sp.form !== undefined)
   if (!product) return { title: site.shortName }
   if (sp.form !== undefined) {
-    const name = typeof sp.form === 'string' && publicFormNames(product.forms).get(sp.form)
+    const name = product.entryKind !== 'service' && typeof sp.form === 'string' && publicFormNames(product.forms).get(sp.form)
     return {title:name ? [name,site.shortName].filter(Boolean).join(' | ') : site.shortName,description:null}
   }
   return {
@@ -78,11 +81,17 @@ export default async function ProductDetailPage({
   const key = productPageParam(productSlug)
   if (!site || !site.enabledModules.products || !key) notFound()
 
-  const [product, pricesData] = await Promise.all([
-    getProductBySlug(site.id, key, lang,sp.form !== undefined),
-    site.enabledModules.prices && sp.form === undefined ? getSitePrices(site.id, lang) : { active: [], archived: [] },
-  ])
+  const product = await getProductBySlug(site.id, key, lang,sp.form !== undefined)
   if (!product) notFound()
+  const service = product.entryKind === 'service'
+  const copy = catalogueTerms(site,lang,service)
+  const requested = Array.isArray(sp.grade) ? sp.grade : sp.grade ? [sp.grade] : []
+  const [industry, pricesData, cover] = await Promise.all([
+    readIndustryProduct(site,product,lang,service ? [] : requested,sp.form),
+    !service && site.enabledModules.prices && sp.form === undefined ? getSitePrices(site.id, lang) : { active: [], archived: [] },
+    sp.form === undefined ? readProductCover(site,product,lang) : undefined,
+  ])
+  if (!industry) notFound()
 
   const presentation = modulePresentation(site)
   const tokens = presentation ?? getThemeTokens(site.theme)
@@ -95,15 +104,34 @@ export default async function ProductDetailPage({
     return String(pid) === String(product.id)
   })
 
-  const requested = Array.isArray(sp.grade) ? sp.grade : sp.grade ? [sp.grade] : []
-  const industry = await readIndustryProduct(site,product,lang,requested,sp.form)
-  if (!industry) notFound()
   const table = industry.table
   const grades = table.state === 'ready' ? table.columns : []
   const selected = grades.map(g => g.gradeCode)
   const formKey = industry.product.formKey
   const backHref = listHref(site.slug,'products',lang,{...sp,grade:selected}) + '#product-' + product.id +
     (formKey ? '-' + formKey : '')
+  const path = '/products/' + product.slug
+  const detail = { id: product.id, revision: product.updatedAt, filters: { ...sp, form:formKey, grade: selected } }
+  if (service) {
+    const en = lang === 'en'
+    const label = copy.title
+    const eyebrow = en ? 'Service' : '服务'
+    return <PublicModuleFrame site={site} lang={lang} path={path} detail={detail}
+      publicHeading={{title:product.name,eyebrow,summary:product.subtitle || undefined,image:cover,crumbs:[{label,href:backHref}]}}
+      legacyHero={<SubpageHero site={{...site,coverImageUrl:undefined}} lang={lang} title={product.name}
+        eyebrow={eyebrow} imageUrl={cover?.src} breadcrumbs={[{label,href:backHref},{label:product.name}]} />}>
+      <section className="hyb-wrap hyr-section hyr-copy">
+        <h2>{en ? 'Service overview' : '服务介绍'}</h2>
+        <p className="hyr-point-text">{product.summary}</p>
+        {!!product.applications?.length && <p>{product.applications.map(item => item.label).filter(Boolean).join(' / ')}</p>}
+        {product.highlights?.map((item,index) => <div key={item.id || index}>
+          <h3>{item.title}</h3>{item.detail && <p className="hyr-point-text">{item.detail}</p>}
+        </div>)}
+        <a href={backHref}>{en ? 'Back to results' : '返回目录'}</a>
+      </section>
+      <Relations site={'/sites/' + site.slug} lang={lang} applications={industry.product.applications} />
+    </PublicModuleFrame>
+  }
   // Keep one row order in both templates. The standard historical template
   // retains its per-grade enquiry buttons and the comparison template uses
   // the same server projection, without a second client-side table.
@@ -115,16 +143,15 @@ export default async function ProductDetailPage({
   const intake = channel?.kind === 'inquiry' ? visitorIntake(channel) : null
   const allowInquiry = !!intake?.open && intake.optional.includes('productInterest')
   const details = <IndustrySlot site={site} lang={lang}><IndustryProduct lang={lang} {...industry} separateTable={!!specMatrix.length}
-    filters={{q:sp.q,category:sp.category,page:sp.page,use:sp.use,app:sp.app,grade:requested}}/></IndustrySlot>
-  const path = '/products/' + product.slug
-  const detail = { id: product.id, revision: product.updatedAt, filters: { ...sp, form:formKey, grade: selected } }
+    codeLabel={copy.code}
+    filters={{q:sp.q,category:sp.category,page:sp.page,use:sp.use,app:sp.app,grade:requested,kind:sp.kind,order:sp.order}}/></IndustrySlot>
   // Both historical templates contain product-level claims. Keep their TDS,
   // summary, images, grade tables, packaging and prices on the original URL.
   if (formKey) {
     const title = industry.product.title
     const eyebrow = industry.delivery?.substance?.name || product.name
     const image = industry.delivery?.image
-    const label = lang === 'en' ? 'Products' : '产品中心'
+    const label = copy.title
     return <PublicModuleFrame site={site} lang={lang} path={path} detail={detail}
       publicHeading={{title,eyebrow,image,crumbs:[{label,href:backHref}]}}
       legacyHero={<SubpageHero site={{...site,coverImageUrl:undefined}} lang={lang} title={title}
@@ -138,6 +165,7 @@ export default async function ProductDetailPage({
   }
   if (compare) {
     const material = <MaterialWorkbench backHref={backHref} industry={details} controlledGrades={selected}
+      useLabel={copy.use} cover={cover && <PublicFigure image={cover} lead />}
       site={inquirySite(site)} intake={intake} lang={lang} product={publicMaterial({...product,specMatrix:undefined})}
       applicationId={typeof sp.app==='string'?sp.app:''}
       approvedPrices={site.enabledModules?.prices!==false && relatedPrices.length>0 ? <section aria-label={lang==='en'?'Approved price records':'核准报价记录'}><PriceTrendChart prices={[...relatedPrices,...pricesData.archived.filter((pr)=>String(typeof pr.product==='object'&&pr.product!==null?pr.product.id:pr.product)===String(product.id))]} theme={site.theme} lang={lang}/></section>:null}
@@ -153,17 +181,14 @@ export default async function ProductDetailPage({
     </div>
   }
   const defaultInterest = `${product.name}${grades[0]?.gradeCode ? ` · ${grades[0].gradeCode}` : ''}`
-  const imgSrc = site.designVersion === 'v1'
-    ? industryImage(site, product.image) : resolveMediaUrl(product.image, product.imageUrl)
+  const imgSrc = cover?.src || (!product.image && site.designVersion !== 'v1' ? product.imageUrl || undefined : undefined)
   const applications = product.applications || []
   const highlights = product.highlights || []
 
-  // Newly designed sites use text as the fallback; do not leave a framed,
-  // empty image slot or introduce artwork that was never approved.
-  const textOnly = site.designVersion === 'v1' && !imgSrc
+  const textOnly = !imgSrc
   const tdsTitle = product.tdsTitle || (site.designVersion === 'v1'
     ? [product.seriesCode, lang === 'en' ? 'Technical data sheet (TDS)' : 'TDS 技术数据手册'].filter(Boolean).join(' · ')
-    : `${product.seriesCode} TDS 技术数据手册`)
+    : [product.seriesCode,'TDS 技术数据手册'].filter(Boolean).join(' '))
   const dataSheet = site.enabledModules.downloads && (
     <div
       className={(textOnly ? '' : 'mt-6 ') + 'border p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4'}
@@ -188,19 +213,19 @@ export default async function ProductDetailPage({
       publicHeading={{
         title: product.name, summary: product.subtitle || product.summary,
         eyebrow: [product.seriesCode, product.standardCode].filter(Boolean).join(' · '),
-        crumbs: [{ label: lang === 'en' ? 'Products' : '产品中心', href: backHref }],
+        crumbs: [{ label: copy.title, href: backHref }],
       }}
       legacyHero={
         <SubpageHero
           site={site}
           lang={lang}
-          eyebrow={`${product.seriesCode} · ${product.standardCode || (lang === 'en' ? 'INDUSTRIAL SPECIFICATION' : '工业技术规格')}`}
+          eyebrow={[product.seriesCode,product.standardCode || (lang === 'en' ? 'INDUSTRIAL SPECIFICATION' : '工业技术规格')].filter(Boolean).join(' · ')}
           title={product.name}
           summary={product.subtitle || product.summary}
           imageUrl={imgSrc}
           breadcrumbs={[
             {
-              label: lang === 'en' ? 'Products' : '产品中心',
+              label: copy.title,
               href: backHref,
             },
             { label: product.seriesCode || product.name },
@@ -223,7 +248,7 @@ export default async function ProductDetailPage({
                 className="inline-flex items-center gap-2 text-base font-semibold"
               >
                 <ArrowLeft className="h-4 w-4" />
-                <span>{lang === 'en' ? 'Back to Product Center' : '返回产品中心'}</span>
+                <span>{lang === 'en' ? 'Back to results' : '返回目录'}</span>
               </Link>
             </div>
 
@@ -233,7 +258,8 @@ export default async function ProductDetailPage({
                   className="relative aspect-[16/10] w-full overflow-hidden border"
                   style={{ borderColor: borderCol }}
                 >
-                  {imgSrc && <img src={imgSrc} alt={product.name} className="h-full w-full object-cover" />}
+                  {cover ? <PublicFigure image={cover} lead /> :
+                    imgSrc && <img src={imgSrc} alt={product.name} className="h-full w-full object-cover" />}
                 </div>
 
                 {dataSheet}
@@ -354,17 +380,17 @@ export default async function ProductDetailPage({
                       className="text-xs font-semibold uppercase tracking-[0.2em]"
                       style={{ color: mutedText }}
                     >
-                      {lang === 'en' ? 'MULTI-GRADE COMPARISON MATRIX' : '多牌号理化指标对比矩阵'}
+                      {lang === 'en' ? 'TECHNICAL DATA' : '技术指标'}
                     </span>
                   </div>
                   <h2 className="font-bold">
-                    {lang === 'en' ? 'Typical Technical Specifications by Grade' : '各牌号技术参数对照表'}
+                    {lang === 'en' ? 'Technical specifications' : copy.code + '参数表'}
                   </h2>
                 </div>
                 {allowInquiry && grades.length > 0 && <p style={{ color: mutedText }}>
                   {lang === 'en'
-                    ? 'Click any grade column button below to prefill your inquiry form.'
-                    : '点击任意牌号列中的「询此牌号」按钮，即可自动带入下方商务询价表单。'}
+                    ? 'Select a column below to prefill your inquiry.'
+                    : '选择对应列的询价按钮，可将当前选择带入下方商务询价表单。'}
                 </p>}
               </div>
 
@@ -378,7 +404,7 @@ export default async function ProductDetailPage({
                 <table className="w-full text-left border-collapse">
                   <caption>{lang === 'en'
                     ? 'Rows pending review retain their original values and are excluded from comparisons.'
-                    : '待核实的行保留原值，不计入牌号差异。'}</caption>
+                    : '待核实的行保留原值，不计入差异。'}</caption>
                   <thead>
                     <tr
                       className="text-white"
@@ -475,7 +501,7 @@ export default async function ProductDetailPage({
                         className="px-6 py-4 text-sm font-semibold border-r"
                         style={{ borderColor: borderCol, color: mutedText }}
                       >
-                        {lang === 'en' ? 'Direct Grade Selection' : '选定目标牌号快速询价'}
+                        {lang === 'en' ? 'Request a quote' : '选择' + copy.code + '询价'}
                       </td>
                       {grades.map((g, gIdx) => (
                         <td
@@ -485,7 +511,7 @@ export default async function ProductDetailPage({
                         >
                           <ProductGradeInquiryButton
                             productInterest={`${product.name} · ${g.gradeCode}`}
-                            label={lang === 'en' ? `Quote ${g.gradeCode}` : `询此牌号`}
+                            label={lang === 'en' ? `Quote ${g.gradeCode}` : '询此' + copy.code}
                             primaryColor={isDark ? tokens.accent : tokens.primary}
                             variant="outline"
                           />

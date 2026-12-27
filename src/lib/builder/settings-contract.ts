@@ -1,4 +1,5 @@
 import { completeModules, moduleCatalog, moduleKeys, type Switches } from '../site/module-catalog'
+import { catalogueKeys, catalogueLabels, readCatalogueTerms, type CatalogueTerms } from '../site/catalogue-contract'
 import { filingKeys, filingLabels, filingValue, validFiling, validFilingContext,
   type Filing, type FilingContext } from './filing-contract'
 
@@ -26,6 +27,7 @@ export type Settings = {
   filing: Filing
   modules: Switches
   catalogMode: 'standard' | 'compare'
+  catalogTerms?: CatalogueTerms
 }
 export type SiteReview = {
   siteId: string
@@ -53,6 +55,11 @@ export function settingDifferences(from: Settings, to: Settings) {
   if (from.catalogMode !== to.catalogMode) rows.push({ path: 'catalogMode', label: '产品目录',
     before: from.catalogMode === 'compare' ? '允许对比' : '标准',
     after: to.catalogMode === 'compare' ? '允许对比' : '标准' })
+  for (const locale of ['zh','en'] as const) for (const key of catalogueKeys) {
+    const before = from.catalogTerms?.[locale]?.[key] ?? '', after = to.catalogTerms?.[locale]?.[key] ?? ''
+    if (before !== after) rows.push({path:'catalogTerms.' + locale + '.' + key, before, after,
+      label:(locale === 'zh' ? '中文' : '英文') + ' · 目录 · ' + catalogueLabels[key]})
+  }
   for (const locale of ['zh', 'en'] as const) for (const key of editableKeys(locale)) {
     const before = from.profile[locale][key] ?? '', after = to.profile[locale][key] ?? ''
     if (before !== after) rows.push({ path: locale + '.' + key, before, after,
@@ -69,6 +76,7 @@ const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x ===
 const positive = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
 function settings(x: unknown): x is Settings {
   if (!object(x) || !completeModules(x.modules) || !object(x.profile) || !validFiling(x.filing) ||
+      !readCatalogueTerms(x.catalogTerms) ||
       !(x.catalogMode === 'standard' || (x.catalogMode === 'compare' && x.modules.products))) return false
   for (const locale of ['zh','en'] as const) {
     const row = x.profile[locale]

@@ -35,6 +35,7 @@ export function changesBetween(before: PageFields, after: PageFields) {
 const blockLabels: Partial<Record<keyof EditableBlock, string>> = {
   body: '正文', title: '标题', variant: '版式', hidden: '是否隐藏', media: '配图', alt: '替代文字',
   items: '手工条目', targetPageId: '目标页面', source: '来源', limit: '数量', motion: '动效', locations:'两地名称与目标',
+  catalogView: '产品与服务展示规则',
   tone: '色调', density: '密度', focalX: '横向焦点', focalY: '纵向焦点',
   mobileFocalX: '手机横向焦点', mobileFocalY: '手机纵向焦点', mobileMedia: '手机配图',
 }
@@ -172,14 +173,15 @@ export function differences(base: PageFields, mine: PageFields, latest: PageFiel
         {图片:row.unavailable ? '失效' : row.none ? '文字' : row.media ?? '继承',横向:row.x,纵向:row.y,替代文字:row.alt,素材版本:row.mediaVersion} : '继承')
     }
     if (sourceChanged) {
-      add(path + '/source', label + ' · 来源与手工条目（整组选取）',
-        project(blocks, ({ source, items }) => ({ source, items })), (target, chosen) => {
+      add(path + '/source', label + ' · 来源与展示绑定（整组选取）',
+        project(blocks, ({ source, items, catalogView }) => ({ source, items, catalogView })), (target, chosen) => {
           put(targetBlock(target), 'source', chosen.source)
           put(targetBlock(target), 'items', chosen.items)
+          put(targetBlock(target), 'catalogView', chosen.catalogView)
         }, comparable)
     }
     for (const key of Object.keys(blockLabels) as (keyof EditableBlock)[]) {
-      if (key === 'source' || key === 'items') continue
+      if (key === 'source' || key === 'items' || sourceChanged && key === 'catalogView') continue
       add(path + '/' + key, label + ' · ' + blockLabels[key], project(blocks, block => block[key]),
         (target, value) => put(targetBlock(target), key, value))
     }

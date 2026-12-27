@@ -105,7 +105,7 @@ export async function planPageWrite(req: PayloadRequest, pageId: string, locale:
     }
     for (const row of prior.values()) {
       if (typeof row.id === 'string' && (row.blockName != null || row.imageSlots != null || row.locations != null ||
-          row.media != null || row.mobileMedia != null ||
+          row.media != null || row.mobileMedia != null || row.catalogView != null ||
           [...translations,'label'].some(name => group(row[name])[other(locale)] != null))) {
         removedRows.push({ id: row.id, ref: randomUUID() })
       }
@@ -138,7 +138,7 @@ function localized(value: Obj, keys: readonly string[]) {
 function blockDefaults(row: Obj) {
   const motion = nullable(group(row.motion), ['intensity','periodMs'])
   const block = nullable(localized(row, translations),
-    ['blockName','targetPageId','media','mobileMedia','mobileFocalX','mobileFocalY','imageSlots','locations'])
+    ['blockName','targetPageId','media','mobileMedia','mobileFocalX','mobileFocalY','imageSlots','locations','catalogView'])
   return { tone: 'inherit', density: 'inherit', ...block,
     ...(['intro','mediaFigure'].includes(String(row.blockType)) && {
       focalX: row.focalX ?? 0.5, focalY: row.focalY ?? 0.5,

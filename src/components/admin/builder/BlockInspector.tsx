@@ -8,6 +8,8 @@ import type { BuilderTransport, EditableBlock, Locale, PageSummary, Session, Sit
 import { requestKey } from './transport'
 import { Dialog, Notice } from './ui'
 import { ImageControls, type ImageControlsProps } from './ImageControls'
+import { CatalogueFields } from './CatalogueDisplay'
+import type { useCatalogueSource } from './catalogue-source'
 import { hasPlacement, placementsOf } from '../../../lib/builder/image-slots'
 import s from './studio.module.css'
 
@@ -15,6 +17,7 @@ export function supported(block: EditableBlock) {
   return block.version === 1 && editableVariant(block.blockType,block.variant)
 }
 export function blockName(block: EditableBlock) {
+  if (block.blockType === 'contentList' && block.source === 'products') return '产品与服务展示'
   return registeredType(block.blockType) ? blockRegistry[block.blockType].label : '历史区块'
 }
 export const blockTitle = (block: EditableBlock) => block.title || block.alt || blockName(block)
@@ -48,6 +51,8 @@ type InspectorProps = ImageControlsProps & {
   remove: () => void
   tryMotion?: () => void
   motionReady: boolean
+  catalogue?: ReturnType<typeof useCatalogueSource>
+  leadGallery?: boolean
 }
 
 export function BlockInspector(props: InspectorProps) {
@@ -58,6 +63,7 @@ export function BlockInspector(props: InspectorProps) {
   const pages = props.pages.filter(page => page.siteId === site.id &&
     page.permissions?.readable && page.permissions.readLocales.includes(locale))
   const type = block.blockType as Core
+  const productList = type === 'contentList' && block.source === 'products'
   const withMedia = type === 'intro' || type === 'mediaFigure'
   const titleLimit = type === 'contentList' || type === 'contactInfo' ? 80 : 120
   const textLimit = type === 'richText' ? 6000 : type === 'mediaFigure' ? 240 : 600
@@ -76,7 +82,7 @@ export function BlockInspector(props: InspectorProps) {
     </div>}
     {block.hidden && <Notice tone="warning">已隐藏，内容保留但不在前台显示。</Notice>}
     <details open className={s.group}>
-      <summary>内容</summary>
+      <summary>{productList ? '内容与版式' : '内容'}</summary>
       {type !== 'mediaFigure' && <label>标题<input data-field="title" value={block.title ?? ''} maxLength={titleLimit}
         onChange={e => patch({ title: e.target.value }, 'title')} /></label>}
       {type !== 'contentList' && <label>{type === 'mediaFigure' ? '题注' : '正文'}
@@ -104,14 +110,14 @@ export function BlockInspector(props: InspectorProps) {
     </details>
     {canArrange && <details className={s.group}>
       <summary>排版</summary>
-      <label>布局<select data-field="variant" value={block.variant} disabled={block.variant === 'locations'}
+      {!(productList && props.catalogue?.data) && <label>布局<select data-field="variant" value={block.variant} disabled={block.variant === 'locations'}
         onChange={e => patch(e.target.value === 'locations' ? {variant:'locations',
           locations:[{key:'left',title:{}},{key:'right',title:{}}]} : { variant: e.target.value })}>
         {blockRegistry[type].variants.filter(v => v !== 'locations' || block.variant === v ||
           (props.page.role === 'home' && !index && props.canEditShared && !block.targetPageId &&
             (!block.motion?.key || block.motion.key === 'off') && !placementsOf(block).some(hasPlacement)))
           .map(v => <option value={v} key={v}>{variants[v] ?? v}</option>)}
-      </select></label>
+      </select></label>}
       <label>色面<select value={block.tone ?? 'inherit'} onChange={e => patch({ tone: e.target.value as EditableBlock['tone'] })}>
         <option value="inherit">跟随主题</option><option value="light">浅色</option><option value="dark">深色</option>
       </select></label>
@@ -157,7 +163,7 @@ function PageOptions({ pages, target }: { pages: PageSummary[]; target?: number 
 type ManualItem = NonNullable<EditableBlock['items']>[number]
 const itemKey = (item: ManualItem) => item.localKey ?? (item.id ? 'row:' + item.id : undefined)
 
-function ListFields({ block, patch, site, pages, canArrange }: InspectorProps) {
+function ListFields({ block, patch, site, pages, canArrange, catalogue, page, leadGallery }: InspectorProps) {
   const items = block.items ?? []
   const firstPage = pages[0]
   function replace(i: number, entry: Pick<ManualItem, 'label'> | Pick<ManualItem, 'pageId'>) {
@@ -176,21 +182,27 @@ function ListFields({ block, patch, site, pages, canArrange }: InspectorProps) {
     {canArrange && <>
       <label>内容来源<select data-field="source" value={block.source ?? 'pages'} onChange={e => {
         const source = e.target.value as EditableBlock['source']
-        if (source !== 'manual') return patch({ source, items: [] })
+        const clear = block.source === 'products' ? {catalogView:null} : {}
+        if (source !== 'manual') return patch({ source, items: [], ...clear })
         if (!firstPage) return
         const label = firstPage.title.length <= 24 ? firstPage.title : ''
-        patch({ source, items: items.length ? items : [{ label, pageId: Number(firstPage.id) }] })
+        patch({ source, ...clear, items: items.length ? items : [{ label, pageId: Number(firstPage.id) }] })
       }}>
         <option value="pages">本站页面</option><option value="manual" disabled={!firstPage}>手工链接</option>
-        <option value="products" disabled={!site.modules.includes('products')}>产品</option>
+        <option value="products" disabled={!site.modules.includes('products')}>本站产品与服务档案</option>
         <option value="news" disabled={!site.modules.includes('news')}>新闻</option>
         <option value="procurement" disabled={!site.modules.includes('procurement')}>采购与披露</option>
       </select></label>
-      <small>产品、新闻、采购与披露需由站点管理员先启用对应模块。变更来源会清空本块手工条目，可撤销。</small>
-      {!firstPage && <small>当前语言暂无可选目标页面，无法添加手工链接。</small>}
-      <label>最多展示<select data-field="limit" value={block.limit ?? 3} onChange={e => patch({ limit: Number(e.target.value) })}>
+      {block.source === 'products' ? <>
+        <small>档案信息只读。修改来源会清除展示规则，切换清单与图廊保留筛选。</small>
+        {catalogue && <CatalogueFields source={catalogue} block={block} patch={patch} page={page} leadGallery={!!leadGallery}/>}
+      </> : <>
+        <small>产品与服务、新闻、采购与披露需由站点管理员先启用对应模块。变更来源会清空本块手工条目，可撤销。</small>
+        {!firstPage && <small>当前语言暂无可选目标页面，无法添加手工链接。</small>}
+      </>}
+      {!(block.source === 'products' && catalogue?.data) && <label>最多展示<select data-field="limit" value={block.limit ?? 3} onChange={e => patch({ limit: Number(e.target.value) })}>
         {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1} 条</option>)}
-      </select></label>
+      </select></label>}
     </>}
     {block.source === 'manual' && <>
       {items.map((item, i) => <fieldset key={itemKey(item)} onKeyDown={e => {

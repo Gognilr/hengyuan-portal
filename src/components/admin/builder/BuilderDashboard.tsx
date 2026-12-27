@@ -205,7 +205,8 @@ export function BuilderDashboard(props: DashboardProps) {
         : /资讯|展示|调整新闻区/.test(query.search) ? 'newsDisplay'
         : /招采|公示|采购|招投标|招标/.test(query.search) ? (site.native.posts ? 'posts' : 'procurement')
         : /新闻|公告|稿件|推荐/.test(query.search) ? (site.native.posts ? 'posts' : 'news')
-        : /产品|服务档案/.test(query.search) ? 'products'
+        : /分类|筛选|整理目录/.test(query.search) ? 'productCategories'
+        : /产品|服务档案|增加服务/.test(query.search) ? 'products'
         : /友链|友情链接|页脚链接/.test(query.search) ? 'links'
         : /相册|视频|影像|海报|字幕|文字稿/.test(query.search) ? 'footage'
         : /互链|资料许可|跨站|共享|撤销/.test(query.search) ? 'sharing'

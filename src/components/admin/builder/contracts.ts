@@ -161,6 +161,7 @@ export type EditableBlock = {
   density?: 'inherit' | 'normal' | 'airy' | 'compact'
   motion?: Motion
   source?: 'manual' | 'pages' | 'products' | 'news' | 'procurement'
+  catalogView?: import('../../../lib/site/catalogue-contract').CatalogueView | null
   limit?: number
   items?: { id?: string; localKey?: string; label?: string | null; pageId: number }[]
 }
@@ -194,6 +195,7 @@ export type PageSnapshot = {
   imageIssues?: Issue[]
   canEditShared?: boolean
   canArrange?: boolean
+  canReadCatalogue?: boolean
   featureChoices?: import('../../../lib/builder/feature-contract').FeatureChoices
   englishReviewRequired?: boolean
 }

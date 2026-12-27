@@ -67,6 +67,7 @@ export type WorkbenchSite = SiteRow & {
     procurement?: boolean
     jobs?: boolean
     products?: boolean
+    productCategories?: boolean
     editProduct?: boolean
     documents?: boolean
     certificates?: boolean

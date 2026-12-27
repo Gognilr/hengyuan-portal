@@ -132,7 +132,8 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
         <div className="hyp-title-row"><div>{head}<Words value={f.description} /></div>{actions}</div>
         {items.length ? binding.news && f.source === 'news'
           ? <NewsHighlights items={items} {...binding.news} lang={lang} />
-          : <IndexList items={items} variant={leadMode === 'gallery' || variant === 'gallery' ? 'gallery' : 'rows'} /> :
+          : <IndexList items={items} showArrow={type !== 'featuredProducts' && f.source !== 'products'}
+            variant={leadMode === 'gallery' || variant === 'gallery' ? 'gallery' : 'rows'} /> :
           <div className="hyp-state">
             <p>{binding.directory?.message || (lang === 'en' ? 'No items found.' : '暂无符合条件的内容。')}</p>
             <RouteLink link={binding.directory?.clear} />

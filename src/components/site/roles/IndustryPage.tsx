@@ -17,10 +17,10 @@ export function Relations({ lang, products, applications, site }: {
 } & ({ products: ApplicationLinks['products']; applications?: never }
   | { applications: ProductLinks['applications']; products?: never })) {
   const en = lang === 'en'
-  const heading = products ? (en ? 'Related materials' : '相关材料') : (en ? 'Applications' : '应用专题')
+  const heading = products ? (en ? 'Related products and services' : '相关产品与服务') : (en ? 'Applications' : '应用专题')
   const prefix = site + (products ? '/products/' : '/applications/')
   const rows: readonly { id:number; title:string; href:string; supplyState?:SupplyState
-    formKey?:string; productName?:string; summary?:string }[] = products ?? applications ?? []
+    formKey?:string; productName?:string; summary?:string; service?:boolean }[] = products ?? applications ?? []
   const links = rows.filter(item =>
     isPublicPath(item.href) && item.href.startsWith(prefix) &&
     (products ? productLinkRoot(item.href, lang,item.formKey) === site :
@@ -40,7 +40,7 @@ export function Relations({ lang, products, applications, site }: {
             {products && item.formKey && <span className="hyr-note">{item.productName} · {item.formKey}</span>}
             {products && links.some(other => other.title === item.title && other.id !== item.id) &&
               <span className="hyr-note">#{item.id}</span>}
-            {item.supplyState && <span className="hyr-note">{supplyLabel(item.supplyState, lang)}</span>}
+            {!item.service && item.supplyState && <span className="hyr-note">{supplyLabel(item.supplyState, lang)}</span>}
           </span>
           <span aria-hidden="true">→</span>
         </a>

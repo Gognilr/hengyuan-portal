@@ -1,4 +1,5 @@
 import type { CollectionConfig } from 'payload'
+import { categoryImpact, guardCatalogCategory, guardCategoryRemoval } from '../lib/site/catalog-guards'
 import {
   enforceTenantSiteHook, tenantOperation,
   tenantScopedCreate,
@@ -9,14 +10,14 @@ import {
 export const ProductCategories: CollectionConfig = {
   slug: 'product-categories',
   labels: {
-    singular: '产品分类',
-    plural: '产品分类',
+    singular: '目录分类',
+    plural: '分类与筛选',
   },
   admin: {
     group: '产品与商务',
     useAsTitle: 'name',
-    defaultColumns: ['name', 'code', 'site', 'sortOrder', 'updatedAt'],
-    description: '按公司维护产品大类，用于前台产品中心分类筛选与导航组织。',
+    defaultColumns: ['name', 'parentId', 'site', 'sortOrder', 'slug'],
+    description: '按站点整理产品与服务。移动分类时，原有档案和下级分类保持关联。',
   },
   access: {
     read: tenantScopedRead({ collection:'product-categories' }),
@@ -27,8 +28,23 @@ export const ProductCategories: CollectionConfig = {
   hooks: {
     beforeOperation: [tenantOperation],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
+    beforeChange: [guardCatalogCategory],
+    beforeDelete: [guardCategoryRemoval],
   },
   fields: [
+    {
+      name: 'impact',
+      type: 'textarea',
+      virtual: true,
+      label: '调整前的直接影响',
+      access: { create: () => false, update: () => false, read: ({ req }) => !!req.user },
+      hooks: { afterRead: [categoryImpact] },
+      admin: {
+        readOnly: true, disableBulkEdit: true, disableListColumn: true, disableListFilter: true,
+        condition: data => !!data?.impact,
+        description: '合并前请先调整关联和下级分类。仍有引用时不能删除。',
+      },
+    },
     {
       type: 'row',
       fields: [
@@ -51,18 +67,38 @@ export const ProductCategories: CollectionConfig = {
         {
           name: 'slug',
           type: 'text',
-          label: '分类标识（Slug）',
+          label: '分类标识',
           required: true,
-          admin: { width: '15%' },
+          admin: { width: '15%', description: '新建时请避开保留值 all。移动分类时保留原标识。' },
         },
         {
           name: 'sortOrder',
           type: 'number',
-          label: '排序权重',
+          label: '排序',
           defaultValue: 10,
           admin: { width: '15%' },
         },
       ],
+    },
+    {
+      name: 'parentId',
+      type: 'relationship',
+      relationTo: 'product-categories',
+      maxDepth: 0,
+      label: '上级分类',
+      filterOptions: ({ data, id }) => {
+        const site = data?.site?.id ?? data?.site
+        if (!site) return false
+        return { site: { equals: site }, ...(id != null && { id: { not_equals: id } }) }
+      },
+      admin: { description: '选择本站的上级分类。留空即为一级分类。' },
+    },
+    {
+      name: 'aliases',
+      type: 'textarea',
+      label: '检索别名',
+      localized: true,
+      admin: { description: '多个别名用逗号或换行分隔。' },
     },
     {
       type: 'row',

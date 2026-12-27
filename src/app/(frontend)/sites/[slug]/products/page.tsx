@@ -10,6 +10,7 @@ import { QuoteLedger } from '@/components/site/QuoteLedger'
 import { isLegacySite, usesComparison } from '@/lib/builder/legacy'
 import { getSitePrices, getSiteProducts, parseLocale } from '@/lib/portal-data'
 import { readIndustryCatalogue } from '@/lib/site/industry-read'
+import { catalogueTerms, readCatalogueTerms } from '@/lib/site/catalogue-contract'
 import { getThemeTokens } from '@/lib/themes'
 import { publicIntake } from '@/lib/intake/public'
 import { inquirySite, visitorIntake } from '@/lib/site/intake'
@@ -17,11 +18,12 @@ import '@/components/site/portal.css'
 
 export const dynamic = 'force-dynamic'
 
-function heading(site: Parameters<typeof usesComparison>[0], en: boolean) {
+function heading(site: NonNullable<Awaited<ReturnType<typeof operationSite>>>, en: boolean, hasServices = false) {
   if (!moduleEnabled(site, 'products')) return en ? 'Reference prices' : '参考报价'
-  if (usesComparison(site)) return en ? 'Find a material' : '按用途选材'
-  return moduleEnabled(site, 'prices') ? (en ? 'Products and prices' : '产品与报价')
-    : (en ? 'Product directory' : '产品目录')
+  const lang = en ? 'en' : 'zh'
+  const title = readCatalogueTerms(site.catalogTerms)?.[lang]?.title
+  return title || (moduleEnabled(site, 'prices') && !hasServices ? (en ? 'Products and prices' : '产品与报价')
+    : catalogueTerms(site,lang,hasServices).title)
 }
 
 export async function generateMetadata({ params, searchParams }: SiteRequest): Promise<Metadata> {
@@ -53,14 +55,14 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
   const intake = channel?.kind === 'inquiry' ? visitorIntake(channel) : null
   const canInquire = !!intake?.open && intake.optional.includes('productInterest')
   const targets = inventory && await readIndustryCatalogue(site,lang,inventory.products)
-  const data = inventory && catalogue(site.id, inventory.categories, inventory.products, path, sp,targets ?? [])
+  const data = inventory && catalogue(site.id, inventory.categories, inventory.products, path, sp,targets ?? [],lang)
+  const copy = catalogueTerms(site,lang,data?.hasServices)
 
-  return <OperationFrame site={site} lang={lang} route="/products" title={heading(site, en)}
+  return <OperationFrame site={site} lang={lang} route="/products" title={heading(site, en,data?.hasServices)}
     filters={data?.filters ?? {}} page={data?.result.page ?? 1} finder={compare}
-    lead={compare ? (en ? 'Select an application, then open a material to compare its grades.' :
-      '选择所需用途，再进入材料档案并排核对牌号。') : undefined}
+    lead={compare && data?.selectedOptions.length && !data.hasServices ? copy.lead : undefined}
     afterLegacy={intake && <InquirySection site={inquirySite(site)} intake={intake} lang={lang} sourcePage={path} />}>
-    {data && <Catalogue data={data} lang={lang} compare={compare} siteSlug={slug} path={path}
+    {data && <Catalogue data={data} lang={lang} compare={compare} siteSlug={slug} path={path} copy={copy}
       downloads={moduleEnabled(site, 'downloads')} />}
     {prices && <QuoteLedger prices={prices} siteId={site.id} lang={lang} standalone={!hasProducts}
       canInquire={canInquire} primary={getThemeTokens(site.theme).primary} />}

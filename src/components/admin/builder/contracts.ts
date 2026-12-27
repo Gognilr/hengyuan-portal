@@ -50,6 +50,8 @@ export type BuilderAccess = {
   session: Session
   request: BuilderTransport
 }
+export const transferTitles = { exchange:'连接与数据交换', offboard:'站点移交与退出' }
+export type TransferKey = keyof typeof transferTitles
 export type SiteRow = {
   id: string
   name: string
@@ -99,6 +101,8 @@ export type SiteRow = {
     quality?: boolean
     runAudit?: boolean
     incident?: boolean
+    exchange?: boolean
+    offboard?: boolean
     project?: boolean
     proof?: boolean
     redesign?: boolean

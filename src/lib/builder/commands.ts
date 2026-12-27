@@ -16,6 +16,8 @@ import { domainCommand, domainOverview, replayDomain } from './domain-command'
 import { replayTls, tlsCommand } from './tls-command'
 import { continuityCommand, replayContinuity } from './continuity-command'
 import { monitorCommand, monitorReminder, replayMonitor } from './monitor-command'
+import { exchangeCommand, replayExchange } from './exchange-command'
+import { exitCommand, replayExit } from './exit-command'
 import { writeImage } from './image-command'
 import { readFootage, writeFootage } from './footage-command'
 import { readEnterprise, writeEnterprise } from './enterprise-command'
@@ -202,6 +204,12 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   }
   if (resource === 'sites' && parts.length === 3) {
     if (action === 'monitor' && (method === 'GET' || post)) return monitorCommand(req,id(objectId),method,input)
+    if (action === 'exchange' && (method === 'GET' || post)) {
+      const decision = post ? record(input).action : undefined
+      const change = () => exchangeCommand(req,id(objectId),method,input)
+      return decision === 'accept' || decision === 'resolve' ? withVersionAuthors(req,change) : change()
+    }
+    if (action === 'offboard' && (method === 'GET' || post)) return exitCommand(req,id(objectId),method,input)
     if (action === 'continuity' && (method === 'GET' || post)) {
       return continuityCommand(req,id(objectId),method,input)
     }
@@ -275,6 +283,12 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   if (method === 'GET' && parts.length === 2 && resource === 'requests') {
     const row = await readRequest(req, { actorId: req.user!.id, requestId: key(objectId) })
     if (!row) return preparedStatus(req, objectId)
+    if (/^sites\/[1-9]\d*\/(exchange|offboard)$/.test(row.operation)) {
+      if (row.state !== 'ready') fail('NOT_FOUND')
+      const read = row.operation.endsWith('/exchange') ? replayExchange : replayExit
+      const receipt = await read(req,row.operation,row.siteId,objectId,row.result)
+      return {status:200,body:{...receipt,state:'ready',step:'complete',retryable:false}}
+    }
     if (/^sites\/[1-9]\d*\/monitor$/.test(row.operation)) {
       if (row.state !== 'ready') fail('NOT_FOUND')
       const receipt = await replayMonitor(req,row.operation,row.siteId,objectId,row.result)

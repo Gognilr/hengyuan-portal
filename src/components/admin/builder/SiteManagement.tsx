@@ -11,7 +11,7 @@ import { FilingEditor } from './FilingEditor'
 import { EditionPolicy } from './EditionPolicy'
 import { continuitySections, continuityTitles, type ContinuitySection } from './continuity-view'
 import { monitorSections, monitorTitles, type MonitorSection } from '../../../lib/builder/monitor-contract'
-import { language, type BuilderAccess, type BuilderRequest, type Issue, type Locale, type SiteContext } from './contracts'
+import { language, transferTitles, type BuilderAccess, type BuilderRequest, type Issue, type Locale, type SiteContext, type TransferKey } from './contracts'
 import { same } from './merge'
 import { api, failure, isObject, issuesOf, numericId, requestKey, savedRevision } from './transport'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
@@ -31,6 +31,7 @@ type Props = BuilderAccess & {
   onDomains?: () => void
   onContinuity?: (section: ContinuitySection) => void
   onMonitor?: (section: MonitorSection) => void
+  onTransfer?: (section: TransferKey) => void
   startContact?: boolean
   returnLabel?: string
   onBack: () => void
@@ -302,6 +303,9 @@ export function SiteManagement(props: Props) {
               <small>{states[base.state]} · /sites/{site.slug}</small></div>
             {panel === 'profile' && site.permissions.project && props.onProject &&
               <button type="button" disabled={disabled} onClick={props.onProject}>项目概览与交付</button>}
+            {panel === 'profile' && props.onTransfer && (['exchange','offboard'] as const).map(section => site.permissions[section] &&
+              <button type="button" key={section} disabled={disabled} onClick={() => props.onTransfer?.(section)}>
+                {transferTitles[section]}</button>)}
             {panel === 'profile' && props.onContinuity && continuitySections.map(section => props.session.platform?.[section] &&
               <button type="button" key={section} disabled={disabled} onClick={() => props.onContinuity?.(section)}>
                 {continuityTitles[section]}</button>)}

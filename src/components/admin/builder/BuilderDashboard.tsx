@@ -111,7 +111,7 @@ export function BuilderDashboard(props: DashboardProps) {
           const duties = [...actions.keys()].filter(key => key !== 'visit')
           if (primary && site.studio &&
               ['resume', 'edit', 'images', 'settings', 'newsTasks', 'translations', 'news', 'discovery',
-                'project', 'proof', 'redesign', 'quality', 'runAudit', 'incident'].includes(primary.key)) primary.run()
+                'project', 'proof', 'redesign', 'quality', 'runAudit', 'incident', 'exchange', 'offboard'].includes(primary.key)) primary.run()
           else if (primary && duties.length === 1 && inboxKeys.has(primary.key) &&
             performance.getEntriesByType('navigation').every(item =>
               (item as PerformanceNavigationTiming).type !== 'back_forward')) primary.run()
@@ -235,6 +235,8 @@ export function BuilderDashboard(props: DashboardProps) {
     directory: session.platform?.directory ? () => window.open('/', '_blank', 'noopener,noreferrer') : undefined,
     primary: site => {
       const item = /公众号|抖音|视频号|企业微信|二维码|社交账号|官方账号/.test(query.search) ? 'accounts'
+        : /连接与数据交换|接业务系统|数据交换|同步异常|字段映射/.test(query.search) ? 'exchange'
+        : /站点移交|迁站|交付|导出|退役|关站/.test(query.search) ? 'offboard'
         : /故障|应急|告警|值守/.test(query.search) ? 'incident'
         : /运行与审计|审计|变更轨迹/.test(query.search) ? 'runAudit'
         : /体验|关键路径|可访问性|无障碍|性能/.test(query.search) ? 'quality'

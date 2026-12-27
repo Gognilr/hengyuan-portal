@@ -4,6 +4,8 @@ import { can } from '../../access/policy'
 import { liveCase } from '../intake/desk-history'
 import { fail, id, signature } from './command-utils'
 import { continuityActions } from './continuity-contract'
+import { exchangeActions } from './exchange-contract'
+import { exitActions } from './exit-contract'
 import { monitorQueues, type AuditEntry, type NotificationSummary } from './monitor-contract'
 import { database, firstRow, isBuilderTransaction } from './store'
 import { tlsActions } from './tls-contract'
@@ -94,6 +96,7 @@ const categories = new Map(Object.entries({
   supply:'供应',substance:'物质',document:'文档',certificate:'资质',media:'素材',footage:'影像',
   profiles:'企业资料',units:'成员单位',sharing:'资料许可',market:'业务发布',
   domain:'域名模拟',tls:'证书模拟',continuity:'隔离恢复安排',schedule:'定时作业',
+  exchange:'本机数据交换',offboard:'站点移交与退出',
   'edition-target':'批量作业','edition-page-lock':'页面锁版','edition-policy':'站点配额与锁版',
 }))
 const actions = new Map(Object.entries({
@@ -121,7 +124,7 @@ const actions = new Map(Object.entries({
   'assist-reference':'按参考资料创建','assist-revise':'辅助修改','assist-translate':'辅助翻译',
   'assist-undo':'撤销辅助修改','assist-undo-title':'撤销标题翻译',
 }))
-for (const [prefix,labels] of Object.entries({tls:tlsActions,continuity:continuityActions})) {
+for (const [prefix,labels] of Object.entries({tls:tlsActions,continuity:continuityActions,exchange:exchangeActions,offboard:exitActions})) {
   for (const [name,label] of Object.entries(labels)) actions.set(prefix+'-'+name,label)
 }
 for (const kind of ['news','market','document','certificate','delivery','technical','supply',
@@ -154,7 +157,7 @@ function entry(row:Event):AuditEntry {
   const task = job !== null && Number.isSafeInteger(job) && job > 0 ? '作业 '+job+' · ' : ''
   const jobMissing = (row.kind === 'edition-target' ||
     ((row.kind === 'site' || row.kind === 'page') && row.action.startsWith('edition-'))) && !task
-  const target = row.kind === 'tls' ? '本站证书绑定' : row.kind === 'market' ? '本站业务记录' :
+  const target = row.kind === 'exchange' ? '本站连接' : row.kind === 'tls' ? '本站证书绑定' : row.kind === 'market' ? '本站业务记录' :
     numeric(row.target) && category ? (row.kind === 'edition-target' ? '' : task)+category+' '+row.target : ''
   return {id:row.id,at:at ?? '',category:category ?? '待核对',action:action ?? '操作待核对',
     actor:actor || '未记录',target:target || '未记录',outcome:outcome ?? '记录缺失',revision:revision || '未记录',
@@ -180,7 +183,7 @@ async function auditEvents(db:DB,siteId:string,transfer:number,since:string|null
       FROM release_changes WHERE site_id=${siteId}
     )
     SELECT CAST(id AS TEXT) AS id,object_kind AS kind,action,outcome,time AS at,actor_id AS actor,
-      CASE WHEN object_kind IN ('tls','market') THEN '' ELSE object_id END AS target,from_rev AS before,to_rev AS after,
+      CASE WHEN object_kind IN ('tls','market','exchange') THEN '' ELSE object_id END AS target,from_rev AS before,to_rev AS after,
       length(request_id) BETWEEN 8 AND 64 AND request_id NOT GLOB '*[^a-zA-Z0-9_-]*' AS requestOk,
       CASE WHEN action LIKE 'edition-%' AND json_valid(details) THEN
         (SELECT t.job_id FROM edition_targets t WHERE t.site_id=${+siteId}
@@ -192,7 +195,8 @@ async function auditEvents(db:DB,siteId:string,transfer:number,since:string|null
         json_extract(details,'$.grant.site')=${+siteId} AND json_extract(details,'$.grant.duty') IN
         ('site_admin','site_editor','publisher','designer','uploader','analyst','history_reader','news_translator',
          'technical_editor','technical_publisher','delivery_editor','delivery_publisher','supply_editor',
-         'supply_reviewer','sharing_manager','link_editor','channel_editor','quality','run_auditor','responder') END)
+         'supply_reviewer','sharing_manager','link_editor','channel_editor','quality','run_auditor','responder',
+         'integrator','custodian') END)
     UNION ALL
     SELECT ref,kind,action,'',at,'',CASE WHEN kind='market' THEN '' ELSE target END,NULL,NULL,0,NULL,0 FROM referencesToCheck r
       WHERE ${since ? sql`julianday(r.at)>julianday(${since}) AND` : sql``}

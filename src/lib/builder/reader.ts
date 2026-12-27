@@ -2,7 +2,7 @@ import { projectFeature } from './page-feature'
 import { canReadCatalogue, readCatalogueDisplay } from './page-catalogue'
 import { omitFields } from './omit-fields'
 import type { PayloadRequest } from 'payload'
-import { canReadPage, canWriteSite, libraryPermissions, moduleKeys, monitorPermissions, studioPlatform, studioSites } from '../site/context'
+import { canReadPage, canWriteSite, libraryPermissions, moduleKeys, monitorPermissions, studioPlatform, studioSites, transferPermissions } from '../site/context'
 import { can, hasAction, hasPlatform, pageHistoryAccess, scopes, siteHistoryAccess } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import { withHistoryRead } from '../../access/tenantAccess'
@@ -72,6 +72,7 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
   const versions = siteHistoryAccess(req.user,siteId)
   const releases = releasePermissions(req.user,siteId)
   const monitoring = monitorPermissions(req.user,siteId)
+  const transfer = transferPermissions(req.user,siteId)
   const restore = versions.restoreAppearance || can(req.user,'restore',siteId,'pages')
   const withdraw = manager && hasAction(req.user, 'withdraw', siteId, 'pages')
   const libraries = libraryPermissions(req.user,+siteId)
@@ -107,9 +108,10 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
       hasAction(req.user,'publish',siteId,'supply') && '供应核实',
       withdraw && '下架', versions.history && (restore ? '恢复' : '查看版本'),
       monitoring.quality && '体验与关键路径', monitoring.incident && '故障值守', monitoring.runAudit && '运行审计',
+      transfer.exchange && '数据交换', transfer.offboard && '站点移交与退出',
       releases.releaseAudit && '发布记录'].filter(Boolean).join(' · ') || (previewLocale ? '预览' : '只读'),
     permissions: {
-      ...releases, ...monitoring,
+      ...releases, ...monitoring, ...transfer,
       project:projectAccess(req.user,siteId), proof:await proofAvailable(req,siteId),
       redesign:live._status === 'published' && redesignAccess(req.user,siteId),
       ...libraries, technical, prices, procurement, disclosures,

@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import { Building2, Save, ShieldCheck } from 'lucide-react'
 import type { ProjectChange, ProjectProfile, ProjectView } from '../../../lib/builder/project-contract'
-import type { BuilderAccess, SiteRow } from './contracts'
+import { transferTitles, type BuilderAccess, type SiteRow } from './contracts'
 import { same } from './merge'
 import { ProjectChecklist } from './ProjectChecklist'
 import { ProjectHandover } from './ProjectHandover'
@@ -19,6 +19,7 @@ import a from './management.module.css'
 type Props = BuilderAccess & {
   site:SiteRow; initial:ProjectView; backLabel:string; onBack:() => void; onReload:() => void
   destinations:ProjectDestinations; startHandover?:boolean; onPending:(target:ProjectTarget) => void
+  onOffboard?:() => void
 }
 const panels = { profile:'项目概览', tasks:'交付清单', handover:'负责人交接' }
 const states = { preparing:'交付准备中', offered:'等待接手', operating:'日常运营' }
@@ -189,6 +190,8 @@ export function ProjectDesk(props:Props) {
               {view.canAccept ? '查看待接手清单' : '查看未结事项与交接'}</button>}
             {(['proof','redesign'] as const).map(key => destinations[key] &&
               <button type="button" key={key} disabled={locked || dirty} onClick={destinations[key]}>{projectLinks[key]}</button>)}
+            {site.permissions.offboard && props.onOffboard &&
+              <button type="button" disabled={locked || dirty} onClick={props.onOffboard}>{transferTitles.offboard}</button>}
           </div>
         </aside>
       </div>

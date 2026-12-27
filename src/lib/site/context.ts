@@ -34,6 +34,10 @@ export function monitorPermissions(user:unknown,siteId:string|number) {
   return {quality,runAudit,incident}
 }
 
+export function transferPermissions(user:unknown,siteId:string|number) {
+  return {exchange:can(user,'exchange',siteId,'sites'),offboard:can(user,'offboard',siteId,'sites')}
+}
+
 /** Library duties do not confer page access. */
 export function studioSites(user: unknown) {
   const pages = new Set(scopes(user, 'read', 'pages').map(scope => scope.site))
@@ -43,7 +47,8 @@ export function studioSites(user: unknown) {
     can(user, 'edit', siteId, 'links') || can(user, 'edit', siteId, 'accounts') ||
     canWriteSite(user, siteId, 'site') || can(user, 'publish', siteId, 'sites', siteId) ||
     siteHistoryAccess(user,siteId).history || can(user,'releaseAudit',siteId,'sites') ||
-    Object.values(monitorPermissions(user,siteId)).some(Boolean))
+    Object.values(monitorPermissions(user,siteId)).some(Boolean) ||
+    Object.values(transferPermissions(user,siteId)).some(Boolean))
 }
 
 export function studioPlatform(user: unknown) {

@@ -43,6 +43,11 @@ import type { ReleaseDesk, ReleaseField } from '../../../lib/builder/publication
 import { SiteSettings } from './SiteSettings'
 import { ThemeTrial } from './ThemeTrial'
 import { SiteManagement } from './SiteManagement'
+import { ExchangeDesk } from './ExchangeDesk'
+import { ExitDesk } from './ExitDesk'
+import { transferPath, validExchange, validExit } from './transfer-view'
+import type { ExchangeReceipt, ExchangeView } from '../../../lib/builder/exchange-contract'
+import type { ExitReceipt, ExitView } from '../../../lib/builder/exit-contract'
 import { ContinuityDesk } from './ContinuityDesk'
 import { MonitorDesk } from './MonitorDesk'
 import { monitorPath, validMonitor } from './monitor-view'
@@ -92,6 +97,8 @@ type Route =
   | { kind: 'domains' | 'domainOps'; receipt?: DomainReceipt; host?: string; tls?: boolean }
   | { kind: 'continuity'; section: ContinuitySection; receipt?: ContinuityReceipt }
   | { kind: 'monitor'; section: MonitorSection; receipt?: MonitorReceipt }
+  | { kind: 'exchange'; receipt?: ExchangeReceipt; connectionId?:string; batchId?:string }
+  | { kind: 'offboard'; receipt?: ExitReceipt }
   | { kind: 'navigationPreview' }
   | { kind: 'trial'; blockKey?: string }
   | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string; editionJobId?:string }
@@ -147,6 +154,7 @@ type Scene =
   | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
       snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview; domains?: DomainView
       channels?: ChannelReview; desk?: ReleaseDesk; project?: ProjectView; continuity?: ContinuityView; monitor?: MonitorView
+      exchange?: ExchangeView; offboard?: ExitView
       resumeNotice?: string; writer?: ReturnType<typeof workPosition> }
 
 /** Only the server-projected identity is passed through the RSC boundary. The
@@ -381,6 +389,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
           (route.kind === 'domainOps' && !access.session.platform?.lifecycle) ||
           (route.kind === 'continuity' && (!grant.configure || !access.session.platform?.[route.section])) ||
           (route.kind === 'monitor' && !grant[route.section]) ||
+          ((route.kind === 'exchange' || route.kind === 'offboard') && !grant[route.kind]) ||
           (route.kind === 'navigationPreview' && !canPreviewNavigation(book)) ||
           (route.kind === 'publish' && !canCheckRelease(site,route.scope,pages,current?.id))) return deny()
       const scene: Scene = { kind: 'site', access, location, current, book }
@@ -459,6 +468,18 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         if (route.kind === 'domainOps' && !reply.body.operate) return deny()
         scene.domains = reply.body
         scene.settings = await readSettings(access.request, site, signal)
+      } else if (route.kind === 'exchange' || route.kind === 'offboard') {
+        const reply = await access.request({ method:'GET', path:transferPath(siteId,route.kind) },signal)
+        if (signal.aborted) return
+        if (accessLost(reply.status)) return deny()
+        if (reply.status !== 200) throw new Error('Transfer unavailable')
+        if (route.kind === 'exchange') {
+          if (!validExchange(reply.body,site)) throw new Error('Invalid exchange view')
+          scene.exchange = reply.body
+        } else {
+          if (!validExit(reply.body,site)) throw new Error('Invalid exit view')
+          scene.offboard = reply.body
+        }
       } else if (route.kind === 'monitor') {
         const reply = await access.request({method:'GET', path:monitorPath(siteId)},signal)
         if (signal.aborted) return
@@ -668,7 +689,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         if (action === 'project' || action === 'proof' || action === 'redesign') {
           return launch(siteId, { kind: action }, undefined, locale)
         }
-        if (action === 'domains' || action === 'domainOps') {
+        if (action === 'domains' || action === 'domainOps' || action === 'exchange' || action === 'offboard') {
           return launch(siteId, { kind: action }, undefined, locale)
         }
         launch(siteId, { kind: action }, undefined, locale)
@@ -694,7 +715,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     const enter = (next: Route, pageId = current?.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
     const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
     const back = () => current?.permissions?.readable ? edit() : dashboard()
-    const linked = (kind:'project'|'proof'|'redesign'|'settings'|'releases'|'edit'|'domains') => () => {
+    const linked = (kind:'project'|'proof'|'redesign'|'settings'|'releases'|'edit'|'domains'|'offboard') => () => {
       if (from?.route.kind === kind) return dashboard()
       void open(access, {siteId:site.id,route:{kind},locale:site.readLocale ?? 'zh',from:screen.location})
     }
@@ -703,6 +724,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     if (route.kind === 'redesign') return <RedesignDesk {...access} site={site} initialId={route.initialId}
       backLabel={backLabel} onBack={dashboard} />
     if (route.kind === 'project' && screen.project) return <ProjectDesk {...access} site={site} initial={screen.project}
+      onOffboard={site.permissions.offboard ? linked('offboard') : undefined}
       backLabel={backLabel} onBack={dashboard} onReload={() => void open(access,screen.location)} startHandover={route.startHandover}
       onPending={target => {
         const p = site.permissions
@@ -958,6 +980,13 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         }}
         reload={(host,receipt,tls) => void open(access, { ...screen.location, route:{ kind:route.kind, host, receipt, tls } })} />
     }
+    if (route.kind === 'exchange' && screen.exchange) return <ExchangeDesk {...access} site={site}
+      view={screen.exchange} receipt={route.receipt} connectionId={route.connectionId} batchId={route.batchId}
+      onBack={dashboard} backLabel={backLabel}
+      reload={(connectionId,batchId,receipt) => void open(access,{...screen.location,route:{kind:'exchange',connectionId,batchId,receipt}})} />
+    if (route.kind === 'offboard' && screen.offboard) return <ExitDesk {...access} site={site}
+      view={screen.offboard} receipt={route.receipt} onBack={dashboard} backLabel={backLabel}
+      reload={receipt => void open(access,{...screen.location,route:{kind:'offboard',receipt}})} />
     if (route.kind === 'monitor' && screen.monitor) return <MonitorDesk {...access} site={site}
       view={screen.monitor} section={route.section} receipt={route.receipt} onBack={dashboard} backLabel={backLabel}
       reload={(section,receipt) => void open(access,{...screen.location,route:{kind:'monitor',section,receipt}})} />
@@ -965,6 +994,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       view={screen.continuity} section={route.section} receipt={route.receipt} onBack={dashboard} backLabel={backLabel}
       reload={(section,receipt) => void open(access, { ...screen.location, route:{kind:'continuity', section, receipt} })} />
     if (route.kind === 'settings' && screen.settings) return <SiteManagement {...access} site={site} initial={screen.settings}
+      onTransfer={kind => void open(access,{siteId:site.id,route:{kind},locale:'zh',from:screen.location})}
       onMonitor={section => void open(access,{siteId:site.id,route:{kind:'monitor',section},
         locale:site.readLocale ?? 'zh',from:screen.location})}
       onContinuity={section => void open(access, {siteId:site.id, route:{kind:'continuity', section},

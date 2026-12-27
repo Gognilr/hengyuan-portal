@@ -6,7 +6,7 @@ import { moduleEnabled } from '../../access/publicSite'
 import { resolveDesign } from '../design/resolve'
 import { words } from '../design/text'
 import { validSlug } from '../site/routes'
-import { libraryPermissions, monitorPermissions, studioPostSites } from '../site/context'
+import { libraryPermissions, monitorPermissions, studioPostSites, transferPermissions } from '../site/context'
 import { fail, scoped, type Language } from './command-utils'
 import { directoryVisible, isLegacySite } from './legacy'
 import { studioContext } from './reader'
@@ -255,6 +255,7 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
     const jobs = jobSites.has(id) && moduleEnabled(site, 'careers')
     const libraries = site.designVersion === 'v1' && libraryPermissions(req.user,id)
     const monitoring = site.designVersion === 'v1' && monitorPermissions(req.user,id)
+    const transfer = site.designVersion === 'v1' && transferPermissions(req.user,id)
     const articles = news.get(id)
     if (keyword && ![name, site.shortName, owner?.name, live.name, live.shortName, live.domain, '/sites/' + live.slug,
       products.has(id) && moduleEnabled(site,'products') ? '产品与服务档案 更新产品 增加服务 产品目录' : '',
@@ -285,6 +286,8 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
       monitoring && monitoring.quality ? '运营分析 体验与关键路径 性能 可访问性 无障碍' : '',
       monitoring && monitoring.incident ? '故障与应急 告警 值守' : '',
       monitoring && monitoring.runAudit ? '运行与审计 变更轨迹' : '',
+      transfer && transfer.exchange ? '连接与数据交换 接业务系统 同步异常 字段映射' : '',
+      transfer && transfer.offboard ? '站点移交与退出 迁站 交付 导出 退役 关站' : '',
       can(req.user,'statistics',id,'traffic') ? '内容与访问表现' : '',
       can(req.user,'statistics',id,'searchGaps') && moduleEnabled(live,'search') ? '搜索与需求 零结果' : '',
       hasAction(req.user,'statistics',id,'inquiry') || hasAction(req.user,'statistics',id,'career') ||
@@ -358,7 +361,8 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
       (news.has(id) || channels.get(id)?.links || channels.get(id)?.accounts || Object.values(libraryPermissions(req.user,id)).some(Boolean) ||
         pageCount !== undefined || can(req.user, 'upload', id, 'media') || can(req.user, 'configure', id, 'sites') ||
         can(req.user, 'publish', id, 'sites') || siteHistoryAccess(req.user,id).history ||
-        can(req.user,'releaseAudit',id,'sites') || Object.values(monitorPermissions(req.user,id)).some(Boolean))
+        can(req.user,'releaseAudit',id,'sites') || Object.values(monitorPermissions(req.user,id)).some(Boolean) ||
+        Object.values(transferPermissions(req.user,id)).some(Boolean))
     const context = studio ? await studioContext(req, { ...site }, { ...live }, channels.get(id),
       { news:news.get(id),market:markets.get(id) }) : undefined
     const published = destinations.has(id)

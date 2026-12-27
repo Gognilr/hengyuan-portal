@@ -121,7 +121,8 @@ export default async function CustomSiteSubpage({
     const intake = channel && visitorIntake(channel)
     const embedded = records(props.page.layout).find(block => block.blockType === 'embeddedForm')
     const presentation = modulePresentation(site)
-    const enterprise = await enterpriseContent({siteId:site.id,pageId:props.publicPageId,locale:lang})
+    const enterprise = props.page.group ? undefined :
+      await enterpriseContent({siteId:site.id,pageId:props.publicPageId,locale:lang})
     // Keep only explicit filters in the current anonymous projection.
     const activeIssue = entry?.kind === 'journal' && 'issue' in entry ? entry.issue : undefined
     const year = entry?.kind === 'journal' && typeof sp.year === 'string'
@@ -148,7 +149,7 @@ export default async function CustomSiteSubpage({
             presentation={presentation} eyebrow={words(embedded.eyebrow)} heading={words(embedded.heading)} />
           : null}>
         {roleContent}
-        {enterprise.content}
+        {enterprise?.content}
         <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />
         {scope && <ContactDetails site={site} lang={lang} brand={props.site.identity?.key} query={sp} scope={scope} />}
         {!embedded && intake?.kind === 'inquiry' && <InquirySection intake={intake} site={inquirySite(site)}

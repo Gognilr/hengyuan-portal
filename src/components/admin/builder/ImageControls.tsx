@@ -2,16 +2,18 @@ import React, { useEffect, useState } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
 import { language, type BuilderAccess, type EditableBlock, type Locale, type MediaChoice, type SiteContext } from './contracts'
 import {
-  addressKey, devices, editPlacement, placementsOf, resolveImage, slotLabel, slotsOf,
+  addressKey, devices, editPlacement, imageSources, placementsOf, resolveImage, slotLabel, slotsOf,
   type ImageAddress, type ImageDevice, type ImagePlacement, type ImageScope, type ImageSlot,
 } from '../../../lib/builder/image-slots'
 import { Notice } from './ui'
 import { ImageLibrary } from './ImageLibrary'
+import { groupAsset, groupTemplates } from '../../../lib/design/group-layout'
 import s from './studio.module.css'
 
 const names = { common:'通用', desk:'电脑', tablet:'平板', phone:'手机' }
 type Target = ImageAddress & { blockKey: string }
 export type ImageControlsProps = {
+  groupDesign?:boolean
   layout: EditableBlock[]
   images: MediaChoice[]
   canEditShared: boolean
@@ -63,6 +65,14 @@ export function ImageControls(props: Props) {
   const sharedOnly = scope === 'shared'
   const source = sharedOnly ? {...block,imageSlots:placementsOf(block).filter(item => item.scope === 'shared')} : block
   const current = resolveImage(source,active,locale,device)
+  const first = props.layout.find(b => !b.hidden)
+  const still = locale === 'zh' && props.layout.find(b => !b.hidden && /^gd(18|19|20)-still$/.test(b.blockKey))
+  const section = props.groupDesign && !imageSources(source,active,locale,device).file
+    ? groupTemplates.find(t => t.lang === locale && t.sections[0]?.key === first?.blockKey &&
+      (!still || t.sections.some(s => s.key === still.blockKey)))?.sections.find(s => s.key === block.blockKey)
+    : undefined
+  const artwork = active === 'media' ? section : section?.locations?.[active === 'locations.left.media' ? 0 : 1]
+  const original = groupAsset(artwork?.asset)
   const choice = images.find(image => image.id === current.media)
   const writable = enabled && (!sharedOnly || canEditShared)
   const label = slotLabel(block,active,locale)
@@ -118,22 +128,25 @@ export function ImageControls(props: Props) {
       choice ? <div className={s.imageSummary}>
         <img alt="" src={choice.src} referrerPolicy="no-referrer" style={{objectPosition:current.x*100 + '% ' + current.y*100 + '%'}} />
         <div><strong>{choice.label}</strong><small>#{choice.id} · {label}</small></div>
+      </div> : original ? <div className={s.imageSummary}>
+        <img src={original} alt="" style={{objectPosition:current.x*100 + '% ' + current.y*100 + '%'}} />
+        <div><strong>{label}</strong><small>股份 D 定稿 · R14 · {artwork?.asset}</small></div>
       </div> : <small>{current.media ? '图片 #' + current.media : '尚未配图，保留文字'}</small>}
     {current.scope && current.device && <small>图源 · {current.scope === 'shared' ? '本站共用' : language(locale)} · {names[current.device]}
       {current.scope !== scope || current.device !== device ? '（继承）' : '（已指定）'}</small>}
     {sharedOnly && <small>只影响跟随这一位置的语言与设备。独立图片保留原图。</small>}
     {writable ? <button type="button" data-field={active === 'media' ? 'media' : undefined} onClick={() => setPicker(true)}>
-      <ImageIcon size={16} />{current.media || current.unavailable ? '更换' : '选择本站图片'}
+      <ImageIcon size={16} />{current.media || current.unavailable || original ? '更换' : '选择本站图片'}
     </button> : <small>此处只读。请联系有权维护该位置的编辑。</small>}
     {!sharedOnly && <label>替代文字 · {language(locale)}
       <input data-field="alt" maxLength={160} disabled={!writable}
-        value={mainAlt ? block.alt ?? '' : row?.alt ?? ''} placeholder={mainAlt ? '' : current.alt || choice?.alt}
+        value={mainAlt ? block.alt ?? '' : row?.alt ?? ''} placeholder={mainAlt ? '' : current.alt || choice?.alt || artwork?.alt}
         onChange={e => {
           if (mainAlt) patch({alt:e.target.value},'alt')
           else update({alt:e.target.value || undefined},'alt')
         }} />
     </label>}
-    {current.media && <fieldset disabled={!writable}>
+    {(current.media || original) && <fieldset disabled={!writable}>
       <legend>{names[device]}焦点</legend>
       {(['x','y'] as const).map(axis => <label key={axis}>{axis === 'x' ? '横向' : '纵向'} · {Math.round(current[axis]*100)}%
         <input type="range" min={0} max={100} step={1} value={Math.round(current[axis]*100)}
@@ -143,7 +156,7 @@ export function ImageControls(props: Props) {
     {row && writable && <button type="button" onClick={() => update(null)}>
       {sharedOnly && device === 'common' ? '移除本站共用图' : '清除本项，恢复继承'}
     </button>}
-    {!sharedOnly && device === 'common' && !figure && writable && (current.media || current.unavailable) &&
+    {!sharedOnly && device === 'common' && !figure && writable && (current.media || current.unavailable || original) &&
       <button type="button" onClick={() => update({none:true,media:undefined,mediaVersion:undefined,unavailable:undefined})}>此处只显示文字</button>}
     {picker && writable && <ImageLibrary {...{request,session,site,locale}} basis={props.basis} positionLabel={positionLabel} shared={sharedOnly}
       pageTitle={props.pageTitle} position={device === 'common' ? 'default' : device} current={current.media}

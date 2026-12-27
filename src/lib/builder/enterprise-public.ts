@@ -1,4 +1,5 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
+import { database } from './store'
 import { positiveId } from '../../access/policy'
 import type { Language } from './command-utils'
 import type { BusinessLine, EnterpriseChoice, EnterpriseDraft, UnitDraft } from './enterprise-contract'
@@ -22,20 +23,20 @@ export type PublicUnit = Article & Pick<UnitDraft,'unitType' | 'category' | 'gro
   })[]
 }
 type Contact = { id:number; title:string; directory:string; lines:{name:string;contact:string;href?:string}[] }
-type PublicEnterprise = { policy?:string[]; profiles:PublicProfile[]; units:PublicUnit[]; contacts:Contact[] }
+export type PublicEnterprise = { policy?:string[]; profiles:PublicProfile[]; units:PublicUnit[]; contacts:Contact[] }
 
-async function projection(payload:Payload,site:number,page:number,locale:Language) {
-  const db = payload.db.drizzle
+async function projection(payload:Payload,site:number,page:number,locale:Language,req?:PayloadRequest) {
+  const db = req ? await database(req) : payload.db.drizzle
   const owner = await enterpriseOwner(db,String(site))
   if (!owner.active) return
   const rows = await enterpriseReleases(db,owner,locale,page)
   if (!rows.length) return
   const ids = new Set(rows.flatMap(({draft}) => draft.pageId === page && draft.image ? [draft.image.id] : []))
-  const photos = await publicImages(payload,site,locale,[...ids])
+  const photos = await publicImages(payload,site,locale,[...ids],req)
   const options = await enterpriseOptions(payload,owner,locale,{
     products:rows.some(({draft}) => draft.pageId === page && draft.type === 'unit' && draft.businesses.some(line => !!line.productId)),
     sites:rows.some(({draft}) => draft.pageId === page && draft.type === 'unit' && !!draft.targetSiteId),
-  })
+  },req)
   const current = options.pages.find(p => p.id === page)
   if (!current) return
   // Image file checks can span a withdrawal, edit, or site transfer.
@@ -84,7 +85,17 @@ async function projection(payload:Payload,site:number,page:number,locale:Languag
   return output
 }
 
-export async function publishedEnterprise(payload:Payload,site:number,page:number,locale:Language) {
+export async function publishedEnterprise(payload:Payload,site:number,page:number,locale:Language,req?:PayloadRequest) {
   if (!positiveId(site) || !positiveId(page) || locale !== 'zh' && locale !== 'en') return
-  return projection(payload,site,page,locale).catch(() => undefined)
+  const result = await projection(payload,site,page,locale,req).catch(() => undefined)
+  if (!result || !req) return result
+  return enterprisePreview(result)
+}
+
+// Preview is read-only, even for the contact links of an already live unit.
+export function enterprisePreview(data:PublicEnterprise):PublicEnterprise {
+  return {...data,units:data.units.map(unit => ({...unit,detail:undefined,website:undefined,
+    businesses:unit.businesses.map(({kind,name,contact}) => ({kind,name,contact}))})),
+    contacts:data.contacts.map(item => ({...item,directory:'',
+      lines:item.lines.map(({name,contact}) => ({name,contact}))}))}
 }

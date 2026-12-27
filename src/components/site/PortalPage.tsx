@@ -12,6 +12,8 @@ import { OfficialAccounts } from './FooterChannels'
 import { isImagePath, RouteLink, validLink, visibleLink } from './links'
 import { SiteSearch } from './SiteSearch'
 import { validSearchScope } from './search-model'
+import { groupContent } from './group-d/GroupContent'
+import { GroupUnavailable } from './group-d/Navigation'
 
 const states = {
   'missing-translation': ['当前语言的内容尚未发布。', 'This page is not available in English yet.'],
@@ -29,7 +31,7 @@ export function PortalFrame({ lang, site, children, imageLead = false }: {
   const scope = site.searchScope
   const search = site.enabledModules?.search === true && validSearchScope(scope) &&
     site.home === '/sites/' + scope + (lang === 'en' ? '?lang=en' : '')
-    ? <SiteSearch scope={scope} lang={lang} /> : undefined
+    ? <SiteSearch scope={scope} lang={lang} group={site.identity?.key === 'group' ? (site.navigation ?? []) : undefined} /> : undefined
   return <SiteFrame design={design} lang={lang} portal name={site.name} shortName={site.shortName ?? undefined}
     imageLead={imageLead} identity={site.identity} home={site.home} homeDisabledReason={site.homeDisabledReason}
     navigation={site.navigation}
@@ -52,6 +54,9 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
   const en = lang === 'en'
   const homePolicy = page.pageRole === 'home' ? policy : undefined
   const home = { label: en ? 'Home' : '首页', href: site.home, disabledReason:site.homeDisabledReason }
+  if (page.state === 'missing-translation' && site.identity?.key === 'group' && en) {
+    return <PortalFrame lang={lang} site={site}><GroupUnavailable site={site} back={page.back}/></PortalFrame>
+  }
   if (page.state) return <PortalFrame lang={lang} site={site}>
     <div className="hyb-wrap hyp-status">
       <h1>{states[page.state][en ? 1 : 0]}</h1>
@@ -100,6 +105,16 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
       form={block.type === 'embeddedForm' && page.pageRole === 'contact' ? formFor?.(block.key) : null} />
   }
   const crumbs = page.breadcrumbs?.filter(validLink)
+  const group = hasLead && !finder && !page.directory && !page.comparison
+    ? groupContent({site,page,bindings,lang},plan.blocks) : undefined
+  if (group) return <PortalFrame lang={lang} site={site}>
+    {page.notice && <p role="status" className="hyb-wrap hyp-notice">{page.notice}</p>}
+    {group.content}
+    {group.remaining.map(block => renderBlock(block,block.index))}
+    {children}
+    {!!site.channels?.sidebar?.length && <OfficialAccounts lang={lang} placement="sidebar" accounts={site.channels.sidebar}/>}
+    {validLink(page.back) && <div className="hyb-wrap hyp-return"><RouteLink link={page.back} back /></div>}
+  </PortalFrame>
   const imageLead = !!hasLead && !finder && !page.notice && !crumbs?.length && !page.directory && !page.comparison &&
     ((first.type === 'intro' && first.variant !== 'locations' || first.type === 'editorialSplit' || first.type === 'ctaBanner') &&
       !!bindingOf(first.key).image || first.type === 'heroSlider' && !!bindingOf(first.key).rows?.[

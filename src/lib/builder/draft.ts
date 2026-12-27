@@ -172,6 +172,15 @@ export function pageIssues(page: Obj, site: Obj, locale: Language = 'zh'): Issue
     leadMode: page.leadMode as 'auto'|'story'|'finder'|'gallery'|'none'|'split',
   })
   const issues: Issue[] = [...r.issues]
+  const lead = r.blocks[0]
+  if (lead?.key === 'gd01-lead' && lead.variant === 'locations') {
+    const cities = rows(lead.fields.locations ?? [],2)
+    if (!cities[0]?.targetPageId || !cities[1]?.targetPageId ||
+        cities[0].targetPageId === cities[1].targetPageId || cities.some(city => city.targetPageId === page.id)) {
+      issues.push({path:'/layout/' + lead.index + '/locations/1/targetPageId',code:'BAD_REFERENCE',
+        message:'请为临邑和波德申分别选择不同的站内产业页面。',severity:'error'})
+    }
+  }
   if (typeof page.title !== 'string' || !page.title.trim()) {
     issues.push({ path: '/title', code: 'MISSING_TRANSLATION', message: '请填写当前语言标题', severity: 'error' })
   }

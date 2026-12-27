@@ -1,4 +1,5 @@
 import { hasAsciiControl } from '../../lib/ascii-controls'
+import { photoFileType, photoTypes, validPhotoText } from '../../lib/builder/editorial-image'
 import { productLinkRoot } from '../../lib/site/product-routes'
 import { dedicated, encodeRouteSlug, readablePageSlug } from '../../lib/site/routes'
 import { redirectPath } from '../../lib/discovery/seo-path'
@@ -6,7 +7,10 @@ import type { Locale } from '../../lib/design/public-model'
 import { record, words } from '../../lib/design/text'
 import { isPublicPath } from './links'
 
-export type SearchHit = { type: 'product' | 'post' | 'page'; title: string; subtitle: string; href: string; badge: string }
+export type SearchHit = {
+  type:'product' | 'post' | 'page'; title:string; subtitle:string; href:string; badge:string
+  image?:{src:string;alt:string}
+}
 export const searchTypes = ['product','post','page'] as const
 export type SearchFilter = 'all' | SearchHit['type']
 export const searchPageSize = 8
@@ -27,6 +31,22 @@ export function searchInput(scope:unknown,lang:unknown,raw:unknown) {
 export function searchRequest(scope:string,lang:Locale,raw:string) {
   const input = searchInput(scope,lang,raw)
   return input && '/api/search?' + new URLSearchParams(input)
+}
+
+// No preview grants, arbitrary local paths or query strings in a search hit.
+// Provenance and publication are checked by the server before projection.
+export function searchThumbnail(value:unknown, type:SearchHit['type']) {
+  const row = record(value)
+  const src = row?.src, alt = row?.alt
+  if (!isPublicPath(src) || !validPhotoText(alt,160) || /[?#]/.test(src)) return
+  if (type === 'page' && (/^\/qianyu\/group-d\/G-M(?:0[1-9]|[1-3]\d|4[0-6])-r14\.(?:jpg|png|svg)$/.test(src) ||
+    src === '/qianyu/brands/carbon-csample-10-r14.jpg' || src === '/qianyu/brands/group-globe-r14.png')) return {src,alt}
+  const prefix = '/api/media/file/'
+  if (!src.startsWith(prefix)) return
+  try {
+    const filename = decodeURIComponent(src.slice(prefix.length))
+    if (src === prefix + encodeURIComponent(filename) && photoTypes.some(mime => photoFileType(filename,mime))) return {src,alt}
+  } catch { return }
 }
 
 /** This only validates display input. The endpoint remains the source of site, record and module authorization. */
@@ -59,7 +79,8 @@ export function searchResults(scope: string, lang: Locale, value: unknown): Sear
     seen.add(href)
     counts[type]++
     const subtitle = words(row?.subtitle)
-    output.push({ type, title, href, badge: words(row?.badge),
+    const image = searchThumbnail(row?.image,type)
+    output.push({ type, title, href, badge: words(row?.badge), ...(image && {image}),
       subtitle: subtitle.startsWith(base) || subtitle === '·' ? '' : subtitle })
     if (output.length === 24) break
   }

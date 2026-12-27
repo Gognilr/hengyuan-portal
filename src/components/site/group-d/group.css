@@ -1,0 +1,87 @@
+/* Group-Complete-Studio/base.css, common.css and ui.css. The brand shell
+   owns the header and legal footer. Only this surface adopts the D typescale. */
+.gd-site {
+  --pad:102px; --ink:#111f30; --accent:#101e2f; --gold:#f4d29b; --copper:#886331;
+  --night:#060f1a; --paper:#f7f6f1; --hair:#d6d5cf;
+  --gd-serif:"Noto Serif SC","Source Han Serif SC","Songti SC",SimSun,serif;
+  --gd-sans:"Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif;
+  --hy-focus:#bb8647; --hy-reading:none;
+  font:400 16px/1.55 Arial,var(--gd-sans); color:var(--ink); background:var(--paper);
+  -webkit-font-smoothing:antialiased; overflow-wrap:anywhere;
+}
+.gd-site :where(section,figure,article,header,footer) {position:relative}
+.gd-site :where(h1,h2,h3,h4,p,figure,ul,ol,section,article,nav,footer,header) {margin:0}
+.gd-site :where(img,svg) {display:block}
+.gd-site a {padding:0;min-height:0;min-width:0;min-inline-size:0;min-block-size:0;color:inherit;line-height:inherit;text-decoration:none}
+.gd-site a:focus-visible,.gd-site summary:focus-visible {outline:3px solid #c69960;outline-offset:3px}
+.gd-site :is(.flex,.row,.buttons) {display:flex;align-items:center}
+.gd-site .flex {justify-content:space-between}
+.gd-site .shot {width:100%;height:100%;object-fit:cover}
+.gd-site .ic {display:inline-block;width:1.35em;height:1.35em;vertical-align:middle;flex:none}
+.gd-site .pad {padding-inline:var(--pad)}
+.gd-site .bleed {position:absolute;inset:0;pointer-events:none}
+.gd-site .circle {display:grid;place-items:center;width:48px;height:48px;flex:none;border:1px solid;border-radius:50%}
+.gd-site .left {transform:rotate(180deg)}
+.gd-site .up {transform:rotate(-90deg)}
+.gd-site .mob {display:none}
+.gd-site .fit {position:relative;overflow:hidden}
+.gd-site .mono {font-family:Consolas,monospace}
+.gd-site .slab {font-family:var(--gd-serif)}
+.gd-site small {display:block}
+.gd-site :is(h1,h2,h3) {font-family:var(--gd-serif);font-weight:655;letter-spacing:-.025em;line-height:1.38;text-wrap:balance}
+.gd-site h1 {font-size:74px}
+.gd-site h2 {font-size:48px}
+.gd-site h3 {font-size:31px}
+.gd-site.en :is(h1,h2,h3) {font-family:Georgia,serif;font-weight:400;line-height:1.18}
+.gd-site p {font-size:17px;line-height:1.95;color:#455363;text-wrap:pretty}
+.gd-site .meta {font:600 12px Arial;letter-spacing:.14em}
+.gd-site .night {background:#0a1928;color:white;--hair:#ffffff42}
+.gd-site .night p {color:#d4dce4}
+.gd-site .ivory {background:white;color:var(--ink);--hair:#d6d5cf}
+.gd-site .ivory p {color:#455363}
+.gd-site .eyebrow {font:normal 14px/1.32 Georgia,serif;color:var(--copper);letter-spacing:.145em;margin-bottom:15px;gap:13px;text-transform:uppercase}
+.gd-site .star {width:19px;height:19px;flex:none}
+.gd-site :is(.hero,.people,.history,.contact) {background:var(--night);color:#fff}
+.gd-site :is(.night,.hero,.people,.history,.contact) .eyebrow,.gd-site .night .link,.gd-site .night .link .ic {color:var(--gold)}
+.gd-site :is(.btn,.link) {display:inline-flex;align-items:center;gap:24px;font:500 16px/1.55 var(--gd-sans)}
+.gd-site .btn {gap:33px;padding:16px 24px;background:var(--ink);color:white}
+.gd-site .night .btn {color:var(--ink);background:linear-gradient(119deg,#fae3bd,#eac183)}
+.gd-site .link .ic {color:var(--copper)}
+.gd-site :is(.link,.btn) .ic {width:19px;height:19px}
+.gd-site .buttons {gap:27px}
+.gd-site .crumb {font-size:14px;letter-spacing:.025em;gap:14px;flex-wrap:wrap}
+.gd-site .crumb i {font:14px Georgia;color:var(--copper)}
+.gd-site .night .crumb i {color:var(--gold)}
+.gd-site .crumb span:last-child {opacity:.82}
+.gd-site .circle .ic {height:21px;width:21px}
+@media(max-width:1240px) { .gd-site {--pad:6vw} }
+@media(max-width:1090px) {
+  .gd-site {--pad:5.5vw}
+  .gd-site h1 {font-size:54px}
+  .gd-site h2 {font-size:38px}
+  .gd-site h3 {font-size:26px}
+  .gd-site p {font-size:16px}
+  .gd-site .eyebrow {font-size:12px;gap:11px;margin-bottom:13px}
+  .gd-site .star {width:16px;height:16px}
+  .gd-site :is(.link,.btn) {font-size:15px;gap:15px}
+  .gd-site .btn {padding:14px 21px;gap:22px}
+  .gd-site .buttons {gap:20px}
+  .gd-site .crumb {font-size:13px}
+  .gd-site .circle {width:42px;height:42px}
+}
+@media(max-width:700px) {
+  .gd-site {--pad:22px}
+  .gd-site .desk {display:none}
+  .gd-site .mob {display:block}
+  .gd-site h1 {font-size:41px}
+  .gd-site h2 {font-size:31px}
+  .gd-site h3 {font-size:23px}
+  .gd-site p {font-size:15px;line-height:1.9}
+  .gd-site .eyebrow {font-size:10.5px;letter-spacing:.125em;gap:8px;margin-bottom:11px}
+  .gd-site .star {width:15px;height:15px}
+  .gd-site :is(.link,.btn) {font-size:14px;gap:11px}
+  .gd-site .btn {padding:13px 18px;gap:18px}
+  .gd-site :is(.link,.btn,.circle) .ic {height:17px;width:17px}
+  .gd-site .crumb {gap:9px;font-size:12px}
+  .gd-site .circle {width:36px;height:36px}
+}

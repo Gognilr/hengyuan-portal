@@ -2,11 +2,13 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
-import type { Locale } from '../../lib/design/public-model'
+import type { Locale, PortalMenu } from '../../lib/design/public-model'
+import { GroupSearch } from './group-d/GroupSearch'
 import { searchInput, searchPage, searchPageSize, type SearchFilter, type SearchPage } from './search-model'
 
 type ResponseState = { key:string; kind:'loading'|'error' } | { key:string; kind:'ready'; value:SearchPage }
-type Selection = {scope:string;lang:Locale;query:string;type:SearchFilter;page:number}
+type Selection = {scope:string;lang:Locale;query:string;type:SearchFilter;page:number
+  dateOrder?:boolean;position?:number;target?:string}
 
 // Only the next Back within this document may reopen the search. Keep the
 // pending selection in memory, never the results, URL parameters or history
@@ -31,11 +33,12 @@ function remember(selection:Selection) {
   window.addEventListener('pagehide',clear)
 }
 
-export function SiteSearch({ scope, lang }: { scope: string; lang: Locale }) {
-  return <Search key={scope + ':' + lang} scope={scope} lang={lang} />
+type SearchProps = {scope:string;lang:Locale;group?:readonly PortalMenu[];inline?:boolean}
+export function SiteSearch(props:SearchProps) {
+  return <Search key={props.scope + ':' + props.lang} {...props} />
 }
 
-function Search({ scope, lang }: { scope: string; lang: Locale }) {
+function Search({ scope, lang, group, inline }:SearchProps) {
   const en = lang === 'en'
   const title = en ? 'Search this site' : '站内搜索'
   const id = useId()
@@ -49,21 +52,25 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
   const [composing, setComposing] = useState(false)
   const [query, setQuery] = useState('')
   const [type,setType] = useState<SearchFilter>('all')
+  const [dateOrder,setDateOrder] = useState(false)
+  const resume = useRef<Selection | undefined>(undefined)
   const [page,setPage] = useState(1)
   const [types,setTypes] = useState<SearchPage['types']>([])
   const [attempt, setAttempt] = useState(0)
   const [reply, setReply] = useState<ResponseState>()
   const term = query.trim()
   const params = searchInput(scope,lang,query)
-  const body = params && JSON.stringify({...params,type,page})
+  const body = params && JSON.stringify({...params,type,page,...(group && dateOrder && {order:'date'})})
 
   useEffect(() => {
     if (!dialog.current || typeof dialog.current.showModal !== 'function') return
     setReady(true)
-    if (returning && returning.scope === scope && returning.lang === lang) {
+    if (!inline && returning && returning.scope === scope && returning.lang === lang) {
       setQuery(returning.query)
       setType(returning.type)
       setPage(returning.page)
+      setDateOrder(!!returning.dateOrder)
+      resume.current = returning
       clearReturn?.()
       dialog.current.showModal()
       setOpen(true)
@@ -86,7 +93,7 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
       window.removeEventListener('pagehide',hide)
       window.removeEventListener('pageshow',restore)
     }
-  },[scope,lang])
+  },[scope,lang,inline])
   useEffect(() => {
     if (!body || !open || composing) return
     const controller = new AbortController()
@@ -132,6 +139,7 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
   }, [attempt,body,composing,lang,open,scope])
 
   function update(value: string) {
+    resume.current = undefined
     if (value.trim() !== term) {
       request.current?.abort()
       setPage(1)
@@ -157,6 +165,8 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
     setOpen(false)
     setQuery('')
     setType('all')
+    setDateOrder(false)
+    resume.current = undefined
     setPage(1)
     setTypes([])
     setReply(undefined)
@@ -171,6 +181,18 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
   }
   const current = composing || reply?.key !== body ? undefined : reply
   const data = current?.kind === 'ready' ? current.value : undefined
+  useEffect(() => {
+    const previous = resume.current
+    const panel = dialog.current
+    if (!data || !panel?.open || !previous?.target) return
+    resume.current = undefined
+    const hit = Array.from(panel.querySelectorAll<HTMLAnchorElement>('a[href]'))
+      .find(node => node.getAttribute('href') === previous.target)
+    if (hit) {
+      panel.scrollTop = previous.position ?? 0
+      hit.focus({preventScroll:true})
+    } else input.current?.focus()
+  },[data])
   const hits = data?.results ?? []
   const totalPages = Math.ceil((data?.total ?? 0)/searchPageSize)
   const labels = en ? {product:'Products and services',post:'News and notices',page:'Pages and sections'}
@@ -189,9 +211,9 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="10" cy="10" r="7.2" /><path d="M15.2 15.2L21.5 21.5" />
       </svg>
-      <span className="hyp-search-label">{title}</span>
+      <span className="hyp-search-label">{inline ? (en ? 'Search this site' : '搜索站内内容') : title}</span>
     </button>}
-    <dialog ref={dialog} id={id} className="hyp-search-dialog" aria-labelledby={id + '-title'}
+    <dialog ref={dialog} id={id} className={group ? 'gd-search-dialog' : 'hyp-search-dialog'} aria-labelledby={id + '-title'}
       onCancel={event => {
         event.preventDefault()
         if (!ime.current) dismiss()
@@ -201,7 +223,18 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
       onKeyDown={event => {
         if (event.key === 'Escape' && (ime.current || event.nativeEvent.isComposing)) event.preventDefault()
       }}>
-      <div>
+      {group ? <GroupSearch {...{lang,input,query,term,types,type,data,status,totalPages,dismiss,changePage}}
+        dateOrder={dateOrder} changeOrder={next => {request.current?.abort();setDateOrder(next);setPage(1)}}
+        titleId={id+'-title'} menu={group} submitEnabled={!!body && !composing}
+        submit={() => setAttempt(n => n+1)}
+        composition={active => {ime.current=active;if (active) request.current?.abort();setComposing(active)}}
+        update={value => {update(value);if (!value.trim()) setType('all')}}
+        filter={value => {if (type !== value || page !== 1) {request.current?.abort();setType(value);setPage(1)}}}
+        navigate={href => {
+          if (href !== window.location.pathname+window.location.search) remember({
+            scope,lang,query:term,type,page:data?.page ?? page,dateOrder,target:href,position:dialog.current?.scrollTop})
+          dismiss()
+        }}/> : <div>
         <header>
           <h2 id={id + '-title'}>{title}</h2>
           <button type="button" className="hyp-search-close" onClick={dismiss}>{en ? 'Close' : '关闭'}</button>
@@ -251,7 +284,7 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
             {en ? 'Next page' : '下一页'}
           </button>
         </nav>}
-      </div>
+      </div>}
     </dialog>
   </>
 }

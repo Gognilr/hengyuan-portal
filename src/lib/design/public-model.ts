@@ -118,6 +118,11 @@ export interface PortalSite extends DesignInput {
 }
 export interface PortalPageModel {
   title: string
+  group?: {
+    scene:string
+    preview:boolean
+    enterprise?:import('../builder/enterprise-public').PublicEnterprise
+  }
   /** Read-only, signed preview. Related items have labels but no live actions. */
   special?: {title:string;body:string;image?:ImageView;links:string[]}[]
   pageRole: PageRole

@@ -1,0 +1,145 @@
+import React, { useState } from 'react'
+import { groupTemplates } from '../../../lib/design/group-layout'
+import type { GroupSection, GroupTemplate } from '../../../lib/design/group-template'
+import type { EditableBlock, Locale, PageFields, PageSummary } from './contracts'
+import s from './studio.module.css'
+
+const homeLabels:Record<string,string> = {GD01:'完整首页',GD18:'实景 · 临邑产业园',
+  GD19:'实景 · 碳材料研发',GD20:'实景 · 海运现场',GD21:'英文首页'}
+
+type Options = {
+  fields:PageFields
+  page:PageSummary
+  pages:PageSummary[]
+  locale:Locale
+  news:boolean
+  disabled:boolean
+  apply:(fields:PageFields,key:string)=>boolean
+}
+
+// Resolve hints just once to readable records. After insertion the ordinary
+// inspector owns target IDs, locations and the language/device overrides.
+function draft(template:GroupTemplate,options:Options,targets:Map<string,number>) {
+  const {fields,locale,news} = options
+  const missing = new Set<string>()
+  const old = new Map(fields.layout.map(b => [b.blockKey,b]))
+  const lookup = (slug?:string) => {
+    if (!slug) return
+    const id = targets.get(slug)
+    if (!id) missing.add(slug)
+    return id
+  }
+  function block(section:GroupSection):EditableBlock[] {
+    const previous = old.get(section.key)
+    const common = {blockKey:section.key,version:1,hidden:false,title:section.title,...(previous?.id && {id:previous.id})}
+    if (section.news) return news ? [{...common,blockType:'contentList',source:'news',
+      variant:'gallery',limit:section.news}] : []
+    if (section.links) {
+      const items = section.links.flatMap(link => {
+        const pageId = lookup(link.to)
+        const prior = previous?.items?.find(item => item.pageId === pageId && item.label === link.title)
+        return pageId ? [{...prior,label:link.title,pageId}] : []
+      })
+      return items.length ? [{...common,blockType:'contentList',variant:'rows',
+        source:'manual',limit:12,items}] : []
+    }
+    const intro:EditableBlock = {...common,blockType:'intro',variant:section.locations ? 'locations' : 'split',
+      body:section.body ?? '',imageSlots:previous?.imageSlots ?? []}
+    if (section.locations) {
+      intro.locations = section.locations.map((city,i) => {
+        const key = i === 0 ? 'left' : 'right'
+        const targetPageId = previous?.locations?.find(row => row.key === key)?.targetPageId ?? lookup(city.to)
+        return {key,title:{[locale]:city.title},targetPageId}
+      })
+    } else intro.targetPageId = previous?.targetPageId ?? lookup(section.to)
+    return [intro]
+  }
+  function translate(row:EditableBlock):EditableBlock {
+    const section = template.sections.find(item => item.key === row.blockKey)
+    if (!section) return row
+    const next = {...row,title:section.title}
+    if (row.blockType === 'intro') next.body = section.body ?? ''
+    if (row.locations && section.locations) next.locations = row.locations.map((city,i) =>
+      ({...city,title:{[locale]:section.locations?.[i]?.title ?? city.title[locale]}}))
+    if (row.items && section.links) next.items = row.items.map(item => {
+      const link = section.links?.find(entry => targets.get(entry.to) === item.pageId)
+      return link ? {...item,label:link.title} : item
+    })
+    return next
+  }
+  // Language changes never recreate shared arrays or overwrite the other
+  // locale's placements, even when a translation has fewer sections.
+  const layout = locale === 'en' ? fields.layout.map(translate) : template.sections.flatMap(block)
+  const next:PageFields = {...fields,layout,title:template.title,leadMode:locale === 'en' ? fields.leadMode : 'auto',
+    ...(options.page.role !== 'home' && {pageHero:{eyebrow:template.eyebrow ?? '',summary:template.description ?? ''}})}
+  return {next,missing:[...missing]}
+}
+
+export function GroupLayoutPicker(options:Options) {
+  const {fields,locale,page,pages,disabled,apply} = options
+  const choices = groupTemplates.filter(item => item.lang === locale && (item.slug === 'home') === (page.role === 'home') &&
+    (locale === 'zh' || item.sections[0]?.key === fields.layout[0]?.blockKey))
+  const [selected,select] = useState('')
+  const [confirmed,confirm] = useState(false)
+  const [overrides,assign] = useState<Record<string,string>>({})
+  const choice = choices.find(t => t.scene === selected)
+  if (!choices.length) return null
+  const available = pages.filter(p => p.siteId === page.siteId && p.id !== page.id && p.permissions?.readable &&
+    p.permissions.readLocales.includes(locale) && !p.withdrawn)
+  const targets = new Map(available.map(p => [p.slug,Number(p.id)]))
+  for (const [slug,id] of Object.entries(overrides)) {
+    if (available.some(p => p.id === id)) targets.set(slug,Number(id))
+    else targets.delete(slug)
+  }
+  const result = choice && draft(choice,options,targets)
+  const unmatched = new Set([...(result?.missing ?? []),...Object.keys(overrides)])
+  const otherTargets = [...unmatched].filter(slug => !choice?.sections[0]?.locations?.some(city => city.to === slug))
+  const cities = result?.next.layout[0]?.locations
+  const needsCity = cities && (!cities[0]?.targetPageId || !cities[1]?.targetPageId ||
+    cities[0].targetPageId === cities[1].targetPageId)
+  return <details className={s.group}>
+    <summary>股份 D · 选用定稿版式</summary>
+    <label>页面样稿
+      <select value={selected} disabled={disabled} onChange={event => {
+        select(event.target.value);confirm(false);assign({})
+      }}>
+        <option value="">选择当前语言的样稿</option>
+        {choices.map(item => <option key={item.scene} value={item.scene}>{item.scene} · {homeLabels[item.scene] ?? item.title}</option>)}
+      </select>
+    </label>
+    {choice && result && <>
+      <small>R14 · {result.next.layout.length} 个区段。保留当前页面地址。素材可在对应区段的图片位置替换。</small>
+      {locale === 'zh' && choice.sections[0].locations?.map((city,index) => {
+        const existing = fields.layout.find(b => b.blockKey === choice.sections[0].key)?.locations
+          ?.find(row => row.key === (index === 0 ? 'left' : 'right'))?.targetPageId
+        return <label key={city.to}>{index === 0 ? '临邑' : '波德申'} · {city.title}
+          <select disabled={disabled || !!existing} value={existing ?? targets.get(city.to) ?? ''}
+            onChange={event => {assign({...overrides,[city.to]:event.target.value});confirm(false)}}>
+            <option value="">选择站内目标</option>
+            {available.map(p => <option key={p.id} value={p.id}>{p.title} /{p.slug}</option>)}
+          </select>
+        </label>
+      })}
+      {needsCity && <small>请先配置两个不同的产业页面。已有入口请在双城区段单独修改。</small>}
+      {!!otherTargets.length && <details>
+        <summary>为未匹配的入口选择本站页面</summary>
+        <small>未选择的页面不生成链接。新闻、招聘等专用入口沿用本站已公开的导航。</small>
+        {otherTargets.map(slug => <label key={slug}>/{slug}
+          <select disabled={disabled} value={overrides[slug] ?? ''}
+            onChange={event => {assign({...overrides,[slug]:event.target.value});confirm(false)}}>
+            <option value="">暂不绑定页面</option>
+            {available.map(p => <option key={p.id} value={p.id}>{p.title} /{p.slug}</option>)}
+          </select>
+        </label>)}
+      </details>}
+      <label><input type="checkbox" checked={confirmed} disabled={disabled}
+        onChange={event => confirm(event.target.checked)} />
+        {locale === 'zh' ? '用定稿替换本页草稿标题、摘要与区段，其他语言共用区段结构。' :
+          '填写当前版式的英文标题和正文，保留共享结构、图片与去向。'}</label>
+      <button type="button" disabled={disabled || !confirmed || !!needsCity}
+        onClick={() => {
+          if (apply(result.next,choice.sections[0].key)) {select('');confirm(false);assign({})}
+        }}>应用到草稿</button>
+    </>}
+  </details>
+}

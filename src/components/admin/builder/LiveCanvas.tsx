@@ -7,6 +7,8 @@ import { resolveDesign } from '../../../lib/design/resolve'
 import type { BlockBinding, PlacedImage } from '../../../lib/design/public-model'
 import { imageSources, resolveImage, type ImageSlot } from '../../../lib/builder/image-slots'
 import { PortalBlock } from '../../blocks/PortalBlocks'
+import { groupBinding, groupLayout } from '../../../lib/design/group-layout'
+import { groupContent } from '../../site/group-d/GroupContent'
 import { SiteFrame } from '../../site/builder-primitives'
 import { isImagePath } from '../../site/links'
 import { palette } from '../../site/surface'
@@ -19,6 +21,7 @@ import { Viewport } from './ui'
 import s from './studio.module.css'
 
 export type CanvasData = {
+  groupDesign?:boolean
   site: SiteContext
   appearance?: Appearance
   fields: PageFields
@@ -40,7 +43,7 @@ function siteStyles() {
     for (const rule of Array.from(source.cssRules)) {
       if (rule instanceof CSSImportRule) {
         if (rule.styleSheet) collect(rule.styleSheet)
-      } else if (/\.hy[bpn]-|--hy-/.test(rule.cssText)) rules.push(rule.cssText)
+      } else if (/\.hy[bpn]-|--hy-|\.gd-/.test(rule.cssText)) rules.push(rule.cssText)
     }
   }
   for (const source of Array.from(document.styleSheets)) {
@@ -157,6 +160,15 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
   if (design.kind !== 'v1') return <p>当前主题版本无法在画布编辑。</p>
   const { blocks, leadKey } = plan(data,layout)
   const mode = fields.leadMode
+  const template = data.groupDesign && leadKey && mode !== 'finder'
+    ? groupLayout(blocks,data.role === 'home',locale) : undefined
+  const group = template && groupContent({
+    lang:locale,
+    site:{theme:site.theme,designVersion:'v1',themeVersion:1,identity:{key:'group'},name:site.name,home:''},
+    page:{...fields,pageRole:data.role,eyebrow:fields.pageHero?.eyebrow,description:fields.pageHero?.summary,
+      group:{scene:template.scene,preview:true}},
+    bindings:Object.fromEntries(blocks.map(b => [b.key,groupBinding(template,b,bind(data,layout[b.index],width),width)])),
+  },blocks)
   return <Viewport width={width} actual={actual} label="区块编辑画布" height={height}>
     <Surface width={width} height={height}>{doc => <>
       {createPortal(<div inert>
@@ -166,7 +178,8 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
             <h1 data-page-field="title">{fields.title || '填写页面标题'}</h1>
             {fields.pageHero?.summary && <p data-page-field="pageHero.summary">{fields.pageHero.summary}</p>}
           </header>}
-          {blocks.map(view => {
+          {group?.content}
+          {(group?.remaining ?? blocks).map(view => {
             const block = layout[view.index]
             const binding = bind(data, block, width)
             const lead = view.key === leadKey

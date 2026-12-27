@@ -182,6 +182,7 @@ export type PageFields = {
   layout: EditableBlock[]
 }
 export type PageSnapshot = {
+  groupDesign?:boolean
   positionVersion?: number
   embeddedIntake?: boolean
   id: string

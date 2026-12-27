@@ -1,4 +1,4 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { positiveId } from '../../access/policy'
 import type { ChannelDB, ChannelOwner } from './channel-access'
@@ -31,11 +31,12 @@ export async function publicClip(payload:Payload,site:number,locale:Language,pag
   return releasedClip(db,owner,locale,live,kind)
 }
 
-export async function publicImages(payload:Payload,site:number,locale:Language,ids:number[]) {
+export async function publicImages(payload:Payload,site:number,locale:Language,ids:number[],req?:PayloadRequest) {
   const images = new Map<number,SiteImageChoice>()
   for (let i=0; i<ids.length; i+=50) {
     const batch = ids.slice(i,i+50)
     const result = await payload.find({collection:'media',locale,fallbackLocale:false,depth:0,
+      ...(req?.transactionID && {req:{transactionID:req.transactionID}}),
       overrideAccess:false,select:siteImageSelect,limit:batch.length,
       context:{...photoProjection,publicSiteScope:site},
       where:{and:[{id:{in:batch}},{site:{equals:site}},permittedPhotos()]}}).catch(() => undefined)

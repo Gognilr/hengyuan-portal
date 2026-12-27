@@ -9,6 +9,8 @@ import { publicNewsRules } from '../builder/news-display-store'
 import config from '@payload-config'
 import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PortalSearch, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
 import { planLayout } from '../design/registry'
+import { groupBinding, groupLayout } from '../design/group-layout'
+import { enterprisePreview, publishedEnterprise } from '../builder/enterprise-public'
 import { resolveDesign } from '../design/resolve'
 import { record, records, words } from '../design/text'
 import { getSiteBySlug, getSitePage } from '../portal-data'
@@ -233,6 +235,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const permitted: Where = { and: [{site:{equals:site.id}},{_status:{equals:'published'}}] }
   const plan = planLayout({ layout: missing ? [] : page.layout ?? [], pageRole:page.pageRole, locale:lang,
     leadMode:page.leadMode ?? 'auto', enabledModules })
+  const template = site.identity?.key === 'group' && plan.leadKey && !plan.finder
+    ? groupLayout(plan.blocks,!!page.isHome,lang) : undefined
   // Check the original rows once. The visitor DTO intentionally omits IDs,
   // manual targets and media placement records needed for this preflight.
   const result = (props:PortalPageProps) => ({ props,pageId:page.id,publicVersion,media,pageRevisions,dependencies,imageLanguageIssues,
@@ -449,8 +453,10 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     }
   }
   let newsRules:NewsRules|undefined
+  const publicNotices:PortalItem[] = []
   for (const topic of ['news','procurement'] as const) {
-    if (!enabledModules[topic] || !listLimits[topic]) continue
+    const disclosures = template?.scene === 'GD47' && topic === 'procurement'
+    if (!enabledModules[topic] || (!listLimits[topic] && !disclosures)) continue
     const posts = listScope('posts')
     if (!posts) continue
     const categories = topic === 'news' ? ['company_news','industry_news'] : ['procurement','disclosure']
@@ -461,6 +467,16 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     const candidates = !visitor && topic === 'procurement' ? eligibleBulletins(docs,site.id,lang) : docs
     const rows = candidates.filter(post => visiblePost(post,site.id,lang) && categories.includes(post.category) &&
       (visitor || req && can(req.user,'read',site.id,'posts',post.id,lang)))
+    if (disclosures) {
+      for (const row of rows) {
+        if (row.category !== 'disclosure') continue
+        if (req) referencesUsed.push(['disclosure',row.id,row.updatedAt])
+        publicNotices.push({title:row.title,date:newsDate(row.publishedAt),
+          summary:bulletinWindow(row,lang)?.archived ? undefined : words(row.summary),
+          ...(!req && !overlay && visitor ? {href:href('/news/'+encodeURIComponent(row.slug))} : {disabledReason})})
+      }
+      if (!listLimits[topic]) continue
+    }
     if (topic === 'news') {
       newsRules = await publicNewsRules(payload,site.id,req)
       if (req) referencesUsed.push(['news-rules',newsRules ?? null])
@@ -490,6 +506,12 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   }
   const menu = await visitorMenu({payload,site:{...site},slug,lang,path,pageId:page.id,req,
     visitor:visitor ? {...visitor} : null,navigation,contacts:contactPages,disabledReason,action,preview:!!overlay})
+  const groupMenu = template ? menu.flatMap(row => [row,...row.children]) : []
+  function menuTarget(target:string) {
+    const item = groupMenu.find(row => !row.disabledReason && !row.approvedExternal &&
+      row.href === href('/'+encodeRouteSlug(target)))
+    if (item) return req || overlay ? {label:item.label,href:'',disabledReason} : {label:item.label,href:item.href}
+  }
   const parent = page.isHome ? undefined : menu.find(item => !item.current && !item.disabledReason &&
     !item.approvedExternal && item.href !== href('') && item.children.some(child => child.current))
   const breadcrumbs = parent ? [{label:lang === 'en' ? 'Home' : '首页',href:href('')},
@@ -532,7 +554,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         message:lang === 'en' ? 'No public items are available yet.' : '当前列表尚无可公开访问的内容。',
       }
     }
-    bindings[b.key] = out
+    if (template?.scene === 'GD47' && b.key === 'gd47-lead') out.items = publicNotices
+    bindings[b.key] = template ? groupBinding(template,b,out,undefined,menuTarget) : out
     if (b.type === 'featuredProducts') {
       out.items = productLists.get(b.key) ?? []
       return {...fields(f),blockKey:b.key,heading:words(f.heading),eyebrow:words(f.eyebrow),
@@ -585,7 +608,11 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     ...((req || overlay) && {disabledReason:!visitor?.enabledModules?.products ? disabledReason :
       lang === 'en' ? 'Search is unavailable in read-only preview.' : '只读预览不可提交查询。'}),
   } : undefined
+  const enterprise = template && page.id ? await publishedEnterprise(payload,site.id,page.id,lang,req) : undefined
+  const group = template && {scene:template.scene,preview:!!(preview || overlay),
+    enterprise:overlay && enterprise ? enterprisePreview(enterprise) : enterprise}
   return result({lang,site:{...chrome,alternate},
     page:{title:words(page.title),breadcrumbs,pageRole:page.pageRole,leadMode:page.leadMode??'auto',layout,
+      ...(group && {group}),
       ...(finder && {finder}),description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings})
 }

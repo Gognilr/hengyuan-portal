@@ -8,6 +8,7 @@ import { OfficialAccounts, PartnerLinks } from '../FooterChannels'
 import { Disclosure, Logo, PlacedStill, Still } from './enhancements'
 import { isImagePath, isPublicPath, linkAttributes, visibleLink as usable } from '../links'
 import { palette as colors } from '../surface'
+import { GroupDirectory, IndustryMenu, pathOf } from '../group-d/Navigation'
 
 export type PublicLink = PortalLink
 export type MenuItem = PortalMenu
@@ -40,7 +41,7 @@ function LinkText({ item, action }: { item: MenuItem; action?: boolean }) {
   )
 }
 
-function Menu({ items, top = false }: { items: readonly MenuItem[]; top?: boolean }) {
+function Menu({ items, top = false, groupLang }: { items: readonly MenuItem[]; top?: boolean; groupLang?:'zh'|'en' }) {
   return (
     <ul className="hyb-menu">
       {items.map((item, index) => {
@@ -52,7 +53,9 @@ function Menu({ items, top = false }: { items: readonly MenuItem[]; top?: boolea
           <li key={index} data-contact={item.contact || undefined}>
             {list && top ?
               <Disclosure label={item.label} group="hyb-primary-menu">
-                <div><LinkText item={item} />{list}</div>
+                {groupLang && children?.length && !item.approvedExternal && pathOf(item).endsWith('/industries')
+                  ? <IndustryMenu parent={item} lang={groupLang} items={children} render={link => <LinkText item={link}/>}/>
+                  : <div><LinkText item={item} />{list}</div>}
               </Disclosure> :
               <><LinkText item={item} />{list}</>}
           </li>
@@ -126,10 +129,14 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
         {lockup(identity?.header)}
         {links.length > 0 && (
           <nav aria-label={menuLabel}>
-            <Menu items={links} top={portal} />
-            <Disclosure label={menuLabel} drawer>
-              <Menu items={links} />
-              {pack && utilities.length > 0 && <div className="hyb-drawer-tools">{languageLinks}</div>}
+            <Menu items={links} top={portal} groupLang={identity?.key === 'group' ? lang : undefined} />
+            <Disclosure label={menuLabel} drawer group={identity?.key === 'group' ? 'hyb-primary-menu' : undefined}>
+              {identity?.key === 'group' ?
+                <GroupDirectory items={links} lang={lang} render={item => <LinkText item={item}/>}
+                  name={name} language={languageLinks}/> : <>
+                <Menu items={links} />
+                {pack && utilities.length > 0 && <div className="hyb-drawer-tools">{languageLinks}</div>}
+              </>}
             </Disclosure>
           </nav>
         )}

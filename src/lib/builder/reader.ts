@@ -27,7 +27,7 @@ import { readPreferences } from './site-preferences'
 import { platformSites } from './site-lifecycle'
 import { canCopyStructure, readStructure, structureSources } from './site-structure'
 import { positionVersion } from './workbench-marks'
-import { brandEditor } from './brand-identity'
+import { assignedDesignPack, brandEditor } from './brand-identity'
 import { channelFlags, type ChannelFlags } from './channel-access'
 import { newsSummary } from './news-reader'
 import { marketFlags } from './market-records'
@@ -209,6 +209,7 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
       ...(page.pageRole === 'contact' && Array.isArray(page.layout) &&
         page.layout.some(block => block?.blockType === 'embeddedForm' && block.hidden !== true) && { embeddedIntake: true }),
       canArrange: arrange, featureChoices: feature.featureChoices,
+      ...(layout && await assignedDesignPack(req,site) === 'group' && {groupDesign:true}),
       ...(catalogueAccess && {canReadCatalogue:true}),
       ...(!layout && Array.isArray(page.layout) && { lockedBlocks: page.layout.slice(0,24).map(row => ({
         type: registeredType(row?.blockType) ? row.blockType : null,

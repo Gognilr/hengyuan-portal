@@ -80,11 +80,12 @@ export default async function SiteHomePage({
     if (preview) notFound()
     const props = await getPublicSitePage(slug, 'home', lang)
     if (!props) notFound()
-    const enterprise = await enterpriseContent({siteId:site.id,pageId:props.publicPageId,locale:lang})
+    const enterprise = props.page.group ? undefined :
+      await enterpriseContent({siteId:site.id,pageId:props.publicPageId,locale:lang})
     return <div data-public-page={props.publicPageId} data-public-language={lang}
       data-public-version={props.publicVersion} style={{display:'contents'}}>
-      <PortalPage {...props} policy={enterprise.policy}>
-        {enterprise.content}
+      <PortalPage {...props} policy={enterprise?.policy}>
+        {enterprise?.content}
         <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />
       </PortalPage>
     </div>

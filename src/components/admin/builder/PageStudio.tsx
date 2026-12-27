@@ -8,6 +8,7 @@ import { canCheckRelease, language, type BuilderAccess, type EditableBlock, type
 import { BlockInspector, blockName, blockTitle, cloneBlock, supported } from './BlockInspector'
 import { BlockPicker, place, type Position } from './BlockPicker'
 import { LiveCanvas, type CanvasData } from './LiveCanvas'
+import { GroupLayoutPicker } from './GroupLayoutPicker'
 import { useCatalogueSource } from './catalogue-source'
 import { MotionTrial } from './MotionTrial'
 import { availableEffects, resolveBlockMotion } from '../../../lib/motion/options'
@@ -159,7 +160,7 @@ function Editor(props: StudioProps) {
     slug: fields.slug, revision: base.revision, draft: details.draft || base.revision > details.revision,
     untranslated: !fields.title.trim() })
   const live = visible.get(page.id)!
-  const canvasData: CanvasData = { site, fields, pages:[...visible.values()], role:live.role,
+  const canvasData: CanvasData = { site, fields, pages:[...visible.values()], role:live.role,groupDesign:base.groupDesign,
     appearance:props.appearance, images, locale:page.locale, catalogue:catalogue?.data ?? undefined }
   const canPreview = site.permissions.preview && details.permissions?.previewLocales.includes(page.locale) === true
   const showSaved = canPreview && phase === 'clean' && !preview
@@ -515,6 +516,9 @@ function Editor(props: StudioProps) {
     </ul>
     <small>移出导航只移除菜单入口，不等于下架页面。</small>
     </details>
+    {canArrange && base.groupDesign && (live.role === 'home' || live.role === 'standard') &&
+      <GroupLayoutPicker fields={fields} page={live} pages={canvasData.pages} locale={page.locale}
+        news={site.modules.includes('news')} disabled={locked} apply={edit} />}
     <div className={s.split}><h2>{live.role === 'home' ? '首页楼层' : '页面章节'}</h2>
       {canArrange && <button type="button" aria-label="添加区块" className={s.icon} disabled={locked || fields.layout.length >= 24}
         onClick={() => setPicker('after')}><Plus size={18} /></button>}</div>
@@ -568,6 +572,7 @@ function Editor(props: StudioProps) {
     <fieldset disabled={locked} className={s.stack}>
       {selected && allowLayout ? <BlockInspector key={selected.blockKey} block={selected} canArrange={canArrange} page={live} pages={[...visible.values()]}
         {...{basis,images,imageFocus,replaceImages}} layout={fields.layout} canEditShared={base.canEditShared === true}
+        groupDesign={base.groupDesign}
         catalogue={catalogue} leadGallery={fields.leadMode === 'gallery' && fields.layout.find(row => !row.hidden) === selected}
         site={site} session={session} index={current} count={fields.layout.length}
         request={request} locale={page.locale} imagePickerEnabled={props.imagePickerEnabled && !locked}

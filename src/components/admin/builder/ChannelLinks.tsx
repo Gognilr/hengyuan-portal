@@ -47,23 +47,25 @@ function Order({ name, index, total, shift }: {
   </div>
 }
 
-export function ChannelLinks({ view, locked, onChange }: ChannelEditorProps) {
+export function ChannelLinks({ view, locked, onChange, focusId }: ChannelEditorProps) {
   const [groups,setGroups] = useState(view.draft.groups)
-  const [groupId,chooseGroup] = useState(groups[0]?.id)
-  const [entryId,chooseEntry] = useState(groups[0]?.links[0]?.id)
+  const focused = focusId && view.draft.groups.find(row => row.links.some(link => link.id === focusId))
+  const [groupId,chooseGroup] = useState(focused ? focused.id : groups[0]?.id)
+  const [entryId,chooseEntry] = useState(focusId ?? groups[0]?.links[0]?.id)
   const [confirm,setConfirm] = useState<'link'|'group'|'pause'>()
   const heading = useRef<HTMLHeadingElement>(null)
   const groupIndex = Math.max(0,groups.findIndex(group => group.id === groupId))
   const group = groups[groupIndex]
   const links = group?.links ?? []
   const index = Math.max(0,links.findIndex(link => link.id === entryId))
-  const item = links[index]
+  const missing = !!focusId && entryId === focusId && !focused
+  const item = missing ? undefined : links[index]
   const total = groups.reduce((n,row) => n + row.links.length,0)
   const href = item && target(item.href)
   const observed = item && target(item.observed)
   const redirected = href && observed && (href.hostname !== observed.hostname ||
     href.protocol === 'https:' && observed.protocol !== 'https:')
-  const duplicate = href && groups.find(row => row.links.some(other =>
+  const duplicate = item && href && groups.find(row => row.links.some(other =>
     other.id !== item.id && item.locale === other.locale && target(other.href)?.href === href.href))
   const dirty = groups !== view.draft.groups
 
@@ -77,6 +79,7 @@ export function ChannelLinks({ view, locked, onChange }: ChannelEditorProps) {
     change(groups.map(row => row === group ? { ...row,...patch } : row))
   }
   function edit(patch: Partial<LinkEntry>) {
+    if (!item) return
     editGroup({ links:links.map(row => row === item ? { ...row,...patch } : row) })
   }
   function select(id: string) {
@@ -90,7 +93,7 @@ export function ChannelLinks({ view, locked, onChange }: ChannelEditorProps) {
     select(id)
   }
   function relocate(to: string) {
-    if (!groups.some(row => row.id === to) || group.id === to) return
+    if (!item || !groups.some(row => row.id === to) || group.id === to) return
     change(groups.map(row => row === group ? { ...row,links:links.filter(link => link !== item) } :
       row.id === to ? { ...row,links:[...row.links,item] } : row))
     chooseGroup(to)
@@ -144,7 +147,7 @@ export function ChannelLinks({ view, locked, onChange }: ChannelEditorProps) {
         <h2 tabIndex={-1} ref={heading}>{item ? item.label || '新链接' : '链接详情'}</h2>
         {item && <span className={s.status} data-state={state(item) === statuses.verified ? 'active' : 'paused'}>{state(item)}</span>}
       </header>
-      {!item ? <div className={a.body}><small>选择组内链接，核对站名、去向和复查记录。</small></div> :
+      {!item ? <div className={a.body}><small>{missing ? '原链接已变更，请返回重新检查。' : '选择组内链接，核对站名、去向和复查记录。'}</small></div> :
         <fieldset disabled={locked}>
           <div className={a.fields}>
             <label className={a.full}>从已核站点选择
@@ -160,7 +163,7 @@ export function ChannelLinks({ view, locked, onChange }: ChannelEditorProps) {
             <label>站名<input value={item.label} maxLength={120} onChange={e => edit({ label:e.target.value })} /></label>
             <ChannelLocale value={item.locale} bilingual={view.bilingual} change={locale => edit({ locale })} />
             <label className={a.full}>目标地址
-              <input type="url" maxLength={2048} value={item.href} aria-invalid={!!item.href && (!href || !!duplicate)}
+              <input type="url" maxLength={2048} value={item.href} autoFocus={item.id === focusId} aria-invalid={!!item.href && (!href || !!duplicate)}
                 onChange={e => edit({ href:e.target.value,status:'pending',observed:'' })} />
               <small>{view.permissions.edit ? '填写使用 HTTP 或 HTTPS 的公开网页地址，不含登录信息和自定义端口。' : item.href}</small>
             </label>
@@ -210,7 +213,7 @@ export function ChannelLinks({ view, locked, onChange }: ChannelEditorProps) {
     {confirm && <Dialog close={() => setConfirm(undefined)} title={confirm === 'group' ? '删除分组' :
       confirm === 'pause' ? '确认停用链接' : '删除链接'}>
       <p>{confirm === 'group' ? '将删除「' + (group.name || '未命名分组') + '」及组内 ' + links.length + ' 条链接。' :
-        (confirm === 'pause' ? '已核实访问风险，停用' : '删除') + '「' + (item.label || item.href || '未命名链接') + '」。'}</p>
+          (confirm === 'pause' ? '已核实访问风险，停用' : '删除') + '「' + (item?.label || item?.href || '未命名链接') + '」。'}</p>
       <small>本次只改编辑稿。发布后，所有使用该页脚的位置一并更新。</small>
       <div className={s.row}>
         <button type="button" onClick={() => setConfirm(undefined)}>取消</button>

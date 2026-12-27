@@ -54,14 +54,15 @@ function contactRows(settings: IntakeSettings, locale: Locale): Row[] {
 
 type Props = {
   settings: IntakeSettings; view: 'contacts' | 'routes'; locked: boolean
+  focus?: { placement:string; locale:Locale }
   change: (value: IntakeSettings) => void
 }
 
-export function IntakeTable({ settings, view, locked, change }: Props) {
-  const [locale, setLocale] = useState<Locale>('zh')
+export function IntakeTable({ settings, view, locked, change, focus }: Props) {
+  const [locale, setLocale] = useState<Locale>(focus?.locale ?? 'zh')
   const [keyword, search] = useState('')
   const [service, setService] = useState('')
-  const [selected, select] = useState<string>()
+  const [selected, select] = useState<string | undefined>(focus?.placement)
   const detail = useRef<HTMLHeadingElement>(null)
   const contacts = view === 'contacts'
   const available = serviceKeys.filter(key => !protectedContact(key) && !settings.contacts.some(c => c.key === key))
@@ -71,7 +72,9 @@ export function IntakeTable({ settings, view, locked, change }: Props) {
   const all = contacts ? contactRows(settings, locale) : channelRows(settings, locale)
   const rows = all.filter(row => [row.title, row.direction, row.detail, row.state].join(' ')
     .toLowerCase().includes(keyword.trim().toLowerCase()))
-  const current = all.find(row => row.key === selected) ?? rows[0]
+  const located = all.find(row => row.key === selected)
+  const missing = focus && selected === focus.placement && locale === focus.locale && !located
+  const current = missing ? undefined : located ?? rows[0]
   const full = settings[view].length >= 100
   const stored = current?.contact || current?.route
   const columns = contacts ? ['部门', '服务时间', '业务分工', '状态'] : ['受理位置', '用途', '收件人或说明', '状态']
@@ -164,7 +167,8 @@ export function IntakeTable({ settings, view, locked, change }: Props) {
             {stored && <button className={s.danger} type="button" onClick={remove}>
               <Trash2 size={16} />移除本条{language(locale)}设置</button>}
           </div>
-        </fieldset> : <p className={a.body}>请先选择{contacts ? '部门' : '受理位置'}。</p>}
+        </fieldset> : <p className={a.body}>{missing ? '原受理位置已变化，请返回重新检查。' :
+          '请先选择' + (contacts ? '部门' : '受理位置') + '。'}</p>}
       </aside>
     </div>
   </>

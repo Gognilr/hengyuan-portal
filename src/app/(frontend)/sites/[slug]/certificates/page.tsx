@@ -1,6 +1,7 @@
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import {
   getSiteBySlug,
   getSiteCertificates,
@@ -25,13 +26,13 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site || !moduleEnabled(site,'certificates') || (lang === 'en' && !moduleEnabled(site,'bilingual'))) return { title: '页面未找到' }
-  return {
+  if (!site || !moduleEnabled(site,'certificates') || (lang === 'en' && !moduleEnabled(site,'bilingual'))) return hiddenMetadata(lang)
+  return siteMetadata(site,sp,'/certificates',{
     title:
       lang === 'en'
         ? `Certificates & Patents | ${site.shortName}`
         : `数字化资质证书与专利库 | ${site.shortName}`,
-  }
+  })
 }
 
 export default async function SiteCertificatesPage({

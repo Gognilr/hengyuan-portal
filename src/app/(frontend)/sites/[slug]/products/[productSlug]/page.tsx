@@ -10,6 +10,7 @@ import { catalogueTerms } from '@/lib/site/catalogue-contract'
 import { PublicFigure } from '@/components/site/builder-primitives'
 import { Relations } from '@/components/site/roles/IndustryPage'
 import { publicFormNames } from '@/lib/site/applications'
+import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { listHref } from '@/lib/site/routes'
 import { productPageParam, productPath } from '@/lib/site/product-routes'
 import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
@@ -58,18 +59,20 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site || !site.enabledModules.products) return { title: '产品详情' }
+  if (!site || !site.enabledModules.products) return hiddenMetadata(lang)
   const key = productPageParam(productSlug)
-  const product = key && await getProductBySlug(site.id, key, lang,sp.form !== undefined)
-  if (!product) return { title: site.shortName }
+  const path = productPath(key)
+  if (!path || !key) return hiddenMetadata(lang)
+  const product = await getProductBySlug(site.id,key,lang,true)
+  if (!product) return hiddenMetadata(lang)
+  const source = {id:product.id,updatedAt:product.updatedAt}
   if (sp.form !== undefined) {
-    const name = product.entryKind !== 'service' && typeof sp.form === 'string' && publicFormNames(product.forms).get(sp.form)
-    return {title:name ? [name,site.shortName].filter(Boolean).join(' | ') : site.shortName,description:null}
+    if (product.entryKind === 'service' || typeof sp.form !== 'string' || !publicFormNames(product.forms).has(sp.form)) {
+      return hiddenMetadata(lang)
+    }
+    return siteMetadata(site,sp,path,{...source,form:sp.form})
   }
-  return {
-    title: product.seo?.metaTitle || `${product.name} | ${site.shortName}`,
-    description: product.seo?.metaDescription || product.summary || '',
-  }
+  return siteMetadata(site,sp,path,{...source,seo:product.seo,description:product.summary})
 }
 
 export default async function ProductDetailPage({

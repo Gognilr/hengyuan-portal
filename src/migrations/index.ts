@@ -25,6 +25,7 @@ import * as catalog from './20261227_003200_qy32_catalog';
 import * as technical from './20261227_003300_qy33_technical';
 import * as market from './20261227_003400_qy34_market';
 import * as protectedIntake from './20261227_003500_qy35_protected_intake';
+import * as discovery from './20261227_003600_qy36_discovery';
 
 export const migrations = [
   {
@@ -72,4 +73,5 @@ export const migrations = [
   { up: technical.up, down: technical.down, name: '20261227_003300_qy33_technical' },
   { up: market.up, down: market.down, name: '20261227_003400_qy34_market' },
   { up: protectedIntake.up, down: protectedIntake.down, name: '20261227_003500_qy35_protected_intake' },
+  { up: discovery.up, down: discovery.down, name: '20261227_003600_qy36_discovery' },
 ];

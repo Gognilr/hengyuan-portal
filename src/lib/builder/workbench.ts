@@ -18,6 +18,7 @@ import { themeLabel, type IntakeAccess, type WorkbenchPage, type WorkbenchQuery,
 import { publicDestinations, workbenchCovers, workbenchThumbnail } from './workbench-cover'
 import { readMarks } from './workbench-marks'
 import { channelFlags } from './channel-access'
+import { discoveryVisible } from '../discovery/access'
 
 const siteFields = {
   name: true, shortName: true, slug: true, domain: true, designVersion: true, theme: true,
@@ -279,6 +280,12 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
       moduleEnabled(site,'investorRelations') && can(req.user,'read',id,'ir-reports') ? '公示与披露 投资者报告' : '',
       libraries && libraries.application ? '应用与选型指南 应用专题' : '',
       libraries && libraries.supply ? '生产与供应状态 生产记录 供应核实 可供 供货' : '',
+      discoveryVisible(req.user,live) ? '问题与修复 运营分析 内容健康与搜索收录' : '',
+      can(req.user,'statistics',id,'traffic') ? '内容与访问表现' : '',
+      can(req.user,'statistics',id,'searchGaps') && moduleEnabled(live,'search') ? '搜索与需求 零结果' : '',
+      hasAction(req.user,'statistics',id,'inquiry') || hasAction(req.user,'statistics',id,'career') ||
+        hasAction(req.user,'statistics',id,'supplier') || hasAction(req.user,'statistics',id,'form') ? '受理与时效' : '',
+      can(req.user,'configure',id,'redirects') ? '搜索与收录 旧链接 站点地图' : '',
       intake.routes ? '渠道、表单与隐私 收件去向 停收 保留规则 到期清理' : '',
       intake.contacts ? '联系与常见问题 联系方式 部门 电话 工作时间' : '',
       intake.faqs ? '常见问题 答复 问答 FAQ' : '',
@@ -377,6 +384,7 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
         upload: false, copy: false,
       },
       intake: entry.intake,
+      discovery: discoveryVisible(req.user,live),
       native: nativeActions(req, entry, pageCount !== undefined, productCount !== undefined, posts,
         await procurementAccess(req,id,procurement)),
     })

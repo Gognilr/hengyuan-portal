@@ -7,6 +7,8 @@ import {
   tenantScopedWrite,
 } from '../access/tenantAccess'
 
+const readRedirects = tenantScopedRead({ collection:'redirects', publicFilter:{active:{equals:true}} })
+
 export const Redirects: CollectionConfig = {
   slug: 'redirects',
   labels: {
@@ -20,7 +22,9 @@ export const Redirects: CollectionConfig = {
     description: '保障旧版官网迁移与 SEO 权重无损继承：将旧路径自动 301/302 跳转至新版页面。',
   },
   access: {
-    read: tenantScopedRead({ collection:'redirects', publicFilter:{active:{equals:true}} }),
+    read: args => args.req.user || (args.req.payloadAPI === 'local' &&
+      args.req.context.discoveryRedirect === true && args.req.context.publicSiteScope != null)
+      ? readRedirects(args) : false,
     create: tenantScopedCreate('redirects'),
     update: tenantScopedWrite('redirects'),
     delete: tenantScopedWrite('redirects', true),

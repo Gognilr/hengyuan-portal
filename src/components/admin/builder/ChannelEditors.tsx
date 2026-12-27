@@ -9,6 +9,7 @@ import { ChannelAccounts } from './ChannelAccounts'
 
 export type ChannelEditorProps = BuilderAccess & {
   site: SiteContext
+  focusId?: string
   view: ChannelReview
   locked: boolean
   onChange: (change: ChannelChange | null) => void

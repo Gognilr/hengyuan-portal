@@ -211,7 +211,7 @@ function Workspace(props: IntakeProps) {
             {attempt && <button type="button" disabled={waiting} onClick={() => void commit(attempt.action)}>原编号重试</button>}
             {(stale || attempt) && <button type="button" disabled={waiting} onClick={() => setConfirm('reload')}>重新读取</button>}
           </div>}
-          <IntakeTable settings={draft} view={view} locked={locked} change={next => {
+          <IntakeTable settings={draft} view={view} locked={locked} focus={props.focus} change={next => {
             if (locked) return
             setDraft(next); setReceipt(''); setMessage(''); setIssues([])
           }} />

@@ -2,6 +2,7 @@ import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { moduleEnabled } from '@/access/publicSite'
+import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { Directory } from '@/components/site/Directory'
 import { NewsCentre } from '@/components/site/NewsCentre'
 import { PortalFrame } from '@/components/site/PortalPage'
@@ -27,11 +28,12 @@ function heading(site: unknown, en: boolean) {
 }
 
 export async function generateMetadata({ params, searchParams }: SiteRequest): Promise<Metadata> {
-  const lang = parseLocale((await searchParams).lang)
+  const sp = await searchParams
+  const lang = parseLocale(sp.lang)
   const site = await operationSite((await params).slug, lang, '/news')
-  if (!site) return { title: lang === 'en' ? 'Not found' : '未找到页面', description: null }
-  return { title: [heading(site, lang === 'en'), site.shortName || site.name].filter(Boolean).join(' | '),
-    description: null }
+  if (!site || (sp.tab === 'news' && !moduleEnabled(site,'news')) ||
+      ((sp.tab === 'procurement' || sp.tab === 'disclosure') && !moduleEnabled(site,'procurement'))) return hiddenMetadata(lang)
+  return siteMetadata(site,sp,'/news',{title:[heading(site,lang === 'en'),site.shortName || site.name].filter(Boolean).join(' | ')})
 }
 
 function publishedDate(value: unknown, lang: Locale) {

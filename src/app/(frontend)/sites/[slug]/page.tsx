@@ -3,6 +3,7 @@ import { PortalPage } from '@/components/site/PortalPage'
 import { PageFootage } from '@/components/site/PageFootage'
 import { enterpriseContent } from '@/components/site/Enterprise'
 import { getPublicSitePage } from '@/lib/site/queries'
+import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { signedPage } from '@/lib/site/signed-preview'
 import { usesComparison } from '@/lib/builder/legacy'
 import React from 'react'
@@ -43,17 +44,11 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const preview = sp.preview
-  if (preview !== undefined) return { title:'页面预览', robots:{ index:false,follow:false },referrer:'no-referrer' }
+  if (preview !== undefined) return hiddenMetadata(lang,'页面预览')
   const site = await getSiteBySlug(slug, lang, preview, 'home')
-  if (!site) return { title: '站点未找到' }
-  const homePage = await getSitePage(site.id, 'home', lang, preview, slug, site.designVersion === 'v1')
-
-  return {
-    title: homePage?.seo?.metaTitle || site.seo?.metaTitle || `${site.name}`,
-    description:
-      homePage?.seo?.metaDescription || site.seo?.metaDescription || site.tagline || '',
-    keywords: homePage?.seo?.metaKeywords || site.seo?.metaKeywords || '',
-  }
+  if (!site) return hiddenMetadata(lang)
+  const homePage = await getSitePage(site.id, 'home', lang, preview, slug, true)
+  return siteMetadata(site,sp,'',{seo:homePage?.seo,updatedAt:homePage?.updatedAt})
 }
 
 export default async function SiteHomePage({

@@ -1,6 +1,7 @@
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { getSiteBySlug, parseLocale } from '@/lib/portal-data'
 import { modulePresentation } from '@/lib/design/module-presentation'
 import { publicIntake } from '@/lib/intake/public'
@@ -23,8 +24,10 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site?.enabledModules.suppliers) return { title: '页面未找到' }
-  return { title: (lang === 'en' ? 'Supplier registration' : '供应商准入') + ' | ' + site.shortName }
+  if (!site?.enabledModules.suppliers) return hiddenMetadata(lang)
+  return siteMetadata(site,sp,'/suppliers',{
+    title:(lang === 'en' ? 'Supplier registration' : '供应商准入') + ' | ' + site.shortName,
+  })
 }
 
 export default async function SiteSuppliersPage({

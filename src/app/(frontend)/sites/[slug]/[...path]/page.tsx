@@ -7,6 +7,7 @@ import { PortalPage } from '@/components/site/PortalPage'
 import { PageFootage } from '@/components/site/PageFootage'
 import { enterpriseContent } from '@/components/site/Enterprise'
 import { getPublicSitePage } from '@/lib/site/queries'
+import { discoveryLanguage, hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { signedPage } from '@/lib/site/signed-preview'
 import { encodeRouteSlug, readablePageSlug, readableSegment, routeEnabled } from '@/lib/site/routes'
 import React from 'react'
@@ -58,16 +59,13 @@ export async function generateMetadata({
   const lang = parseLocale(sp.lang)
   const preview = sp.preview
   const pageSlug = subpageSlug(path)
-  if (preview !== undefined) return { title:'页面预览',robots:{index:false,follow:false},referrer:'no-referrer' }
-  if (!pageSlug) return { title: '页面未找到' }
+  if (preview !== undefined) return hiddenMetadata(lang,'页面预览')
+  if (!pageSlug) return hiddenMetadata(lang)
   const site = await getSiteBySlug(slug, lang, preview, pageSlug)
-  if (!site || site.slug !== slug || !routeEnabled(site,pageSlug)) return { title: '页面未找到' }
-  const page = await getSitePage(site.id, pageSlug, lang, preview, slug, site.designVersion === 'v1')
-  if (!page || page.slug !== pageSlug || page.isHome || page.pageRole === 'home') return { title: site.shortName }
-  return {
-    title: page.seo?.metaTitle || `${page.title} | ${site.shortName}`,
-    description: page.seo?.metaDescription || contactSummary(page.pageHero?.summary) || site.tagline || '',
-  }
+  if (!site || site.slug !== slug || !routeEnabled(site,pageSlug)) return hiddenMetadata(lang)
+  const page = await getSitePage(site.id, pageSlug, lang, preview, slug, true)
+  if (!page || page.slug !== pageSlug || page.isHome || page.pageRole === 'home') return hiddenMetadata(lang)
+  return siteMetadata(site,sp,'/' + encodeRouteSlug(pageSlug),{id:page.id,updatedAt:page.updatedAt,seo:page.seo})
 }
 
 export default async function CustomSiteSubpage({
@@ -83,7 +81,7 @@ export default async function CustomSiteSubpage({
   const preview = sp.preview
 
   const pageSlug = subpageSlug(path)
-  if (!pageSlug) notFound()
+  if (!pageSlug || !discoveryLanguage(sp.lang)) notFound()
   if (preview !== undefined) {
     if (!preview || sp.lang !== lang) notFound()
     const signed = await signedPage(preview,{site:slug,page:pageSlug,lang})

@@ -105,7 +105,7 @@ export function BuilderDashboard(props: DashboardProps) {
           const { actions, primary } = actionsFor(site, onOpen, onIntake, onNative)
           const duties = [...actions.keys()].filter(key => key !== 'visit')
           if (primary && site.studio &&
-              ['resume', 'edit', 'images', 'settings', 'newsTasks', 'translations', 'news'].includes(primary.key)) primary.run()
+              ['resume', 'edit', 'images', 'settings', 'newsTasks', 'translations', 'news', 'discovery'].includes(primary.key)) primary.run()
           else if (primary && duties.length === 1 && inboxKeys.has(primary.key) &&
             performance.getEntriesByType('navigation').every(item =>
               (item as PerformanceNavigationTiming).type !== 'back_forward')) primary.run()
@@ -199,6 +199,7 @@ export function BuilderDashboard(props: DashboardProps) {
     directory: session.platform?.directory ? () => window.open('/', '_blank', 'noopener,noreferrer') : undefined,
     primary: site => {
       const item = /公众号|抖音|视频号|企业微信|二维码|社交账号|官方账号/.test(query.search) ? 'accounts'
+        : /运营分析|问题与修复|断链|零结果|收录|搜索|旧链接|内容健康|访问表现|受理与时效|SEO/i.test(query.search) ? 'discovery'
         : /投诉|建议/.test(query.search) ? 'complaint'
         : /招采|采购|招投标|招标|中标|撤结果/.test(query.search) ? (!site.studio && site.native.posts ? 'posts' : 'procurement')
         : /公示|披露|投资者关系/.test(query.search) ? (site.studio ? 'disclosures' : site.native.posts ? 'posts' : 'procurement')

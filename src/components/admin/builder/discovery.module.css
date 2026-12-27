@@ -1,0 +1,15 @@
+.desk nav h2:not(:first-child) { margin-top:20px; }
+.desk .selectors { display:flex; gap:8px; align-items:center; }
+.desk .selectors select { min-block-size:38px; width:auto; }
+.desk .controls { flex-flow:row wrap; gap:0 10px; }
+.desk .controls button { min-block-size:34px; }
+.desk .narrow { display:none; }
+.desk .version { overflow-wrap:anywhere; min-width:0; }
+@container workspace (max-width:1100px) {
+  .desk nav > div { flex-wrap:wrap; }
+}
+@container workspace (max-width:680px) {
+  .desk nav > select { width:100%; }
+  .desk .controls { flex-direction:column; align-items:flex-end; }
+  .desk .narrow { display:inline; }
+}

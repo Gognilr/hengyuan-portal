@@ -1,6 +1,7 @@
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import {
   getSiteBySlug,
   getSiteFaqs,
@@ -26,13 +27,13 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site?.enabledModules.selfService) return { title: '页面未找到' }
-  return {
+  if (!site?.enabledModules.selfService) return hiddenMetadata(lang)
+  return siteMetadata(site,sp,'/support',{
     title:
       lang === 'en'
         ? `Self-Service Tracking & FAQ | ${site.shortName}`
         : `客户自助服务 · 回执进度查询与 FAQ | ${site.shortName}`,
-  }
+  })
 }
 
 export default async function SiteSupportPage({

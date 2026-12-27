@@ -1,6 +1,7 @@
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import {
   getSiteBySlug,
   getSiteJobs,
@@ -26,10 +27,10 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site || (site.enabledModules?.careers === false)) return { title: '人才招聘' }
-  return {
+  if (!site || site.enabledModules?.careers === false) return hiddenMetadata(lang)
+  return siteMetadata(site,sp,'/careers',{
     title: lang === 'en' ? `Careers | ${site.shortName}` : `人才招聘 | ${site.shortName}`,
-  }
+  })
 }
 
 export default async function SiteCareersPage({

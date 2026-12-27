@@ -8,6 +8,7 @@ import s from './studio.module.css'
 
 export type IntakeProps = BuilderAccess & {
   site: WorkbenchSite; view: 'contacts' | 'routes'; onBack: () => void; backLabel: string
+  focus?: { placement:string; locale:Locale }
   onProfile: () => void; onPage: (id: string, locale: Locale) => void
 }
 

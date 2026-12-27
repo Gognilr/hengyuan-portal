@@ -59,6 +59,7 @@ export type WorkbenchSite = SiteRow & {
   pageCount?: number
   productCount?: number
   intake?: IntakeAccess
+  discovery?: boolean
   native: {
     site?: boolean
     pages?: boolean

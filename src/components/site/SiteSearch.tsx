@@ -1,11 +1,35 @@
 'use client'
 
 import React, { useEffect, useId, useRef, useState } from 'react'
+import Link from 'next/link'
 import type { Locale } from '../../lib/design/public-model'
-import { searchRequest, searchResults, type SearchHit } from './search-model'
+import { searchInput, searchPage, searchPageSize, type SearchFilter, type SearchPage } from './search-model'
 
-type ResponseState = { term: string; kind: 'loading' | 'error' } |
-  { term: string; kind: 'ready'; results: SearchHit[] }
+type ResponseState = { key:string; kind:'loading'|'error' } | { key:string; kind:'ready'; value:SearchPage }
+type Selection = {scope:string;lang:Locale;query:string;type:SearchFilter;page:number}
+
+// Only the next Back within this document may reopen the search. Keep the
+// pending selection in memory, never the results, URL parameters or history
+// state. A new search, full navigation or different return discards it.
+let returning:Selection | undefined
+let clearReturn:(() => void) | undefined
+function remember(selection:Selection) {
+  clearReturn?.()
+  const from = window.location.pathname
+  const clear = () => {
+    window.removeEventListener('popstate',back)
+    window.removeEventListener('pagehide',clear)
+    clearReturn = undefined
+    returning = undefined
+  }
+  function back() {
+    if (window.location.pathname !== from || returning) return clear()
+    returning = selection
+  }
+  clearReturn = clear
+  window.addEventListener('popstate',back)
+  window.addEventListener('pagehide',clear)
+}
 
 export function SiteSearch({ scope, lang }: { scope: string; lang: Locale }) {
   return <Search key={scope + ':' + lang} scope={scope} lang={lang} />
@@ -24,37 +48,78 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
   const [open, setOpen] = useState(false)
   const [composing, setComposing] = useState(false)
   const [query, setQuery] = useState('')
+  const [type,setType] = useState<SearchFilter>('all')
+  const [page,setPage] = useState(1)
+  const [types,setTypes] = useState<SearchPage['types']>([])
   const [attempt, setAttempt] = useState(0)
   const [reply, setReply] = useState<ResponseState>()
   const term = query.trim()
-  const path = searchRequest(scope, lang, term)
+  const params = searchInput(scope,lang,query)
+  const body = params && JSON.stringify({...params,type,page})
 
-  useEffect(() => { setReady(typeof dialog.current?.showModal === 'function') }, [])
   useEffect(() => {
-    if (!path || !open || composing) return
+    if (!dialog.current || typeof dialog.current.showModal !== 'function') return
+    setReady(true)
+    if (returning && returning.scope === scope && returning.lang === lang) {
+      setQuery(returning.query)
+      setType(returning.type)
+      setPage(returning.page)
+      clearReturn?.()
+      dialog.current.showModal()
+      setOpen(true)
+      input.current?.focus({preventScroll:true})
+    }
+    function hide() {
+      request.current?.abort()
+      setReply(undefined)
+      setTypes([])
+    }
+    function restore(event:PageTransitionEvent) {
+      if (event.persisted && dialog.current?.open) {
+        hide()
+        setAttempt(n => n+1)
+      }
+    }
+    window.addEventListener('pagehide',hide)
+    window.addEventListener('pageshow',restore)
+    return () => {
+      window.removeEventListener('pagehide',hide)
+      window.removeEventListener('pageshow',restore)
+    }
+  },[scope,lang])
+  useEffect(() => {
+    if (!body || !open || composing) return
     const controller = new AbortController()
     request.current = controller
     let deadline: number | undefined
-    setReply({ term, kind: 'loading' })
+    setReply({key:body,kind:'loading'})
     async function search() {
-      if (!path || controller.signal.aborted || !dialog.current?.open) return
+      if (!body || controller.signal.aborted || !dialog.current?.open) return
       deadline = window.setTimeout(() => {
         if (controller.signal.aborted || !dialog.current?.open) return
         controller.abort()
-        setReply({ term, kind: 'error' })
+        setReply({key:body,kind:'error'})
       }, 8000)
       try {
-        const response = await fetch(path, {
-          method: 'GET', signal: controller.signal, mode: 'same-origin',
+        const response = await fetch('/api/search', {
+          method:'POST',body,signal:controller.signal,mode:'same-origin',
           credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
-          headers: { Accept: 'application/json' },
+          headers: { Accept:'application/json','Content-Type':'application/json' },
         })
+        if (controller.signal.aborted || !dialog.current?.open) return
+        if (response.status === 404) {
+          setReady(false)
+          dialog.current.close()
+          return
+        }
         if (!response.ok) throw new Error('Search unavailable')
-        const results = searchResults(scope, lang, await response.json())
-        if (!results) throw new Error('Search returned an invalid response')
-        if (!controller.signal.aborted && dialog.current?.open) setReply({ term, kind: 'ready', results })
+        const value = searchPage(scope,lang,await response.json())
+        if (!value) throw new Error('Search returned an invalid response')
+        if (controller.signal.aborted || !dialog.current?.open) return
+        setTypes(value.types)
+        setReply({key:body,kind:'ready',value})
       } catch {
-        if (!controller.signal.aborted && dialog.current?.open) setReply({ term, kind: 'error' })
+        if (!controller.signal.aborted && dialog.current?.open) setReply({key:body,kind:'error'})
       } finally { window.clearTimeout(deadline) }
     }
     const timeout = window.setTimeout(() => { void search() }, 220)
@@ -64,17 +129,19 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
       window.clearTimeout(deadline)
       if (request.current === controller) request.current = undefined
     }
-  }, [attempt, composing, lang, open, path, scope, term])
+  }, [attempt,body,composing,lang,open,scope])
 
   function update(value: string) {
     if (value.trim() !== term) {
       request.current?.abort()
+      setPage(1)
       setReply(undefined)
     }
     setQuery(value)
   }
   function show() {
     if (!ready || !dialog.current || dialog.current.open) return
+    clearReturn?.()
     dialog.current.showModal()
     setOpen(true)
     input.current?.focus({ preventScroll: true })
@@ -89,17 +156,30 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
     setComposing(false)
     setOpen(false)
     setQuery('')
+    setType('all')
+    setPage(1)
+    setTypes([])
     setReply(undefined)
     trigger.current?.focus({ preventScroll: true })
   }
 
-  const current = composing || reply?.term !== term ? undefined : reply
-  const hits = current?.kind === 'ready' ? current.results : []
+  function changePage(next:number) {
+    request.current?.abort()
+    setPage(next)
+    dialog.current?.scrollTo({top:0})
+    input.current?.focus({preventScroll:true})
+  }
+  const current = composing || reply?.key !== body ? undefined : reply
+  const data = current?.kind === 'ready' ? current.value : undefined
+  const hits = data?.results ?? []
+  const totalPages = Math.ceil((data?.total ?? 0)/searchPageSize)
+  const labels = en ? {product:'Products and services',post:'News and notices',page:'Pages and sections'}
+    : {product:'产品与服务',post:'资讯与公告',page:'页面与栏目'}
   const status = composing ? '' : !term ? (en ? 'Enter a search term.' : '请输入关键词。') :
-    !path ? (en ? 'Check the search term.' : '请检查关键词。') :
+    !body ? (en ? 'Check the search term.' : '请检查关键词。') :
       current?.kind === 'error' ? (en ? 'Search is unavailable. Please try again.' : '暂时无法搜索，请重试。') :
-        current?.kind === 'ready' ? hits.length > 0 ?
-          (en ? 'Results: ' + hits.length : '找到 ' + hits.length + ' 条结果') :
+        data ? hits.length > 0 ?
+          (en ? 'Results: ' + data.total : '找到 ' + data.total + ' 条结果') :
           (en ? 'No matching results. Try another term.' : '未找到结果，可以换个关键词。') :
           (en ? 'Searching…' : '正在搜索…')
   return <>
@@ -128,24 +208,49 @@ function Search({ scope, lang }: { scope: string; lang: Locale }) {
         </header>
         <form className="hyp-search" role="search" aria-label={title} onSubmit={event => {
           event.preventDefault()
-          if (path && !composing) setAttempt(n => n + 1)
+          if (body && !composing) setAttempt(n => n + 1)
         }}>
           <label>
             <span>{en ? 'Search terms' : '搜索关键词'}</span>
-            <input ref={input} value={query} type="search" maxLength={120} enterKeyHint="search"
+            <input ref={input} value={query} type="search" maxLength={120} enterKeyHint="search" autoComplete="off"
               onChange={event => update(event.target.value)}
               onCompositionStart={() => { ime.current = true; request.current?.abort(); setComposing(true) }}
               onCompositionEnd={event => { ime.current = false; update(event.currentTarget.value); setComposing(false) }} />
           </label>
-          <button type="submit" className="hyb-action" disabled={!path || composing}>{en ? 'Search' : '搜索'}</button>
+          <button type="submit" className="hyb-action" disabled={!body || composing}>{en ? 'Search' : '搜索'}</button>
         </form>
-        <p role="status">{status}</p>
+        {(types.length > 1 || type !== 'all') && <div className="hyp-tabs" role="group"
+          aria-label={en ? 'Filter by type' : '按类型筛选'}>
+          {(['all',...types] as const).map(key => <button type="button" key={key}
+            aria-pressed={type === key} onClick={() => {
+              if (type === key && page === 1) return
+              request.current?.abort()
+              setType(key)
+              setPage(1)
+            }}>{key === 'all' ? (en ? 'All' : '全部') : labels[key]}</button>)}
+        </div>}
+        <p role="status">{status}{data && totalPages > 1 &&
+          (en ? ' · Page ' + data.page + ' of ' + totalPages : ' · 第 ' + data.page + ' / ' + totalPages + ' 页')}</p>
         {hits.length > 0 && <ul className="hyp-search-hits">
-          {hits.map(row => <li key={row.href}><a href={row.href}>
+          {hits.map(row => <li key={row.href}><Link href={row.href} prefetch={false} onNavigate={() => {
+            if (row.href !== window.location.pathname + window.location.search) {
+              remember({scope,lang,query:term,type,page:data?.page ?? page})
+            }
+            dismiss()
+          }}>
             <span><strong>{row.title}</strong>{row.badge && <small>{row.badge}</small>}</span>
             {row.subtitle && <span>{row.subtitle}</span>}
-          </a></li>)}
+          </Link></li>)}
         </ul>}
+        {data && totalPages > 1 && <nav aria-label={en ? 'Search results' : '搜索结果翻页'} className="hyp-pagination">
+          <button type="button" disabled={data.page === 1} onClick={() => changePage(data.page-1)}>
+            {en ? 'Previous page' : '上一页'}
+          </button>
+          <span aria-current="page">{data.page} / {totalPages}</span>
+          <button type="button" disabled={data.page === totalPages} onClick={() => changePage(data.page+1)}>
+            {en ? 'Next page' : '下一页'}
+          </button>
+        </nav>}
       </div>
     </dialog>
   </>

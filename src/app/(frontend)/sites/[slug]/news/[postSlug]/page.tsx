@@ -8,7 +8,7 @@ import { newsCategory, newsDate } from '@/lib/site/news'
 import { bulletinPolicy, bulletinWindow } from '@/lib/site/bulletins'
 import { field } from '@/components/site/operation-paths'
 import { words } from '@/lib/design/text'
-import { portalPublicOrigin } from '@/lib/server/publicOrigin'
+import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { NewsStory } from '@/components/site/NewsStory'
 import { isImagePath } from '@/components/site/links'
 import { postEnabled } from '@/access/publicSite'
@@ -50,30 +50,19 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  const unavailable:Metadata = {title:lang === 'en' ? 'Not found' : '未找到页面',description:null,
-    robots:{index:false,follow:false},openGraph:null}
-  if (!site) return unavailable
+  if (!site) return hiddenMetadata(lang)
   const {post,cover} = await publicArticle(site.id,postSlug,lang)
-  if (!post || !postEnabled(site, post.category)) return unavailable
+  if (!post || !postEnabled(site, post.category)) return hiddenMetadata(lang)
+  const path = '/news/' + encodeURIComponent(post.slug)
+  const source = {id:post.id,updatedAt:post.updatedAt}
   if (newsCategory(post.category)) {
-    const title = [post.title,site.shortName].filter(Boolean).join(' | ')
-    const description = words(post.summary)
-    let origin:string|undefined
-    try { origin = portalPublicOrigin() } catch { /* Do not derive an origin from request headers. */ }
-    const url = origin && origin + '/sites/' + encodeURIComponent(site.slug) + '/news/' +
-      encodeURIComponent(post.slug) + (lang === 'en' ? '?lang=en' : '')
-    const images = origin && cover ? [{url:origin + cover.src,alt:cover.alt,width:cover.width,height:cover.height}] : []
-    return {title,description,alternates:url ? {canonical:url} : undefined,openGraph:{
-      type:'article',title:post.title,description,url,images,publishedTime:post.publishedAt,
-    }}
+    return siteMetadata(site,sp,path,{...source,description:words(post.summary),
+      article:{title:post.title,publishedAt:post.publishedAt,cover}})
   }
   const window = bulletinWindow(post,lang)
-  if (!window) return unavailable
-  if (window.archived) return {title:`${post.title} | ${site.shortName}`,description:null}
-  return {
-    title: post.seo?.metaTitle || `${post.title} | ${site.shortName}`,
-    description: post.seo?.metaDescription || post.summary || '',
-  }
+  if (!window) return hiddenMetadata(lang)
+  return siteMetadata(site,sp,path,window.archived ? {...source,archived:true} :
+    {...source,seo:post.seo,description:post.summary})
 }
 
 export default async function PostDetailPage({

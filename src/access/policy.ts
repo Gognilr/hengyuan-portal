@@ -33,6 +33,7 @@ export function validGrant(value: unknown): value is GrantInput {
   if (g.objectId !== undefined && (!positiveId(g.objectId) || !g.resource ||
       ['sites','links','accounts','sharing','intake','contacts'].includes(g.resource))) return false
   if (g.duty === 'forms' && (g.resource !== 'form' || !g.objectId)) return false
+  if (g.actions.includes('statistics') && g.objectId !== undefined) return false
   if (g.objectId && g.actions.some(a => a === 'manageChannel' || a === 'exportLedger')) return false
   if (g.locale !== undefined && (!['zh', 'en'].includes(g.locale) ||
       !['pages', 'posts', 'products'].includes(g.resource ?? '') ||

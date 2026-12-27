@@ -3,6 +3,7 @@ import { bulletinPolicy, bulletinWindow, corrections } from '@/lib/site/bulletin
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { Building2, FileText, Globe2, ShieldCheck } from 'lucide-react'
 import {
   formatDateStr,
@@ -35,13 +36,13 @@ export async function generateMetadata({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
-  if (!site?.enabledModules.investorRelations) return { title: '页面未找到' }
-  return {
+  if (!site?.enabledModules.investorRelations) return hiddenMetadata(lang)
+  return siteMetadata(site,sp,'/ir',{
     title:
       lang === 'en'
         ? `Investor Relations & Governance | ${site.shortName}`
         : `投资者关系与公司治理 | ${site.shortName}`,
-  }
+  })
 }
 
 export default async function SiteIrPage({

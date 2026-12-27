@@ -1,15 +1,15 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { Payload } from 'payload'
 import { positiveId } from '../../access/policy'
-import { channelOwner } from './channel-access'
+import { channelOwner, type ChannelDB } from './channel-access'
 import { substanceDraft } from './delivery-contract'
 
 // Consult the current owner and a live product reference. No private source,
 // edition history or label from a different language enters this projection.
-export async function publicSubstances(payload:Payload,siteId:number,ids:readonly number[],locale:'zh'|'en') {
+export async function publicSubstances(payload:Payload,siteId:number,ids:readonly number[],locale:'zh'|'en',
+  db:ChannelDB=payload.db.drizzle) {
   const result = new Map<number,{name:string;cas:string;formula:string}>()
   if (!positiveId(siteId) || !ids.length || locale !== 'zh' && locale !== 'en') return result
-  const db = payload.db.drizzle
   const owner = await channelOwner(db,String(siteId))
   if (!owner?.active) return result
   const requested = new Set(ids.filter(positiveId))

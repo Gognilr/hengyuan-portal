@@ -2,6 +2,7 @@ import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { moduleEnabled } from '@/access/publicSite'
+import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { InquirySection } from '@/components/InquirySection'
 import { catalogue, Catalogue } from '@/components/site/Catalogue'
 import { operationSite, OperationFrame } from '@/components/site/OperationFrame'
@@ -28,11 +29,11 @@ function heading(site: NonNullable<Awaited<ReturnType<typeof operationSite>>>, e
 }
 
 export async function generateMetadata({ params, searchParams }: SiteRequest): Promise<Metadata> {
-  const lang = parseLocale((await searchParams).lang)
+  const sp = await searchParams
+  const lang = parseLocale(sp.lang)
   const site = await operationSite((await params).slug, lang, '/products')
-  if (!site) return { title: lang === 'en' ? 'Not found' : '未找到页面', description: null }
-  return { title: [heading(site, lang === 'en'), site.shortName || site.name].filter(Boolean).join(' | '),
-    description: site.tagline || site.overview || null }
+  if (!site) return hiddenMetadata(lang)
+  return siteMetadata(site,sp,'/products')
 }
 
 export default async function SiteProductsPage({ params, searchParams }: SiteRequest) {

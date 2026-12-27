@@ -14,6 +14,7 @@ import a from './management.module.css'
 
 type Props = BuilderAccess & {
   site: SiteContext; initial: ChannelReview; onBack: () => void; backLabel: string; onReload: () => void
+  focusId?: string
 }
 const actions = {
   submit:'保存并送核', toggle:'更改本站展示设置', discard:'撤销待发布草稿',

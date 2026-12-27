@@ -18,7 +18,7 @@ import s from './studio.module.css'
 import a from './management.module.css'
 import n from './news-desk.module.css'
 
-type Props = BuilderAccess & {site:SiteContext;kind:MarketView;onBack:()=>void;backLabel:string}
+type Props = BuilderAccess & {site:SiteContext;kind:MarketView;onBack:()=>void;backLabel:string;focusId?:number}
 type Editing = {entry?:MarketEntry;draft:MarketInput}
 type Change = {action:'save';draft:MarketDraft} | {action:MarketOperation;revisionSet:MarketCheck['revisionSet']} | {action:'cancel'}
 const results = {save:'草稿已保存',submit:'已提交核对',publish:'已核准发布，请核对访客页',withdraw:'已撤回，请核对访客页',cancel:'已取消排期'}
@@ -112,7 +112,8 @@ function Desk(props:Props) {
   const hold = busy || release.busy
   const position = review ?? (editor ? 'edit/' + (entry?.id || editor.draft.kind) : 'list')
   const title = review ? '发布中心' : editor ? (entry ? '' : '新建') + marketKinds[editor.draft.kind] : view.title
-  const back = review ? '返回编辑' : editor ? '返回列表' : backLabel
+  const fromIssue = !!props.focusId && entry?.nativeId === props.focusId
+  const back = review ? '返回编辑' : editor && !fromIssue ? '返回列表' : backLabel
   useLeaveWarning(dirty && !denied && !release.denied)
   function clear() {
     notify(undefined);report('');setIssues([]);release.clear()
@@ -127,7 +128,10 @@ function Desk(props:Props) {
       return
     }
     const next = reply.body
-    const row = next.entries.find(item => item.id === receipt?.id && view.kinds.includes(item.draft.kind))
+    const focusId = !receipt && !library ? props.focusId : undefined
+    const row = next.entries.find(item => view.kinds.includes(item.draft.kind) &&
+      (focusId ? item.nativeId === focusId : item.id === receipt?.id))
+    if (focusId && !row) report('原记录已变化或不可用，请返回重新检查。')
     if (receipt && (!row || row.revision !== receipt.revision && !(receipt.scheduled && row.revision > receipt.revision))) {
       markStale(true);report('已收到操作回执，但对应记录已变化。请重新读取并核对操作记录。');return
     }
@@ -163,7 +167,7 @@ function Desk(props:Props) {
     if (release.locked) onBack()
     else if (mode === 'reload' || stale && editor) void load()
     else if (review) setReview(undefined)
-    else if (editor) edit(undefined)
+    else if (editor && !fromIssue) edit(undefined)
     else onBack()
   }
   const base = {siteRevision:library?.siteRevision ?? 0,id:entry?.id ?? null,baseRevision:entry?.revision ?? 0}

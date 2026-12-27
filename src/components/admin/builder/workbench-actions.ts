@@ -12,7 +12,8 @@ export type WorkAction = StudioLanding | 'preview' | 'history' | 'navigation' | 
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'technical' | 'supply' |
   'prices' | 'procurement' | 'disclosures' |
-  'releases' | 'releaseRules' | 'releaseAudit' | NewsView | { kind: 'newsTasks'; focusId: string }
+  'releases' | 'releaseRules' | 'releaseAudit' | NewsView | { kind: 'newsTasks'; focusId: string } |
+  {kind:'discovery';site:WorkbenchSite}
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
 
@@ -89,6 +90,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
     if (native.reports) add('report', '违规举报', () => openIntake(site, 'report'))
   }
   if (studio && p.sharing) add('sharing','互链与资料许可',() => open(id,'sharing'))
+  if (site.discovery === true) add('discovery','运营分析与收录',() => open(id,{kind:'discovery',site}))
   if (studio && canOpenReleases(site)) add('releases','送审与待核',() => open(id,'releases',site.readLocale))
   if (studio && p.releaseRules) add('releaseRules','审核和发布规则',() => open(id,'releaseRules',site.readLocale))
   if (studio && p.releaseAudit) add('releaseAudit','本站操作记录',() => open(id,'releaseAudit',site.readLocale))
@@ -116,7 +118,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
     ...(!site.news?.create ? ['translations'] : []), 'news', 'images', 'footage', 'documents', 'qualifications',
     'profiles','units','sharing','journal','tour','delivery','technical','prices','disclosures','application','supply',
     'contacts', 'routes', 'definitions', 'pages', 'site', 'jobs', ...deskQueues, 'complaint', 'report', 'forms',
-    'posts', 'procurement', 'products', 'productCategories', 'history', 'publishAppearance', 'releases', 'releaseAudit', 'visit')
+    'posts', 'procurement', 'products', 'productCategories', 'history', 'publishAppearance', 'releases', 'releaseAudit', 'discovery', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
   return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page', 'releases') }
 }

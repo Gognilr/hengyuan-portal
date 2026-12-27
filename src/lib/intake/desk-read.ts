@@ -58,8 +58,9 @@ const pageSize = 20
 
 // Match the exact form or individual record in SQL before pagination.
 // A mismatched case must never fall back to the legacy path.
-function source({site,actor,queue}:Desk) {
-  const grants = scopes(actor,'receive',queue).filter(g => g.site === site && !g.locale)
+type DeskScope = Pick<Desk,'req'|'site'|'actor'|'queue'>
+function source({site,actor,queue}:DeskScope,action:'receive'|'statistics'='receive') {
+  const grants = scopes(actor,action,queue).filter(g => g.site === site && !g.locale)
   if (!grants.length) fail('DENIED')
   const forms = queue === 'form'
   const supplier = queue === 'supplier'
@@ -96,7 +97,7 @@ export function ownerOf(row:Summary) { return row.assignedTo ?? row.claimedBy }
 
 // Temporary assignments may expire without an account write. Include these
 // records in the unassigned pool, without altering the immutable first claim.
-async function orphanIds(desk:Desk,{from,owner,object,status}:ReturnType<typeof source>) {
+async function orphanIds(desk:DeskScope,{from,owner,object,status}:ReturnType<typeof source>) {
   const db = await database(desk.req,true)
   const pending = await db.all<{id:number;owner:number;object:number}>(sql`
     SELECT r.id,${owner} AS owner,${object} AS object ${from}
@@ -109,6 +110,27 @@ async function orphanIds(desk:Desk,{from,owner,object,status}:ReturnType<typeof 
       (can(person,'process',desk.site,desk.queue,row.object) || can(person,'claim',desk.site,desk.queue,row.object))
       ? [] : [row.id]
   })
+}
+
+// Only the four ordinary desks use this source. A reporting grant never
+// confers record, attachment or receipt access, even for a one-row result.
+export async function deskTotals(desk:DeskScope,since:string,until:string) {
+  const {actor,site,queue} = desk
+  if (!['inquiry','career','supplier','form'].includes(queue) || !can(actor,'statistics',site,queue)) fail('DENIED')
+  const selection = source(desk,'statistics')
+  const {status,owner} = selection
+  const from = sql`${selection.from} AND julianday(r.created_at) BETWEEN julianday(${since}) AND julianday(${until})`
+  const orphans = await orphanIds(desk,{...selection,from})
+  const open = sql`${status} IN ('new','processing')`
+  const [row] = await (await database(desk.req)).all<{
+    accepted:number;pending:number;unassigned:number;oldest:string|null
+  }>(sql`SELECT COUNT(*) AS accepted, COUNT(CASE WHEN ${open} THEN 1 END) AS pending,
+    COUNT(CASE WHEN ${status}='new' OR (${status}='processing' AND
+      (COALESCE(${owner},0)=0 OR r.id IN (SELECT value FROM json_each(${JSON.stringify(orphans)})))) THEN 1 END) AS unassigned,
+    MIN(CASE WHEN ${open} THEN date(r.created_at) END) AS oldest ${from}`)
+  if (!row) fail('RETRY_LATER')
+  return {queue,accepted:row.accepted,pending:row.pending,unassigned:row.unassigned,
+    ...(row.oldest && {oldest:row.oldest}),follow:can(actor,'receive',site,queue)}
 }
 
 function summary(desk:Desk,row:Summary):DeskItem {

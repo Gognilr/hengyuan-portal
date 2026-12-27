@@ -42,6 +42,7 @@ export type StudioProps = BuilderAccess & {
   imagePickerEnabled?: boolean
   readLatest: ReadPage
   onNavigate: (next: Destination) => void
+  returnLabel?: string
   appearance?: Appearance
   startNewPage?: boolean
   navigationEnabled?: boolean
@@ -664,7 +665,8 @@ function Editor(props: StudioProps) {
       } else if (event.key === 'Escape') { event.preventDefault(); escape() }
     }}>
     <header className={s.topbar} data-page-toolbar>
-      <button type="button" title="返回工作台或切换站点" aria-label="返回工作台或切换站点" className={s.icon}
+      <button type="button" title={'返回' + (props.returnLabel ?? '工作台或切换站点')}
+        aria-label={'返回' + (props.returnLabel ?? '工作台或切换站点')} className={s.icon}
         onClick={() => navigate({ kind: 'dashboard' })}><ArrowLeft size={18} /></button>
       <div className={s.grow}><strong>{site.name} / {fields.title || '标题待填写'}</strong>
         <small role="status">v{base.revision} · {editable ? statuses[phase] : '只读'} · {session.account}</small></div>

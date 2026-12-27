@@ -18,7 +18,7 @@ import c from './certificate.module.css'
 import d from './catalogue-display.module.css'
 import s from './studio.module.css'
 
-type Props = BuilderAccess & {site:SiteContext;onBack:()=>void;backLabel:string}
+type Props = BuilderAccess & {site:SiteContext;onBack:()=>void;backLabel:string;focusId?:number}
 const tabs = {scope:'用途、牌号与样品',matrix:'技术指标与对比',methods:'检测方法与条件'}
 const actions = {save:'保存草稿',publish:'核准发布',restore:'恢复为草稿'}
 const text = (v:unknown) => isObject(v) && typeof v.zh === 'string' && typeof v.en === 'string'
@@ -66,13 +66,16 @@ function Board(props:Props) {
         if (controller.signal.aborted) return
         if (accessLost(reply.status)) return onAccessLost()
         if (reply.status !== 200 || !valid(reply.body,site.id)) fail(true)
-        else setLibrary(reply.body)
+        else {
+          setLibrary(reply.body)
+          if (props.focusId && !attempt) select(reply.body.products.find(row => row.id === props.focusId))
+        }
       } catch { if (!controller.signal.aborted) fail(true) }
       finally { clearTimeout(timeout) }
     }
     void load()
     return () => {clearTimeout(timeout);controller.abort()}
-  },[attempt,path,request,site.id,onAccessLost])
+  },[attempt,path,request,site.id,onAccessLost,props.focusId])
   function reload() {
     notify('');select(undefined);fail(false);setLibrary(undefined);retry(i => i+1)
   }
@@ -89,6 +92,8 @@ function Board(props:Props) {
         <button type="button" onClick={onBack}>{backLabel}</button>
       </div>
       {notice && <Notice tone="success">{notice}</Notice>}
+      {library && props.focusId && !library.products.some(row => row.id === props.focusId) &&
+        <Notice tone="warning">原技术档案已变化或不可用，请返回重新检查。</Notice>}
       {failed ? <Notice tone="warning">未能读取技术档案。<button type="button" onClick={reload}>重新读取</button></Notice> :
         !library ? <p role="status" aria-busy="true">正在读取本站技术档案…</p> :
         <section className={a.panel}>

@@ -2,6 +2,7 @@ import type { Payload } from 'payload'
 import type { Product, Site } from '../../payload-types'
 import { moduleEnabled } from '../../access/publicSite'
 import { knownProduction } from '../builder/delivery-contract'
+import type { ChannelDB } from '../builder/channel-access'
 import { publicImages } from '../builder/footage-public'
 import { publicSubstances } from '../builder/substance-public'
 import { documentLink, documentProjection, validTargets } from '../trust/document-policy'
@@ -11,13 +12,13 @@ import { productFormHref, productPath } from './product-routes'
 import { publishedProductOwners } from './product-read'
 
 export function substanceIndex(payload:Payload, siteId:number, locale:E9Locale,
-  products:readonly Pick<Product,'substanceId'>[]) {
+  products:readonly Pick<Product,'substanceId'>[],db?:ChannelDB) {
   const ids = new Set<number>()
   for (const product of products) {
     const id = e9Id(product.substanceId)
     if (id) ids.add(id)
   }
-  return publicSubstances(payload,siteId,[...ids],locale)
+  return publicSubstances(payload,siteId,[...ids],locale,db)
 }
 
 /** Search approved identities and form labels without inheriting the parent

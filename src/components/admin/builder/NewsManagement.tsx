@@ -21,7 +21,9 @@ import s from './studio.module.css'
 import a from './management.module.css'
 import n from './news-desk.module.css'
 
-type Props = BuilderAccess & {site:SiteContext;onBack:() => void;initialView:NewsView;focusId?:string}
+type Props = BuilderAccess & {
+  site:SiteContext;onBack:() => void;initialView:NewsView;focusId?:string;focusPath?:string;returnLabel?:string
+}
 type Attempt = NewsWrite & {requestId:string}
 const changesPublic = (command:NewsWrite) =>
   command.action === 'publish' || command.action === 'publishRules' || command.action === 'withdraw'
@@ -64,6 +66,7 @@ function Desk(props:Props) {
   const body = useRef<HTMLDivElement>(null)
   const caller = useRef<HTMLElement | null>(null)
   const entry = library?.entries.find(row => row.id === editor?.id)
+  const fromIssue = props.returnLabel && focusId && focusId === editor?.id
   const dirty = editor ? editingChanged(editor,entry) : !!rules && !same(rules,library?.rules)
   const locked = busy || waiting || !!attempt || stale || planning.locked
   const hold = busy || waiting || planning.busy || planning.awaitingLookup ||
@@ -109,7 +112,9 @@ function Desk(props:Props) {
     else if (initialView === 'newsDisplay' && (next.design || next.publishRules)) setRules(next.rules)
     else if (focusId && initialView !== 'newsTasks') {
       const selected = next.entries.find(row => row.id === focusId)
-      if (selected) setEditor(startEditing(selected,initialView === 'translations' && selected.translate ? 'en' : 'zh'))
+      if (selected && (!props.returnLabel || initialView !== 'translations' || selected.translate)) {
+        setEditor(startEditing(selected,initialView === 'translations' && selected.translate ? 'en' : 'zh',props.focusPath))
+      } else if (props.returnLabel) setError('原稿或译文已变化，请返回重新检查。')
     }
   }
   useEffect(() => { void load(true) },[])
@@ -206,7 +211,7 @@ function Desk(props:Props) {
     resetFeedback()
     if (review) setReview(undefined)
     else if (editor && view === 'newsTasks') void load()
-    else if (editor) setEditor(undefined)
+    else if (editor && !fromIssue) setEditor(undefined)
     else if (rules) setRules(undefined)
     else onBack()
   }
@@ -302,7 +307,8 @@ function Desk(props:Props) {
   const display = rules && !editor
   const title = review ? '发布中心' : editor ? editor.locale === 'en' ? '翻译与校对' :
     entry ? '新闻原稿' : '新建新闻' : display ? '新闻与专题' : headings[view]
-  const backLabel = review ? '返回编辑' : editor && rules ? '返回展示设置' : list ? '工作台' : '返回列表'
+  const backLabel = review ? '返回编辑' : editor && rules ? '返回展示设置' :
+    list || fromIssue ? props.returnLabel ?? '工作台' : '返回列表'
   return <section className={s.studio + ' ' + a.shell + ' ' + n.desk} aria-label={title}>
     <div className={n.inner} ref={body}>
       <header className={n.heading}>

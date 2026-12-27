@@ -213,11 +213,11 @@ export function NavigationEditor(props: SiteSettingsProps) {
     <dialog className={p.screen + ' ' + n.editor} ref={screen} aria-label="页面与导航"
       onCancel={e => { e.preventDefault(); leave(onBack) }}>
       <header className={p.header}>
-        <button type="button" className={p.brand} aria-label="千屿工作室，返回工作台" onClick={() => leave(onDashboard ?? onBack)}>
+        <button type="button" className={p.brand} aria-label={'千屿工作室，返回' + (props.returnLabel ?? '工作台')} onClick={() => leave(onDashboard ?? onBack)}>
           <img src="/qianyu/B-lockup-light.svg" alt="千屿" /><strong>工作室</strong>
         </button>
         <div className={p.sections}>
-          <button type="button" onClick={() => leave(onDashboard ?? onBack)}>网站总览</button>
+          <button type="button" onClick={() => leave(onDashboard ?? onBack)}>{props.returnLabel ?? '网站总览'}</button>
           <strong>页面设计</strong>{site.permissions.edit && <span>业务与内容</span>}
           {onPublishNavigation && <button type="button" disabled={blocked || unavailable} onClick={onPublishNavigation}>审核发布</button>}
           {onProfile && <button type="button" onClick={() => leave(onProfile)}>网站设置</button>}
@@ -230,7 +230,7 @@ export function NavigationEditor(props: SiteSettingsProps) {
         <div className={p.heading}>
           <div>
             <div className={p.crumb}>
-              <span><button type="button" onClick={() => leave(onDashboard ?? onBack)}>工作台</button><ChevronRight size={13} /></span>
+              <span><button type="button" onClick={() => leave(onDashboard ?? onBack)}>{props.returnLabel ?? '工作台'}</button><ChevronRight size={13} /></span>
               <b>{site.name}</b><ChevronRight size={13} />网站结构
             </div>
             <h1>页面与导航</h1>

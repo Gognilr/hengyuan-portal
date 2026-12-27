@@ -45,6 +45,7 @@ export type SiteSettingsProps = BuilderAccess & {
   onPage?: (id: string, locale: 'zh' | 'en', focusPath?: string) => void
   onReload?: (pageId?: string) => void
   onDashboard?: () => void
+  returnLabel?: string
   onTranslate?: () => void
   onPublishNavigation?: () => void
   onPreviewNavigation?: () => void

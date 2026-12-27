@@ -25,6 +25,7 @@ type Props = BuilderAccess & {
   onReleaseFooter?: () => void
   onRestoreFooter?: () => void
   startContact?: boolean
+  returnLabel?: string
   onBack: () => void
   onReload: () => void
   onTranslate: () => void
@@ -51,7 +52,8 @@ export function SiteManagement(props: Props) {
   const [terms,setTerms] = useState(initial.preferences.terms)
   const [domain,setDomain] = useState(initial.preferences.requestedDomain ?? '')
   const [panel,setPanel] = useState<Panel>(props.startCopyright ? 'copyright' : props.startFiling ? 'filing' :
-    props.focusPath?.startsWith('/site/enabledModules/') || props.focusPath?.startsWith('/site/catalogTerms/') ||
+    props.focusPath === '/site/enabledModules' || props.focusPath?.startsWith('/site/enabledModules/') ||
+      props.focusPath?.startsWith('/site/catalogTerms/') ||
       props.focusPath === '/site/catalogMode' ? 'modules' : 'profile')
   const [locale,setLocale] = useState<Locale>(props.startCopyright ?? props.initialLocale ?? 'zh')
   const [selected,setSelected] = useState<keyof Settings['modules']>('products')
@@ -175,7 +177,7 @@ export function SiteManagement(props: Props) {
         <div><small>工作台　/　{base.draft.profile.zh.name}　/　管理设置</small><h1>站点设置</h1></div>
         <div className={s.row}>
           <button type="button" disabled={waiting} onClick={() => dirty || attempt ? setConfirm('leave') : onBack()}>
-            <Building2 size={17} />多站中心</button>
+            <Building2 size={17} />{props.returnLabel ?? '多站中心'}</button>
           <button type="button" className={s.primary} disabled={locked || !dirty || invalid}
             onClick={() => setConfirm('save')}><Save size={17} />{title}</button>
         </div>

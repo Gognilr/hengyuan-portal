@@ -130,7 +130,8 @@ function GrantFields({ view, site }: { view: AccountView; site?: Site }) {
         </select>
         {!resource && <small>{resources.map(key => resourceLabels[key]).join('、')}</small>}
       </label>
-      {resource && !['sites','links','accounts','sharing','intake','contacts'].includes(resource) && <label key={resource}>
+      {resource && duty !== 'analyst' && duty !== 'queue_analyst' &&
+        !['sites','links','accounts','sharing','intake','contacts'].includes(resource) && <label key={resource}>
         {resource === 'form' ? '指定表单编号' : '限定对象编号（留空包含此类全部对象）'}
         <input name="objectId" type="number" min={1} step={1} max={Number.MAX_SAFE_INTEGER} required={resource === 'form'} />
       </label>}

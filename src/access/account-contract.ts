@@ -1,5 +1,6 @@
 // Browser-safe vocabulary. The server validates commands against these allow-lists.
 export const actionLabels = {
+  statistics: '查看获准的汇总统计',
   translate: '翻译与校对新闻',
   releaseRules: '管理本站核对规则', releaseAudit: '查阅本站发布记录',
   arrange: '编排页面区段',
@@ -13,6 +14,7 @@ export const actionLabels = {
 }
 export type Action = keyof typeof actionLabels
 export const resourceLabels = {
+  traffic: '公开访问统计', searchGaps: '脱敏搜索需求',
   intake: '渠道、表单与隐私', contacts: '部门联系卡',
   delivery: '物质、形态与包装', supply: '生产与供应状态',
   technical: '用途、牌号与技术指标',
@@ -31,6 +33,8 @@ const queue = (resource: 'complaint'|'report', extra:Action[] = []) => template(
   'receive', 'process', 'claim', 'attachment', 'assign', 'manageChannel', 'inspectSealed', ...extra,
 ], [resource])
 export const grantTemplates = {
+  analyst: template(['statistics'], ['traffic', 'searchGaps']),
+  queue_analyst: template(['statistics'], ['inquiry', 'career', 'supplier', 'form']),
   news_translator: template(['translate'], ['posts']),
   intake_manager: template(['configure'], ['intake']),
   contact_editor: template(['edit'], ['contacts']),
@@ -58,6 +62,7 @@ export const grantTemplates = {
 }
 export type Duty = keyof typeof grantTemplates
 export const dutyLabels: Record<Duty, string> = {
+  analyst: '网站运营统计', queue_analyst: '受理时效统计',
   news_translator: '新闻译校员',
   intake_manager: '渠道管理员', contact_editor: '联系资料维护人',
   delivery_editor: '形态维护人', delivery_publisher: '形态发布人',

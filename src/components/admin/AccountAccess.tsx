@@ -12,6 +12,7 @@ import {
   type Grant, type GrantInput, type Resource,
 } from '../../access/account-contract'
 import { active, covers, validGrant } from '../../access/policy'
+import { useStudioLeave } from './builder/StudioHeader'
 import s from './AccountAccess.module.css'
 
 type Site = AccountView['sites'][number]
@@ -379,6 +380,8 @@ function Details({ person, view, area, site, begin }: {
   </>
 }
 
+const leaveWorkspace = (go: () => void) => go()
+
 function Workspace({ view, onSubmit, reload, previous }: {
   view: AccountView; onSubmit: Submit; reload: () => void; previous: React.RefObject<Selection | undefined>
 }) {
@@ -397,6 +400,8 @@ function Workspace({ view, onSubmit, reload, previous }: {
   const [role, setRole] = useState('')
   const [selection, setSelection] = useState(last?.account)
   const [edit, setEdit] = useState<Edit>()
+  // Edit includes confirmation. Submitting or reloading unmounts this guard.
+  useStudioLeave(edit ? false : leaveWorkspace)
   const aside = useRef<HTMLElement>(null)
   const admin = area === 'accounts' && view.manage
   const security = area === 'security' && view.security

@@ -128,12 +128,14 @@ async function execute(req:PayloadRequest,context:Context,command:ExchangeComman
       checks = await inspectRows(req,site,page,adapter,command.rows)
       message = !timely(adapter,command.updatedAt,context.now) ? '已记录过期批次，不可采纳。请提供新数据。' :
         checks.some(item => item.problem) ? '已记录批次，部分行映射失败，请查看各行原因。' : '已记录批次，请核对差异。未修改草稿。'
-    } else if ('batchId' in command) {
+    } else if (command.action === 'replay' || command.action === 'accept' ||
+        command.action === 'resolve' || command.action === 'keep') {
       if (current.state !== 'active') fail('DENIED')
-      const batch = current.batches.find(item => item.batchId === command.batchId)
+      const {batchId,column} = command
+      const batch = current.batches.find(item => item.batchId === batchId)
       if (!batch) fail('NOT_FOUND')
       timeLimit = batch.updatedAt
-      const chosen = batch.rows.filter(row => command.column === undefined || row.column === command.column)
+      const chosen = batch.rows.filter(row => column === undefined || row.column === column)
       if (command.action === 'replay') {
         const rows = chosen.filter(row => row.actions.includes('replay'))
         if (!rows.length) fail('INVALID_PLAN','/column','该范围没有可重放的行，请核对最新批次。')

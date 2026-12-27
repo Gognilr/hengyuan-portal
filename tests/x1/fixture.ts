@@ -244,10 +244,41 @@ try {
    if(i===0)oldestId=entry.id
  }
  assert.ok(oldestId)
- const count=await db.count({collection:'inquiries',user:await signIn('desk-x1@example.invalid'),
+ // Keep all 51 ordinary rows. Newer historical complaints must not occupy
+ // their page slots, change the pending total or enter a business desk.
+ const legacyIds:number[]=[]
+ for(const [sourcePage,isAnonymous] of [['/sites/hytcl/contact',false],['/sites/hytcl/suppliers',false],
+   ['https://visitor.invalid/contact',true]] as const){
+   const legacy=await db.create({collection:'inquiries',data:{site:site.id,category:'complaint',status:'new',
+     receiptNo:'',sourcePage,isAnonymous,contactName:isAnonymous?'匿名':'旧件合成联系人',
+     phone:isAnonymous?'-':'00000000000',message:'未归类历史合成件'}})
+   assert.match(legacy.receiptNo,/^TS-\d{8}-[A-F0-9]{32}$/)
+   legacyIds.push(legacy.id)
+ }
+ assert.equal((await db.count({collection:'inquiries',overrideAccess:true,
+   where:{and:[{site:{equals:site.id}},{category:{equals:'complaint'}}]}})).totalDocs,3)
+ const deskUser=await signIn('desk-x1@example.invalid')
+ const count=await db.count({collection:'inquiries',user:deskUser,
    overrideAccess:false,where:{and:[{site:{equals:site.id}},{category:{equals:'inquiry'}}]}})
  assert.equal(count.totalDocs,51)
- writeFileSync(join(dir,'session.json'),JSON.stringify({password,siteId:site.id,hash,deskId,peerId,oldestId,
+ // /api/inquiries is the public submission endpoint. Use Payload's authenticated
+ // collection API to exercise both real pages without filtering by category.
+ const visible:number[]=[]
+ for(const page of [1,2]){
+   const result=await db.find({collection:'inquiries',user:deskUser,overrideAccess:false,depth:0,
+     where:{site:{equals:site.id}},sort:'-id',page,limit:50})
+   assert.equal(result.totalDocs,51)
+   assert.equal(result.totalPages,2)
+   assert.equal(result.page,page)
+   assert.equal(result.hasNextPage,page===1)
+   assert.equal(result.docs.length,page===1?50:1)
+   assert.ok(result.docs.every(doc=>doc.site===site.id && doc.category==='inquiry'))
+   visible.push(...result.docs.map(doc=>doc.id))
+ }
+ assert.equal(new Set(visible).size,51)
+ assert.equal(visible.at(-1),oldestId)
+ assert.ok(legacyIds.every(id=>!visible.includes(id)))
+ writeFileSync(join(dir,'session.json'),JSON.stringify({password,siteId:site.id,hash,deskId,peerId,oldestId,legacyIds,
    productId:String(coke.id),productUpdatedAt:coke.updatedAt,applicationId,storageApplicationId}),{mode:0o600})
  console.log('X1_SYNTHETIC_FIXTURE_READY')
 } finally {await db.destroy()}

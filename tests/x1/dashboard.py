@@ -1,4 +1,4 @@
-"""Business-role, real Payload admin queue. Start with the unmodified 51-record X1 fixture."""
+"""Real Payload business queue with 51 inquiries and three hidden historical originals."""
 import json,sys,os,re
 from pathlib import Path
 from urllib.parse import parse_qs,urlsplit
@@ -22,11 +22,16 @@ with sync_playwright() as w:
  assert p.goto(inbox,wait_until='networkidle').status==200
  widget=p.locator('.hy-kpi-card').filter(has=p.locator('.hy-kpi-label',has_text=re.compile(r'^碳材验收站 · 原后台未闭环线索$')))
  expect(widget.locator('.hy-kpi-value')).to_have_text('1',timeout=30000)
+ expect(widget.locator('.hy-kpi-meta')).to_have_text(re.compile(r'^查看未闭环明细\s*→\s*商务询价 1$'))
+ expect(p.locator('a[href*="studioAction=complaint"],a[href*="studioAction=report"]')).to_have_count(0)
+ expect(p.locator('#inbox')).not_to_contain_text('旧件合成联系人')
+ expect(p.locator('#inbox')).not_to_contain_text('未归类历史合成件')
  expect(p.locator('.hy-table')).to_contain_text('最早一张待办')
  expect(p.get_by_text('最早一张待办',exact=True)).to_be_visible(timeout=45000)
  expect(p.locator('.hy-table')).not_to_contain_text('已办结合成记录')
  expect(p.locator('#inbox .hy-table tbody tr')).to_have_count(1)
  expect(p.locator('#inbox .hy-table tbody tr a.hy-row-link')).to_have_attribute('href','/admin/collections/inquiries/'+oldest)
+ assert len(set(secret['legacyIds']))==3 and secret['oldestId'] not in secret['legacyIds']
  # Use the actual anchor; verify Payload's own paginated list, not a reconstruction.
  detail=widget.get_by_role('link');href=detail.get_attribute('href')
  assert href.startswith('/admin/collections/inquiries?')

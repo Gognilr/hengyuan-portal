@@ -72,6 +72,17 @@ def verify_selection(browser,visitor,receipt,sel,use,meta):
  listing=lookup.value.json()
  assert listing['kind']=='intake-list' and listing['siteId']==site and listing['queue']=='inquiry'
  assert listing['actorId']==str(secret['deskId']) and len(listing['rows'])==1 and not listing['more']
+ # The same bound session can open the business case below. It must not
+ # see historical complaints by ID or obtain either protected list or count.
+ binding={'x-builder-session':listing['sessionScope']}
+ assert len(set(secret['legacyIds']))==3
+ for legacy_id in secret['legacyIds']:
+  hidden=back.request.get(path+str(legacy_id),headers=binding)
+  assert hidden.status==404 and hidden.json()=={'code':'NOT_FOUND'}
+ for kind in ('complaint','report'):
+  denied=back.request.post(base+'/api/builder/v1/sites/'+site+'/protected/'+kind+'/list',
+   headers={**binding,'origin':base,'x-portal-action':'builder'},data={'filter':'all','page':1,'receipt':''})
+  assert denied.status==403 and denied.json()=={'code':'DENIED'}
  row=listing['rows'][0];rid=row['id']
  assert type(rid) is int and rid>0 and row['state']=='new'
  assert row['notification']=='sent' and row['reminder'] is True

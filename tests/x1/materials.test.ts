@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BasePayload, type Where } from 'payload'
 import type { Actor } from '../../src/access/current'
-import { inquiryQueue } from '../../src/access/inbox'
+import { inquiryQueue, ordinaryQueues } from '../../src/access/inbox'
 import { can, fullGrant } from '../../src/access/policy'
 import type { Inquiry } from '../../src/payload-types'
 import {materialFilter,applications,applicationFacets,facetLabel,materialHref,gradeChoices,gradeValue,publicMaterial,summaryValue,type Material} from '../../src/components/pilot/materials'
@@ -61,7 +61,7 @@ test('missing, duplicate and conflicting grade bindings cannot supply a value',(
  assert.equal(gradeValue(m,mixed,'G2'),null)
 })
 
-type Row = Pick<Inquiry, 'id' | 'category' | 'status' | 'createdAt' | 'contactName' | 'sourcePage'> & { site: number }
+type Row = Pick<Inquiry, 'id' | 'category' | 'status' | 'createdAt' | 'contactName' | 'sourcePage' | 'isAnonymous'> & { site: number }
 function row(id: number, site: number, category: Row['category'], status: Row['status'] = 'new'): Row {
   return { id, site, category, status, createdAt: new Date(id * 1000).toISOString(),
     contactName: '合成记录 ' + id, sourcePage: '/sites/example/contact' }
@@ -91,7 +91,8 @@ test('dashboard: the oldest of 51 is pending; totals, scoped bucket, and drilldo
       fullGrant('business-1', 'business', 1), fullGrant('complaint-1', 'compliance', 1), fullGrant('hr-1', 'hr', 1),
       fullGrant('hr-2', 'hr', 2),
       fullGrant('business-3', 'business', 3), fullGrant('complaint-3', 'compliance', 3), fullGrant('hr-3', 'hr', 3),
-      fullGrant('editor-4', 'site_editor', 4),
+      fullGrant('report-3', 'reporter', 3), fullGrant('editor-4', 'site_editor', 4),
+      fullGrant('complaint-6', 'compliance', 6), fullGrant('report-7', 'reporter', 7),
     ] },
   }
   const docs = [
@@ -100,15 +101,19 @@ test('dashboard: the oldest of 51 is pending; totals, scoped bucket, and drilldo
     row(54, 3, 'inquiry'), row(55, 3, 'complaint', 'processing'), row(56, 3, 'complaint'),
     row(57, 3, 'career'), row(58, 3, 'career', 'processing'), row(59, 3, 'career'), row(60, 3, 'career'),
     row(61, 3, 'inquiry', 'archived'), { ...row(62, 3, 'complaint'), sourcePage: '/sites/example/suppliers' },
-    row(63, 4, 'inquiry'),
+    row(63, 4, 'inquiry'), row(64, 3, 'inquiry'), row(65, 3, 'career'),
+    { ...row(66, 3, 'complaint'), isAnonymous: true }, row(67, 6, 'complaint'),
+    { ...row(68, 7, 'complaint'), sourcePage: '/sites/example/suppliers' },
   ].reverse()
 
   // Apply the actor's access across all sites. Only the caller's actual query
   // can narrow this set to the selected site, for both counts and the list.
+  assert.deepEqual(ordinaryQueues, ['inquiry', 'career'])
   const visible = docs.filter(doc => {
     const queue = inquiryQueue(doc)
-    return queue && queue !== 'report' && can(actor, 'receive', doc.site, queue, doc.id)
+    return queue && ordinaryQueues.some(kind => kind === queue) && can(actor, 'receive', doc.site, queue, doc.id)
   })
+  assert.deepEqual(visible.filter(doc => doc.category === 'complaint'), [])
   type Query = Pick<Parameters<BasePayload['count']>[0], 'collection' | 'overrideAccess' | 'user' | 'where'>
   const rows = ({ collection, overrideAccess, user, where }: Query) => {
     assert.equal(collection, 'inquiries')
@@ -118,7 +123,12 @@ test('dashboard: the oldest of 51 is pending; totals, scoped bucket, and drilldo
     return visible.filter(doc => matches(doc, where))
   }
   const payload = new BasePayload()
-  const count = t.mock.method(payload, 'count', async (query: Query) => ({ totalDocs: rows(query).length }))
+  const counted: Where[] = []
+  const count = t.mock.method(payload, 'count', async (query: Query) => {
+    assert.ok(query.where)
+    counted.push(query.where)
+    return { totalDocs: rows(query).length }
+  })
   const find = t.mock.method(payload, 'find', async (query: Parameters<BasePayload['find']>[0]) => {
     assert.equal(query.sort, 'createdAt')
     assert.equal(query.limit, 6)
@@ -130,7 +140,7 @@ test('dashboard: the oldest of 51 is pending; totals, scoped bucket, and drilldo
   const first = await pendingWork(payload, actor, 1)
   assert.equal(first.total, 1)
   assert.deepEqual(first.byCategory, [
-    { category: 'inquiry', count: 1 }, { category: 'complaint', count: 0 }, { category: 'career', count: 0 },
+    { category: 'inquiry', count: 1 }, { category: 'career', count: 0 },
   ])
   assert.deepEqual(first.latest.map(doc => doc.id), [1])
   const second = await pendingWork(payload, actor, 2)
@@ -138,9 +148,9 @@ test('dashboard: the oldest of 51 is pending; totals, scoped bucket, and drilldo
   const third = await pendingWork(payload, actor, 3)
   assert.equal(third.total, 7)
   assert.deepEqual(third.byCategory, [
-    { category: 'inquiry', count: 1 }, { category: 'complaint', count: 2 }, { category: 'career', count: 4 },
+    { category: 'inquiry', count: 2 }, { category: 'career', count: 5 },
   ])
-  assert.deepEqual(third.latest.map(doc => doc.id), [54, 55, 56, 57, 58, 59])
+  assert.deepEqual(third.latest.map(doc => doc.id), [54, 57, 58, 59, 60, 64])
 
   for (const [site, stats] of [[1, first], [2, second], [3, third]] as const) {
     assert.deepEqual(pendingFilter(site).and?.[0], { status: { in: ['new', 'processing'] } })
@@ -153,16 +163,24 @@ test('dashboard: the oldest of 51 is pending; totals, scoped bucket, and drilldo
     assert.equal(selected, String(site))
     const drilled = visible.filter(doc => String(doc.site) === selected && statuses.includes(doc.status))
     assert.equal(drilled.length, stats.total)
+    assert.ok(drilled.every(doc => doc.category !== 'complaint'))
     for (const bucket of stats.byCategory) {
       assert.equal(drilled.filter(doc => doc.category === bucket.category).length, bucket.count)
     }
   }
 
-  assert.equal(count.mock.callCount(), 7)
+  // Only the five visible site/category pairs are counted. Even a zero
+  // complaint or report bucket would disclose a hidden queue.
+  const bucket = (site: number, category: 'inquiry' | 'career') => ({
+    and: [pendingFilter(site), { category: { equals: category } }],
+  })
+  assert.deepEqual(counted, [bucket(1, 'inquiry'), bucket(1, 'career'), bucket(2, 'career'),
+    bucket(3, 'inquiry'), bucket(3, 'career')])
+  assert.equal(count.mock.callCount(), 5)
   assert.equal(find.mock.callCount(), 3)
-  for (const site of [undefined, 4, 5]) {
+  for (const site of [undefined, 4, 5, 6, 7]) {
     assert.deepEqual(await pendingWork(payload, actor, site), { total: null, byCategory: [], latest: [] })
   }
-  assert.equal(count.mock.callCount(), 7)
+  assert.equal(count.mock.callCount(), 5)
   assert.equal(find.mock.callCount(), 3)
 })

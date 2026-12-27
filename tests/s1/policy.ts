@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -7,6 +7,7 @@ import type { Actor } from '../../src/access/current'
 import type { AccountCommand, GrantInput } from '../../src/access/account-contract'
 import type { IntakeKind, IntakeRoute, IntakeSettings } from '../../src/lib/intake/contract'
 import type { DeskDetail, DeskPage, DeskQueue } from '../../src/lib/intake/desk-contract'
+import type { ProtectedPage, ProtectedQueue, ProtectedRoute, ProtectedSettings } from '../../src/lib/intake/protected-contract'
 const temp = mkdtempSync(path.join(os.tmpdir(), 'hy-s1-'))
 const origin = 'https://s1.example.invalid'
 process.env.NEXT_PUBLIC_APP_URL = origin
@@ -14,6 +15,11 @@ process.env.DATABASE_URI = 'file:' + path.join(temp, 'fixture.db')
 process.env.PAYLOAD_SECRET = randomBytes(32).toString('hex')
 process.env.PORTAL_MEDIA_DIR = path.join(temp, 'uploads')
 process.env.PORTAL_BUILDER_V1 = '1'
+const { resolvePortalRuntime } = await import('../../src/portal-runtime')
+const runtime = resolvePortalRuntime(process.env)
+assert.equal(runtime.profile, 'development')
+assert.equal(runtime.databasePath, path.join(temp, 'fixture.db'))
+assert.equal(existsSync(runtime.databasePath), false)
 const [
   { getPayload, createLocalReq },
   { default: config },
@@ -174,6 +180,12 @@ try {
     data: { site: a.id, visibility: 'private', purpose: 'career', alt: 'Fixture' },
     filePath: f,
   })
+  const oldFile = path.join(temp, 'legacy.png')
+  await sharp(f).resize(4, 4).png().toFile(oldFile)
+  const legacyMedia = await p.create({
+    collection: 'media', filePath: oldFile,
+    data: { site: a.id, visibility: 'private', purpose: 'complaint', alt: 'Legacy fixture' },
+  })
   const categories = ['career', 'complaint', 'inquiry'] as const
   for (const s of [a, b])
     for (const category of categories)
@@ -185,12 +197,35 @@ try {
           category,
           sourcePage: '/sites/' + s.slug + '/contact',
           ...(s.id === a.id && category === 'career' ? { attachment: media.id } : {}),
+          ...(s.id === a.id && category === 'complaint' ? { attachment: legacyMedia.id } : {}),
           status: 'new',
           contactName: 'Fixture',
           phone: '00000000000',
           message: 'Synthetic sample',
         },
       })
+  // The old form accepted a caller-supplied page, even for named reports.
+  for (const [sourcePage, isAnonymous] of [['/sites/fixture-a/suppliers', false],
+    ['/sites/fixture-a/contact', true], ['https://visitor.invalid/contact', false]] as const) {
+    await p.create({ collection: 'inquiries', data: {
+      site: a.id, category: 'complaint', receiptNo: '', status: 'new', sourcePage, isAnonymous,
+      contactName: isAnonymous ? '匿名' : 'Fixture', phone: isAnonymous ? '-' : '00000000000', message: 'Legacy mixed intake',
+    } })
+  }
+  const originals = async () => (await p.find({
+    collection: 'inquiries', where: { category: { equals: 'complaint' } }, sort: 'id',
+    depth: 0, overrideAccess: true, pagination: false,
+  })).docs
+  const oldComplaints = await originals()
+  assert.equal(oldComplaints.length, 5)
+  assert.ok(oldComplaints.some(row => row.attachment === legacyMedia.id))
+  // Payload's development push omits the private tables. Apply only the real
+  // QY-35 migration here, after seeding the new temporary DB with old originals.
+  const { up } = await import('../../src/migrations/20261227_003500_qy35_protected_intake')
+  const { sql } = await import('@payloadcms/db-sqlite')
+  await up({ db: p.db.drizzle, payload: p, req: await createLocalReq({}, p) })
+  assert.deepEqual(await originals(), oldComplaints)
+  assert.deepEqual(await p.db.drizzle.all(sql`SELECT id FROM protected_cases`), [])
   for (const role of roles) {
     const credentials = role === 'super_admin' ? first : await provision(role, role, a.id)
     let member = await login(credentials)
@@ -207,15 +242,15 @@ try {
     const rows = await read('inquiries', actor(role))
     const expected: Record<Role, readonly string[]> = {
       hr: ['career'],
-      compliance: ['complaint'],
+      compliance: [],
       business: ['inquiry'],
-      site_admin: categories,
-      super_admin: categories,
+      site_admin: ['career', 'inquiry'],
+      super_admin: ['career', 'inquiry'],
       site_editor: [],
       procurement: [],
     }
     yes(
-      rows.length === (role === 'super_admin' ? 6 : expected[role].length),
+      rows.length === (role === 'super_admin' ? 4 : expected[role].length),
       'role count ' + role,
     )
     yes(
@@ -294,6 +329,7 @@ try {
   const { runBuilderCommand } = await import('../../src/lib/builder/commands')
   const { publicIntake } = await import('../../src/lib/intake/public')
   const desk = await import('../../src/app/(frontend)/api/builder/v1/sites/[siteId]/intake-desk/[queue]/[target]/route')
+  const protectedDesk = await import('../../src/app/(frontend)/api/builder/v1/sites/[siteId]/protected/[queue]/[target]/route')
   function req(data: unknown, key?: string) {
     return new Request(origin + '/', {
       method: 'POST',
@@ -397,17 +433,19 @@ try {
     return { placement, locale: view.locale, version: view.version, consent: true }
   }
   type Operator = Awaited<ReturnType<typeof workbench>>
-  function deskRequest(operator: Operator, queue: DeskQueue, target: string,
+  function deskRequest(operator: Operator, queue: DeskQueue | ProtectedQueue, target: string,
     data?: object, site = a.id, query = '') {
     const siteId = String(site)
-    const url = origin + '/api/builder/v1/sites/' + siteId + '/intake-desk/' + queue + '/' + target + query
+    const restricted = queue === 'complaint' || queue === 'report'
+    const endpoint = restricted ? protectedDesk : desk
+    const url = origin + '/api/builder/v1/sites/' + siteId + (restricted ? '/protected/' : '/intake-desk/') + queue + '/' + target + query
     const headers = new Headers({
       authorization: 'JWT ' + operator.token, 'x-builder-session': operator.scope,
       origin, 'x-portal-action': 'builder', 'content-type': 'application/json',
     })
     const context = { params: Promise.resolve({ siteId, queue, target }) }
-    return data === undefined ? desk.GET(new Request(url, { headers }), context)
-      : desk.POST(new Request(url, { method: 'POST', headers, body: JSON.stringify(data) }), context)
+    return data === undefined ? endpoint.GET(new Request(url, { headers }), context)
+      : endpoint.POST(new Request(url, { method: 'POST', headers, body: JSON.stringify(data) }), context)
   }
   const listInput = (receipt = '') => ({ filter: 'all', page: 1, receipt })
   async function list(operator: Operator, queue: DeskQueue, receipt = '') {
@@ -453,7 +491,7 @@ try {
     assert.equal(fields.length, 1, label)
     return fields[0].value
   }
-  async function deniedQueue(operator: Operator, queue: DeskQueue, site = a.id) {
+  async function deniedQueue(operator: Operator, queue: DeskQueue | ProtectedQueue, site = a.id) {
     const res = await deskRequest(operator, queue, 'list', listInput(), site)
     assert.equal(res.status, 403)
     assert.deepEqual(await res.json(), { code: 'DENIED' })
@@ -508,17 +546,109 @@ try {
         404,
       'uniform proof miss',
     )
-  const anon = await intake(
-    req({ siteSlug: a.slug, category: 'complaint', isAnonymous: true, message: 'Synthetic' }),
-  )
-  const anonCode = (await anon.json()).receiptNo
+  for (const body of [
+    { siteSlug: a.slug, category: 'complaint', isAnonymous: true, message: 'Synthetic' },
+    { ...contact, category: 'complaint', sourcePage: '/sites/fixture-a/contact' },
+  ]) {
+    const rejected = await intake(req(body))
+    assert.equal(rejected.status, 400)
+    assert.deepEqual(await rejected.json(), { error: '请求字段无效。' })
+  }
+  const { POST: privateIntake } = await import('../../src/app/(frontend)/api/protected/[queue]/route')
+  const { publicProtected } = await import('../../src/lib/intake/protected-public')
+  const privateRequest = (queue: ProtectedQueue, data: object, requestId?: string) =>
+    privateIntake(req({ siteId: a.id, siteSlug: a.slug, locale: 'zh', ...data }, requestId),
+      { params: Promise.resolve({ queue }) })
+  const compliance = await workbench(session('compliance'))
+  await deniedQueue(business, 'complaint')
+  await deniedQueue(compliance, 'report')
+  await deniedQueue(compliance, 'complaint', b.id)
+  const restrictedPage = async (operator: Operator, receipt = '') => {
+    const res = await deskRequest(operator, 'complaint', 'list', listInput(receipt))
+    assert.equal(res.status, 200)
+    const page: ProtectedPage = await res.json()
+    assert.equal(page.siteId, String(a.id))
+    assert.equal(page.queue, 'complaint')
+    assert.equal(page.more, false)
+    assert.equal(page.exportable, false)
+    return page
+  }
+  const platformReader = await workbench(session('super_admin'))
+  for (const operator of [compliance, admin, platformReader]) {
+    const page = await restrictedPage(operator)
+    assert.ok(page.receive && !page.configure)
+    assert.deepEqual(page.rows, [])
+    assert.equal(page.total, 0)
+    assert.equal((await deskRequest(operator, 'complaint', 'settings')).status, 403)
+  }
+  const approval = await invite(manager, 'complaint-settings', 'site_editor', [])
+  await bind(approval.id, { site: a.id, duty: 'compliance', actions: ['manageChannel'] })
+  const approver = await workbench(await login(approval))
+  const beforeOpen = await deskRequest(approver, 'complaint', 'settings')
+  assert.equal(beforeOpen.status, 200)
+  const rules: ProtectedSettings = await beforeOpen.json()
+  assert.deepEqual(rules.routes, [])
+  assert.deepEqual(rules.recipients.map(person => person.id), [compliance.user.id])
+  assert.equal(await publicProtected(a.id, 'zh', 'complaint'), null)
+  const anonymous = { action: 'submit', anonymous: true, consent: true, message: 'Synthetic anonymous complaint' }
+  assert.equal((await privateRequest('complaint', { ...anonymous, version: '' }, randomUUID())).status, 404)
+  const channel: ProtectedRoute = {
+    locale: 'zh', approved: true, open: true, authority: 'S1 合成授权', guidance: '合成投诉建议指引',
+    recipientId: compliance.user.id, purpose: '处理合成投诉', reason: '用于核实本次提交',
+    notice: '仅供本站投诉专员处理合成样本', noticeVersion: 'S1-B04', retentionDays: 7,
+    query: true, attachment: false, anonymous: true,
+  }
+  const opened = await deskRequest(approver, 'complaint', 'settings', {
+    action: 'save', requestId: randomUUID(), revision: rules.revision, basis: rules.basis, routes: [channel],
+  })
+  assert.equal(opened.status, 200)
+  assert.equal((await opened.json()).ok, true)
+  const view = await publicProtected(a.id, 'zh', 'complaint')
+  assert.ok(view?.open && view.query && view.anonymous && view.queue === 'complaint')
+  const anon = await privateRequest('complaint', { ...anonymous, version: view.version }, randomUUID())
   assert.equal(anon.status, 201)
-  assert.ok(verifyReceipt(p.secret, a.id, anonCode)?.startsWith('TS-'))
-  yes(
-    (await track(req({ siteSlug: a.slug, receiptNo: anonCode }))).status === 200,
-    'anonymous receipt bearer',
-  )
-  assert.deepEqual((await read('inquiries', actor('compliance'))).map(row => row.category), ['complaint'])
+  const acceptedAnonymous = await anon.json()
+  const anonCode = acceptedAnonymous.receiptNo
+  assert.deepEqual(acceptedAnonymous, { ok: true, query: true, receiptNo: anonCode })
+  assert.match(anonCode, /^CS-\d{8}-[A-F0-9]{32}\.[A-F0-9]{32}$/)
+  const lookup = { action: 'query', receiptNo: anonCode }
+  const anonymousProgress = await privateRequest('complaint', lookup)
+  yes(anonymousProgress.status === 200, 'anonymous receipt bearer on its approved channel')
+  assert.deepEqual(await anonymousProgress.json(), { ok: true, state: 'new' })
+  assert.equal((await privateRequest('complaint', { ...lookup, phoneLast4: '0000' })).status, 404)
+  assert.equal((await privateRequest('report', lookup)).status, 404)
+  assert.equal((await track(req({ siteSlug: a.slug, receiptNo: anonCode }))).status, 404)
+  const page = await restrictedPage(compliance)
+  assert.equal(page.total, 1)
+  assert.equal(page.rows.length, 1)
+  assert.ok(page.rows[0].reminder && page.rows[0].state === 'new')
+  assert.deepEqual((await restrictedPage(compliance, anonCode)).rows, page.rows)
+  for (const reader of [admin, platformReader]) {
+    const received = await restrictedPage(reader)
+    assert.equal(received.total, 1)
+    assert.deepEqual(received.rows, [{ ...page.rows[0], reminder: false }])
+    const rejected = await deskRequest(reader, 'complaint', String(page.rows[0].id),
+      { action: 'claim', requestId: randomUUID(), revision: page.rows[0].revision })
+    assert.equal(rejected.status, 403)
+    assert.deepEqual(await rejected.json(), { code: 'DENIED' })
+  }
+  assert.deepEqual((await restrictedPage(compliance)).rows, page.rows)
+  const hidden = await restrictedPage(approver)
+  assert.ok(hidden.configure && !hidden.receive && !('total' in hidden))
+  assert.deepEqual(hidden.rows, [])
+  for (const row of oldComplaints.filter(item => item.site === a.id)) {
+    const receiptNo = publicReceipt(p.secret, a.id, row.receiptNo)
+    assert.equal(verifyReceipt(p.secret, a.id, receiptNo), row.receiptNo)
+    const proof = { receiptNo, ...(row.isAnonymous ? {} : { phoneLast4: '0000' }) }
+    assert.equal((await track(req({ siteSlug: a.slug, ...proof }))).status, 404)
+    assert.equal((await privateRequest('complaint', { action: 'query', ...proof })).status, 404)
+    const result = await restrictedPage(compliance, receiptNo)
+    assert.deepEqual(result.rows, [])
+    assert.equal(result.total, 0)
+  }
+  assert.deepEqual(await originals(), oldComplaints)
+  assert.deepEqual(await read('inquiries', compliance.user), [])
+  assert.deepEqual(await read('inquiries', business.user), nativeBefore)
   const supplierFields = {
     contactName: contact.contactName, phone: contact.phone, companyName: 'Fixture', creditCode: 'TEST-001',
     supplyCategory: 'equipment', qualifications: 'Synthetic supplier qualifications',
@@ -626,14 +756,17 @@ try {
   assert.equal((await detail(admin, 'career', careerId)).attachment, undefined)
   assert.equal((await fileRequest(admin, original.attachment)).status, 404)
   await deniedQueue(business, 'career')
-  const privateFile = async (user: Actor) => {
+  const privateFile = async (user: Actor, mediaId = media.id) => {
     const result = await p.find({
-      collection: 'media', where: { id: { equals: media.id } }, user, depth: 0, overrideAccess: false,
+      collection: 'media', where: { id: { equals: mediaId } }, user, depth: 0, overrideAccess: false,
     })
     assert.equal(result.totalDocs, result.docs.length)
     return result.docs[0]
   }
   yes((await privateFile(hr.user))?.id === media.id, 'assigned media duty')
+  assert.ok(legacyMedia.filename)
+  assert.equal(await privateFile(compliance.user, legacyMedia.id), undefined)
+  assert.equal((await getBytes(legacyMedia.filename, compliance.token)).ok, false)
   yes(!(await read('media', hr.user)).length, 'private attachments cannot be enumerated')
   yes(!(await read('media', actor('business'))).length, 'unassigned media duty')
   yes(!(await privateFile(actor('business'))), 'unassigned file by ID')

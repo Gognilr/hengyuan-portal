@@ -24,6 +24,7 @@ function initial(type: EditableType, key: string): EditableBlock {
   return {
     blockType:type, blockKey:key, version:1, variant:blockRegistry[type].variants[0], hidden:false,
     motion:{ key:'off', version:1 },
+    ...(type === 'intro' && { imageSlots:[] }),
     ...(type === 'contentList' && { source:'pages', limit:3 }),
   }
 }

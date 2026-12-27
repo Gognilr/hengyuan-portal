@@ -38,15 +38,13 @@ type InspectorProps = ImageControlsProps & {
   block: EditableBlock
   canArrange: boolean
   index: number
-  count: number
   page: PageSummary
   pages: PageSummary[]
   request: BuilderTransport
   locale: Locale
   imagePickerEnabled?: boolean
   patch: (patch: Partial<EditableBlock>, group?: string) => void
-  move: (offset: number) => void
-  copy: () => void
+  actions?: React.ReactNode
   replace: () => void
   remove: () => void
   tryMotion?: () => void
@@ -55,8 +53,22 @@ type InspectorProps = ImageControlsProps & {
   leadGallery?: boolean
 }
 
+export function BlockActions({ index, count, hidden, move, copy, toggle, description }: {
+  index: number; count: number; hidden?: boolean; move: (offset: number) => void
+  copy: () => void; toggle: () => void; description?: string
+}) {
+  return <>
+    <button type="button" className={s.icon} title="上移" aria-label="上移" disabled={!index} onClick={() => move(-1)}><ArrowUp size={17} /></button>
+    <button type="button" className={s.icon} title="下移" aria-label="下移" disabled={index === count - 1} onClick={() => move(1)}><ArrowDown size={17} /></button>
+    <button type="button" className={s.icon} title="复制" aria-label="复制区块" data-field="copy" aria-describedby={description}
+      disabled={count >= 24} onClick={copy}><Copy size={16} /></button>
+    <button type="button" className={s.icon} aria-label={hidden ? '显示区块' : '隐藏区块'} title={hidden ? '显示' : '隐藏'}
+      onClick={toggle}>{hidden ? <EyeOff size={17} /> : <Eye size={17} />}</button>
+  </>
+}
+
 export function BlockInspector(props: InspectorProps) {
-  const { block, canArrange, patch, move, index, count, copy, remove, site, locale } = props
+  const { block, canArrange, patch, index, remove, site, locale } = props
   const [confirmRemove, setConfirmRemove] = useState(false)
   React.useEffect(() => { if (!canArrange) setConfirmRemove(false) }, [canArrange])
   if (!supported(block)) return <Notice tone="warning">历史区块已保留，当前无法在这里编辑。</Notice>
@@ -71,15 +83,7 @@ export function BlockInspector(props: InspectorProps) {
   const config = resolveBlockMotion(block.motion,type,block.variant,block.source)
   const motion = config.motion
   return <>
-    {canArrange && <div className={s.row}>
-      <button type="button" className={s.icon} title="上移" aria-label="上移" disabled={!index} onClick={() => move(-1)}><ArrowUp size={18} /></button>
-      <button type="button" className={s.icon} title="下移" aria-label="下移" disabled={index === count - 1} onClick={() => move(1)}><ArrowDown size={18} /></button>
-      <button type="button" className={s.icon} title="复制" aria-label="复制区块" disabled={count >= 24} onClick={copy}><Copy size={18} /></button>
-      <button type="button" onClick={props.replace}>替换</button>
-      <button type="button" className={s.icon} aria-label={block.hidden ? '显示区块' : '隐藏区块'} title={block.hidden ? '显示' : '隐藏'}
-        onClick={() => patch({ hidden: !block.hidden })}>{block.hidden ? <EyeOff size={18} /> : <Eye size={18} />}</button>
-      <button type="button" className={s.icon} title="移除" aria-label="移除区块" onClick={() => setConfirmRemove(true)}><Trash2 size={18} /></button>
-    </div>}
+    {canArrange && props.actions && <div className={s.row}>{props.actions}</div>}
     {block.hidden && <Notice tone="warning">已隐藏，内容保留但不在前台显示。</Notice>}
     <details open className={s.group}>
       <summary>{productList ? '内容与版式' : '内容'}</summary>
@@ -109,7 +113,7 @@ export function BlockInspector(props: InspectorProps) {
       {type === 'contentList' && <ListFields {...props} pages={pages} />}
     </details>
     {canArrange && <details className={s.group}>
-      <summary>排版</summary>
+      <summary data-field="style">排版</summary>
       {!(productList && props.catalogue?.data) && <label>布局<select data-field="variant" value={block.variant} disabled={block.variant === 'locations'}
         onChange={e => patch(e.target.value === 'locations' ? {variant:'locations',
           locations:[{key:'left',title:{}},{key:'right',title:{}}]} : { variant: e.target.value })}>
@@ -142,6 +146,10 @@ export function BlockInspector(props: InspectorProps) {
         移除失效动效
       </button>}
     </details>
+    {canArrange && <div className={s.row}>
+      <button type="button" data-field="replace" onClick={props.replace}>替换</button>
+      <button type="button" className={s.icon} title="移除" aria-label="移除区块" onClick={() => setConfirmRemove(true)}><Trash2 size={18} /></button>
+    </div>}
     {canArrange && confirmRemove && <Dialog title="移除这个区块？" close={() => setConfirmRemove(false)}>
       <p>仅从此页草稿移除“{blockTitle(block)}”，可撤销。引用的素材不会从库中删除。</p>
       <div className={s.row}>

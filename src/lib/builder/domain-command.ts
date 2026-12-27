@@ -19,6 +19,7 @@ import { projectTransfer } from './project-store'
 import { grantStamp, responsible } from './publication-access'
 import { firstPageLanguageIssues, siteLanguageIssues } from './publication-language'
 import { appendEvent, beginRequest, completeRequest, database, getRevision } from './store'
+import { withTlsView } from './tls-view'
 
 function access(req:PayloadRequest,siteId:string) {
   requireGrant(req,siteId,'site')
@@ -57,6 +58,7 @@ async function context(req:PayloadRequest,siteId:string):Promise<DomainContext> 
   const simulation = localDomainMode()
   const primary = ledger.book.entries.find(row => row.route === 'primary')
   const liveReviewed = !!primary && simulation && primary.host === live.domain &&
+    await ownsDomain(await database(req),siteId,ledger.transfer,primary) &&
     await publicDomainFiling(req.payload,+siteId,primary.host)
   return {...ledger,...rights,simulation,live,revision,liveReviewed,now:Date.now()}
 }
@@ -176,6 +178,7 @@ async function detach(req:PayloadRequest,ctx:DomainContext,row:Binding,reason:st
   }
   if (ctx.book.previous === row.host) ctx.book.previous = null
   row.route = 'cooling'
+  delete row.tls
   row.applicant = null
   row.request = null
   row.coolingUntil = quarantineEnd(ctx.now)
@@ -200,7 +203,10 @@ async function mutate(req:PayloadRequest,ctx:DomainContext,host:string,action:Do
     row.expiresOn = expiresOn
     row.source = line(source,160)
     row.checkedAt = new Date(ctx.now).toISOString()
-    if (expired || expiryState(row,ctx.now) === 'expired') row.trial = null
+    if (expired || expiryState(row,ctx.now) === 'expired') {
+      row.trial = null
+      row.coverage = 'unknown'
+    }
     return '已人工核对域名注册期限，登记到期日为 '+expiresOn
   }
   if (action === 'filing') {
@@ -277,9 +283,18 @@ export async function replayDomain(req:PayloadRequest,operation:string,site:unkn
   return {siteId,eventId:id(stored.eventId),version:positive(stored.version),revision:positive(stored.revision)}
 }
 
+// The home page needs no DNS challenges, contacts, jobs or operator detail.
+export async function domainOverview(req:PayloadRequest,siteId:string):Promise<Reply> {
+  const ctx = await context(req,siteId)
+  const view = await withTlsView(req,ctx,domainView(ctx),true)
+  const primary = view.rows.find(row => row.route === 'primary')
+  const expiry = primary ? ' · 域名注册到期日 '+(primary.expiresOn ?? '未知') : ''
+  return {status:200,body:{siteId,revision:ctx.revision,summary:view.summary+expiry}}
+}
+
 export async function domainCommand(req:PayloadRequest,siteId:string,method:string,input:unknown):Promise<Reply> {
   const ctx = await context(req,siteId)
-  if (method === 'GET') return {status:200,body:domainView(ctx)}
+  if (method === 'GET') return {status:200,body:await withTlsView(req,ctx,domainView(ctx))}
   if (method !== 'POST') fail('NOT_FOUND')
   const {requestId:clientKey,baseRevision,version,host:raw,action,...args} = record(input)
   const requestId = key(clientKey)

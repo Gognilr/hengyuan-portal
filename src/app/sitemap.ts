@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { liveSite, moduleEnabled } from '@/access/publicSite'
+import { DomainUnavailable } from '@/lib/builder/domain-public'
 import { indexable, languageLinks } from '@/lib/discovery/seo-index'
 import { portalPublicOrigin } from '@/lib/server/publicOrigin'
 import { requestDomain, visitorOrigin } from '@/lib/site/domain-request'
@@ -35,7 +36,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (!Number.isSafeInteger(site.id) || site.id <= cursor) throw Error('PORTAL_SITEMAP_SCOPE_OR_CURSOR_MISMATCH')
       cursor = site.id
       if (scope && (site.id !== scope.siteId || site.slug !== scope.slug)) notFound()
-      const origin = scope ? 'https://' + scope.primary : await visitorOrigin(payload,site.id)
+      let origin:string
+      try {
+        origin = scope ? 'https://' + scope.primary : await visitorOrigin(payload,site.id)
+      } catch (error) {
+        if (!scope && error instanceof DomainUnavailable) continue
+        throw error
+      }
       const zh = (await indexable(payload,site,'zh')).entries
       const en = moduleEnabled(site,'bilingual') ? (await indexable(payload,site,'en')).entries : new Map<string,never>()
       for (const entries of [zh,en]) for (const entry of entries.values()) {

@@ -192,13 +192,13 @@ export function BuilderDashboard(props: DashboardProps) {
   const active = visible[0]
   const domains = session.platform?.lifecycle && visible.filter(site => site.studio && site.permissions.configure)
   const platformDomains = domains && domains.length > 0 && <fieldset className={s.panel}>
-    <legend>平台管理 · 域名接入与解析</legend>
+    <legend>平台管理 · 域名接入与解析、证书托管与巡检</legend>
     <div className={s.row}>{domains.map(site => <button type="button" key={site.id}
       onClick={() => onOpen(site.id, 'domainOps')}>{site.name}</button>)}</div>
     {data.total > visible.length && <small>其他网站请先在多站中心查找。</small>}
   </fieldset>
   const summary = active?.studio && active.permissions.configure
-    ? <DomainSummary key={active.id} session={session} request={request} site={active}
+    ? <DomainSummary key={active.id + '/' + active.revision} session={session} request={request} site={active}
         open={() => onOpen(active.id, 'domains')} /> : undefined
   const view: WorkbenchView = {
     account: session.account, roleLabel: session.roleLabel ?? '', query, data, loading, error,
@@ -248,7 +248,7 @@ export function BuilderDashboard(props: DashboardProps) {
         : /表单|渠道|隐私|收件去向|停收|保留规则|到期清理/.test(query.search) ?
           (site.intake?.routes ? 'routes' : 'definitions')
         : /资料|文件|原件|下载|撤回/.test(query.search) ? 'documents'
-        : /域名|解析|SSL|HTTPS/i.test(query.search) ? 'domains'
+        : /域名|解析|SSL|HTTPS|TLS|证书托管|证书续期/i.test(query.search) ? 'domains'
         : /资质|荣誉|证书|续证|到期/.test(query.search) ? 'qualifications' : ''
       return actions(site).actions.get(item) ?? actions(site).primary
     }, preview: site => actions(site).preview,

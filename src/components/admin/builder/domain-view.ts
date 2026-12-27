@@ -1,10 +1,16 @@
 import { domainEvents, domainModes, domainRoles, type DomainAction, type DomainRow,
   type DomainView } from '../../../lib/builder/domain-contract'
-import { api, isObject, isRevision } from './transport'
+import { tlsActions, tlsEvents, tlsLayouts, tlsPoints, type TlsAction, type TlsDesk,
+  type TlsReceipt, type TlsSummary } from '../../../lib/builder/tls-contract'
+import { api, isObject, isRevision, numericId } from './transport'
 
 export type Action = DomainAction['action']
-export type DomainReceipt = { eventId: string; revision: number; version: number; host: string; action: Action }
+export type DomainReceipt =
+  | { eventId: string; revision: number; version: number; host: string; action: Action; tls?: false }
+  | (TlsReceipt & { host: string; action: TlsAction; tls: true })
 export const domainPath = (siteId: string) => api + '/sites/' + siteId + '/domains'
+export const stamp = (time: string | null) => time && Number.isFinite(Date.parse(time))
+  ? new Date(time).toLocaleString('zh-CN', { hour12:false }) : '未知'
 export const domainLabels: Record<Action, string> = {
   apply: '申请绑定', cancel: '撤回申请', requestDetach: '申请解绑', requestPrimary: '申请设为主域名',
   approve: '核准占用', reject: '驳回申请', observe: '记录模拟结果', expiry: '登记注册到期日',
@@ -31,9 +37,36 @@ export function allowed(row: DomainRow, view: DomainView, platform: boolean) {
   })
 }
 
-const text = (value: unknown) => typeof value === 'string'
+const text = (value: unknown): value is string => typeof value === 'string'
 const nullable = (value: unknown) => value === null || text(value)
 const known = (labels: object, key: unknown) => typeof key === 'string' && Object.hasOwn(labels, key)
+const dateOrNull = (value: unknown) => value === null || (text(value) && Number.isFinite(Date.parse(value)))
+
+function validSummary(value: unknown): value is TlsSummary {
+  return isObject(value) && text(value.status) && text(value.next) &&
+    dateOrNull(value.expiresAt) && dateOrNull(value.checkedAt)
+}
+
+function validDesk(value: unknown): value is TlsDesk {
+  if (!isObject(value)) return false
+  const { actions, events, points, alert, history } = value
+  return text(value.bindingId) && !!value.bindingId && text(value.owner) &&
+    (value.layout === null || known(tlsLayouts, value.layout)) && text(value.validation) && text(value.issuer) &&
+    [value.plannedAt, value.attemptedAt, value.retryAt].every(dateOrNull) &&
+    nullable(value.candidate) && nullable(value.previous) &&
+    Array.isArray(actions) && actions.every(key => known(tlsActions, key)) && new Set(actions).size === actions.length &&
+    isObject(events) && Object.entries(events).every(([action, options]) => known(tlsActions, action) &&
+      Array.isArray(options) && options.every(key => known(tlsEvents, key))) &&
+    Array.isArray(points) && points.every(entry => isObject(entry) && known(tlsPoints, entry.point) &&
+      nullable(entry.id) && text(entry.status) && dateOrNull(entry.expiresAt) && dateOrNull(entry.checkedAt)) &&
+    new Set(points.map(entry => entry.point)).size === points.length &&
+    (alert === null || (isObject(alert) && text(alert.level) && text(alert.message) &&
+      typeof alert.claimed === 'boolean' && text(alert.since) && isRevision(alert.related) &&
+      Array.isArray(alert.sites) && alert.sites.every(site => isObject(site) && numericId(site.siteId) &&
+        text(site.name) && text(site.host) && !!site.host))) &&
+    Array.isArray(history) && history.every(entry => isObject(entry) && text(entry.at) && text(entry.message))
+}
+
 function validRow(row: unknown): row is DomainRow {
   return isObject(row) && typeof row.host === 'string' && !!row.host &&
     known(domainRoles, row.role) && known(domainModes, row.mode) && known(routeLabels, row.route) &&
@@ -42,6 +75,7 @@ function validRow(row: unknown): row is DomainRow {
     known(trialLabels, row.trial) && known(expiryLabels, row.expiry) && text(row.next) && text(row.contact) &&
     typeof row.active === 'boolean' && typeof row.reviewed === 'boolean' &&
     [row.expiresOn, row.source, row.checkedAt, row.observedAt, row.coolingUntil].every(nullable) &&
+    (row.tls === undefined || validSummary(row.tls)) && (row.desk === undefined || validDesk(row.desk)) &&
     Array.isArray(row.records) && row.records.every(record => isObject(record) &&
       (record.type === 'TXT' || record.type === 'A' || record.type === 'CNAME') &&
       [record.name, record.value, record.result].every(text)) &&
@@ -54,6 +88,7 @@ export function validDomainView(value: unknown, siteId: string): value is Domain
     [value.operate, value.publish, value.simulation].every(flag => typeof flag === 'boolean') &&
     nullable(value.primary) && nullable(value.previous) && text(value.summary) &&
     Array.isArray(value.rows) && value.rows.every(validRow) &&
+    value.rows.every(row => !row.desk || (value.operate && value.simulation)) &&
     new Set(value.rows.map(row => row.host)).size === value.rows.length &&
     Array.isArray(value.history) && value.history.every(entry => isObject(entry) &&
       [entry.at, entry.host, entry.message].every(text))

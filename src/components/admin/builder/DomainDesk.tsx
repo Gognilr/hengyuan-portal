@@ -3,11 +3,13 @@
 import React, { useState } from 'react'
 import { Building2, Plus, ShieldCheck } from 'lucide-react'
 import { domainModes, domainRoles, type DomainRow, type DomainView } from '../../../lib/builder/domain-contract'
+import { tlsActions } from '../../../lib/builder/tls-contract'
 import type { SiteReview } from '../../../lib/builder/settings-contract'
 import type { BuilderAccess, SiteContext } from './contracts'
 import { allowed, controlLabels, coverageLabels, dnsLabels, domainLabels, expiryLabels, routeLabels,
-  trialLabels, type Action, type DomainReceipt } from './domain-view'
+  stamp, trialLabels, type Action, type DomainReceipt } from './domain-view'
 import { DomainOperation } from './DomainOperation'
+import { TlsPanel } from './TlsPanel'
 import { NoAccess, Notice } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
@@ -15,10 +17,9 @@ import a from './management.module.css'
 type Props = BuilderAccess & {
   site: SiteContext; settings: SiteReview; view: DomainView; platform: boolean
   host?: string; receipt?: DomainReceipt; backLabel: string; onBack: () => void
-  reload: (host?: string, receipt?: DomainReceipt) => void
+  tls?: boolean; openTls: (siteId: string, host: string, fromHost: string) => void
+  reload: (host?: string, receipt?: DomainReceipt, tls?: boolean) => void
 }
-const stamp = (time: string | null) => time && Number.isFinite(Date.parse(time))
-  ? new Date(time).toLocaleString('zh-CN', { hour12:false }) : '未知'
 const requests = { bind:'申请绑定', primary:'申请切换主域名', detach:'申请解绑' }
 const routeStatus = (row: DomainRow) => routeLabels[row.route] +
   ((row.route === 'primary' || row.route === 'alias') && !row.active ? ' · 已隔离' : '')
@@ -46,8 +47,8 @@ function Records({ row }: { row: DomainRow }) {
   </div>
 }
 
-function Details({ row, view, platform, choose }: {
-  row: DomainRow; view: DomainView; platform: boolean; choose: (action: Action) => void
+function Details({ row, view, platform, choose, openTls }: {
+  row: DomainRow; view: DomainView; platform: boolean; choose: (action: Action) => void; openTls?: () => void
 }) {
   const buttons = allowed(row, view, platform)
   return <aside className={a.panel}>
@@ -69,8 +70,14 @@ function Details({ row, view, platform, choose }: {
       </div>
       <div>
         <h3>SSL 证书</h3>
-        <p>申请方式　{domainModes[row.mode]}</p>
-        <small>提醒人　{row.contact || '未填写'}<br />线上到期日　未知 · 尚未接入</small>
+        <p>管理方式　{domainModes[row.mode]}{row.mode === 'external' && '，平台仅监测'}
+          <br />提醒人　{row.contact || '未填写'}</p>
+        {view.simulation && row.tls ? <>
+          <p>本机模拟　{row.tls.status}</p>
+          <small>入口证书到期时间　{stamp(row.tls.expiresAt)}<br />最近检查　{stamp(row.tls.checkedAt)}</small>
+          <p>{row.tls.next}</p>
+        </> : <small>线上到期日　未知 · 尚未接入</small>}
+        {openTls && <button type="button" onClick={openTls}>证书托管与巡检</button>}
       </div>
       <div>
         <h3>接入进度</h3>
@@ -95,15 +102,21 @@ function Details({ row, view, platform, choose }: {
 
 export function DomainDesk(props: Props) {
   const { site, view, settings, platform, receipt, session, reload, host, backLabel, onBack } = props
+  const canOperateTls = !!(session.platform?.lifecycle && view.operate && view.simulation)
+  const startTls = canOperateTls && platform && props.tls
   const [selected, setSelected] = useState(receipt?.version === view.version && receipt.action === 'apply'
-    ? view.history[0]?.host ?? host : host ?? view.primary)
-  const [history, setHistory] = useState(false)
+    ? view.history[0]?.host ?? host : host ?? (startTls ? view.rows.find(entry => entry.desk?.alert)?.host : null) ?? view.primary)
+  const [tab, setTab] = useState<'hosts'|'history'|'tls'>(startTls ? 'tls' : 'hosts')
   const [action, setAction] = useState<Action>()
-  const row = view.rows.find(entry => entry.host === selected) ?? view.rows[0]
+  const selectedRow = view.rows.find(entry => entry.host === selected)
+  const row = selectedRow ?? view.rows[0]
   if (!site.permissions.configure || view.siteId !== site.id || settings.siteId !== site.id ||
       view.revision !== site.revision || settings.revision !== site.revision ||
-      (platform && (!session.platform?.lifecycle || !view.operate))) return <NoAccess />
-  const title = platform ? '域名接入与解析' : '本站域名与证书'
+      (platform && (!session.platform?.lifecycle || !view.operate)) ||
+      (receipt?.tls && (!platform || !canOperateTls || receipt.siteId !== site.id))) return <NoAccess />
+  const tls = tab === 'tls' && canOperateTls && platform
+  const missing = tls && !!selected && !selectedRow
+  const title = tls ? '证书托管与巡检' : platform ? '域名接入与解析' : '本站域名与证书'
   const current = !receipt || (receipt.version === view.version && receipt.revision === view.revision)
   const unavailable = !!receipt && (receipt.version > view.version || receipt.revision > view.revision)
   return <section className={s.studio + ' ' + a.shell} aria-label={title}>
@@ -118,23 +131,30 @@ export function DomainDesk(props: Props) {
       </div>
       <div className={s.split}>
         <div className={a.tabs} role="group" aria-label="域名管理">
-          <button type="button" aria-pressed={!history} onClick={() => setHistory(false)}>主域名与别名</button>
-          <button type="button" aria-pressed={history} onClick={() => setHistory(true)}>变更记录</button>
+          <button type="button" aria-pressed={tab === 'hosts'} onClick={() => setTab('hosts')}>主域名与别名</button>
+          {platform && canOperateTls && <button type="button" aria-pressed={tls}
+            onClick={() => setTab('tls')}>证书托管与巡检</button>}
+          <button type="button" aria-pressed={tab === 'history'} onClick={() => setTab('history')}>变更记录</button>
         </div>
         <span className={a.scope}><ShieldCheck size={16} />当前操作仅限{site.name}</span>
       </div>
-      {receipt && <Notice tone={current ? 'success' : 'warning'}>
-        {receipt.host} · {domainLabels[receipt.action]} · 回执 {receipt.eventId} · 域名版本 {receipt.version}。
+      {receipt && <Notice tone={current ? receipt.tls ? 'info' : 'success' : 'warning'}>
+        {receipt.host} · {receipt.tls ? '本机模拟 · ' + tlsActions[receipt.action] : domainLabels[receipt.action]}
+        {' · 回执 '}{receipt.eventId} · 域名版本 {receipt.version}。
+        {receipt.tls && current && <p>{receipt.message}</p>}
         {current ? '已读取对应版本。' : unavailable ? '暂时无法核对该版本，请重新读取。' : '内容已再次变更，请核对最新记录。'}
       </Notice>}
       <div className={s.split}>
         <p>{view.summary}</p>
-        <button type="button" onClick={() => reload(row?.host, receipt)}>重新读取</button>
+        <button type="button" onClick={() => reload(missing ? selected ?? undefined : row?.host, receipt, tls)}>重新读取</button>
       </div>
       {settings.domain && settings.domain !== view.primary &&
         <Notice>原站登记域名　{settings.domain}。本机接入记录与原站登记分开显示。</Notice>}
       {site.state === 'paused' && <Notice tone="warning">本站已暂停访问。保留接入记录期间，官网仍处于暂停状态。</Notice>}
-      {!unavailable && (history ? <section className={a.panel}>
+      {missing && <Notice tone="warning">当前域名已不在本站列表中，请重新选择要核对的主机名。</Notice>}
+      {!unavailable && (tls ? <TlsPanel {...props} row={missing ? undefined : row} select={setSelected}
+        refresh={(target,result) => reload(target, result, true)} /> :
+        tab === 'history' ? <section className={a.panel}>
         <header className={a.head}><h2>变更记录</h2><small>域名版本 {view.version}</small></header>
         <div className={a.body}>
           {view.history.length ? <ul className={s.summaryRows}>{view.history.map((entry,index) =>
@@ -150,7 +170,8 @@ export function DomainDesk(props: Props) {
             {view.rows.map(entry => <div key={entry.host} className={a.module} data-selected={entry.host === row.host}>
               <button type="button" aria-pressed={entry.host === row.host}
                 onClick={() => setSelected(entry.host)}>{entry.host}</button>
-              <span>{routeStatus(entry)} · {entry.next}</span>
+              <span>{routeStatus(entry)} · {entry.next}
+                {view.simulation && entry.tls && <small>SSL 证书 · 本机模拟 · {entry.tls.status}</small>}</span>
               <small>{entry.expiresOn || '未知'}{entry.expiresOn && <><br />{expiryLabels[entry.expiry]}</>}</small>
             </div>)}
           </> : <div className={a.body}><p>{platform ? '本站暂无域名申请。' : '尚未登记域名，可先申请绑定主域名或别名。'}</p></div>}
@@ -158,7 +179,8 @@ export function DomainDesk(props: Props) {
             ? '本机模拟仅支持 .test 和 .invalid 结尾的主机名。其他域名只登记申请。'
             : '本机模拟未开启，实际解析与证书服务尚未接入。'}</small></div>
         </section>
-        {row ? <Details row={row} view={view} platform={platform} choose={setAction} /> :
+        {row ? <Details row={row} view={view} platform={platform} choose={setAction}
+          openTls={canOperateTls && row.desk ? () => platform ? setTab('tls') : props.openTls(site.id, row.host, row.host) : undefined} /> :
           <aside className={a.panel}>
             <header className={a.head}><h2>操作影响</h2></header>
             <div className={a.body}>

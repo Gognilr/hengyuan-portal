@@ -83,7 +83,7 @@ type Route =
   | { kind: 'edit'; focusPath?: string; position?: WorkPosition; expected?:PreviewProps['expected']; newPage?: boolean }
   | { kind: 'assist'; blockKey?: string; undoRequestId?: string }
   | { kind: 'appearance' | 'navigation' | 'translation' | 'settings'; focusPath?: string }
-  | { kind: 'domains' | 'domainOps'; receipt?: DomainReceipt; host?: string }
+  | { kind: 'domains' | 'domainOps'; receipt?: DomainReceipt; host?: string; tls?: boolean }
   | { kind: 'navigationPreview' }
   | { kind: 'trial'; blockKey?: string }
   | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string; editionJobId?:string }
@@ -911,9 +911,19 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     }
     if ((route.kind === 'domains' || route.kind === 'domainOps') && screen.domains && screen.settings) {
       return <DomainDesk {...access} site={site} settings={screen.settings} view={screen.domains}
-        platform={route.kind === 'domainOps'} receipt={route.receipt} host={route.host}
-        onBack={dashboard} backLabel={backLabel}
-        reload={(host,receipt) => void open(access, { ...screen.location, route:{ kind:route.kind, host, receipt } })} />
+        platform={route.kind === 'domainOps'} receipt={route.receipt} host={route.host} tls={route.tls}
+        onBack={dashboard} backLabel={from?.route.kind === 'domains' ? '本站域名与证书' :
+          from?.route.kind === 'domainOps' ? '返回证书托管与巡检' : backLabel}
+        openTls={(siteId, host, fromHost) => {
+          if (from?.siteId === siteId && from.route.kind === 'domainOps') {
+            return void open(access, { ...from, route:{ kind:'domainOps', tls:true, host } })
+          }
+          void open(access, { siteId, locale:'zh', route:{ kind:'domainOps', tls:true, host },
+            from:from?.route.kind === 'domainOps' ? from : {
+              ...screen.location, route:{ kind:route.kind, host:fromHost, tls:route.kind === 'domainOps' },
+            } })
+        }}
+        reload={(host,receipt,tls) => void open(access, { ...screen.location, route:{ kind:route.kind, host, receipt, tls } })} />
     }
     if (route.kind === 'settings' && screen.settings) return <SiteManagement {...access} site={site} initial={screen.settings}
       onDomains={linked('domains')}

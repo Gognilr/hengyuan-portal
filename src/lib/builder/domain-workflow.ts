@@ -3,6 +3,7 @@ import { domainEvents, type DomainAction, type DomainEvent, type DomainRow, type
 import { entranceReady, expiryState, usableRoute } from './domain-public'
 import { simulatedHost, type Binding, type Ledger } from './domain-store'
 import { matchesDomainFiling } from './filing'
+import { tlsUsable } from './tls-state'
 
 export type DomainContext = Ledger & {
   revision:number; live:Obj; now:number; simulation:boolean; operate:boolean; publish:boolean; liveReviewed:boolean
@@ -77,7 +78,7 @@ export function domainRow(ctx:DomainContext,row:Binding):DomainRow {
       if (row.request === 'detach' && (row.route !== 'primary' || (publish && serving))) actions.push('detach')
       events.push('verified','lost')
       if (row.control === 'verified') {
-        events.push('partial','resolved','covered','uncovered')
+        events.push('partial','resolved')
         if (publish && serving && row.request !== 'detach') {
           if (row.route !== 'primary') actions.push('filing')
           if (ready && reviewed) {
@@ -105,7 +106,7 @@ export function domainRow(ctx:DomainContext,row:Binding):DomainRow {
   else if (expiry === 'expired') next = '登记期限已到，入口已隔离。请域名管理员确认续费结果。'
   else if (expiry === 'unknown') next = '请核对注册到期日并记录来源。'
   else if (row.dns !== 'resolved') next = '请按解析指引核对所有入口，未收敛前不能切换。'
-  else if (row.coverage !== 'covered') next = '请核对入口证书是否覆盖此主机名。'
+  else if (!tlsUsable(row,now) || row.coverage !== 'covered') next = '请运维在“证书托管与巡检”核对所有入口。'
   else if (!serving) next = ctx.live.siteStatus === 'paused' ? '本站已暂停，保留托管意向。' :
     ctx.live.domain && !simulatedHost(String(ctx.live.domain)) ? '既有正式域名不参与本机切换。' : '请先发布本站。'
   else if (!reviewed) next = row.route === 'primary' ? '请在备案与版权复核当前主域。' : '请按拟接入的域名重新核对备案。'
@@ -115,7 +116,8 @@ export function domainRow(ctx:DomainContext,row:Binding):DomainRow {
   else if (row.role === 'alias' && row.request !== 'primary' && !onlinePrimary(ctx)) next = '请先启用可用的主域。'
   else if (!passed) next = trial === 'failed' ? '试切到站不符，请检查入口后重试。' : '请运维确认入口与本站一致并试切。'
   else next = row.route === 'inactive' ? '当前未接入，可按批准方案恢复或申请解绑。' : '请运维确认切换方案。'
-  const {host,role,mode,contact,route,request,control,dns,coverage,expiresOn,source,checkedAt,observedAt,coolingUntil} = row
+  const {host,role,mode,contact,route,request,control,dns,expiresOn,source,checkedAt,observedAt,coolingUntil} = row
+  const coverage = row.coverage === 'covered' && !tlsUsable(row,now) ? 'unknown' : row.coverage
   return {host,role,mode,contact,route,request,control,dns,coverage,expiresOn,source,checkedAt,observedAt,coolingUntil,
     records:records(row),reviewed,trial,active,next,expiry,actions,events}
 }
@@ -128,7 +130,7 @@ export function domainView(ctx:DomainContext):DomainView {
     !primary.active ? '主域已隔离' : primary.expiry === 'soon' ? '主域注册即将到期' : '主域已映射' :
     rows.some(row => row.request) ? '域名申请待处理' : '主域尚未接入'
   return {siteId,revision,version,operate,publish,simulation,primary:primary?.host ?? null,previous:book.previous,
-    summary:(simulation ? '本机模拟 · ' : '')+status+' · SSL 证书监测未接入',rows,history:book.history}
+    summary:(simulation ? '本机模拟 · ' : '')+status,rows,history:book.history}
 }
 
 // All observations are named local fixtures. Never accept record answers,
@@ -139,16 +141,15 @@ export function observe(row:Binding,ctx:DomainContext,event:DomainEvent) {
   switch (event) {
     case 'verified': row.control = 'verified'; break
     case 'lost':
+      delete row.tls
       row.control = 'lost'
       row.dns = 'unknown'
       row.coverage = 'unknown'
       row.filing = null
       row.trial = null
       break
-    case 'partial': row.dns = 'partial'; row.trial = null; break
+    case 'partial': row.dns = 'partial'; row.trial = null; row.coverage = 'unknown'; break
     case 'resolved': row.dns = 'resolved'; break
-    case 'covered': row.coverage = 'covered'; break
-    case 'uncovered': row.coverage = 'uncovered'; row.trial = null; break
     case 'trial': case 'mismatch':
       row.trial = {revision:ctx.revision,until:new Date(ctx.now + 15 * 60 * 1000).toISOString(),passed:event === 'trial'}
       break

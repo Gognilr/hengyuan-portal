@@ -1,10 +1,11 @@
 import type { Filing } from './filing-contract'
+import type { TlsDesk, TlsSummary } from './tls-contract'
 
 export const domainModes = { gateway:'平台网关托管', external:'外部管理', manual:'人工更新' } as const
 export const domainRoles = { primary:'主域名', alias:'别名' } as const
 export const domainEvents = {
   verified:'控制权验证通过', lost:'控制权失效', partial:'部分入口尚未收敛',
-  resolved:'解析全部收敛', covered:'入口证书覆盖有效', uncovered:'入口证书不匹配',
+  resolved:'解析全部收敛',
   trial:'试切到本站', mismatch:'试切到站不符', cleared:'遗留解析已清理',
 } as const
 export type DomainEvent = keyof typeof domainEvents
@@ -22,6 +23,7 @@ export type DomainCommand = DomainAction & {
   requestId:string; baseRevision:number; version:number; host:string
 }
 export type DomainRow = {
+  tls?:TlsSummary; desk?:TlsDesk
   host:string; role:DomainRole; mode:DomainMode; contact:string
   route:'pending'|'reserved'|'primary'|'alias'|'inactive'|'cooling'
   request:'bind'|'primary'|'detach'|null

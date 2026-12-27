@@ -5,10 +5,13 @@ import { hasAsciiControl } from '../ascii-controls'
 import { fail, positive, record, type Obj } from './command-utils'
 import { domainModes, domainRoles, type DomainRow, type DomainView } from './domain-contract'
 import { database, firstRow } from './store'
+import type { TlsState } from './tls-state'
+import { tlsLayouts } from './tls-contract'
 
 export type Binding = Pick<DomainRow,'host'|'role'|'mode'|'contact'|'route'|'request'|'control'|'dns'|
   'coverage'|'expiresOn'|'checkedAt'|'source'|'observedAt'|'coolingUntil'> & {
   bindingId:string
+  tls?:TlsState
   applicant:{actorId:string; grant:string}|null
   filing:Obj|null
   trial:{revision:number; until:string; passed:boolean}|null
@@ -41,7 +44,7 @@ export function simulatedHost(host:string) {
 // This is a local fixture interval only. There is no live registrar clock.
 export const quarantineEnd = (now:number) => new Date(now + 24 * 60 * 60 * 1000).toISOString()
 
-export function parseBook(content:string):Book {
+export function parseBook(content:string,siteId:string,transfer:number):Book {
   const value = record(JSON.parse(content))
   if (!Array.isArray(value.entries) || !Array.isArray(value.history) ||
       (value.previous !== null && typeof value.previous !== 'string')) fail('RETRY_LATER')
@@ -56,6 +59,18 @@ export function parseBook(content:string):Book {
         !['pending','reserved','primary','alias','inactive','cooling'].includes(String(row.route)) ||
         (row.route === 'primary' && primary)) fail('RETRY_LATER')
     if (row.route === 'primary') primary = true
+    if (row.tls !== undefined) {
+      const tls = record(row.tls)
+      const target = record(tls.target)
+      const authority = record(tls.authority)
+      if (target.siteId !== siteId || target.transfer !== transfer || target.host !== row.host ||
+          target.bindingId !== row.bindingId || target.mode !== row.mode || row.control !== 'verified' ||
+          row.route === 'pending' || row.route === 'cooling' ||
+          typeof tls.layout !== 'string' || !Object.hasOwn(tlsLayouts,tls.layout) ||
+          typeof authority.actorId !== 'string' || typeof authority.grant !== 'string' ||
+          typeof tls.suspended !== 'boolean' || !Array.isArray(tls.history) ||
+          (tls.suspended ? tls.wakeAt !== null : !Number.isSafeInteger(tls.wakeAt))) fail('RETRY_LATER')
+    }
     names.add(row.host)
   }
   return value as Book
@@ -64,7 +79,7 @@ export function parseBook(content:string):Book {
 export async function domainLedger(req:PayloadRequest,siteId:string,transfer:number):Promise<Ledger> {
   const row = await firstRow<Stored>(await database(req),sql`SELECT version,content FROM domain_books
     WHERE site_id=${+siteId} AND transfer_id=${transfer}`)
-  const book:Book = row ? parseBook(row.content) : {previous:null,entries:[],history:[]}
+  const book:Book = row ? parseBook(row.content,siteId,transfer) : {previous:null,entries:[],history:[]}
   return {siteId,transfer,version:row ? positive(row.version) : 1,book}
 }
 

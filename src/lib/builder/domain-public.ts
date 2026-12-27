@@ -6,6 +6,7 @@ import { validSlug } from '../site/routes'
 import { matchesDomainFiling, publicDomainFiling } from './filing'
 import { domainHost, parseBook, simulatedHost, type Binding } from './domain-store'
 import { firstRow } from './store'
+import { tlsUsable } from './tls-state'
 
 export function registrationDate(value:unknown):value is string {
   return typeof value === 'string' && /^[1-9]\d{3}-\d\d-\d\d$/.test(value) &&
@@ -22,7 +23,8 @@ export function expiryState(row:Binding,now:number) {
 export function entranceReady(row:Binding,now:number) {
   const expiry = expiryState(row,now)
   return simulatedHost(row.host) && row.control === 'verified' && row.dns === 'resolved' &&
-    row.coverage === 'covered' && row.coolingUntil === null && (expiry === 'current' || expiry === 'soon')
+    row.coverage === 'covered' && tlsUsable(row,now) && row.coolingUntil === null &&
+    (expiry === 'current' || expiry === 'soon')
 }
 
 export function usableRoute(row:Binding,filing:unknown,now:number) {
@@ -58,7 +60,7 @@ async function routing(payload:Payload,target:{siteId:number}|{host:string}):Pro
   if (!localDomainMode()) return null
   const live = await snapshot(payload,target)
   if (!live || !validSlug(live.slug) || !live.filing || !simulatedHost(live.domain)) return null
-  const {entries} = parseBook(live.content)
+  const {entries} = parseBook(live.content,String(live.id),live.transfer)
   const primary = entries.find(row => row.route === 'primary')
   const entrance = entries.find(row => row.host === live.entrance)
   const filing:unknown = JSON.parse(live.filing)
@@ -84,8 +86,16 @@ export async function resolveDomain(payload:Payload,host:string):Promise<Target|
   return routing(payload,{host:name})
 }
 
+export class DomainUnavailable extends Error {}
+
 export async function siteDomainOrigin(payload:Payload,siteId:number):Promise<string|null> {
-  if (!positiveId(siteId)) return null
+  if (!positiveId(siteId) || !localDomainMode()) return null
   const active = await routing(payload,{siteId})
-  return active ? 'https://' + active.primary : null
+  if (active) return 'https://' + active.primary
+  // An isolated published domain must not silently advertise the loopback
+  // HTTP origin through sharing, canonical metadata or the platform sitemap.
+  const site = await firstRow<{domain:string|null}>(payload.db.drizzle,
+    sql`SELECT domain FROM sites WHERE id=${siteId} AND design_version='v1'`)
+  if (site?.domain && simulatedHost(site.domain)) throw new DomainUnavailable('LOCAL_HTTPS_UNAVAILABLE')
+  return null
 }

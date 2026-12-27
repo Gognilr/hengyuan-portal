@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync} from 'node:fs'
+import {mkdtempSync,readdirSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {randomBytes} from 'node:crypto'
+assert.notEqual(process.env.NODE_ENV,'production')
 const dir=mkdtempSync(join(tmpdir(),'hy-r1-sitemap-'))
-Object.assign(process.env,{PORTAL_PROFILE:'development',NODE_ENV:'test',PAYLOAD_SECRET:randomBytes(32).toString('hex'),DATABASE_URI:'file:'+join(dir,'map.sqlite'),PORTAL_MEDIA_DIR:join(dir,'media'),NEXT_TELEMETRY_DISABLED:'1'})
+Object.assign(process.env,{PORTAL_PROFILE:'demo',PORTAL_DEMO_DIR:dir,NODE_ENV:'test',PAYLOAD_SECRET:randomBytes(32).toString('hex'),DATABASE_URI:'file:'+join(dir,'hengyuan-demo.sqlite'),PORTAL_MEDIA_DIR:join(dir,'media'),NEXT_TELEMETRY_DISABLED:'1'})
+assert.deepEqual(readdirSync(dir),[])
 const [{getPayload},{default:config},{default:sitemap}]=await Promise.all([import('payload'),import('../../src/payload.config'),import('../../src/app/sitemap')])
 const p=await getPayload({config})
 try{
+ // Development schema push omits non-collection tables such as discovery_settings.
+ await p.db.migrate()
  const site=(slug:string,status:'active'|'paused'='active',product=true)=>p.create({collection:'sites',data:{slug,name:slug,shortName:slug,theme:'industrial-blue-dark',domain:slug+'.invalid',siteStatus:status,_status:'published',enabledModules:{products:product}}})
  const early=await site('alpha')
  for(let n=0;n<49;n++)await site('virtual-'+n)

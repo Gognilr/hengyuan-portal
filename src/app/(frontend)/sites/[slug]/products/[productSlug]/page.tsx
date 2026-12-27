@@ -204,11 +204,12 @@ export default async function ProductDetailPage({
   }
   if (carbon) {
     const {records} = await carbonDirectory(site,lang)
+    const selectedSlug = product.slug
     function checklist(sales?:string) {
       if (!sales || technical?.issue) return
       const [path,query] = sales.split('#')[0].split('?')
       const params = new URLSearchParams(query)
-      params.set('product',product.slug)
+      params.set('product',selectedSlug)
       if (formKey) params.set('form',formKey)
       else {
         for (const code of selected) params.append('grade',code)

@@ -481,6 +481,9 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           const route: NewsRoute = { kind: action }
           return launch(siteId, route, undefined, locale)
         }
+        if (action === 'prices' || action === 'procurement' || action === 'disclosures') {
+          return launch(siteId, { kind: action }, undefined, locale)
+        }
         launch(siteId, { kind: action }, undefined, locale)
       }} />
     if (screen.kind === 'example') {

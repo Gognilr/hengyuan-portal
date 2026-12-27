@@ -4,7 +4,7 @@ import type { Locale } from '../../lib/design/public-model'
 import { quoteHistories } from '../../lib/trust/records'
 import { priceTerms, quotedAmount, quoteLedger, type PublicQuote as Quote } from '../../lib/trust/quotes'
 import { QuoteTrend } from './QuoteTrend'
-import { RuilaiQuotes, type PriceDirectory } from './RuilaiQuotes'
+import type { PriceDirectory, RuilaiQuotes } from './RuilaiQuotes'
 
 function displayPrice(row: Quote, lang: Locale) {
   return row.currency + ' ' + quotedAmount(row.price,lang) + ' / ' + row.unitCode
@@ -13,12 +13,16 @@ function displayPrice(row: Quote, lang: Locale) {
 /** Only render approved amounts. Histories use the domain comparator, not a visual grouping by name. */
 export function QuoteLedger({ prices, siteId, lang, primary, canInquire, standalone, ruilai }: {
   prices: { active: Quote[]; archived: Quote[] }; siteId: string | number; lang: Locale
-  primary: string; canInquire: boolean; standalone: boolean; ruilai?:PriceDirectory
+  primary: string; canInquire: boolean; standalone: boolean
+  ruilai?: { directory: PriceDirectory; Component: typeof RuilaiQuotes }
 }) {
   const en = lang === 'en'
   const now = Date.now()
   const {active,archived} = quoteLedger([...prices.active,...prices.archived],Number(siteId),now)
-  if (ruilai) return <RuilaiQuotes active={active} archived={archived} lang={lang} directory={ruilai} now={now}/>
+  if (ruilai) {
+    const { Component, directory } = ruilai
+    return <Component active={active} archived={archived} lang={lang} directory={directory} now={now}/>
+  }
   const history = quoteHistories([...active, ...archived],now)
   function rows(list: Quote[], current: boolean) {
     return <ul className="hyp-quotes">

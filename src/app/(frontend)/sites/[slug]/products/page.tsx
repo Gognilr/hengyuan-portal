@@ -7,7 +7,7 @@ import { catalogue, Catalogue } from '@/components/site/Catalogue'
 import { operationSite, OperationFrame } from '@/components/site/OperationFrame'
 import { listingHref, type SiteRequest } from '@/components/site/operation-paths'
 import { QuoteLedger } from '@/components/site/QuoteLedger'
-import { priceDirectory } from '@/components/site/RuilaiQuotes'
+import { priceDirectory, RuilaiQuotes } from '@/components/site/RuilaiQuotes'
 import { isLegacySite, usesComparison } from '@/lib/builder/legacy'
 import { getSitePage, getSitePrices, getSiteProducts, parseLocale } from '@/lib/portal-data'
 import { readIndustryCatalogue } from '@/lib/site/industry-read'
@@ -72,6 +72,7 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
     {data && <Catalogue data={data} lang={lang} compare={compare} siteSlug={slug} path={path} copy={copy}
       downloads={moduleEnabled(site, 'downloads')} />}
     {prices && <QuoteLedger prices={prices} siteId={site.id} lang={lang} standalone={!hasProducts}
-      canInquire={canInquire} primary={getThemeTokens(site.theme).primary} ruilai={directory} />}
+      canInquire={canInquire} primary={getThemeTokens(site.theme).primary}
+      ruilai={directory && {directory,Component:RuilaiQuotes}} />}
   </OperationFrame>
 }

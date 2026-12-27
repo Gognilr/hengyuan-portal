@@ -5,15 +5,22 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
+import { mock } from 'node:test'
+import type { QuoteDraft } from '../../src/lib/builder/market-contract'
 
+assert.notEqual(process.env.NODE_ENV,'production')
 const d=await mkdtemp(join(tmpdir(),'hy-t1-route-'))
-process.env.DATABASE_URI='file:'+join(d,'fixture.sqlite')
+process.env.PORTAL_PROFILE='demo'
+process.env.PORTAL_DEMO_DIR=d
+process.env.DATABASE_URI='file:'+join(d,'hengyuan-demo.sqlite')
 process.env.PORTAL_MEDIA_DIR=join(d,'media')
 process.env.PAYLOAD_SECRET='synthetic-only-'+crypto.randomUUID()
 execFileSync('python',['tests/t1/make-pdf.py',d])
 const {createLocalReq,getPayload}=await import('payload')
 const {default:config}=await import('../../src/payload.config')
 const p=await getPayload({config})
+// Like E02, migrate the empty isolated database, including the studio's non-collection tables.
+await p.db.migrate()
 const pdf=await readFile(join(d,'source.pdf'))
 const sha=createHash('sha256').update(pdf).digest('hex')
 // Registered originals require a live studio site and its own upload, edit and publish grants.
@@ -60,7 +67,7 @@ assert.equal(site.siteStatus,'active')
 assert.equal(site._status,'published')
 const m=await p.create({collection:'media',data:{site:site.id,purpose:'editorial',visibility:'private',alt:'synthetic'} as any,filePath:join(d,'source.pdf')})
 const originalApproval={mediaId:m.id,sha256:sha,revision:'R1-test',issuedAt:'2023-01-01'}
-const product=await p.create({collection:'products',data:{site:site.id,name:'Synthetic product',slug:'p-test',seriesCode:'S1',summary:'synthetic',_status:'published',tdsFile:m.id,originalApproval} as any})
+const product=await p.create({collection:'products',data:{site:site.id,name:'T1 Carbon',slug:'p-test',seriesCode:'S1',summary:'synthetic',_status:'published',tdsFile:m.id,originalApproval} as any})
 // The document copy is separately registered. The other three owners retain their original attachment.
 const documents=['sites',siteId,'documents']
 const upload=new FormData()
@@ -122,28 +129,98 @@ const publisher=await currentAccount(await local())
 assert.ok(publisher && publisher.id===founder && publisher.accessPolicy)
 assert.ok(can(publisher,'edit',site.id,'prices'))
 assert.ok(can(publisher,'publish',site.id,'prices'))
-const quote = {site:site.id,product:product.id,gradeName:'Synthetic',gradeCode:'ZZ-1',price:93,sourceRef:'T1-A',currency:'CNY',unitCode:'t',tradeTerm:'FOB',quotedAt:'2022-01-01',validUntil:'2030-01-01',publicationState:'approved'} as const
-const write = (extra:{sourceRef?:string;quotedAt?:string;price?:number;publicationState?:'approved'|'pending'})=>
-  p.create({collection:'prices',user:publisher,overrideAccess:false,data:{...quote,...extra}})
-await write({})
+const market=['sites',siteId,'market']
+async function desk() {
+ const reply=await runBuilderCommand(await local(),'GET',market,null,binding)
+ assert.equal(reply.status,200)
+ const body=record(reply.body)
+ assert.equal(body.kind,'market')
+ assert.equal(body.siteId,siteId)
+ return body
+}
+const library=await desk()
+const siteRevision=positive(library.siteRevision)
+assert.ok(Array.isArray(library.create) && library.create.includes('quote'))
+assert.ok(Array.isArray(library.products))
+// Removing the TDS approval changed the product revision. Use the live studio selection.
+const target=library.products.map(record).find(row=>row.id===product.id)
+assert.ok(target && typeof target.revision==='string')
+const productRevision=target.revision
+type PriceRecord={id:string;revision:number}
+async function confirmPrice(row:PriceRecord,action:'submit'|'publish') {
+ const base={siteRevision,id:row.id,baseRevision:row.revision}
+ const check=await command(market,{...base,action:'check',operation:action})
+ assert.equal(check.runAt,undefined)
+ const receipt=await command(market,{...base,action,revisionSet:record(check.revisionSet),requestId:crypto.randomUUID()})
+ assert.equal(receipt.id,row.id)
+ assert.equal(receipt.revision,row.revision+1)
+ assert.equal(receipt.scheduled,undefined)
+ return {id:row.id,revision:positive(receipt.revision)}
+}
+async function submitPrice(draft:QuoteDraft) {
+ const saved=await command(market,{action:'save',siteRevision,id:null,baseRevision:0,requestId:crypto.randomUUID(),draft})
+ assert.ok(typeof saved.id==='string' && saved.id.length>0)
+ return confirmPrice({id:saved.id,revision:positive(saved.revision)},'submit')
+}
 const {getSitePrices}=await import('../../src/lib/portal-data')
-const render = async()=>{
- const { renderToStaticMarkup }=await import('react-dom/server')
- const {createElement}=await import('react')
- const {PriceTrendChart}=await import('../../src/components/IndustrialCharts')
- const list=await getSitePrices(site.id)
+const {renderToStaticMarkup}=await import('react-dom/server')
+const {createElement}=await import('react')
+const {PriceTrendChart}=await import('../../src/components/IndustrialCharts')
+async function render(active:string[],archived:string[]) {
+ const list=await getSitePrices(site.id,'zh')
+ assert.deepEqual(list.active.map(row=>row.sourceRef),active)
+ assert.deepEqual(list.archived.map(row=>row.sourceRef),archived)
+ for(const row of [...list.active,...list.archived]) {
+  assert.equal(row.site,site.id)
+  assert.equal(row.product,product.id)
+  assert.equal(row.productRevision,productRevision)
+  assert.equal(row.publicationState,'approved')
+ }
  return renderToStaticMarkup(createElement(PriceTrendChart,{prices:[...list.active,...list.archived],lang:'en',theme:'industrial-blue-dark'}))
 }
-assert.match(await render(),/Insufficient/)
-await write({sourceRef:'DRAFT',publicationState:'pending',price:1000})
-assert.match(await render(),/Insufficient/)
-await write({sourceRef:'T1-B',quotedAt:'2022-02-14',price:91})
-const html=await render()
-for(const q of ['T1-A','T1-B','2022-01-01','2022-02-14','>93<','>91<']) assert.ok(html.includes(q),q)
-assert.ok(!html.includes('DRAFT'))
-const anon=await p.find({collection:'prices',user:null,overrideAccess:false,depth:0})
-assert.equal(anon.totalDocs,2)
-assert.deepEqual(anon.docs.map(row=>row.sourceRef).sort(),['T1-A','T1-B'])
+// Move only the fixture clock across a shared boundary. Both approvals must happen
+// in their own live intervals, with no backdated approval or overlapping prices.
+const now=Date.now(),boundary=now+60_000
+const a:QuoteDraft={kind:'quote',product:product.id,productRevision,formKey:'',
+ gradeName:'Grade ZZ-1',gradeCode:'ZZ-1',price:93,sourceRef:'T1-A',currency:'CNY',unitCode:'t',unit:'t',
+ quoteKind:'List',taxBasis:'Tax included',deliveryPlace:'Port A',deliveryTerm:'FOB',note:'',
+ quotedAt:new Date(boundary-44*86_400_000).toISOString(),validUntil:new Date(boundary).toISOString(),historyPublic:true}
+const b:QuoteDraft={...a,sourceRef:'T1-B',price:91,quotedAt:a.validUntil,
+ validUntil:new Date(boundary+86_400_000).toISOString(),historyPublic:false}
+mock.timers.enable({apis:['Date'],now})
+try {
+ const firstPrice=await confirmPrice(await submitPrice(a),'publish')
+ const single=await render(['T1-A'],[])
+ assert.match(single,/Insufficient/)
+ assert.doesNotMatch(single,/<svg|<table/)
+ mock.timers.setTime(boundary)
+ const pending=await submitPrice({...b,sourceRef:'DRAFT',price:1000})
+ const waiting=await render([],['T1-A'])
+ assert.match(waiting,/Insufficient/)
+ assert.doesNotMatch(waiting,/DRAFT|1000|<svg|<table/)
+ const secondPrice=await confirmPrice(await submitPrice(b),'publish')
+ assert.notEqual(firstPrice.id,secondPrice.id)
+ const {entries}=await desk()
+ assert.ok(Array.isArray(entries))
+ const rows=entries.map(record)
+ const submitted=rows.find(row=>row.id===pending.id)
+ assert.ok(submitted && submitted.status==='submitted' && submitted.live===null && submitted.nativeId===null)
+ assert.equal(record(submitted.draft).sourceRef,'DRAFT')
+ const nativeIds=[firstPrice,secondPrice].map((price,index)=>{
+  const entry=rows.find(row=>row.id===price.id)
+  assert.ok(entry)
+  assert.equal(entry.revision,price.revision)
+  assert.equal(entry.status,index===0?'expired':'published')
+  assert.equal(record(entry.live).sourceRef,index===0?'T1-A':'T1-B')
+  return positive(entry.nativeId)
+ })
+ assert.notEqual(nativeIds[0],nativeIds[1])
+ const html=await render(['T1-B'],['T1-A'])
+ for(const q of ['T1-A','T1-B',a.quotedAt.slice(0,10),b.quotedAt.slice(0,10),'>93<','>91<','>93.00<','>91.00<','<polyline','<table']) assert.ok(html.includes(q),q)
+ assert.ok(html.indexOf('T1-A')<html.indexOf('T1-B'))
+ assert.doesNotMatch(html,/DRAFT|>1000<|>1,000\.00<|Insufficient/)
+ await assert.rejects(p.find({collection:'prices',user:null,overrideAccess:false,depth:0}),{status:403})
+} finally {mock.timers.reset()}
 console.log('Single, pending, and comparable approved pricing verified through real SQLite query and real renderer')
 await p.destroy()
 process.exit(0)

@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {getPayload} from 'payload'
 import config from '../../src/payload.config'
+import {getSitePrices} from '../../src/lib/portal-data'
 import {GET as original} from '../../src/app/(frontend)/api/tds/[slug]/route'
 const p=await getPayload({config})
 try {
@@ -18,7 +19,10 @@ try {
       const hidden=await p.find({collection:'inquiries',user:actor,overrideAccess:false,depth:0,limit:10})
       assert.equal(hidden.totalDocs,0)
     } catch(e:any){assert.equal(e.status,403)}
-    const q=await p.find({collection:'prices',overrideAccess:false,depth:0});assert.equal(q.totalDocs,0)
+    await assert.rejects(p.find({collection:'prices',user:null,overrideAccess:false,depth:0,
+      where:{site:{equals:site.id}}}),{status:403})
+    assert.deepEqual(await getSitePrices(site.id,'zh'),{active:[],archived:[]},
+      'migration must not expose legacy current or historical prices for '+site.slug)
     const doc=own.docs[0];const dl=await original(new Request('http://fixture.invalid/api?site='+site.slug),
         {params:Promise.resolve({slug:doc.slug})})
     assert.equal(dl.status,404,'legacy files are not approved by migration')

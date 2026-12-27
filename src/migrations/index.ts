@@ -27,6 +27,7 @@ import * as market from './20261227_003400_qy34_market';
 import * as protectedIntake from './20261227_003500_qy35_protected_intake';
 import * as discovery from './20261227_003600_qy36_discovery';
 import * as assistConfig from './20261227_003700_qy37_assist_config';
+import * as editions from './20261227_004500_qy45_editions';
 
 export const migrations = [
   {
@@ -76,4 +77,5 @@ export const migrations = [
   { up: protectedIntake.up, down: protectedIntake.down, name: '20261227_003500_qy35_protected_intake' },
   { up: discovery.up, down: discovery.down, name: '20261227_003600_qy36_discovery' },
   { up: assistConfig.up, down: assistConfig.down, name: '20261227_003700_qy37_assist_config' },
+  { up: editions.up, down: editions.down, name: '20261227_004500_qy45_editions' },
 ];

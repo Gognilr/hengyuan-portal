@@ -28,14 +28,15 @@ function SavedTime({ value }: { value: string }) {
   return <time className={s.sub} dateTime={value} title={day + ' ' + time}>{label}</time>
 }
 
-function Header({ account, roleLabel, home, profile, manage, records }: WorkbenchView) {
+function Header({ account, roleLabel, home, profile, manage, platform, records }: WorkbenchView) {
+  const openPlatform = platform ?? (manage && (() => manage()))
   return <header className={s.header}>
     <button type="button" className={s.brand} onClick={home} aria-label="千屿工作室，返回工作台">
       <img src="/qianyu/B-lockup-light.svg" alt="千屿" /><strong>工作室</strong>
     </button>
     <nav className={s.nav} aria-label="工作室导航">
       <button type="button" onClick={home} aria-current="location">网站总览</button>
-      {manage && <button type="button" onClick={() => manage()}>平台管理</button>}
+      {openPlatform && <button type="button" onClick={openPlatform}>平台管理</button>}
     </nav>
     <div className={s.profile}>
       <button type="button" className={s.user} onClick={profile} aria-label={account + '，' + roleLabel + '，账号菜单'}>
@@ -55,10 +56,8 @@ function Header({ account, roleLabel, home, profile, manage, records }: Workbenc
         <nav aria-label="工作室导航">
           <button type="button" onClick={home}>返回工作台</button>
           {records && <button type="button" onClick={records}>我的草稿和记录</button>}
-          {manage && <>
-            <button type="button" onClick={() => manage()}>平台管理</button>
-            <button type="button" onClick={() => manage(true)}>新增企业</button>
-          </>}
+          {openPlatform && <button type="button" onClick={openPlatform}>平台管理</button>}
+          {manage && <button type="button" onClick={() => manage(true)}>新增企业</button>}
         </nav>
       </details>
     </div>

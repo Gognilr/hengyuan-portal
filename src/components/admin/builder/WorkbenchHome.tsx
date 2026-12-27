@@ -356,7 +356,8 @@ function Empty({ view }: { view: WorkbenchView }) {
       <p>尚未分配可管理的网站，请联系平台管理员。</p>
       <a className={s.action} href="/admin?native=1#account-access">申请访问权限<ArrowRight size={17} /></a>
     </>}
-    {manage && <button type="button" className={s.action} onClick={() => manage()}>企业与站点管理</button>}
+    {view.platform ? <button type="button" className={s.action} onClick={view.platform}>平台管理</button> :
+      manage && <button type="button" className={s.action} onClick={() => manage()}>企业与站点管理</button>}
     {directory && <button type="button" className={s.action} onClick={directory}>公开目录</button>}
   </section>
 }
@@ -372,7 +373,7 @@ export function WorkbenchHome(view: WorkbenchView) {
   const inbox = current ? view.inbox(current) : undefined
   const single = data.total === 1 && !query.search && !query.enterprise && !query.state && !query.locale &&
     !query.favorite && !query.draft ? current : undefined
-  const showCenter = data.total > 1 || !!(view.manage || view.directory || create)
+  const showCenter = data.total > 1 || !!(view.manage || view.platform || view.directory || create)
   const taskSites = ready && !panels?.W03 ? data.sites.filter(site => site.studio && site.news?.tasks.length) : []
   const hasTasks = openTasks && taskSites.length > 0 && (!view.taskSiteId || taskSites.some(site => site.id === view.taskSiteId))
   const allTasks = () => taskSites.length === 1 ? openTasks?.(taskSites[0]) : setQueues(true)

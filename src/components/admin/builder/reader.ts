@@ -87,13 +87,18 @@ async function studioAccess({ actorId, role }: Identity, signal: AbortSignal) {
   const { platform, roleLabel, tasks, expiresIn, canRecord } = body
   if (!isObject(platform) || typeof platform.create !== 'boolean' || typeof platform.directory !== 'boolean' ||
       typeof platform.assistant !== 'boolean' || typeof platform.lifecycle !== 'boolean' || !text(roleLabel) ||
+      (platform.editions !== undefined && typeof platform.editions !== 'boolean') ||
+      (platform.fleet !== undefined && typeof platform.fleet !== 'boolean') ||
       typeof canRecord !== 'boolean' || !(expiresIn === null || expiresIn === 0 || isRevision(expiresIn)) ||
       !isObject(tasks) || !(tasks.version === 0 || isRevision(tasks.version)) || !Array.isArray(tasks.hidden) ||
       !tasks.hidden.every((k): k is TaskKey => taskKeys.includes(k)) || signal.aborted) return malformed()
   return {
     role, roleLabel, canRecord, assistAvailable: body.assistAvailable === true,
     tasks: { version: tasks.version, hidden: tasks.hidden }, expiresIn, sessionScope: body.sessionScope,
-    platform: { create: platform.create, directory: platform.directory, assistant: platform.assistant, lifecycle: platform.lifecycle === true },
+    platform: {
+      create: platform.create, directory: platform.directory, assistant: platform.assistant, lifecycle: platform.lifecycle === true,
+      editions: platform.editions === true, fleet: platform.fleet === true,
+    },
     account: text(body.account) && body.account.trim() ? body.account : '账号 ' + actorId,
     request: makeTransport({ actorId, role, sessionScope: body.sessionScope }),
   }

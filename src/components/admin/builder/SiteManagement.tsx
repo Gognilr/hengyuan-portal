@@ -8,6 +8,7 @@ import { editableKeys, profileFields, settingDifferences, validReview,
   type SiteReview, type ProfileKey, type Settings, type Term } from '../../../lib/builder/settings-contract'
 import { filingInputs } from '../../../lib/builder/filing-contract'
 import { FilingEditor } from './FilingEditor'
+import { EditionPolicy } from './EditionPolicy'
 import { language, type BuilderAccess, type BuilderRequest, type Issue, type Locale, type SiteContext } from './contracts'
 import { same } from './merge'
 import { api, failure, isObject, issuesOf, numericId, requestKey, savedRevision } from './transport'
@@ -307,6 +308,7 @@ export function SiteManagement(props: Props) {
               <small>公开版　{!base.current ? '未首发' : base.current.modules[selected] ? '开启' : '关闭'}</small>
               <p>{moduleCatalog[selected][2]}</p>
               {!!base.dependencies[selected] && <small>公开页面中有 {base.dependencies[selected]} 处关联。</small>}
+              <EditionPolicy session={props.session} request={props.request} siteId={site.id} disabled={disabled} />
             </>}
             {primaryPanel === 'filing' && <>
               <h3>全站页脚</h3>

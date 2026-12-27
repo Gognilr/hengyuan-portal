@@ -39,7 +39,10 @@ export type Session = {
   draftRedo?: ReturnType<typeof import('./draft-redo').draftRedo>
   account: string
   role: Role
-  platform?: { create: boolean; directory: boolean; assistant: boolean; lifecycle?: boolean }
+  platform?: {
+    create: boolean; directory: boolean; assistant: boolean; lifecycle?: boolean
+    editions?: boolean; fleet?: boolean
+  }
   management?: LifecycleData
   onAccessLost: () => void
 }

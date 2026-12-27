@@ -6,6 +6,7 @@ import { resolveDesign } from '../../../lib/design/resolve'
 import { themeKeys, themeNames, type BuilderAccess, type Locale, type PageSummary, type SiteContext, type Theme } from './contracts'
 import { deviceHeight, readPreviewDocument, usePagePreview, type PreviewGrant } from './DraftPreview'
 import type { Appearance } from './SiteSettings'
+import { EditionPolicy } from './EditionPolicy'
 import { Dialog, NoAccess, Notice } from './ui'
 import s from './studio.module.css'
 import t from './theme-trial.module.css'
@@ -165,7 +166,8 @@ function Trial({ site, pages, onBack, onAdopt, appearance, session, request, loc
     <div className={t.content}>
       <div className={t.title}>
         <div><button type="button" onClick={onBack}>{site.name}</button><h1>主题管理</h1></div>
-        <div>{canSave ? <>
+        <div>{site.permissions.configure && <EditionPolicy session={session} request={request} siteId={site.id} />}
+          {canSave ? <>
           <button type="button" onClick={onBack}>品牌管理</button>
           <button type="button" className={s.primary} disabled={!ready || theme === site.theme}
             onClick={() => { if (ready && grant && Date.now() < grant.expiresAt) onAdopt?.(theme) }}>

@@ -18,6 +18,7 @@ import type { DeskQueue } from '../../../lib/intake/desk-contract'
 import { ProtectedDesk } from './ProtectedDesk'
 import type { ProtectedQueue } from '../../../lib/intake/protected-contract'
 import { LifecycleCenter } from './LifecycleCenter'
+import { EditionDesk, type EditionSection } from './EditionDesk'
 import { CreateSiteWizard } from './CreateSiteWizard'
 import { AssistantConfig } from './AssistantConfig'
 import { OfflineAssistant } from './OfflineAssistant'
@@ -75,7 +76,7 @@ type Route =
   | { kind: 'appearance' | 'navigation' | 'translation' | 'settings'; focusPath?: string }
   | { kind: 'navigationPreview' }
   | { kind: 'trial'; blockKey?: string }
-  | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string }
+  | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string; editionJobId?:string }
   | { kind: 'images' }
   | { kind: 'footage' | 'documents' | 'qualifications' | 'profiles' | 'units' | 'sharing' | 'delivery' | 'technical' | 'supply'; focusId?:number }
   | { kind: 'prices' | 'procurement' | 'disclosures'; focusId?:number }
@@ -110,6 +111,7 @@ type Scene =
   | { kind:'discovery'; access:BuilderAccess; site:WorkbenchSite; point?:DiscoveryPoint }
   | { kind: 'wizard'; access: BuilderAccess; enterpriseId?: string; copySiteId?: string; fromConfig?: boolean }
   | { kind: 'lifecycle'; access: BuilderAccess; addEnterprise?: boolean }
+  | { kind: 'editions'; access: BuilderAccess; section: EditionSection; jobId?:string }
   | { kind: 'example'; access: BuilderAccess }
   | { kind: 'assistConfig'; access: BuilderAccess }
   | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
@@ -454,6 +456,11 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     if (screen.kind === 'lifecycle') return <LifecycleCenter {...access} onBack={dashboard} addEnterprise={screen.addEnterprise}
       onRefresh={() => void home('lifecycle')}
       onCreate={create ? enterpriseId => setScreen({ kind: 'wizard', access, enterpriseId }) : undefined} />
+    if (screen.kind === 'editions') return <EditionDesk {...access} initial={screen.section} initialJobId={screen.jobId}
+      onBack={dashboard} onPreview={(editionJobId,siteId,pageId,language,blockKey) =>
+        launch(siteId,{kind:'preview',editionJobId,blockKey},pageId,language)}
+      onReview={(siteId, kind) => launch(siteId, kind === 'module'
+        ? { kind:'settings', focusPath:'/site/catalogMode' } : { kind:'releases' })} />
     if (screen.kind === 'discovery') {
       const {site} = screen
       const openSource = (target:DiscoveryTarget|DeskQueue,point:DiscoveryPoint) => {
@@ -523,9 +530,15 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         setScreen({ kind: 'intake', access, site, view })
       }}
       onManage={access.session.platform?.lifecycle ? add => void home(add ? 'enterprise' : 'lifecycle') : undefined}
-      tools={configAccess && <button type="button" onClick={() => setScreen({ kind: 'assistConfig', access })}>
-        平台管理 · 模型与接口
-      </button>}
+      tools={<>
+        {access.session.platform?.editions && <button type="button"
+          onClick={() => setScreen({ kind:'editions', access, section:'catalog' })}>模块、主题与模板发行</button>}
+        {access.session.platform?.fleet && <button type="button"
+          onClick={() => setScreen({ kind:'editions', access, section:'jobs' })}>资源与批量作业</button>}
+        {configAccess && <button type="button" onClick={() => setScreen({ kind: 'assistConfig', access })}>
+          平台管理 · 模型与接口
+        </button>}
+      </>}
       receipts={!!access.session.publications?.list().length && <PublicationInbox {...access} sites={screen.sites} refresh={dashboard}
         open={entry => launch(entry.siteId, { kind: 'publish', scope: entry.scope, changeId:entry.changeId },
           entry.scope === 'page' ? entry.objects[0].id : undefined)} />}
@@ -681,8 +694,12 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       home={pages.find(page => page.role === 'home')} initialLocale={locale}
       onBack={() => navigation()} onPublish={publishNavigation} />
     if (route.kind === 'preview' && current) return <div className={s.studio}>
-      <DraftPreview {...access} site={site} page={current} initialLocale={locale} onClose={dashboard}
-        expected={route.expected} blockKey={route.blockKey} returnLabel="返回工作台"
+      <DraftPreview {...access} site={site} page={current} initialLocale={locale}
+        onClose={route.editionJobId ? () => {
+          if (activeScope.current === access.session.scopeKey && access.session.platform?.fleet)
+            setScreen({kind:'editions',access,section:'jobs',jobId:route.editionJobId})
+        } : dashboard}
+        expected={route.expected} blockKey={route.blockKey} returnLabel={route.editionJobId ? '返回逐站结果' : '返回工作台'}
         onLocate={(lang,path) => {
           if (path.startsWith('/site/')) {
             if (site.permissions.configure) enter({

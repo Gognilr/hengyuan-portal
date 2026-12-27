@@ -19,6 +19,7 @@ export type WorkbenchView = {
   home: () => void
   center: () => void
   manage?: (addEnterprise?: boolean) => void
+  platform?: () => void
   create?: () => void
   resumeCreation: boolean
   example?: () => void

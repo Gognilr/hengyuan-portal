@@ -10,6 +10,7 @@ export const actionLabels = {
   manageChannel: '核准本通道指引与收件设置', inspectSealed: '核阅本通道封存件',
   reviewReply: '复核投诉对外答复', exportLedger: '导出投诉脱敏台账',
   'site.create': '新建站点', 'site.lifecycle': '站点生命周期', directory: '公开目录',
+  editions: '管理主题、模板、组件与模块的发行版本', fleet: '管理已授权站点的配额与批量作业',
   accounts: '管理授权', security: '账号安全', assistant: '助手配置',
 }
 export type Action = keyof typeof actionLabels
@@ -58,6 +59,7 @@ export const grantTemplates = {
   procurement: template(['receive', 'process', 'claim', 'assign', 'attachment'], ['supplier']),
   reporter: queue('report'), forms: template(['receive', 'process', 'claim'], ['form']),
   creator: template(['site.create']), lifecycle: template(['site.lifecycle']), directory: template(['directory']),
+  editions: template(['editions']), fleet: template(['fleet']),
   accounts: template(['accounts']), security: template(['security']), assistant: template(['assistant']),
 }
 export type Duty = keyof typeof grantTemplates
@@ -74,6 +76,7 @@ export const dutyLabels: Record<Duty, string> = {
   site_admin: '网站管理员', site_editor: '内容编辑', publisher: '发布负责人', uploader: '素材管理员',
   business: '商务专员', hr: '招聘专员', compliance: '投诉专员', procurement: '供方专员',
   reporter: '举报指定人员', forms: '表单经办人', creator: '建站人', lifecycle: '站点运维',
+  editions: '平台配置员', fleet: '平台运维',
   directory: '公开目录管理员', accounts: '平台授权人', security: '安全管理员', assistant: '助手配置管理员',
 }
 export type GrantInput = {

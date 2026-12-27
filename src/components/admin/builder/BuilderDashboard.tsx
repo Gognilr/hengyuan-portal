@@ -52,7 +52,7 @@ export function BuilderDashboard(props: DashboardProps) {
   const [selected, setSelected] = useState(props.selectedId)
   const [result, setResult] = useState<{ query: WorkbenchQuery; data: WorkbenchPage }>()
   const [error, setError] = useState<string>()
-  const [modal, setModal] = useState<'profile' | 'records' | WorkbenchSite | { inbox: WorkbenchSite }>()
+  const [modal, setModal] = useState<'profile' | 'platform' | 'records' | WorkbenchSite | { inbox: WorkbenchSite }>()
   const [resume, setResume] = useState(false)
   const [tasks, setTasks] = useState(session.tasks ?? { hidden: [], version: 0 })
   const [preferenceError, setPreferenceError] = useState('')
@@ -190,6 +190,7 @@ export function BuilderDashboard(props: DashboardProps) {
     update, retry, reset: () => update({ ...initial, size: query.size }),
     home: () => switchView(3), center: () => switchView(5),
     manage: onManage, create: onCreate, resumeCreation: resume, example: onExample,
+    platform: props.tools && (session.platform?.editions || session.platform?.fleet) ? () => setModal('platform') : undefined,
     profile: () => setModal('profile'), records: showRecords, panels: props.panels,
     taskSiteId: current ? current.id : undefined,
     openTasks: (site,focusId) => {
@@ -245,7 +246,12 @@ export function BuilderDashboard(props: DashboardProps) {
     {!modal && preferenceWarning && <div className={s.studio}>{preferenceWarning}</div>}
     {query.size === 3 ? <WorkbenchHome {...view} /> : <SiteCenter {...view} />}
     {modal && <div className={s.studio}>
-      {modal === 'profile' ? <Dialog title={session.account} close={close}>
+      {modal === 'platform' ? <Dialog title="平台管理" close={close}>
+        <div className={s.row}>
+          {onManage && <button type="button" onClick={() => onManage()}>企业与站点管理</button>}
+          {props.tools}
+        </div>
+      </Dialog> : modal === 'profile' ? <Dialog title={session.account} close={close}>
         <p>{session.roleLabel}</p>
         {!loading && !error && <><strong>授权范围 · {data.total} 个网站</strong><Counts data={data} /></>}
         <div className={s.row}>

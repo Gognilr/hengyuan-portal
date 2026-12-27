@@ -10,6 +10,7 @@ import { needsTranslationReview, titleStamp } from './offline/assist-history'
 import { permission, replay, write, type LockScope, type Mutation } from './request'
 import { readStudio } from './reader'
 import { workbenchCommand } from './workbench-command'
+import { editionCommand, editionDraft, editionRead, EditionAttemptError, replayEdition } from './edition-command'
 import { writeImage } from './image-command'
 import { readFootage, writeFootage } from './footage-command'
 import { readEnterprise, writeEnterprise } from './enterprise-command'
@@ -38,7 +39,7 @@ import { issueNavigationPreview } from './navigation-preview'
 import { issuePagePreview } from './page-preview'
 import { issueRecoveryPreview } from './recovery-preview'
 import {
-  appendEvent, getRevision, isConfigOperation, legacyRouteInventory, readRequest, withBuilderTransaction,
+  appendEvent, getRevision, isConfigOperation, legacyRouteInventory, readRequest, withBuilderTransaction, withPreviewRead,
 } from './store'
 import { checkPublication, publicationScope, publish, reviewChange } from './publication'
 import { changeRule } from './publication-access'
@@ -254,6 +255,11 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   if (method === 'GET' && parts.length === 2 && resource === 'requests') {
     const row = await readRequest(req, { actorId: req.user!.id, requestId: key(objectId) })
     if (!row) return preparedStatus(req, objectId)
+    if (row.operation.startsWith('editions/')) {
+      if (row.state !== 'ready') fail('NOT_FOUND')
+      const receipt = await replayEdition(req,row.operation,row.siteId,row.result)
+      return {status:200,body:{...receipt,state:'ready',step:'complete',retryable:false}}
+    }
     // readRequest checks the current platform role and requires a null site
     // for configuration keys, including when a receipt is not ready yet.
     const config = isConfigOperation(row.operation)
@@ -419,7 +425,10 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
 export function runBuilderCommand(req: PayloadRequest, method: string, parts: string[], input: unknown,
   clientScope: string | null,
 ) {
-  return withBuilderTransaction(req, async tx => {
+  const editions = parts[0] === 'editions'
+  if (editions && (method !== 'POST' || parts.length !== 2)) fail('NOT_FOUND')
+  const transaction = editions && editionRead(parts[1]) ? withPreviewRead : withBuilderTransaction
+  const perform = (failure?:EditionAttemptError) => transaction(req, async tx => {
     // Intake-only duties have no implied page, site-draft or library access.
     const workbench = parts[0] === 'workbench' ||
       (parts.length === 3 && parts[0] === 'sites' && parts[2] === 'intake-settings')
@@ -427,8 +436,9 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
     const bootstrap = method === 'GET' && parts.length === 1 && (workbench || parts[0] === 'sites')
     if (!sessionMatches(sessionScope, clientScope, bootstrap)) fail('DENIED')
     if (tx.signal?.aborted) fail('RETRY_LATER')
-    const run = () => dispatch(tx,method,parts,input)
+    const run = () => editions ? editionCommand(tx,parts[1],input,failure) : dispatch(tx,method,parts,input)
     const writesVersion = method !== 'GET' && (
+      (editions && !failure && editionDraft(parts[1])) ||
       (parts[0] === 'sites' && (parts.length === 1 || ['pages','draft','publish','restore','directory-publish',
         'directory','settings','settings-publish','lifecycle','journal','tour','application'].includes(parts[2]))) ||
       (parts[0] === 'pages' && ['draft','unpublish'].includes(parts[2])) ||
@@ -440,5 +450,13 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
     // Compare the original actor so a newly bound founder can still receive the creation receipt.
     if (binding() !== sessionScope) fail('DENIED')
     return { status, body: { ...body, sessionScope, actorId: String(tx.user.id), role: tx.user.role } }
+  })
+  if (!editions) return perform()
+  return perform().catch(error => {
+    // Persist a failed attempt only after rolling back the draft and its
+    // request claim. Recheck the session, row, job and grants in a fresh
+    // transaction. Never re-run a write or guess a commit outcome.
+    if (!(error instanceof EditionAttemptError)) throw error
+    return perform(error)
   })
 }

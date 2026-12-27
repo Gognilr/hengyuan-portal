@@ -7,6 +7,7 @@ import { replayImage } from './image-command'
 import { replayFootage } from './footage-command'
 import { replayEnterprise } from './enterprise-command'
 import { replayDelivery } from './delivery-command'
+import { replayTechnical } from './technical-command'
 import { replaySupply } from './supply-command'
 import { replayNews } from './news-command'
 import { replaySchedule } from './schedule-records'
@@ -79,6 +80,7 @@ export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   if (stored.kind === 'profiles' || stored.kind === 'units') return replayEnterprise(req, siteId, stored)
   if (stored.kind === 'sharing') return replaySharing(req, siteId, stored)
   if (stored.kind === 'delivery') return replayDelivery(req, siteId, stored)
+  if (stored.kind === 'technical') return replayTechnical(req,siteId,stored)
   if (stored.kind === 'supply') return replaySupply(req, siteId, stored)
   if (stored.kind === 'document') return replayDocument(req, siteId, stored)
   if (stored.kind === 'document-upload') return replayDocumentUpload(req, siteId, stored)

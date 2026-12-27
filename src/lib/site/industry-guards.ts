@@ -65,9 +65,10 @@ export const validateProductFacts: CollectionBeforeChangeHook = ({req,data,origi
       if (row.gradeEntries?.length || (row.valueMode != null && row.valueMode !== 'gradeValues')) bad('指标值方式不一致。')
       if (!previous && fixture) continue
       if (!previous || (previous.valueMode ?? null) !== (row.valueMode ?? null) || changedOrder ||
+          !isDeepStrictEqual(previous.indicator,row.indicator) ||
           (previous.unit ?? null) !== (row.unit ?? null) || (previous.method ?? null) !== (row.method ?? null) ||
           !isDeepStrictEqual(previous.gradeValues ?? [],row.gradeValues ?? [])) {
-        bad('旧指标沿用原保存顺序、单位和方法。新指标请选择按牌号编码。')
+        bad('旧指标的名称、顺序、原值、单位和方法只读。新指标请选择按牌号编码。')
       }
     }
   }

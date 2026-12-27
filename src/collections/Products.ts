@@ -3,6 +3,7 @@ import { guardCatalogEntry, selectedImageRevision } from '../lib/site/catalog-gu
 import { guardProductAddress, indexProductAddress, releaseProductAddress } from '../lib/site/product-claims'
 import { gradeFields, supplyField } from '../fields/industry'
 import { deliveryFields, guardDelivery } from '../lib/builder/delivery-guard'
+import { guardTechnical, technicalField } from '../lib/builder/technical-guard'
 import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
 import {
@@ -41,7 +42,7 @@ export const Products: CollectionConfig = {
   },
   hooks: {
     beforeOperation: [tenantOperation],
-    beforeChange: [guardCatalogEntry, validateProductFacts, guardDelivery, guardProductAddress],
+    beforeChange: [guardCatalogEntry, validateProductFacts, guardTechnical, guardDelivery, guardProductAddress],
     afterChange: [indexProductAddress],
     afterDelete: [releaseProductAddress],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
@@ -217,6 +218,7 @@ export const Products: CollectionConfig = {
           label: '产品规格与技术指标',
           admin: { condition: forProducts },
           fields: [
+            technicalField,
             {
               name: 'standardCode',
               type: 'text',
@@ -258,7 +260,7 @@ export const Products: CollectionConfig = {
               type: 'array',
               label: '技术指标对比行',
               admin: {
-                description: '新指标行请选择按牌号编码，保留原始文本。旧行按已保存的顺序兼容，不自行换序。',
+                description: '此处保留原有牌号指标。按用途、方法版本维护与导表核差，请在工作室打开“用途、牌号与技术指标”。历史顺序值只读。',
               },
               fields: [
                 {
@@ -290,7 +292,8 @@ export const Products: CollectionConfig = {
                 {
                   name: 'gradeValues',
                   type: 'array',
-                  label: '各牌号指标值（按牌号顺序填写）',
+                  label: '原始顺序值（列序未证，只读）',
+                  admin: { readOnly: true, condition: (_, row) => !!row?.gradeValues?.length },
                   fields: [
                     {
                       name: 'value',

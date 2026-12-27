@@ -944,6 +944,15 @@ export interface Product {
         id?: string | null;
       }[]
     | null;
+  technicalData?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   standardCode?: string | null;
   /**
    * 按顺序列出本产品下可供对比与询价的多个牌号，例如 HY-NC-UHP1、HY-NC-UHP2。
@@ -956,7 +965,7 @@ export interface Product {
       }[]
     | null;
   /**
-   * 新指标行请选择按牌号编码，保留原始文本。旧行按已保存的顺序兼容，不自行换序。
+   * 此处保留原有牌号指标。按用途、方法版本维护与导表核差，请在工作室打开“用途、牌号与技术指标”。历史顺序值只读。
    */
   specMatrix?:
     | {
@@ -2590,6 +2599,7 @@ export interface ProductsSelect<T extends boolean = true> {
         detail?: T;
         id?: T;
       };
+  technicalData?: T;
   standardCode?: T;
   grades?:
     | T

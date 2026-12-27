@@ -1,0 +1,38 @@
+.matrix {
+  width:100%;
+  table-layout:fixed;
+  border-collapse:collapse;
+  font-variant-numeric:tabular-nums;
+  color:var(--studio-fg);
+  font-size:14px;
+  overflow-wrap:anywhere;
+}
+.matrix th,.matrix td {
+  padding:10px;
+  text-align:left;
+  vertical-align:top;
+  border-bottom:1px solid var(--studio-line);
+}
+.matrix thead th { background:#f4f7f8; color:#52686b; }
+.matrix th:first-child { width:30%; }
+.matrix td { padding:2px; }
+.matrix [data-different=true] { background:#edf8f4; }
+.matrix [data-different=true] th { box-shadow:inset 3px 0 #119478; }
+.matrix .cell.cell {
+  display:grid;
+  justify-content:stretch;
+  gap:3px;
+  width:100%;
+  padding:8px;
+  border:1px solid transparent;
+  background:transparent;
+  color:inherit;
+  text-align:start;
+}
+.matrix strong { white-space:pre-wrap; }
+@container dialog (max-width:680px) {
+  .matrix th { padding:8px 5px; }
+  .matrix th,.matrix .cell.cell { font-size:13px; }
+  .matrix .cell.cell { padding:6px 2px; }
+  .matrix .cell small,.matrix th small { font-size:12px; }
+}

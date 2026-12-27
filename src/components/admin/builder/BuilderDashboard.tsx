@@ -218,6 +218,7 @@ export function BuilderDashboard(props: DashboardProps) {
         : /应聘|投递|简历/.test(query.search) ? 'career'
         : /岗位|职位|招聘/.test(query.search) ? (site.native.jobs ? 'jobs' : 'career')
         : /供应|供货|可供|生产状态|生产记录/.test(query.search) ? 'supply'
+        : /用途|牌号|技术指标|样品|加工|粒度|批次|方法|导表核差/.test(query.search) ? 'technical'
         : /形态|包装|物质|CAS/i.test(query.search) ? 'delivery'
         : /应用|选型/.test(query.search) ? 'application'
         : /联系|电话|工作时间|部门|常见问题|答复|问答|faq/i.test(query.search) ? 'contacts'

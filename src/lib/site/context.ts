@@ -13,7 +13,7 @@ export function libraryPermissions(user: unknown, siteId: number) {
   const paired = (kind:string) => scopes(user,'read',kind).some(scope => scope.site === siteId &&
     products.some(p => !p.locale && (!scope.objectId || !p.objectId || scope.objectId === p.objectId)))
   return { profiles:allowed('profiles'), units:allowed('units'), sharing:can(user,'read',siteId,'sharing'),
-    application:allowed('pages'), delivery:paired('delivery'), supply:paired('supply'),
+    application:allowed('pages'), delivery:paired('delivery'), technical:paired('technical'), supply:paired('supply'),
     journal:allowed('pages'), tour:allowed('pages'), footage:allowed('footage') || can(user,'upload',siteId,'media'),
     documents:allowed('documents') || can(user,'upload',siteId,'media'), qualifications:allowed('certificates') }
 }

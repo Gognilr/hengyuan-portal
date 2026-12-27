@@ -14,6 +14,8 @@ import { projectJournal } from './journal'
 import { postIdentity, visiblePost } from './news'
 import { publicDocuments } from '../trust/document-read'
 import { gradeOptions, publishedGradeTable } from './materials/grade-matrix'
+import { technicalProjection } from './materials/technical-access'
+import { publishedTechnical } from './materials/technical-read'
 import { projectNotice } from './materials/procurement-notice'
 import { memberTargets } from './operation-lists'
 import { publicImages } from '../builder/footage-public'
@@ -197,7 +199,8 @@ export async function readIndustryProduct(site: Site, current: Product, locale: 
   const payload=await getPayload({config})
   const {docs}=await payload.find({...productScope(site,locale),collection:'products',limit:0,pagination:false,
     where:{and:[published(site),{slug:{equals:current.slug}}]},
-    select:{...productFields,grades:true,specMatrix:true}})
+    context:{publicSiteScope:site.id,...deliveryProjection,...technicalProjection},
+    select:{...productFields,grades:true,specMatrix:true,applications:true,technicalData:true}})
   const doc=addressableProducts(docs,site.id).find(row => row.slug===current.slug)
   if (!doc || doc.id!==current.id || doc.updatedAt!==current.updatedAt ||
       (site.designVersion==='v1' && !doc.name?.trim()) ||
@@ -209,6 +212,7 @@ export async function readIndustryProduct(site: Site, current: Product, locale: 
     grades:formKey || doc.entryKind === 'service' ? [] : source.grades,
     specMatrix:formKey || doc.entryKind === 'service' ? [] : source.specMatrix},selection)
   const service = doc.entryKind === 'service'
+  const technical = formKey || service ? undefined : await publishedTechnical(payload,site.id,locale,doc)
   // A slow PDF read cannot extend a supply decision or an application link.
   const facts=service ? undefined : await deliveryDetails(payload,site,locale,doc,formKey)
   const graph=await applications(payload,site,locale,[doc])
@@ -217,12 +221,12 @@ export async function readIndustryProduct(site: Site, current: Product, locale: 
     if (formKey !== undefined) return null
     return {product:{id:doc.id,title:current.name,href:'/sites/'+site.slug+path+(locale==='en'?'?lang=en':''),
       supplyState:'unverified' as const,applications:[],formKey:undefined,...(service && {service:true as const})},table,
-      grades:service ? [] : gradeOptions(source.grades),delivery:undefined}
+      grades:service ? [] : gradeOptions(source.grades),delivery:undefined,technical}
   }
-  if (!facts) return {product,table,grades:[],delivery:undefined}
+  if (!facts) return {product,table,grades:[],delivery:undefined,technical}
   const choices=graph.products.map(({title,href,formKey}) => ({title,href,formKey}))
   const delivery={...facts,choices}
-  return {product,table,grades:formKey ? [] : gradeOptions(source.grades),delivery}
+  return {product,table,grades:formKey ? [] : gradeOptions(source.grades),delivery,technical}
 }
 
 export async function readIndustryNotice(site:Site, post:Post, locale:LocaleCode) {

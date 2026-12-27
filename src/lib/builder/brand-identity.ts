@@ -30,6 +30,10 @@ async function scopeFor(db: Awaited<ReturnType<typeof database>>, site: Obj): Pr
   if (row) return { site:site.id, pack:assignedBrand(row.brand_pack,row.cover), stamp:row.stamp }
 }
 
+export async function assignedDesignPack(req:PayloadRequest,site:Obj) {
+  return (await scopeFor(await database(req),site))?.pack
+}
+
 async function original(scope: Scope): Promise<BrandOption | undefined> {
   const { pack } = scope
   if (!pack) return

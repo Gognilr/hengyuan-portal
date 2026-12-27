@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { getThemeTokens, resolveSiteHref } from '@/lib/themes'
 import { hasAsciiControl } from '@/lib/ascii-controls'
+import { appendTechnicalSelection } from '@/lib/site/module-path'
 import type { LocaleCode } from '@/lib/format'
 
 interface SiteHeaderProps {
@@ -26,6 +27,7 @@ interface SiteHeaderProps {
   alternateHref?: string
   /** Resolved against this product before limiting the query to two codes. */
   selectedGrades?: readonly string[]
+  technicalSelection?: Record<string,unknown>
   /** Provided only by the server after resolving a published product form. */
   selectedForm?: string
   /** Only a department verified in both languages may be carried across. */
@@ -34,7 +36,7 @@ interface SiteHeaderProps {
   overlayHero?: boolean
 }
 
-export function SiteHeader({ site, allSites, lang, selectedGrades, selectedForm, department, alternateHref, overlayHero = true }: SiteHeaderProps) {
+export function SiteHeader({ site, allSites, lang, selectedGrades, technicalSelection, selectedForm, department, alternateHref, overlayHero = true }: SiteHeaderProps) {
   const tokens = getThemeTokens(site.theme)
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -107,6 +109,7 @@ export function SiteHeader({ site, allSites, lang, selectedGrades, selectedForm,
       }
     }
     if (selectedForm) params.set('form',selectedForm)
+    else if (technicalSelection) appendTechnicalSelection(params,technicalSelection)
     if (department) params.set('dept', department.key)
     if (targetLang === 'en') {
       params.set('lang', 'en')

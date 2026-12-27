@@ -16,6 +16,7 @@ import { readSpecial, writeSpecial } from './special-command'
 import { readNews, readNewsQueue } from './news-reader'
 import { writeNews } from './news-command'
 import { readDelivery, writeDelivery } from './delivery-command'
+import { readTechnical, writeTechnical } from './technical-command'
 import { readSupply, writeSupply } from './supply-command'
 import { readCertificates, writeCertificate } from './certificate-command'
 import { readDocuments, writeDocument } from './document-command'
@@ -182,6 +183,10 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     if (action === 'sharing') {
       if (method === 'GET') return { status:200, body:await readSharing(req,id(objectId)) }
       if (post) return writeSharing(req,id(objectId),record(input))
+    }
+    if (action === 'technical') {
+      if (method === 'GET') return {status:200,body:await readTechnical(req,id(objectId))}
+      if (post) return writeTechnical(req,id(objectId),record(input))
     }
     if (action === 'delivery') {
       if (method === 'GET') return { status:200, body:await readDelivery(req,id(objectId)) }

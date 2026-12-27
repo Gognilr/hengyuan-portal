@@ -2,8 +2,11 @@ import React, { useId } from 'react'
 import type { Locale, PortalComparison } from '../../../lib/design/public-model'
 import { supplyLabel } from '../../../lib/site/applications'
 import { productFormHref, productLinkRoot } from '../../../lib/site/product-routes'
+import { compareCells, parseTechnicalValue } from '../../../lib/site/materials/technical-values'
 import { documentLink, fileCategories } from '../../../lib/trust/document-policy'
 import { Comparison } from '../Comparison'
+import { TechnicalComparison } from '../TechnicalComparison'
+import { selectTechnical, technicalGrades } from '../technical-selection'
 import { isPublicPath } from '../links'
 import { field } from '../operation-paths'
 import { Relations } from './IndustryPage'
@@ -12,9 +15,8 @@ import type { Grade, GradeTable, IndustryProductProps } from './models'
 type Ready = Exclude<GradeTable, { state: 'needs-review' }>
 const label = (g: Grade) => g.gradeTag?.trim() ? g.gradeCode + ' · ' + g.gradeTag : g.gradeCode
 
-/** The selected codes and source values are the server's. Look up each value by
- * its own code even when the displayed order and original column order differ.
- * Never parse a range, equate a missing cell with zero or rank specifications. */
+/** Both coded cells share the method of this saved row. An unproven
+ * positional value or a different row cannot enter the comparison. */
 function compare(table: Ready, en: boolean) {
   const pair = table.columns.length === 2 && table.rows.some(row => !row.original)
   const columns = table.columns.map((g, i) => ({
@@ -22,6 +24,7 @@ function compare(table: Ready, en: boolean) {
   }))
   const differences: string[] = []
   const incomplete: string[] = []
+  const incomparable: string[] = []
   const rows = table.rows.map(({ id, indicator, method, unit, cells, original }) => {
     const values = Object.fromEntries(columns.map(({ code }) => {
       const cell = cells.find(c => c.gradeCode === code)
@@ -31,7 +34,18 @@ function compare(table: Ready, en: boolean) {
       const a = values[columns[0].code], b = values[columns[1].code]
       const name = [indicator, unit, method].filter(Boolean).join(' · ')
       if (a == null || b == null) incomplete.push(name)
-      else if (a !== b) differences.push(name)
+      else {
+        const project = (raw:string,columnId:string) => {
+          const value = parseTechnicalValue(raw,unit ?? '')
+          return value && {...value,columnId,unit:unit ?? '',methodId:method ? id : '',method:method ?? '',
+            version:'',scope:'',specimen:'',condition:'',pending:false}
+        }
+        const left = project(a,columns[0].code), right = project(b,columns[1].code)
+        const state = left && right ? compareCells(left,right) : 'incomparable'
+        if (state==='different') differences.push(name)
+        else if (state==='incomparable') incomparable.push(name)
+        else if (state==='missing') incomplete.push(name)
+      }
     }
     return { id, indicator, method, unit, values, original }
   })
@@ -39,7 +53,7 @@ function compare(table: Ready, en: boolean) {
     caption: en ? 'Published values. A missing value is not zero.' : '已发布的指标值。未提供不代表零。',
     columns, rows,
   }
-  return { model, differences, incomplete, pair }
+  return { model, differences, incomplete, incomparable, pair }
 }
 
 function gradeQuery(lang: Locale, filters: IndustryProductProps['filters']) {
@@ -80,10 +94,16 @@ function GradeForm({ path, lang, options, codes, query, reset, codeLabel }: {
   </form>
 }
 
-function GradeSection({ table, grades, lang, product, filters, separateTable, codeLabel }: IndustryProductProps) {
+function GradeSection({ table, grades, lang, product, filters, separateTable, codeLabel, compact, technical }: IndustryProductProps) {
   const en = lang === 'en'
   const term = codeLabel || (en ? 'Specification' : '规格')
-  if (table.state === 'no-grades' && !table.rows.some(row => row.original)) return null
+  if (table.state === 'no-grades' && !table.rows.some(row => row.original)) {
+    return compact ? <p className="hyb-wrap hyr-info" role="status">
+      {technical?.sheets.length
+        ? (en ? 'The original specifications are unavailable. Select a published sheet above.' : '暂无可查原规格表，请选择上方已发布的指标表。')
+        : (en ? 'No specifications are available for this product.' : '该产品暂无已发布的' + term + '和指标。')}
+    </p> : null
+  }
   if (table.state === 'needs-review') return <p className="hyb-wrap hyr-info" role="status">
     {en ? 'The column mapping is awaiting review. Any legacy values keep their original order.'
       : '按' + term + '编码的指标对照待核实。旧表如有数据，仍按原顺序展示。'}
@@ -94,10 +114,14 @@ function GradeSection({ table, grades, lang, product, filters, separateTable, co
     : filters?.grade == null ? [] : [filters.grade]
   const changed = requested.some(v => v !== '' && (typeof v !== 'string' || !codes.includes(v))) ||
     requested.filter(Boolean).length > new Set(requested.filter(Boolean)).size
-  const { model, differences, incomplete, pair } = compare(table, en)
+  const { model, differences, incomplete, incomparable, pair } = compare(table, en)
   const path = product.href.split('?')[0]
   const query = gradeQuery(lang, filters)
-  const reset = path + (query.size ? '?' + query : '') + '#material-grades'
+  const resetQuery = new URLSearchParams(query)
+  if (technical?.sheets.length) {
+    for (const grade of options.slice(0, 2)) resetQuery.append('grade', grade.gradeCode)
+  }
+  const reset = path + (resetQuery.size ? '?' + resetQuery : '') + '#material-grades'
   return <section id="material-grades" tabIndex={-1} className="hyr-grades hyr-section" aria-labelledby="hyr-spec-title">
     <div className="hyb-wrap hyr-copy">
       <h2 id="hyr-spec-title">{pair ? (en ? 'Compare · ' + term : term + '对照') : (en ? 'Specifications' : '技术参数')}</h2>
@@ -119,8 +143,9 @@ function GradeSection({ table, grades, lang, product, filters, separateTable, co
           </summary>
           {!!differences.length && <p>{en ? 'Different: ' : '列值不同：'}{differences.join(en ? '; ' : '；')}</p>}
           {!!incomplete.length && <p>{en ? 'Incomplete: ' : '存在缺值：'}{incomplete.join(en ? '; ' : '；')}</p>}
-          <p>{en ? 'Only the published text is compared. No conversion or ranking is implied.'
-            : '仅对照已发布的文字，不换算单位，也不作优劣判断。'}</p>
+          {!!incomparable.length && <p>{en ? 'Not directly comparable · ' : '不可直接比较 · '}{incomparable.join('、')}</p>}
+          <p>{en ? 'Limits are compared within the same published row and method. Units are never converted.'
+            : '仅在同一指标行、同一方法和单位下比较限值，保留原文，不换算单位。'}</p>
         </details>
         {!separateTable && <p className="hyr-note">{en ? 'Select a heading to highlight the column.' : '点选表头可突出显示对应列。'}</p>}
         <div className="hyr-grades-key">{codes.map((code, i) =>
@@ -132,6 +157,27 @@ function GradeSection({ table, grades, lang, product, filters, separateTable, co
     </div>
     {!separateTable && <Comparison model={model} lang={lang} />}
   </section>
+}
+
+function Specifications(props: IndustryProductProps) {
+  const { lang, product, technical, filters, table, grades } = props
+  const selection = props.technicalSelection ?? selectTechnical(technical, filters, table)
+  const path = product.href.split('?')[0]
+  const query = gradeQuery(lang, filters)
+  const original = new URLSearchParams(query)
+  if (selection && table.state !== 'needs-review' && table.rows.length) {
+    const available = grades ?? table.columns
+    const current = technicalGrades(selection, available)
+    const codes = current.length ? current : available.slice(0, 2).map(grade => grade.gradeCode)
+    for (const code of codes) original.append('grade', code)
+  }
+  const legacyHref = original.has('grade') ? path + '?' + original + '#material-grades' : undefined
+  const hasOriginals = table.state === 'needs-review' || table.rows.some(row => row.original)
+  return <>
+    <TechnicalComparison data={technical} selection={selection} path={path} query={query}
+      legacyHref={legacyHref} codeLabel={props.codeLabel} useLabel={props.useLabel} lang={lang} />
+    {(!selection || (!legacyHref && hasOriginals)) && <GradeSection {...props} />}
+  </>
 }
 
 function Delivery({ product, delivery, lang, filters }: IndustryProductProps) {
@@ -205,7 +251,9 @@ export function IndustryProduct(props: IndustryProductProps) {
   const site = productLinkRoot(product.href, lang,product.formKey)
   if (!site) return null
   const en = lang === 'en'
+  const first = !product.formKey && (props.compact || !!props.technical?.sheets.length)
   return <>
+    {first && <Specifications {...props} />}
     <Delivery {...props} />
     <p className="hyb-wrap hyr-availability">
       <span>{en ? 'Supply status' : '供应状态'}</span>
@@ -218,6 +266,6 @@ export function IndustryProduct(props: IndustryProductProps) {
     </p>
     <Relations site={site} applications={product.applications} lang={lang} />
     <ProductDocuments {...props} site={site} />
-    {!product.formKey && <GradeSection {...props} />}
+    {!product.formKey && !first && <Specifications {...props} />}
   </>
 }

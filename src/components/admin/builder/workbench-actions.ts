@@ -8,7 +8,7 @@ import type { SiteAction, WorkbenchSite } from './workbench-view'
 export type LandingAction = 'edit' | 'newPage' | 'appearance' | 'settings' | 'news'
 export type WorkAction = LandingAction | 'preview' | 'history' | 'navigation' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
-  'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'supply' |
+  'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'technical' | 'supply' |
   'releases' | 'releaseRules' | 'releaseAudit' | NewsView | { kind: 'newsTasks'; focusId: string }
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
@@ -60,6 +60,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (studio && p.journal) add('journal','期刊',() => open(id,'journal'))
   if (studio && p.tour) add('tour','基地与导览',() => open(id,'tour'))
   if (studio && p.delivery) add('delivery','物质、形态与包装',() => open(id,'delivery'))
+  if (studio && p.technical) add('technical','用途、牌号与技术指标',() => open(id,'technical'))
   if (studio && p.application) add('application','应用与选型指南',() => open(id,'application'))
   if (studio && p.supply) add('supply','生产与供应状态',() => open(id,'supply'))
   if (studio && site.news) {
@@ -111,7 +112,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   const first = (...keys: string[]) => keys.map(key => actions.get(key)).find(Boolean)
   const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'newsTasks',
     ...(!site.news?.create ? ['translations'] : []), 'news', 'images', 'footage', 'documents', 'qualifications',
-    'profiles','units','sharing','journal','tour','delivery','application','supply',
+    'profiles','units','sharing','journal','tour','delivery','technical','application','supply',
     'contacts', 'routes', 'definitions', 'pages', 'site', 'jobs', ...deskQueues, 'inbox', 'forms',
     'anonymous', 'posts', 'procurement', 'products', 'productCategories', 'history', 'publishAppearance', 'releases', 'releaseAudit', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback

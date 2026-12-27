@@ -75,12 +75,9 @@ export function gradeValue(p:Material, row:NonNullable<Material['specMatrix']>[n
     const raw=cells?.length===1 && !row.gradeValues?.length ? cells[0].value : null
     return typeof raw==='string' && raw.trim() ? raw : null
   }
-  // Compatibility reader for the unmodified, stored order only. Never use
-  // this positional result to convert or compare a row after a reorder.
-  if (row.gradeEntries?.length || (row.valueMode!=null && row.valueMode!=='gradeValues')) return null
-  const index=(p.grades??[]).findIndex(g=>g.gradeCode===code)
-  const raw=row.gradeValues?.[index]?.value
-  return typeof raw==='string'&&raw.trim()?raw:null
+  // This projection carries no authenticated historical header. Positional
+  // originals remain readable without assigning them a present-day code.
+  return null
 }
 
 /** A summary has one value and no grade label. Never take the first coded

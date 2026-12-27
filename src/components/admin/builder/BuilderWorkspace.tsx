@@ -36,6 +36,7 @@ import { EnterpriseManagement } from './EnterpriseManagement'
 import { SharingManagement } from './SharingManagement'
 import { SpecialManagement } from './SpecialManagement'
 import { DeliveryManagement } from './DeliveryManagement'
+import { TechnicalManagement } from './TechnicalManagement'
 import { SupplyManagement } from './SupplyManagement'
 import { NewsManagement } from './NewsManagement'
 import type { NewsView } from '../../../lib/builder/news-contract'
@@ -69,7 +70,7 @@ type Route =
   | { kind: 'trial'; blockKey?: string }
   | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string }
   | { kind: 'images' }
-  | { kind: 'footage' | 'documents' | 'qualifications' | 'profiles' | 'units' | 'sharing' | 'delivery' | 'supply' }
+  | { kind: 'footage' | 'documents' | 'qualifications' | 'profiles' | 'units' | 'sharing' | 'delivery' | 'technical' | 'supply' }
   | { kind: 'journal' | 'tour' | 'application'; focusId?:string }
   | NewsRoute
   | { kind: 'links' | 'accounts'; fromBrand?: boolean }
@@ -303,7 +304,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           ((route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications' ||
             route.kind === 'profiles' || route.kind === 'units' || route.kind === 'sharing' ||
             route.kind === 'journal' || route.kind === 'tour' || route.kind === 'application' ||
-            route.kind === 'delivery' || route.kind === 'supply') && !grant[route.kind]) ||
+            route.kind === 'delivery' || route.kind === 'technical' || route.kind === 'supply') && !grant[route.kind]) ||
           ((route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'settings' || route.kind === 'translation') && !grant.configure) ||
           (route.kind === 'navigationPreview' && !canPreviewNavigation(book)) ||
           (route.kind === 'publish' && !canCheckRelease(site,route.scope,pages,current?.id))) return deny()
@@ -514,10 +515,10 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         publish={(id,lang,first) => enter({kind:'publish',scope:first ? 'first' : 'page',fromLibrary:route.kind},id,lang)} />
     }
     if (route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications' ||
-        route.kind === 'sharing' || route.kind === 'delivery' || route.kind === 'supply') {
+        route.kind === 'sharing' || route.kind === 'delivery' || route.kind === 'technical' || route.kind === 'supply') {
       const Library = { footage:FootageManagement, documents:DocumentManagement,
         qualifications:CertificateManagement, sharing:SharingManagement,
-        delivery:DeliveryManagement, supply:SupplyManagement }[route.kind]
+        delivery:DeliveryManagement, technical:TechnicalManagement, supply:SupplyManagement }[route.kind]
       return <Library {...access} site={site} onBack={dashboard} backLabel={backLabel} />
     }
     if ((route.kind === 'links' || route.kind === 'accounts') && screen.channels) {

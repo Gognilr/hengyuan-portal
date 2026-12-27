@@ -9,6 +9,10 @@ import { canReadPage, libraryPermissions } from '../site/context'
 import { validSlug } from '../site/routes'
 import { validFormKey } from '../trust/document-policy'
 import type { DeliveryImageUse } from './delivery-contract'
+import type { SampleImageUse } from './technical-contract'
+import { technicalProjection } from '../site/materials/technical-access'
+import { technicalDraft } from '../site/materials/technical-validation'
+import { moduleEnabled } from '../../access/publicSite'
 import { canonical, documentById, fail, fields, positive, record, scoped, type Issue, type Language, type Obj } from './command-utils'
 import {
   addresses, addressKey, hasPlacement, placementsOf, resolveImage, slotLabel, slotsOf, validImageBlock, validPlacement,
@@ -304,6 +308,28 @@ export async function prepareImageWrite(req: PayloadRequest, site: Obj, page: Ob
   return changes
 }
 
+async function sampleImageUsage(req:PayloadRequest,siteId:string,locale:Language,mediaId:number) {
+  const uses:SampleImageUse[] = []
+  if (!libraryPermissions(req.user,+siteId).technical) return uses
+  for (const draft of [true,false]) {
+    const {docs} = await req.payload.find({...scoped(req,locale),collection:'products',draft,
+      context:{...technicalProjection},where:{site:{equals:+siteId}},sort:'id',pagination:false,limit:0,
+      select:{site:true,name:true,_status:true,entryKind:true,technicalData:true}})
+    for (const product of docs) {
+      if (product.site!==+siteId || product.entryKind==='service' || product._status!==(draft ? 'draft':'published') ||
+          !can(req.user,'read',siteId,'products',product.id) || !can(req.user,'read',siteId,'technical',product.id)) continue
+      const data:unknown = product.technicalData
+      if (!technicalDraft(data)) continue
+      for (const sample of data.samples) {
+        if (sample.image!==mediaId || !sample.imageRevision) continue
+        uses.push({productId:product.id,productName:product.name || '',sampleId:sample.id,name:sample.name[locale],
+          revision:sample.imageRevision,stage:draft ? 'draft':'published'})
+      }
+    }
+  }
+  return uses
+}
+
 async function deliveryImageUsage(req:PayloadRequest,siteId:string,locale:Language,mediaId:number) {
   const uses:DeliveryImageUse[] = []
   if (!libraryPermissions(req.user,+siteId).delivery) return uses
@@ -338,8 +364,9 @@ export async function imageUsage(req: PayloadRequest, siteId: string, locale: La
   const accounts = await accountImageUsage(req,siteId,locale,mediaId)
   const footage = await footageImageUsage(req,siteId,locale,mediaId)
   const delivery = await deliveryImageUsage(req,siteId,locale,mediaId)
+  const samples = moduleEnabled(site,'products') ? await sampleImageUsage(req,siteId,locale,mediaId) : []
   if (!scopes(req.user,'read','pages').some(g => g.site === +siteId && (!g.locale || g.locale === locale))) {
-    return {siteId,locale,mediaId,uses,accounts,footage,delivery}
+    return {siteId,locale,mediaId,uses,accounts,footage,delivery,samples}
   }
   const editable = new Set<string>()
   for (const draft of [true,false]) {
@@ -367,5 +394,5 @@ export async function imageUsage(req: PayloadRequest, siteId: string, locale: La
       }
     }
   }
-  return {siteId,locale,mediaId,uses,accounts,footage,delivery}
+  return {siteId,locale,mediaId,uses,accounts,footage,delivery,samples}
 }

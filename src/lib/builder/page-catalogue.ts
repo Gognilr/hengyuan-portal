@@ -5,7 +5,9 @@ import { moduleEnabled } from '../../access/publicSite'
 import type { Product } from '../../payload-types'
 import { planLayout } from '../design/registry'
 import { records, words } from '../design/text'
-import { catalogueTree, catalogueView, selectCatalogue, type CatalogueView } from '../site/catalogue-contract'
+import { catalogueTree, catalogueView, selectCatalogue, type CatalogueView, type CatalogueItem, type CatalogueCategory } from '../site/catalogue-contract'
+import { technicalProjection } from '../site/materials/technical-access'
+import { technicalTables } from '../site/materials/technical-projection'
 import { projectApplicationSelection } from '../site/materials/application-selection'
 import { publishedGradeTable } from '../site/materials/grade-matrix'
 import { productCovers } from '../site/product-covers'
@@ -95,8 +97,20 @@ export async function validateCatalogueViews(req: PayloadRequest, site: Obj, lay
   }
 }
 
-function firstFact(row: Pick<Product,'id'|'entryKind'|'updatedAt'|'grades'|'specMatrix'>) {
+function firstFact(row: Pick<Product,'id'|'entryKind'|'updatedAt'|'grades'|'specMatrix'|'applications'|'technicalData'>,locale:Language) {
   if (row.entryKind === 'service') return
+  const sheets = technicalTables(row,locale)
+  for (const sheet of sheets) {
+    const summary = sheet.rows.find(item=>item.summary)
+    if (!summary) continue
+    return {label:summary.name,columns:sheet.columns.slice(0,2).map(column=>{
+      const cell = summary.cells.find(c=>c.columnId===column.id)
+      const value = cell && cell.operator!=='missing' ?
+        [cell.raw,cell.unit && !cell.raw.trimEnd().endsWith(cell.unit) ? cell.unit : ''].filter(Boolean).join(' ') : null
+      return {code:column.label,value}
+    })}
+  }
+  if (sheets.length) return
   const table = publishedGradeTable({ productId:row.id, revision:row.updatedAt,
     grades:row.grades, specMatrix:row.specMatrix },[])
   if (table.state === 'needs-review') return
@@ -139,9 +153,9 @@ export async function readCatalogueDisplay(req: PayloadRequest, site: Obj, page:
   const publicDirectory = live._status === 'published' && live.siteStatus === 'active' && moduleEnabled(live,'products') &&
     (locale === 'zh' || moduleEnabled(live,'bilingual'))
   const categories = await readCategories(req,siteId,locale)
-  const {docs} = await req.payload.find({ ...productQuery(req,siteId,locale),
+  const {docs} = await req.payload.find({ ...productQuery(req,siteId,locale),context:{...technicalProjection},
     select:{...productIdentity,updatedAt:true,summary:true,entryKind:true,featured:true,category:true,
-      seriesCode:true,grades:true,specMatrix:true,image:true,imageRevision:true,
+      seriesCode:true,grades:true,specMatrix:true,technicalData:true,image:true,imageRevision:true,
       focalX:true,focalY:true,mobileFocalX:true,mobileFocalY:true} })
   const products = eligible(docs,req,siteId,locale)
   const covers = await productCovers(req.payload,siteId,locale,products,{req,media:new Map()})
@@ -153,18 +167,31 @@ export async function readCatalogueDisplay(req: PayloadRequest, site: Obj, page:
     category:positiveId(row.category) && allowed.has(row.category) ? row.category : null,
     featured:row.featured === true, updatedAt:row.updatedAt, image:covers.get(row.id),
     applications:(row.applications ?? []).map(item => ({id:item.id,label:words(item.label)})),
-    fact:firstFact(row), code:row.entryKind === 'service' ? '' : words(row.seriesCode), references:[] as string[],
+    fact:firstFact(row,locale), code:row.entryKind === 'service' ? '' : words(row.seriesCode), references:[] as string[],
     documentCount:documents ? documents.get(row.id) ?? 0 : undefined,
   }))
   const byId = new Map(rows.map(row => [row.id,row]))
   // The current page is evaluated from the live edit in the inspector. Other
   // pages contribute only authorized, visible references from published rows.
   if (rows.length && publicDirectory) {
+    for (const target of await recommendationPages(req,live,locale,rows,categories,page.id)) {
+      for (const id of target.used) byId.get(id)?.references.push(target.name)
+    }
+  }
+  return {siteId:String(siteId),pageId:String(positive(page.id)),locale,rows,categories,publicDirectory,
+    editProducts:can(req.user,'edit',siteId,'products'),
+    categoryAccess:can(req.user,'read',siteId,'product-categories')}
+}
+
+async function recommendationPages(req:PayloadRequest,live:Obj,locale:Language,
+    rows:(CatalogueItem & {id:number})[],categories:CatalogueCategory[],omitPage?:unknown) {
+    const siteId = positive(live.id)
+    const results:{id:number;name:string;revision:string;used:Set<number>}[] = []
     const pages = await req.payload.find({ ...scoped(req,locale), collection:'pages', draft:false,
       where:{site:{equals:siteId},_status:{equals:'published'}}, limit:0, pagination:false, sort:'id',
-      select:{site:true,_status:true,title:true,isHome:true,pageRole:true,slug:true,layout:true,relatedProducts:true} })
+      select:{site:true,_status:true,title:true,isHome:true,pageRole:true,slug:true,layout:true,relatedProducts:true,updatedAt:true} })
     for (const target of pages.docs) {
-      if (target.site !== siteId || target.id === page.id || target._status !== 'published' ||
+      if (target.site !== siteId || target.id === omitPage || target._status !== 'published' ||
           !can(req.user,'read',siteId,'pages',target.id,locale) || !hasVisiblePublicationText(target.title) ||
           !target.pageRole || !pageRouteEnabled(live,target.slug,!!target.isHome)) continue
       const used = new Set<number>()
@@ -178,12 +205,20 @@ export async function readCatalogueDisplay(req: PayloadRequest, site: Obj, page:
         const limit = featured ? Number(block.fields.maxItems) || 6 : Number(block.fields.limit)
         for (const row of selectCatalogue(rows,categories,view,locale).slice(0,limit)) used.add(row.id)
       }
-      for (const id of used) byId.get(id)?.references.push(target.isHome ? '首页' : target.title)
+      results.push({id:target.id,name:target.isHome ? '首页' : target.title,revision:target.updatedAt,used})
     }
-  }
-  return {siteId:String(siteId),pageId:String(positive(page.id)),locale,rows,categories,publicDirectory,
-    editProducts:can(req.user,'edit',siteId,'products'),
-    categoryAccess:can(req.user,'read',siteId,'product-categories')}
+    return results
+}
+
+export async function technicalRecommendations(req:PayloadRequest,live:Obj,locale:Language) {
+  const site = positive(live.id)
+  if (!scopes(req.user,'read','pages').some(s=>s.site===site && (!s.locale || s.locale===locale))) return []
+  // A restricted product view cannot recompute a dynamic top-N list.
+  // Explicit page relationships are still resolved against authorized products.
+  if (!can(req.user,'read',site,'products',undefined,locale)) return recommendationPages(req,live,locale,[],[])
+  const {docs} = await req.payload.find({...productQuery(req,site,locale),
+    select:{...productIdentity,updatedAt:true,entryKind:true,featured:true,category:true}})
+  return recommendationPages(req,live,locale,eligible(docs,req,site,locale),await readCategories(req,site,locale))
 }
 
 export type CatalogueDisplay = Awaited<ReturnType<typeof readCatalogueDisplay>>

@@ -183,6 +183,7 @@ export async function readSiteImages(req: PayloadRequest, siteId: string, locale
   if (!manage) {
     const allowed = hasAction(req.user,'edit',siteId,'pages') || hasAction(req.user,'edit',siteId,'footage') ||
         (hasAction(req.user,'edit',siteId,'delivery') && hasAction(req.user,'edit',siteId,'products')) ||
+        (hasAction(req.user,'edit',siteId,'technical') && hasAction(req.user,'edit',siteId,'products')) ||
       can(req.user,'configure',siteId,'sites',siteId) ||
       can(req.user,'edit',siteId,'accounts') && (await channelFlags(req,[+siteId])).get(+siteId)?.accounts
     if (!allowed || !can(req.user,'read',siteId,'media')) fail('DENIED')

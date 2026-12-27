@@ -1,5 +1,6 @@
 import { dedicated, listHref, readableSegment } from './routes'
 import { productPath } from './product-routes'
+import { validGradeCode } from './materials/grade-matrix'
 import type { Locale } from '../design/public-model'
 
 type DedicatedModule = keyof typeof dedicated
@@ -32,6 +33,18 @@ export function publicModulePath(path: string): PublicModulePath | null {
 /** Keep the existing list-return allowlist and the resolved detail address. */
 export function publicModuleDetailHref(site: string, route: Extract<PublicModulePath, {kind:'detail'}>,
   lang: Locale, filters: Record<string, unknown> = {}) {
-  const query = listHref(site, route.module, lang, filters).split('?')[1]
-  return '/sites/' + encodeURIComponent(site) + route.path + (query ? '?' + query : '')
+  const query = new URLSearchParams(listHref(site, route.module, lang, filters).split('?')[1])
+  if (route.module==='products' && !filters.form) appendTechnicalSelection(query,filters)
+  return '/sites/' + encodeURIComponent(site) + route.path + (query.size ? '?' + query : '')
+}
+
+// Only carry the resolved selection on the same detail, never the next
+// product reached through a shared directory or an arbitrary return URL.
+export function appendTechnicalSelection(query:URLSearchParams,filters:Record<string,unknown>) {
+  if (!validGradeCode(filters.sheet)) return
+  query.set('sheet',filters.sheet)
+  const input = Array.isArray(filters.column) ? filters.column : [filters.column]
+  const columns = [...new Set(input.filter(validGradeCode))].slice(0,2)
+  for (const id of columns) query.append('column',id)
+  if (columns.length===2 && filters.diff==='1') query.set('diff','1')
 }

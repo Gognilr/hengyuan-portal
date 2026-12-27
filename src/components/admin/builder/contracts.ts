@@ -79,6 +79,7 @@ export type SiteRow = {
     tour?: boolean
     application?: boolean
     delivery?: boolean
+    technical?: boolean
     supply?: boolean
     edit: boolean
     createPage?: boolean

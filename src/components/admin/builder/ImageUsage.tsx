@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react'
 import { ChevronRight, CircleCheck, Crop, Images, PanelsTopLeft, ShieldCheck } from 'lucide-react'
 import type { FootageImageUse } from '../../../lib/builder/footage-contract'
 import type { DeliveryImageUse } from '../../../lib/builder/delivery-contract'
+import type { SampleImageUse } from '../../../lib/builder/technical-contract'
+import { validGradeCode } from '../../../lib/site/materials/grade-matrix'
 import { validFormKey } from '../../../lib/trust/document-policy'
 import type { BuilderAccess, Locale, SiteContext } from './contracts'
 import { accessLost, api, isObject, isRevision, numericId, validSegment } from './transport'
@@ -47,6 +49,7 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
   const [accounts,setAccounts] = useState<AccountUse[]>([])
   const [footage,setFootage] = useState<FootageImageUse[]>([])
   const [delivery,setDelivery] = useState<DeliveryImageUse[]>([])
+  const [samples,setSamples] = useState<SampleImageUse[]>([])
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [picked, setPicked] = useState(-1)
@@ -87,12 +90,21 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
           setFailed(true)
           return
         }
+        const items = isObject(reply.body) ? reply.body.samples ?? [] : []
+        if (!Array.isArray(items) || !items.every((item):item is SampleImageUse => isObject(item) &&
+            isRevision(item.productId) && typeof item.productName==='string' && validGradeCode(item.sampleId) &&
+            typeof item.name==='string' && isRevision(item.revision) &&
+            (item.stage==='draft' || item.stage==='published'))) {
+          setFailed(true)
+          return
+        }
+        setSamples(items)
         setDelivery(forms)
         setFootage(albums)
         setAccounts(refs)
         setUses(rows)
         setPicked(rows.findIndex(row => row.editable))
-        onCount(id, rows.length + refs.length + albums.length + forms.length)
+        onCount(id, rows.length + refs.length + albums.length + forms.length + items.length)
       } catch {
         if (!controller.signal.aborted) setFailed(true)
       } finally { clearTimeout(timer) }
@@ -103,7 +115,7 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
   const selected = uses?.[picked]
   return <section className={css.uses} aria-label="引用位置">
     <div className={s.split}>
-      <h3>引用位置 {uses && <span className={css.count}>{uses.length + accounts.length + footage.length + delivery.length}</span>}</h3>
+      <h3>引用位置 {uses && <span className={css.count}>{uses.length + accounts.length + footage.length + delivery.length + samples.length}</span>}</h3>
       <small>仅{site.name} · {locale === 'zh' ? '中文' : '英文'}可见内容</small>
     </div>
     {!failed && accounts.map((ref,index) => <div className={css.usage} key={index}>
@@ -126,10 +138,16 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
         <small>请在“物质、形态与包装”中按形态更换图片。</small>
       </span>
     </div>)}
+    {!failed && samples.map(ref => <div className={css.usage} key={JSON.stringify([ref.productId,ref.sampleId,ref.stage])}>
+      <Images size={16}/><span>样品 · {ref.productName} #{ref.productId} · {ref.name}
+        <small>{ref.sampleId} · {ref.stage==='draft' ? '草稿' : '已发布'} · 图片 v{ref.revision}</small>
+        <small>请在“用途、牌号与技术指标”中更换样品原图。</small>
+      </span>
+    </div>)}
     {failed ? <Notice tone="warning">引用位置读取失败。
       <button type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>重试</button>
     </Notice> : !uses ? <small role="status">正在读取引用位置…</small> :
-      !uses.length && !accounts.length && !footage.length && !delivery.length ? <small>在可见内容中没有找到引用。</small> : uses.map((use, index) => {
+      !uses.length && !accounts.length && !footage.length && !delivery.length && !samples.length ? <small>在可见内容中没有找到引用。</small> : uses.map((use, index) => {
         const selected = index === picked
         const text = <><PanelsTopLeft size={16} />
           <span>{use.title || '页面 #' + use.pageId} · {use.label || use.slot}

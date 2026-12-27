@@ -104,6 +104,27 @@ export function CatalogueFilters({ lang, path, compare, categories, applications
     if (control.form) update(formSelection(control.form, draft), now)
   }
 
+  const byUse = (applications.length > 0 || draft.use) && <label>
+    <span id={filterId + '-use'}>{copy.use}</span>
+    <select name="use" value={draft.use} aria-labelledby={filterId + '-use'}
+      onChange={event => edit(event.currentTarget, true)}>
+      <option value="">{en ? 'All' : '全部'}</option>
+      {draft.use && !applications.some(option => option.value === draft.use) &&
+        <option value={draft.use}>{en ? 'Unavailable application' : '此用途已不可用'}</option>}
+      {applications.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+    </select>
+  </label>
+  const byName = <label><span>{search}</span>
+    <input name="q" type="search" enterKeyHint="search" value={draft.q} maxLength={128}
+      onCompositionStart={() => { composing.current = true; cancel() }}
+      onCompositionEnd={event => { composing.current = false; edit(event.currentTarget) }}
+      onChange={event => edit(event.currentTarget)} />
+  </label>
+  const actions = <div className="hyp-actions">
+    <button type="submit" className="hyb-action">{en ? 'Search' : '查询'}</button>
+    <a href={clear} onClick={cancel}>{en ? 'Clear filters' : '清除筛选'}</a>
+  </div>
+
   return <div className="hyp-product-controls">
     <details open ref={owner} onKeyDown={event => {
       if (event.key !== 'Escape' || event.nativeEvent.isComposing || matchMedia('(min-width: 768px)').matches) return
@@ -119,6 +140,7 @@ export function CatalogueFilters({ lang, path, compare, categories, applications
         }}>
         {en && <input type="hidden" name="lang" value="en" />}
         {draft.grade?.map(code => <input key={code} type="hidden" name="grade" value={code} />)}
+        {compare && <div className="hyp-compare-finder">{byUse}{byName}{actions}</div>}
         {(hasServices || draft.kind) && <label>
           <span>{en ? 'Type' : '类型'}</span>
           <select name="kind" value={draft.kind ?? ''} onChange={event => edit(event.currentTarget,true)}>
@@ -127,16 +149,7 @@ export function CatalogueFilters({ lang, path, compare, categories, applications
             <option value="service">{en ? 'Services' : '服务'}</option>
           </select>
         </label>}
-        {(applications.length > 0 || draft.use) && <label>
-          <span id={filterId + '-use'}>{copy.use}</span>
-          <select name="use" value={draft.use} aria-labelledby={filterId + '-use'}
-            onChange={event => edit(event.currentTarget, true)}>
-            <option value="">{en ? 'All' : '全部'}</option>
-            {draft.use && !applications.some(option => option.value === draft.use) &&
-              <option value={draft.use}>{en ? 'Unavailable application' : '此用途已不可用'}</option>}
-            {applications.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
-        </label>}
+        {!compare && byUse}
         {(categories.length > 0 || draft.category) && <label>
           <span id={filterId + '-category'}>{en ? 'Category' : '分类'}</span>
           <select name="category" value={draft.category} aria-labelledby={filterId + '-category'}
@@ -147,12 +160,7 @@ export function CatalogueFilters({ lang, path, compare, categories, applications
             {categories.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>}
-        <label><span>{search}</span>
-          <input name="q" type="search" enterKeyHint="search" value={draft.q} maxLength={128}
-            onCompositionStart={() => { composing.current = true; cancel() }}
-            onCompositionEnd={event => { composing.current = false; edit(event.currentTarget) }}
-            onChange={event => edit(event.currentTarget)} />
-        </label>
+        {!compare && byName}
         <label><span>{en ? 'Sort by' : '排序'}</span>
           <select name="order" value={draft.order ?? ''} onChange={event => edit(event.currentTarget,true)}>
             <option value="">{en ? 'Default' : '默认顺序'}</option>
@@ -163,10 +171,7 @@ export function CatalogueFilters({ lang, path, compare, categories, applications
             <option value="newest">{en ? 'Recently updated' : '最近更新'}</option>
           </select>
         </label>
-        <div className="hyp-actions">
-          <button type="submit" className="hyb-action">{en ? 'Search' : '查询'}</button>
-          <a href={clear} onClick={cancel}>{en ? 'Clear filters' : '清除筛选'}</a>
-        </div>
+        {!compare && actions}
       </form>
     </details>
   </div>

@@ -42,3 +42,55 @@
 @media(forced-colors:active){.light .action:focus-visible,.light .filters :focus-visible,.hero .action:focus-visible{outline-color:Highlight}}
 @media(max-width:48rem){.heroGrid{grid-template-columns:minmax(0,1fr);gap:.5rem;margin:1.2rem 0}.drawing{border:0;padding:0;max-width:26rem;width:100%;justify-self:end}.drawing svg{max-height:12rem}.results li,.document,.workhead{flex-direction:column;gap:.65rem}.mini{width:100%}.filters label{flex:1 1 12rem}.light,.hero{padding-top:5rem}.matrix th,.matrix td{padding:.68rem .4rem}.useRail{gap:.35rem .8rem}}
 @media(prefers-reduced-motion:reduce){.hero *,.light *{scroll-behavior:auto!important;animation:none!important}}
+
+/* The result link, model, selectors and column headings precede the overview. */
+.detail { --hyt-top: 5rem; padding-block-start: var(--hyt-top); }
+.detail[data-material="embedded"] { --hyt-top: 0px; }
+:global([data-brand="carbon"]) .detail, .detail[data-material="legacy"] {
+  --paper: #f5f3ee;
+  --ink: #181917;
+  --slate: #50504b;
+  --action: #151617;
+  --line: #c6c3bb;
+}
+.detail .shell { width: min(88%, 95rem); padding: 1.25rem 0 3rem; }
+.detail .model {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem 1.25rem;
+  padding-block-end: 1rem;
+}
+.detail .model > * { min-inline-size: 0; max-inline-size: 100%; margin: 0; }
+.detail .model h1 { flex-basis: 100%; font-size: clamp(2rem, 3.4vw, 3rem); }
+.detail .model p { color: var(--slate); }
+.detail .model .back { text-decoration: underline; }
+.detail :global(.hyp-portal) { --hy-width: 100%; --hy-gutter: 1.25rem; --hyp-gap: 2rem; }
+.detail :global(.hyp-portal .hyr-grades) { padding-block: 1.25rem; }
+.detail :global(.hyp-portal .hyr-grades .hyr-copy > * + *) { margin-block-start: .75rem; }
+.detail :global(.hyp-portal .hyr-grades h2) { font-size: clamp(1.5rem, 2vw, 2rem); }
+.detail :global(.hyp-portal .hyr-grades .hyp-spec caption) { caption-side: bottom; font: inherit; }
+.detail :global(.hyp-portal .hyp-spec thead) {
+  position: sticky;
+  inset-block-start: var(--hyt-top);
+  z-index: 1;
+  background: var(--hy-paper);
+  box-shadow: inset 0 -1px var(--hyp-line);
+}
+.detail :global(.hyp-portal .hyr-grade-form) { gap: .5rem .75rem; }
+.detail :global(.hyp-portal .hyr-grade-form label) { flex: 1 1 12rem; gap: .25rem; }
+.detail :global(.hyp-portal .hyr-diff summary) { padding-block: .5rem; }
+.detail :global(.hyp-portal .hyr-grades-key) { margin-block-start: .25rem; }
+.detail :global(.hyp-portal .hyr-grades-key span) { padding-block: .25rem; }
+.detail :global(.hyb-figure img) { max-inline-size: 100%; }
+@media (max-width: 767px) {
+  .detail .shell { width: calc(100% - 2.5rem); padding-block-start: .25rem; }
+  .detail .model { padding-block-end: .75rem; }
+  .detail .model h1 { font-size: 1.875rem; }
+  .detail :global(.hyp-portal) { --hy-gutter: .75rem; }
+  .detail :global(.hyp-portal .hyr-grade-form label) { flex: 1 1 calc(50% - .5rem); }
+  .detail :global(.hyp-portal .hyr-grade-form label span) { align-self: end; }
+  .detail :global(.hyp-portal .hyr-grades .hyr-note) { margin-block-start: .5rem; }
+  .detail :global(.hyp-portal .hyr-grades .hyp-spec th) { padding-block: .5rem; }
+}

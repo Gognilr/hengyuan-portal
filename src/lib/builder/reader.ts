@@ -4,6 +4,7 @@ import { omitFields } from './omit-fields'
 import type { PayloadRequest } from 'payload'
 import { canReadPage, canWriteSite, libraryPermissions, moduleKeys, studioPlatform, studioSites } from '../site/context'
 import { can, hasAction, hasPlatform, pageHistoryAccess, scopes, siteHistoryAccess } from '../../access/policy'
+import { moduleEnabled } from '../../access/publicSite'
 import { withHistoryRead } from '../../access/tenantAccess'
 import { encodeRouteSlug, readablePageSlug, validSlug } from '../site/routes'
 import { registeredType } from '../design/registry'
@@ -67,6 +68,8 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
   const releases = releasePermissions(req.user,siteId)
   const restore = versions.restoreAppearance || can(req.user,'restore',siteId,'pages')
   const withdraw = manager && hasAction(req.user, 'withdraw', siteId, 'pages')
+  const libraries = libraryPermissions(req.user,+siteId)
+  const technical = libraries.technical && moduleEnabled(site,'products')
   return {
     id: siteId, name: site.name, slug: site.slug,
     locales, previewLocale, readLocale,
@@ -89,13 +92,15 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
       can(req.user,'read',siteId,'sharing') && '资源负责人',
       hasAction(req.user,'edit',siteId,'delivery') && '形态维护',
       hasAction(req.user,'publish',siteId,'delivery') && '形态发布',
+      technical && hasAction(req.user,'edit',siteId,'technical') && '技术维护',
+      technical && hasAction(req.user,'publish',siteId,'technical') && '技术指标发布',
       hasAction(req.user,'edit',siteId,'supply') && '供应登记',
       hasAction(req.user,'publish',siteId,'supply') && '供应核实',
       withdraw && '下架', versions.history && (restore ? '恢复' : '查看版本'),
       releases.releaseAudit && '发布记录'].filter(Boolean).join(' · ') || (previewLocale ? '预览' : '只读'),
     permissions: {
       ...releases,
-      ...libraryPermissions(req.user,+siteId),
+      ...libraries, technical,
       links:!!channels?.links, accounts:!!channels?.accounts,
       edit, createPage: canWriteSite(req.user, siteId, 'page'), preview: !!previewLocale,
       configure: manager, publish, singlePage: pagePublish.length > 0, withdraw,

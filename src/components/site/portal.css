@@ -614,3 +614,31 @@
   }
   .hyp-portal .hyp-lead-gallery:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Comparison catalogues keep name, application and reset in one native form. */
+.hyp-portal #material-finder { padding-block: clamp(1.25rem, 3vw, 2.75rem); }
+.hyp-portal .hyp-results-grid:has(.hyp-compare-finder) > :is(.hyp-filters, .hyp-results) {
+  grid-column: 1 / -1;
+}
+.hyp-portal .hyp-product-controls .hyp-search:has(.hyp-compare-finder) {
+  display: flex;
+  gap: 1rem var(--hy-gap);
+}
+.hyp-portal .hyp-compare-finder {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
+  align-items: end;
+  gap: .75rem var(--hy-gap);
+}
+.hyp-portal .hyp-compare-finder label:only-of-type { grid-column: 1 / span 2; }
+.hyp-portal .hyp-compare-finder .hyb-action { padding-block: .5rem; }
+.hyp-portal .hyp-results-grid:has(.hyp-compare-finder) .hyp-catalogue li:target {
+  box-shadow: inset 0 2px currentColor;
+}
+@media (max-width: 767px) {
+  .hyp-portal .hyp-compare-finder { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  .hyp-portal .hyp-compare-finder .hyp-actions { grid-column: 1 / -1; }
+  .hyp-portal .hyp-product-controls .hyp-search:has(.hyp-compare-finder) { padding-block: .75rem; gap: .75rem; }
+  .hyp-portal .hyp-product-controls .hyp-search:has(.hyp-compare-finder) label { gap: .25rem; flex-basis: calc(50% - .5rem); }
+}

@@ -1,5 +1,4 @@
 import { isDeepStrictEqual } from 'node:util'
-import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
 import { can } from '../../access/policy'
 import { withStudioAction } from '../../access/tenantAccess'
@@ -10,9 +9,9 @@ import { documentById, fail, fields, id, key, positive, record, scoped, signatur
 import { deliveryDraft, type DeliveryLibrary, type ProductDelivery } from './delivery-contract'
 import { withDeliveryEdit } from './delivery-guard'
 import { assertDelivery, checkDelivery, prepareDelivery, productDelivery, productStamp, productTitle,
-  readProduct, sameArchive } from './delivery-records'
+  readProduct, sameArchive, versionNumber } from './delivery-records'
 import { enterpriseOwner } from './enterprise-records'
-import { appendEvent, beginRequest, completeRequest, database, firstRow, getRevision } from './store'
+import { appendEvent, beginRequest, completeRequest, database, getRevision } from './store'
 import { changeSubstance, substanceEntry, substanceRows } from './substance-records'
 
 const actions = {save:'edit',publish:'publish',withdraw:'withdraw',restore:'restore'} as const
@@ -81,12 +80,6 @@ export async function readDelivery(req:PayloadRequest,siteId:string):Promise<Del
     withdrawIdentity:allowed(req,siteId,'withdraw'),restoreIdentity:allowed(req,siteId,'restore'),
     substances:full ? entries.map(substanceEntry) : [],
     choices:entries.flatMap(({id,value:{live}}) => live ? [{id,name:live.value.name.zh,cas:live.value.cas,version:live.version}] : [])}
-}
-
-async function versionNumber(req:PayloadRequest,site:number,product:number) {
-  const row = await firstRow<{id:number}>(await database(req),sql`SELECT id FROM _products_v
-    WHERE parent_id=${product} AND version_site_id=${site} AND latest=1 ORDER BY id DESC LIMIT 1`)
-  return row?.id ?? 0
 }
 
 async function changeProduct(req:PayloadRequest,owner:ChannelOwner,product:number,action:Action,body:Obj,english:boolean) {

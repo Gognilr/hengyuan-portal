@@ -1,8 +1,10 @@
 import '@/components/site/portal.css'
 import '@/components/site/roles/roles.css'
+import '@/components/site/technical.css'
 import { IndustryProduct } from '@/components/site/roles'
 import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { OriginalCells } from '@/components/site/Comparison'
+import { selectTechnical, technicalGrades } from '@/components/site/technical-selection'
 import { readProductCover, readIndustryProduct } from '@/lib/site/industry-read'
 import { catalogueTerms } from '@/lib/site/catalogue-contract'
 import { PublicFigure } from '@/components/site/builder-primitives'
@@ -44,7 +46,8 @@ export const dynamic = 'force-dynamic'
 type DetailRequest = {
   params: Promise<{ slug: string; productSlug: string }>
   searchParams: Promise<{ lang?:string; category?:string; page?:string; use?:string; app?:string; q?:string
-    grade?:string | string[]; form?:string | string[]; kind?:string; order?:string }>
+    grade?:string | string[]; form?:string | string[]; kind?:string; order?:string
+    sheet?:string | string[]; column?:string | string[]; diff?:string | string[] }>
 }
 
 export async function generateMetadata({
@@ -106,12 +109,17 @@ export default async function ProductDetailPage({
 
   const table = industry.table
   const grades = table.state === 'ready' ? table.columns : []
-  const selected = grades.map(g => g.gradeCode)
   const formKey = industry.product.formKey
-  const backHref = listHref(site.slug,'products',lang,{...sp,grade:selected}) + '#product-' + product.id +
+  const technical = service || formKey ? undefined : selectTechnical(industry.technical, sp, table)
+  const selected = technical ? technicalGrades(technical,industry.grades) : grades.map(g => g.gradeCode)
+  const filters = {q:sp.q,category:sp.category,page:sp.page,use:sp.use,app:sp.app,kind:sp.kind,order:sp.order}
+  const backHref = listHref(site.slug,'products',lang,{...filters,grade:selected}) + '#product-' + product.id +
     (formKey ? '-' + formKey : '')
   const path = '/products/' + product.slug
-  const detail = { id: product.id, revision: product.updatedAt, filters: { ...sp, form:formKey, grade: selected } }
+  const technicalFilters = technical?.sheet && technical.columns.length ? {
+    sheet:technical.sheet.id, column:technical.columns.map(column => column.id), diff:technical.diff,
+  } : undefined
+  const detail = { id: product.id, revision: product.updatedAt, filters: { ...filters, form:formKey, grade:selected, ...technicalFilters } }
   if (service) {
     const en = lang === 'en'
     const label = copy.title
@@ -136,15 +144,15 @@ export default async function ProductDetailPage({
   // retains its per-grade enquiry buttons and the comparison template uses
   // the same server projection, without a second client-side table.
   const compare = usesComparison(site)
-  const specMatrix = !compare && table.state !== 'needs-review' && table.rows.some(row => row.original)
+  const specMatrix = !compare && !technical && table.state !== 'needs-review' && table.rows.some(row => row.original)
     ? table.rows.filter(row => grades.length || row.original) : []
   const channel = site.designVersion !== 'v1' && site.enabledModules.inquiries === true
     ? await publicIntake(site.id, lang, 'product:' + product.id) : null
   const intake = channel?.kind === 'inquiry' ? visitorIntake(channel) : null
   const allowInquiry = !!intake?.open && intake.optional.includes('productInterest')
   const details = <IndustrySlot site={site} lang={lang}><IndustryProduct lang={lang} {...industry} separateTable={!!specMatrix.length}
-    codeLabel={copy.code}
-    filters={{q:sp.q,category:sp.category,page:sp.page,use:sp.use,app:sp.app,grade:requested,kind:sp.kind,order:sp.order}}/></IndustrySlot>
+    codeLabel={copy.code} useLabel={copy.use} compact={compare} technicalSelection={technical}
+    filters={{...filters,grade:requested}}/></IndustrySlot>
   // Both historical templates contain product-level claims. Keep their TDS,
   // summary, images, grade tables, packaging and prices on the original URL.
   if (formKey) {
@@ -167,7 +175,7 @@ export default async function ProductDetailPage({
     const material = <MaterialWorkbench backHref={backHref} industry={details} controlledGrades={selected}
       useLabel={copy.use} cover={cover && <PublicFigure image={cover} lead />}
       site={inquirySite(site)} intake={intake} lang={lang} product={publicMaterial({...product,specMatrix:undefined})}
-      applicationId={typeof sp.app==='string'?sp.app:''}
+      applicationId={!technical && typeof sp.app==='string'?sp.app:''} embedded={site.designVersion === 'v1'}
       approvedPrices={site.enabledModules?.prices!==false && relatedPrices.length>0 ? <section aria-label={lang==='en'?'Approved price records':'核准报价记录'}><PriceTrendChart prices={[...relatedPrices,...pricesData.archived.filter((pr)=>String(typeof pr.product==='object'&&pr.product!==null?pr.product.id:pr.product)===String(product.id))]} theme={site.theme} lang={lang}/></section>:null}
       document={site.enabledModules.downloads && <OriginalDownload row={product} endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}/>
     if (site.designVersion === 'v1') {
@@ -175,12 +183,13 @@ export default async function ProductDetailPage({
     }
     const legacySites = siteSwitches(site, await getAllSites(lang))
     return <div>
-      <SiteHeader site={site} allSites={legacySites} lang={lang} selectedGrades={selected} overlayHero={false}/>
+      <SiteHeader site={site} allSites={legacySites} lang={lang} selectedGrades={selected}
+        technicalSelection={technicalFilters} overlayHero={false}/>
       <main>{material}</main>
       <SiteFooter site={site} allSites={legacySites} lang={lang}/>
     </div>
   }
-  const defaultInterest = `${product.name}${grades[0]?.gradeCode ? ` · ${grades[0].gradeCode}` : ''}`
+  const defaultInterest = [product.name, ...(technical ? selected : selected.slice(0,1))].join(' · ')
   const imgSrc = cover?.src || (!product.image && site.designVersion !== 'v1' ? product.imageUrl || undefined : undefined)
   const applications = product.applications || []
   const highlights = product.highlights || []

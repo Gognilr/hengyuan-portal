@@ -1,13 +1,15 @@
 import { randomBytes } from 'node:crypto'
+import { sql } from '@payloadcms/db-sqlite'
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
 import { positiveId } from '../../access/policy'
 import { deliveryProjection } from '../site/delivery-projection'
+import { technicalProjection } from '../site/materials/technical-access'
 import type { ChannelOwner } from './channel-access'
 import { fail, record, scoped, signature, type Obj } from './command-utils'
 import { deliveryDraft, type DeliveryDraft, type DeliveryText } from './delivery-contract'
 import { readSiteImageMap } from './media-picker'
-import { database } from './store'
+import { database, firstRow } from './store'
 import { substanceRows } from './substance-records'
 
 function text(v:unknown):string {
@@ -62,10 +64,16 @@ export async function checkDelivery(req:PayloadRequest,owner:ChannelOwner,draft:
   }
 }
 
+export async function versionNumber(req:PayloadRequest,site:number,product:number) {
+  const row = await firstRow<{id:number}>(await database(req),sql`SELECT id FROM _products_v
+    WHERE parent_id=${product} AND version_site_id=${site} AND latest=1 ORDER BY id DESC LIMIT 1`)
+  return row?.id ?? 0
+}
+
 export async function readProduct(req:PayloadRequest,site:string,id:number,draft:boolean) {
   const {context,locale,fallbackLocale} = req
   try {
-    const row = await req.payload.findByID({...scoped(req,'all'),context:{...deliveryProjection},collection:'products',
+    const row = await req.payload.findByID({...scoped(req,'all'),context:{...deliveryProjection,...technicalProjection},collection:'products',
       id,draft,disableErrors:true})
     if (!row || row.id !== id || row.site !== +site) fail('NOT_FOUND')
     return record(row)

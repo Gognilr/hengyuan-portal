@@ -53,6 +53,8 @@ export async function PublicModuleFrame({ site, lang, path, publicHeading, legac
     }
     return <div className="min-h-screen" style={{ backgroundColor: tokens.pageBg, color: tokens.pageText }}>
       <SiteHeader site={headerSite} allSites={allSites} lang={lang} overlayHero={Boolean(legacyHero)} selectedForm={form}
+        technicalSelection={path.startsWith('/products/') && detail?.filters?.sheet ?
+          {sheet:detail.filters.sheet,column:detail.filters.column,diff:detail.filters.diff} : undefined}
         selectedGrades={Array.isArray(grades) ? grades.filter((code): code is string => typeof code === 'string') : undefined} />
       <main>{legacyHero}{children}</main>
       <SiteFooter site={site} allSites={allSites} lang={lang} />

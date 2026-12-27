@@ -104,6 +104,10 @@ export interface PortalSite extends DesignInput {
   homeDisabledReason?: string
   logo?: PortalImage | null
   identity?: import('./brand-contract').PublicBrand
+  groupLinks?: {
+    news?:PortalLink; journal?:PortalLink; gallery?:PortalLink; contact?:PortalLink
+    people:PortalMenu[]; services:PortalLink[]; legal:PortalLink[]; compact:boolean
+  }
   contact?: PublicContact
   registration?: import('../builder/filing').PublicFiling
   channels?: import('../builder/channels-contract').PublicChannels

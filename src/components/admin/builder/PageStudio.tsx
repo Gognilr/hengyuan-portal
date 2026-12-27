@@ -516,7 +516,7 @@ function Editor(props: StudioProps) {
     </ul>
     <small>移出导航只移除菜单入口，不等于下架页面。</small>
     </details>
-    {canArrange && base.groupDesign && (live.role === 'home' || live.role === 'standard') &&
+    {canArrange && base.groupDesign &&
       <GroupLayoutPicker fields={fields} page={live} pages={canvasData.pages} locale={page.locale}
         news={site.modules.includes('news')} disabled={locked} apply={edit} />}
     <div className={s.split}><h2>{live.role === 'home' ? '首页楼层' : '页面章节'}</h2>

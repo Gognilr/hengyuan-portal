@@ -13,7 +13,9 @@ import { isImagePath, RouteLink, validLink, visibleLink } from './links'
 import { SiteSearch } from './SiteSearch'
 import { validSearchScope } from './search-model'
 import { groupContent } from './group-d/GroupContent'
+import type { GroupServiceData } from './group-d/Services'
 import { GroupUnavailable } from './group-d/Navigation'
+import { Action, Heading } from './group-d/HomeParts'
 
 const states = {
   'missing-translation': ['当前语言的内容尚未发布。', 'This page is not available in English yet.'],
@@ -29,6 +31,7 @@ export function PortalFrame({ lang, site, children, imageLead = false }: {
   if (design.kind !== 'v1') return null
   const tools = site.enabledModules?.bilingual === true && visibleLink(site.alternate) ? [site.alternate] : []
   const scope = site.searchScope
+  const links = site.identity?.key === 'group' ? site.groupLinks : undefined
   const search = site.enabledModules?.search === true && validSearchScope(scope) &&
     site.home === '/sites/' + scope + (lang === 'en' ? '?lang=en' : '')
     ? <SiteSearch scope={scope} lang={lang} group={site.identity?.key === 'group' ? (site.navigation ?? []) : undefined} /> : undefined
@@ -36,15 +39,26 @@ export function PortalFrame({ lang, site, children, imageLead = false }: {
     imageLead={imageLead} identity={site.identity} home={site.home} homeDisabledReason={site.homeDisabledReason}
     navigation={site.navigation}
     footerLinks={site.footerLinks} registration={site.registration} filingPending={site.filingPending} contact={site.contact}
-    channels={site.channels}
-    footerText={site.footerText} tools={tools} searchControl={search}>{children}</SiteFrame>
+    channels={site.channels} groupLinks={links}
+    footerText={site.footerText} tools={tools} searchControl={search}>
+    {children}
+    {links && !links.compact && links.services.length > 0 && <div className={lang === 'en' ? 'gd-site en' : 'gd-site'}>
+      <section className="gd-footlinks night pad">
+        <Heading name="Get in touch" title={lang === 'en' ? 'Contact us' : '联系恒源'}/>
+        <div>{links.services.map(link => <Action key={link.href} to={link} diagonal/>)}</div>
+      </section>
+    </div>}
+  </SiteFrame>
 }
 
 /** Import portal.css once at the host route. Call only for explicit v1. No fetching or client-side CMS queries.
  * The host handles redirects/404 status, unsupported versions and the legacy branch. */
-export function PortalPage({ lang, site, page, bindings = {}, formFor, children, policy, contactPanels }: PortalPageProps & {
+export function PortalPage({ lang, site, page, bindings = {}, formFor, children, policy, contactPanels,
+  services, groupBody }: PortalPageProps & {
   children?: ReactNode
   contactPanels?: ReactNode
+  services?: GroupServiceData
+  groupBody?: ReactNode
   policy?: ReactNode
   formFor?: (blockKey: string) => ReactNode
 }) {
@@ -106,12 +120,15 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
   }
   const crumbs = page.breadcrumbs?.filter(validLink)
   const group = hasLead && !finder && !page.directory && !page.comparison
-    ? groupContent({site,page,bindings,lang},plan.blocks) : undefined
-  if (group) return <PortalFrame lang={lang} site={site}>
+    ? groupContent({site,page,bindings,lang},plan.blocks,services) : undefined
+  if (group || groupBody) return <PortalFrame lang={lang} site={site}>
+    {page.pageRole === 'contact' && contactPanels}
     {page.notice && <p role="status" className="hyb-wrap hyp-notice">{page.notice}</p>}
-    {group.content}
-    {group.remaining.map(block => renderBlock(block,block.index))}
+    {groupBody ?? group?.content}
+    {(group?.remaining ?? plan.blocks).map(block => renderBlock(block,groupBody ? -1 : block.index))}
     {children}
+    {page.pageRole === 'contact' && !!site.channels?.contact?.length &&
+      <OfficialAccounts lang={lang} placement="contact" accounts={site.channels.contact}/>}
     {!!site.channels?.sidebar?.length && <OfficialAccounts lang={lang} placement="sidebar" accounts={site.channels.sidebar}/>}
     {validLink(page.back) && <div className="hyb-wrap hyp-return"><RouteLink link={page.back} back /></div>}
   </PortalFrame>

@@ -1,0 +1,48 @@
+/* R14 group-d 64–66, Group-Complete-Studio/corp.css */
+.gd-site .gd-jobs .c-careers {padding-block:70px 65px}
+.gd-site .gd-jobs .c-team {display:grid;grid-template-columns:57% 41%;justify-content:space-between;margin-top:45px}
+.gd-site .gd-jobs .c-team img {width:100%;height:28vw;object-fit:cover;object-position:27% center}
+.gd-site .gd-jobs .c-team figure+figure img {object-position:73% 43%}
+.gd-site .gd-jobs .c-avail {align-items:end;border-bottom:var(--edge);padding-bottom:28px}
+.gd-site .gd-jobs .c-avail .c-tabs {border:0}
+.gd-site .gd-jobs .c-avail .c-tabs a {padding-bottom:11px}
+.gd-site .gd-jobs .c-tag {display:inline-block;padding:17px 21px;font-size:15px;margin-top:32px;background:#ffffff14;color:#ffe5bf}
+.gd-site .gd-jobs .c-post {display:grid;grid-template-columns:30% 46% auto;gap:30px;justify-content:space-between;align-items:center;padding-top:40px}
+.gd-site .gd-jobs .c-post small {font-size:15px;color:var(--copper);margin-bottom:10px}
+.gd-site .gd-jobs .c-empty {display:flex;gap:35px;align-items:center;justify-content:space-between;padding-top:53px}
+.gd-site .gd-jobs .c-empty p {margin-top:12px}
+.gd-site .gd-jobs .c-job-header {padding-block:74px}
+.gd-site .gd-jobs .c-role .link {margin-top:34px}
+.gd-site .gd-jobs .c-role .c-text article:first-child {padding-top:0;border:none}
+.gd-site .gd-jobs .c-other {border-top:var(--edge);padding-top:32px;margin-top:40px}
+.gd-site .gd-jobs .c-openings {scroll-margin-top:200px}
+.gd-site .gd-jobs :is(.c-post,.c-post h3) {scroll-margin-top:110px}
+/* A bookmarked ID/code selects the correct track without client state. */
+@supports selector(:has(:target)) {
+  .gd-site .gd-jobs .c-hiring:has(#social:target,#social :target) #campus,
+  .gd-site .gd-jobs .c-hiring:not(:has(#social:target,#social :target)) #social {display:none}
+  .gd-site .gd-jobs .c-hiring:has(#social:target,#social :target) .c-tabs a[href="#social"],
+  .gd-site .gd-jobs .c-hiring:not(:has(#social:target,#social :target)) .c-tabs a[href="#campus"] {
+    color:var(--copper);border-bottom:2px solid;font-weight:700
+  }
+}
+@media(max-width:1090px) {
+  .gd-site .gd-jobs .c-careers {padding-block:50px}
+  .gd-site .gd-jobs .c-team {margin-top:34px}
+  .gd-site .gd-jobs .c-team img {height:35vw}
+  .gd-site .gd-jobs .c-post {grid-template-columns:30% 42% auto;gap:18px}
+  .gd-site .gd-jobs .c-job-header {padding-block:57px}
+}
+@media(max-width:700px) {
+  .gd-site .gd-jobs .c-careers {padding-block:39px}
+  .gd-site .gd-jobs .c-team {margin-top:20px;grid-template-columns:50% 47%}
+  .gd-site .gd-jobs .c-team img {height:52vw}
+  .gd-site .gd-jobs .c-team figcaption {font-size:11px;letter-spacing:0}
+  .gd-site .gd-jobs .c-avail {display:block;padding-bottom:0}
+  .gd-site .gd-jobs .c-avail .c-tabs {font-size:15px;justify-content:start;gap:33px;margin-top:17px}
+  .gd-site .gd-jobs .c-tag {font-size:13px;margin-top:21px;padding:14px;line-height:1.75}
+  .gd-site .gd-jobs :is(.c-post,.c-empty) {display:grid;grid-template-columns:100%;gap:16px;justify-items:start;padding-top:27px}
+  .gd-site .gd-jobs .c-post small {font-size:13px}
+  .gd-site .gd-jobs .c-job-header {padding-block:39px}
+  .gd-site .gd-jobs .c-role .link {margin-top:16px}
+}

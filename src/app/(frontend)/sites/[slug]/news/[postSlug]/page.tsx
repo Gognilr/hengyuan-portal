@@ -10,8 +10,11 @@ import { field } from '@/components/site/operation-paths'
 import { words } from '@/lib/design/text'
 import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { NewsStory } from '@/components/site/NewsStory'
+import { GroupNewsArticle } from '@/components/site/group-d/NewsArticle'
+import { groupStoryCover } from '@/lib/site/group-news'
+import { groupTab, groupTabMatches } from '@/lib/site/group-news-read'
 import { isImagePath } from '@/components/site/links'
-import { postEnabled } from '@/access/publicSite'
+import { moduleEnabled, postEnabled } from '@/access/publicSite'
 import {OriginalDownload} from '@/components/OriginalDownload'
 import React, { cache } from 'react'
 import Link from 'next/link'
@@ -56,8 +59,9 @@ export async function generateMetadata({
   const path = '/news/' + encodeURIComponent(post.slug)
   const source = {id:post.id,updatedAt:post.updatedAt}
   if (newsCategory(post.category)) {
+    const image = site.designVersion === 'v1' && site.identity?.key === 'group' ? groupStoryCover(post,lang,cover) : cover
     return siteMetadata(site,sp,path,{...source,description:words(post.summary),
-      article:{title:post.title,publishedAt:post.publishedAt,cover}})
+      article:{title:post.title,publishedAt:post.publishedAt,cover:image}})
   }
   const window = bulletinWindow(post,lang)
   if (!window) return hiddenMetadata(lang)
@@ -89,7 +93,9 @@ export default async function PostDetailPage({
   const summary = window.archived ? undefined : post.summary
   const tab = isNews ? 'news' : post.category
   const year = field(sp.year)
-  const filters = !sp.tab || sp.tab === tab ? {tab:sp.tab,page:sp.page,
+  const group = site.designVersion === 'v1' && site.identity?.key === 'group' && moduleEnabled(site,'news')
+  const section = group ? groupTab(sp.tab,moduleEnabled(site,'procurement')) : tab
+  const filters = !sp.tab || sp.tab === section && (!group || groupTabMatches(post,section)) ? {tab:sp.tab,page:sp.page,
     year:site.identity?.key && /^\d{4}$/.test(year) ? year : '',
     q:site.identity?.key === 'ruilai' && site.enabledModules.search ? field(sp.q) : ''} : {}
   const backHref = listHref(site.slug, 'news', lang, filters) + '#post-' + post.id
@@ -118,6 +124,10 @@ export default async function PostDetailPage({
     ))}
   </div>
   const detail = {id:post.id,revision:post.updatedAt,filters}
+  if (isNews && group) {
+    return <GroupNewsArticle site={site} lang={lang} post={post} filters={filters} backHref={backHref}
+      cover={groupStoryCover(post,lang,newsCover)}>{downloads}</GroupNewsArticle>
+  }
   if (isNews && site.designVersion === 'v1' && site.identity?.key) {
     return <PublicModuleFrame site={site} lang={lang} path={'/news/' + post.slug} detail={detail}>
       <NewsStory brand={site.identity.key} company={site.shortName || site.name} slug={site.slug}

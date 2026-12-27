@@ -7,6 +7,8 @@ import { publicProtected } from '@/lib/intake/protected-public'
 import { getSitePage, getSiteRedirect } from '@/lib/portal-data'
 import { getPublicSitePage } from '@/lib/site/queries'
 import { ProtectedForm } from './ProtectedForm'
+import { Eyebrow, Icon } from './group-d/HomeParts'
+import './group-d/services.css'
 import s from './ProtectedChannels.module.css'
 
 const queues: readonly ProtectedQueue[] = ['complaint', 'report']
@@ -57,7 +59,7 @@ function Preparation({report, en}: {report: boolean; en: boolean}) {
     [en ? 'What you would like us to do' : '希望的处理方式', en ? 'State what needs checking or improving. You need not send full contracts or ID documents at first contact.'
       : '说明需要核实的内容或改进建议，无需在初次联系时发送完整合同或个人证件。'],
   ]
-  return <section className={s.split}>
+  return <section className={s.split+' sv-preparation'}>
     <div>
       <p className={s.kicker}>{report ? 'BEFORE REPORTING' : 'WHAT TO INCLUDE'}</p>
       <h2>{report ? (en ? 'Before reporting' : '提交前请核实') : (en ? 'How to describe the issue' : '如何说明问题')}</h2>
@@ -68,15 +70,15 @@ function Preparation({report, en}: {report: boolean; en: boolean}) {
   </section>
 }
 
-function Related({ channel, other }: { channel: PublicProtected; other?: PublicProtected }) {
+function Related({ channel, other, privacyHref }: { channel: PublicProtected; other?: PublicProtected; privacyHref?:string }) {
   const en = channel.locale === 'en'
   const report = channel.queue === 'report'
-  if (!report && !other) return null
+  if (!report && !other && !privacyHref) return null
   return <section className={s.related}>
     <div className={s.split}>
       <div>
-        <p className={s.kicker}>{report ? 'RELATED SERVICES' : 'SEPARATE CHANNEL'}</p>
-        <h2>{report ? (en ? 'Related services' : '其他事项') : (en ? 'Suspected misconduct?' : '涉及违规行为？')}</h2>
+        <p className={s.kicker}>{report || !other ? 'RELATED SERVICES' : 'SEPARATE CHANNEL'}</p>
+        <h2>{report || !other ? (en ? 'Related services' : '其他事项') : (en ? 'Suspected misconduct?' : '涉及违规行为？')}</h2>
       </div>
       <div>
         {other && (report ? <a className={s.cross} href="#complaint">
@@ -87,19 +89,48 @@ function Related({ channel, other }: { channel: PublicProtected; other?: PublicP
         </a> : <>
           <p>{en ? 'Please check the separate reporting notice and follow its instructions.'
             : '请查阅单独的受理公告，按其中列明的方式联系。'}</p>
-          <a className={s.action} href="#report">{en ? 'View reporting channel' : '查看违规举报'}</a>
+          <a className={s.action} href="#report">{en ? 'View reporting channel' : '查看违规举报'}<Icon/></a>
         </>)}
-        <details className={s.privacy}>
+        {privacyHref ? (report ? <a className={s.cross} href={privacyHref}>
+          <span aria-hidden="true">{other ? '02' : '01'}</span>
+          <div><h3>{en ? 'Privacy notice' : '隐私说明'}</h3>
+            <p>{en ? 'How information is used' : '了解资料与个人信息的使用范围'}</p>
+          </div>
+        </a> : <a className="sv-privacy-link" href={privacyHref}>{en ? 'Privacy notice' : '隐私说明'}<Icon type="arrow"/></a>)
+          : <details className={s.privacy}>
           <summary>{en ? 'Privacy notice' : '隐私说明'}</summary>
           <p className={s.prose}>{channel.notice}</p>
-        </details>
+        </details>}
       </div>
     </div>
   </section>
 }
 
-export function ProtectedPanels({ siteId, siteSlug, lang, channels, legacy, brand }: {
+// Only the current approved guidance may describe a receiving office or the
+// scope of a report. Preserve each published line without inventing a URL.
+function Guidance({channel}:{channel:PublicProtected}) {
+  const report = channel.queue === 'report'
+  const [first,...lines] = channel.guidance.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  return <div className="gd-site">
+    <section className={'gd-services sv-guidance pad night'+(report ? ' sv-report' : '')}>
+      <article>
+        <Eyebrow>{report ? 'OFFICIAL NOTICE' : 'SERVICE FEEDBACK'}</Eyebrow>
+        <h2>{report ? '先核对受理公告' : '反馈产品或服务问题'}</h2>
+        <p>{first}</p>
+      </article>
+      {!!lines.length && <aside>{lines.map((line,i) => <div key={i}>
+        {report && <em>{String(i+1).padStart(2,'0')}</em>}{line}
+        {report && <svg viewBox="0 0 20 20" className="star" fill="currentColor" aria-hidden="true">
+          <path d="M10 0C11 8 12 9 20 10Q11 11 10 20Q9 11 0 10Q9 9 10 0Z"/>
+        </svg>}
+      </div>)}</aside>}
+    </section>
+  </div>
+}
+
+export function ProtectedPanels({ siteId, siteSlug, lang, channels, legacy, brand, privacyHref }: {
   siteId: number; siteSlug: string; lang: Locale; channels: readonly PublicProtected[]; legacy?: boolean; brand?: BrandKey
+  privacyHref?:string
 }) {
   const en = lang === 'en'
   return <>{queues.map(queue => {
@@ -111,7 +142,8 @@ export function ProtectedPanels({ siteId, siteSlug, lang, channels, legacy, bran
       <p className={s.unavailable} role="status">{en ? 'This content is unavailable.' : '内容已撤回或暂不可用。'}</p>
     </div>
     const group = brand === 'group'
-    return <article key={queue} id={queue} tabIndex={-1} className={s.panel} data-legacy={legacy} data-design={brand}>
+    return <article key={queue} id={queue} tabIndex={-1} className={s.panel} data-legacy={legacy} data-design={brand}
+      data-group-design={group ? report ? 'GD68' : 'GD67' : undefined}>
       <header className={s.head}>
         <div className={s.inner}>
           {group && <p className={s.kicker}>{report ? 'REPORT MISCONDUCT' : 'SERVICE FEEDBACK'}</p>}
@@ -123,18 +155,19 @@ export function ProtectedPanels({ siteId, siteSlug, lang, channels, legacy, bran
       </header>
       <div className={s.bar}>{protectedLinks(channels,'',queue)}</div>
       {group && channel.open && !report && <Preparation report={false} en={en} />}
-      {channel.guidance && <section className={s.guidance}>
+      {channel.guidance && (group && !en ? <Guidance channel={channel}/> : <section className={s.guidance}>
         <div className={s.inner}>
           {group && <p className={s.kicker}>{report ? 'OFFICIAL NOTICE' : 'SERVICE FEEDBACK'}</p>}
           <h2>{report ? (en ? 'Check the official notice first' : '先核对受理公告') :
             (en ? 'Product or service feedback' : '反馈产品或服务问题')}</h2>
           <p className={s.prose}>{channel.guidance}</p>
         </div>
-      </section>}
+      </section>)}
       {group && channel.open && report && <Preparation report en={en} />}
       {channel.open && <ProtectedForm key={[siteId,siteSlug,lang,queue,channel.version].join(':')}
         siteId={Number(siteId)} siteSlug={siteSlug} channel={channel} />}
-      {group && channel.open && <Related channel={channel} other={channels.find(item => item.queue !== queue && item.locale === lang)} />}
+      {group && channel.open && <Related channel={channel} privacyHref={privacyHref}
+        other={channels.find(item => item.queue !== queue && item.locale === lang)} />}
     </article>
   })}</>
 }

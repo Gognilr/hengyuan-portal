@@ -9,7 +9,7 @@ import { publicNewsRules } from '../builder/news-display-store'
 import config from '@payload-config'
 import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PortalSearch, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
 import { planLayout } from '../design/registry'
-import { groupBinding, groupLayout } from '../design/group-layout'
+import { groupBinding, groupLayout, groupPageMatches } from '../design/group-layout'
 import { enterprisePreview, publishedEnterprise } from '../builder/enterprise-public'
 import { resolveDesign } from '../design/resolve'
 import { record, records, words } from '../design/text'
@@ -22,6 +22,8 @@ import { publicModulePath } from './module-path'
 import { newsCategory, newsDate, newsLabel, postIdentity, visiblePost } from './news'
 import { bulletinProjection, bulletinWindow, eligibleBulletins, noticeFields } from './bulletins'
 import { newsCovers } from './news-covers'
+import { groupNewsDate, groupNewsLabel, groupStoryCover } from './group-news'
+import { publicGroupLinks } from './group-links'
 import { projectApplications } from './applications'
 import { catalogueFacets, catalogueTerms, catalogueView, selectCatalogue, type CatalogueCategory, type CatalogueView } from './catalogue-contract'
 import { productCovers } from './product-covers'
@@ -235,8 +237,9 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const permitted: Where = { and: [{site:{equals:site.id}},{_status:{equals:'published'}}] }
   const plan = planLayout({ layout: missing ? [] : page.layout ?? [], pageRole:page.pageRole, locale:lang,
     leadMode:page.leadMode ?? 'auto', enabledModules })
-  const template = site.identity?.key === 'group' && plan.leadKey && !plan.finder
+  const chosenLayout = site.identity?.key === 'group' && plan.leadKey && !plan.finder
     ? groupLayout(plan.blocks,!!page.isHome,lang) : undefined
+  const template = chosenLayout && groupPageMatches(chosenLayout,page.slug,page.pageRole) ? chosenLayout : undefined
   // Check the original rows once. The visitor DTO intentionally omits IDs,
   // manual targets and media placement records needed for this preflight.
   const result = (props:PortalPageProps) => ({ props,pageId:page.id,publicVersion,media,pageRevisions,dependencies,imageLanguageIssues,
@@ -463,7 +466,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     const {docs} = await payload.find({...posts,collection:'posts',where:{and:[permitted,{category:{in:categories}}]},
       ...(visitor && topic === 'procurement' && {context:{...base.context,...bulletinProjection}}),
       sort:['-publishedAt','-id'],limit:0,pagination:false,select:{...noticeFields,...postIdentity,summary:true,
-        updatedAt:true,recommended:true,coverImage:true,coverRevision:true}})
+        updatedAt:true,recommended:true,coverImage:true,coverRevision:true,newsSource:true}})
     const candidates = !visitor && topic === 'procurement' ? eligibleBulletins(docs,site.id,lang) : docs
     const rows = candidates.filter(post => visiblePost(post,site.id,lang) && categories.includes(post.category) &&
       (visitor || req && can(req.user,'read',site.id,'posts',post.id,lang)))
@@ -488,11 +491,18 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     const illustrated = topic !== 'news' || layout === 'list' ? []
       : layout === 'lead' ? selected.slice(0,1) : selected
     const covers = await newsCovers(payload,site.id,lang,illustrated,req ? {req,media} : undefined)
+    const groupNews = topic === 'news' && site.identity?.key === 'group'
+    if (groupNews) for (const post of illustrated) {
+      const cover = groupStoryCover(post,lang,covers.get(post.id))
+      if (cover) covers.set(post.id,cover)
+    }
     lists[topic] = selected.map(post => {
       if (req) referencesUsed.push([topic,post.id,post.updatedAt])
       return {title:post.title,summary:bulletinWindow(post,lang)?.archived ? '' : words(post.summary),
-        date:topic !== 'news' ? post.publishedAt : rules?.showDate === false ? undefined : newsDate(post.publishedAt),
-        eyebrow:newsCategory(post.category) && rules?.showCategory !== false ? newsLabel(post.category,lang) : undefined,
+        date:topic !== 'news' ? post.publishedAt : rules?.showDate === false ? undefined :
+          groupNews ? groupNewsDate(post.publishedAt,lang) : newsDate(post.publishedAt),
+        eyebrow:newsCategory(post.category) && rules?.showCategory !== false ?
+          groupNews ? groupNewsLabel(post,lang) : newsLabel(post.category,lang) : undefined,
         image:covers.get(post.id),
         ...(visitor ? {href:href('/news/'+encodeURIComponent(post.slug))} : {disabledReason})}
     })
@@ -611,7 +621,9 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const enterprise = template && page.id ? await publishedEnterprise(payload,site.id,page.id,lang,req) : undefined
   const group = template && {scene:template.scene,preview:!!(preview || overlay),
     enterprise:overlay && enterprise ? enterprisePreview(enterprise) : enterprise}
-  return result({lang,site:{...chrome,alternate},
+  const groupLinks = site.identity?.key === 'group' && !req && !overlay && !errorShell
+    ? await publicGroupLinks(payload,site,lang,path,template?.scene) : undefined
+  return result({lang,site:{...chrome,alternate,...(groupLinks && {groupLinks})},
     page:{title:words(page.title),breadcrumbs,pageRole:page.pageRole,leadMode:page.leadMode??'auto',layout,
       ...(group && {group}),
       ...(finder && {finder}),description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings})

@@ -255,9 +255,27 @@ export function CareersClient({ site, jobs, lang, presentation, intake, splitRec
 }
 
 type ApplicationProps = Pick<CareersClientProps, 'site' | 'presentation'> & {
-  job: Position
+  job: Pick<Position,'id'|'updatedAt'|'deadline'|'jobCode'|'department'|'title'>
   intake: VisitorIntake
   closed: boolean
+}
+
+// Dedicated detail pages keep the same application and receipt mounted
+// across the deadline. No other position or inbox state is hydrated.
+export function PositionApplication(props:Omit<ApplicationProps,'closed'>) {
+  const [closed,setClosed] = useState<boolean>()
+  const deadline = props.job.deadline
+  useEffect(() => {
+    let timer:number|undefined
+    function update() {
+      const remaining = Date.parse(deadline) - Date.now()
+      setClosed(!(remaining > 0))
+      if (remaining > 0) timer = window.setTimeout(update,Math.min(remaining,2147483647))
+    }
+    update()
+    return () => window.clearTimeout(timer)
+  },[deadline])
+  return closed === undefined ? null : <JobApplication {...props} closed={closed}/>
 }
 
 // Each site, language, position and version owns its form, request and receipt.

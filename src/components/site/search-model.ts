@@ -39,6 +39,7 @@ export function searchThumbnail(value:unknown, type:SearchHit['type']) {
   const row = record(value)
   const src = row?.src, alt = row?.alt
   if (!isPublicPath(src) || !validPhotoText(alt,160) || /[?#]/.test(src)) return
+  if (type === 'post' && /^\/qianyu\/group-d\/G-M(?:(?:18|31|32|34|36)-r14\.jpg|3[035]-r14\.svg)$/.test(src)) return {src,alt}
   if (type === 'page' && (/^\/qianyu\/group-d\/G-M(?:0[1-9]|[1-3]\d|4[0-6])-r14\.(?:jpg|png|svg)$/.test(src) ||
     src === '/qianyu/brands/carbon-csample-10-r14.jpg' || src === '/qianyu/brands/group-globe-r14.png')) return {src,alt}
   const prefix = '/api/media/file/'

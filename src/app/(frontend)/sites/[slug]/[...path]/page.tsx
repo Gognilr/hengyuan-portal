@@ -5,6 +5,9 @@ import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { readIndustryPage } from '@/lib/site/industry-read'
 import { PortalPage } from '@/components/site/PortalPage'
 import { PageFootage } from '@/components/site/PageFootage'
+import { GroupJournal, JournalArchivePreview } from '@/components/site/group-d/Journal'
+import { groupJournalFootage } from '@/lib/site/group-journal-read'
+import { readGroupServices } from '@/lib/site/group-services'
 import { enterpriseContent } from '@/components/site/Enterprise'
 import { getPublicSitePage } from '@/lib/site/queries'
 import { discoveryLanguage, hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
@@ -73,7 +76,8 @@ export default async function CustomSiteSubpage({
   searchParams,
 }: {
   params: Promise<{ slug: string; path: string[] }>
-  searchParams: Promise<ContactQuery & { lang?: string; preview?: string; year?: string | string[]; total?:string | string[] }>
+  searchParams: Promise<ContactQuery & { lang?: string; preview?: string; year?: string | string[]; total?:string | string[]
+    view?:string|string[]; film?:string|string[]; issue?:string|string[] }>
 }) {
   const { slug, path } = await params
   const sp = await searchParams
@@ -86,9 +90,16 @@ export default async function CustomSiteSubpage({
     if (!preview || sp.lang !== lang) notFound()
     const signed = await signedPage(preview,{site:slug,page:pageSlug,lang})
     if (!signed) notFound()
-    if (!signed.legacy) return <div data-preview-candidate={signed.value.candidateId} style={{display:'contents'}}>
-      <LivePreviewListener enabled /><PortalPage {...signed.value.props} />
-    </div>
+    if (!signed.legacy) {
+      const props = signed.value.props
+      const archive = props.site.identity?.key === 'group' && /^journal(?:\/[^/]+)?$/.test(pageSlug) &&
+        !!props.page.special?.length
+      return <div data-preview-candidate={signed.value.candidateId} style={{display:'contents'}}>
+        <LivePreviewListener enabled /><PortalPage {...props} groupBody={archive ?
+          <JournalArchivePreview page={props.page} lang={props.lang} bindings={props.bindings}
+            archive={pageSlug === 'journal'}/> : undefined} />
+      </div>
+    }
   }
   const site = await getSiteBySlug(slug, lang, preview, pageSlug)
   if (!site || site.slug !== slug || !routeEnabled(site,pageSlug)) notFound()
@@ -115,6 +126,10 @@ export default async function CustomSiteSubpage({
     const contact = !props.page.state && props.page.pageRole === 'contact'
     const services = !props.page.state && pageSlug === 'services' && props.site.identity?.key === 'group'
     const scope = contact || services ? await contactScope(site, lang, sp, services) : null
+    const group = !props.page.state && props.site.identity?.key === 'group'
+    const servicePage = group && ['GD14','GD38','GD60','GD70','GD90'].includes(props.page.group?.scene ?? '')
+    const serviceData = servicePage ? await readGroupServices(site,lang,pageSlug,scope,sp,props.page.group?.enterprise) : undefined
+    const journal = group && entry?.kind === 'journal' ? entry : undefined
     const page = contact ? { ...props.page, layout:contactLayout(props.page.layout),
       description:contactSummary(props.page.description) } : props.page
     const channel = contact && canReceive ? await publicIntake(site.id, lang, 'page:' + props.publicPageId) : null
@@ -132,26 +147,37 @@ export default async function CustomSiteSubpage({
     const params = new URLSearchParams()
     if (scope?.alternate) params.set('dept',scope.alternate.key)
     if (year) params.set('year',String(year))
+    if (journal && !activeIssue && year && typeof sp.issue === 'string' && journal.data.entries.some(
+      item => item.year === year && item.number && String(item.number) === sp.issue)) params.set('issue',sp.issue)
+    if (journal && !activeIssue && typeof sp.view === 'string' && ['index','reports','films'].includes(sp.view)) {
+      params.set('view',sp.view)
+    }
     if (entry?.kind === 'journal' && typeof sp.total === 'string' && entry.data.entries.some(i =>
         i.total && String(i.total) === sp.total && (!activeIssue || activeIssue.total === i.total))) params.set('total',sp.total)
     const shell = scope?.alternate === null ? { ...props.site, alternate:undefined }
       : params.size && alternate ? { ...props.site, alternate: { ...alternate,
         href: alternate.href + (alternate.href.includes('?') ? '&' : '?') + params +
           (scope?.alternate ? '#' + scope.alternate.anchor : '') } } : props.site
+    const contactHref = '/sites/' + slug + '/contact' + (lang === 'en' ? '?lang=en' : '')
+    const contactLink = shell.groupLinks?.contact ?? shell.navigation?.flatMap(item => [item,...(item.children ?? [])])
+      .find(item => !item.approvedExternal && !item.disabledReason && item.href === contactHref)
+    const journalBody = journal && <GroupJournal siteId={site.id} siteSlug={slug} pageId={props.publicPageId}
+      lang={lang} page={page} entry={journal} query={sp} bindings={props.bindings} contact={contactLink}
+      footage={await groupJournalFootage(site.id,props.publicPageId,lang)} />
     return <div data-public-page={props.publicPageId} data-public-language={lang}
       data-public-version={props.publicVersion} style={{display:'contents'}}>
-      <PortalPage {...props} site={shell} page={page}
+      <PortalPage {...props} site={shell} page={page} services={serviceData} groupBody={journalBody}
         contactPanels={contact && scope && <ProtectedPanels siteId={site.id} siteSlug={slug} lang={lang}
-          brand={props.site.identity?.key} channels={scope.channels} />}
+          brand={props.site.identity?.key} channels={scope.channels} privacyHref={serviceData?.links.privacy} />}
         formFor={key =>
         intake?.kind === 'form' && embedded && key === embedded.blockKey
           ? <EmbeddedCustomForm intake={intake} siteSlug={slug} theme={site.theme} lang={lang}
             presentation={presentation} eyebrow={words(embedded.eyebrow)} heading={words(embedded.heading)} />
           : null}>
-        {roleContent}
+        {!journal && roleContent}
         {enterprise?.content}
-        <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />
-        {scope && <ContactDetails site={site} lang={lang} brand={props.site.identity?.key} query={sp} scope={scope} />}
+        {!journal && <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />}
+        {!servicePage && scope && <ContactDetails site={site} lang={lang} brand={props.site.identity?.key} query={sp} scope={scope} />}
         {!embedded && intake?.kind === 'inquiry' && <InquirySection intake={intake} site={inquirySite(site)}
           lang={lang} presentation={presentation} sourcePage={sourcePage} />}
       </PortalPage>

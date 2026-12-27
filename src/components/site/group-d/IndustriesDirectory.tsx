@@ -14,12 +14,12 @@ function Direction({href,text}:{href?:string;text:string}) {
 
 // The destination is the exact site relationship authorized by C04/S08.
 // Native popover controls also work before hydration and without JavaScript.
-function activeSite(unit:PublicUnit) {
+export function activeSite(unit:PublicUnit) {
   const site = unit.website
   if (!site || !isPublicPath(site.href) || !/^\/sites\/[a-z0-9-]+(?:\?lang=en)?$/.test(site.href)) return null
   return site
 }
-function Destination({unit,en}:{unit:PublicUnit;en:boolean}) {
+export function Destination({unit,en}:{unit:PublicUnit;en:boolean}) {
   const site = activeSite(unit)
   if (!site) return null
   const id = 'gd39-site-'+unit.id

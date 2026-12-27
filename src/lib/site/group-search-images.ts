@@ -7,7 +7,7 @@ import { brandProjection } from '../builder/editorial-image'
 import { publicImages } from '../builder/footage-public'
 import { resolveImage, validImageBlock } from '../builder/image-slots'
 import { hasVisiblePublicationText } from '../builder/publication-language'
-import { groupBinding, groupLayout } from '../design/group-layout'
+import { groupBinding, groupLayout, groupPageMatches } from '../design/group-layout'
 import type { Locale } from '../design/public-model'
 import { planLayout } from '../design/registry'
 import type { IndexEntry } from '../discovery/projection'
@@ -15,6 +15,7 @@ import { bulletinProjection } from './bulletins'
 import { expandModules } from './context'
 import { newsCategory, postIdentity, visiblePost } from './news'
 import { newsCovers } from './news-covers'
+import { groupStoryCover } from './group-news'
 import { productCovers } from './product-covers'
 import { pageRouteEnabled } from './routes'
 
@@ -47,7 +48,7 @@ export async function groupSearchImages(payload:Payload, site:Site, lang:Locale,
     products.length ? payload.find({...base,collection:'products',where:where(products),
       select:{...identity,name:true,image:true,imageRevision:true}}) : null,
     posts.length ? payload.find({...base,collection:'posts',where:where(posts),context:{...base.context,...bulletinProjection},
-      select:{...postIdentity,updatedAt:true,coverImage:true,coverRevision:true}}) : null,
+      select:{...postIdentity,updatedAt:true,coverImage:true,coverRevision:true,newsSource:true}}) : null,
     pages.length ? payload.find({...base,collection:'pages',where:where(pages),
       select:{...identity,title:true,slug:true,isHome:true,pageRole:true,leadMode:true,layout:true}}) : null,
   ])
@@ -62,7 +63,8 @@ export async function groupSearchImages(payload:Payload, site:Site, lang:Locale,
     const plan = planLayout({layout:row.layout ?? [],pageRole:row.pageRole,leadMode:row.leadMode ?? 'auto',locale:lang,enabledModules})
     const block = plan.blocks[0]
     const template = groupLayout(plan.blocks,false,lang)
-    if (!template?.sections[0]?.asset || !block || plan.leadKey !== block.key || plan.finder || !validImageBlock(block.fields)) return []
+    if (!template?.sections[0]?.asset || !groupPageMatches(template,row.slug,row.pageRole) ||
+        !block || plan.leadKey !== block.key || plan.finder || !validImageBlock(block.fields)) return []
     // Search has a single source. A suppressed device or a different approved
     // crop file cannot be filled by another device's rendition.
     const views = (['desk','tablet','phone'] as const).map(device => resolveImage(block.fields,'media',lang,device))
@@ -74,6 +76,10 @@ export async function groupSearchImages(payload:Payload, site:Site, lang:Locale,
   const [productPictures,newsPictures,files] = await Promise.all([
     productCovers(payload,site.id,lang,items), newsCovers(payload,site.id,lang,news), publicImages(payload,site.id,lang,media),
   ])
+  for (const post of news) {
+    const picture = groupStoryCover(post,lang,newsPictures.get(post.id))
+    if (picture) newsPictures.set(post.id,picture)
+  }
   const pagePictures = new Map<number,Thumb>()
   for (const {id,template,block,view} of leads) {
     const file = view.media && files.get(view.media)

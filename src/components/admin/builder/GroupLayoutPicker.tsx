@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { groupTemplates } from '../../../lib/design/group-layout'
+import { groupPageMatches, groupTemplates } from '../../../lib/design/group-layout'
 import type { GroupSection, GroupTemplate } from '../../../lib/design/group-template'
 import type { EditableBlock, Locale, PageFields, PageSummary } from './contracts'
 import s from './studio.module.css'
@@ -25,6 +25,7 @@ function draft(template:GroupTemplate,options:Options,targets:Map<string,number>
   const old = new Map(fields.layout.map(b => [b.blockKey,b]))
   const lookup = (slug?:string) => {
     if (!slug) return
+    if (template.slug === 'home' && (slug === 'news' || slug === 'careers' || slug.startsWith('contact/'))) return
     const id = targets.get(slug)
     if (!id) missing.add(slug)
     return id
@@ -77,7 +78,7 @@ function draft(template:GroupTemplate,options:Options,targets:Map<string,number>
 
 export function GroupLayoutPicker(options:Options) {
   const {fields,locale,page,pages,disabled,apply} = options
-  const choices = groupTemplates.filter(item => item.lang === locale && (item.slug === 'home') === (page.role === 'home') &&
+  const choices = groupTemplates.filter(item => item.lang === locale && groupPageMatches(item,page.slug,page.role) &&
     (locale === 'zh' || item.sections[0]?.key === fields.layout[0]?.blockKey))
   const [selected,select] = useState('')
   const [confirmed,confirm] = useState(false)
@@ -109,6 +110,7 @@ export function GroupLayoutPicker(options:Options) {
     </label>
     {choice && result && <>
       <small>R14 · {result.next.layout.length} 个区段。保留当前页面地址。素材可在对应区段的图片位置替换。</small>
+      {choice.slug === 'home' && <small>新闻、招聘和联络入口随本站已发布的栏目与服务渠道更新。</small>}
       {locale === 'zh' && choice.sections[0].locations?.map((city,index) => {
         const existing = fields.layout.find(b => b.blockKey === choice.sections[0].key)?.locations
           ?.find(row => row.key === (index === 0 ? 'left' : 'right'))?.targetPageId

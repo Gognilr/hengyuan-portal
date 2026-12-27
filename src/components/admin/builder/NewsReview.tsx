@@ -7,6 +7,7 @@ import {
   type NewsLocale, type NewsOperation,
 } from '../../../lib/builder/news-contract'
 import type { ScheduleTarget } from '../../../lib/builder/schedule-contract'
+import { groupStoryCover } from '../../../lib/site/group-news'
 import { NewsArticle, NewsPreviewDialog } from './NewsEditor'
 import { newsRows, NewsShelf } from './NewsDisplay'
 import { ScheduleDialog, scheduleTime, type ScheduleTime } from './ReleaseSchedule'
@@ -75,6 +76,13 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
   const changes = fields.filter(row => row.before !== row.after).length
   const current = elapsed ? undefined : locale === 'en' ? entry?.liveTranslation : entry?.live
   const next = withdraw ? undefined : locale === 'en' ? entry?.translation : entry?.draft
+  function cover(live:boolean) {
+    const url = live ? entry?.live?.coverUrl : entry?.coverUrl
+    if (!entry || !library.groupDesign || locale !== 'en') return url
+    if (live) return entry.liveEnglishCoverUrl
+    if (entry.draft.cover) return url
+    return next && groupStoryCover({slug:entry.draft.slug,newsSource:next.source},locale)?.src
+  }
   const liveDate = entry?.live?.eventDate ?? fields.find(field => field.path === '/eventDate')?.before
   const active = library.activeRules ?? defaultNewsRules
   const canReturn = !!entry?.submitted.length && entry.publish && !withdraw
@@ -125,7 +133,7 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
     return <div className={r.mini} data-phone={phone}><NewsArticle site={site} locale={locale} text={text}
       date={live ? entry.live?.publishedAt.slice(0,10) ?? '' : entry.draft.publishedAt}
       eventDate={live ? liveDate : entry.draft.eventDate}
-      cover={live ? entry.live?.coverUrl : entry.coverUrl}/></div>
+      cover={cover(live)}/></div>
   }
   const expandedText = expanded === 'current' ? current : next
   const summary = confirm && <>
@@ -228,7 +236,7 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
     {expanded && expandedText && entry && <NewsPreviewDialog site={site} text={expandedText} locale={locale}
       live={expanded === 'current'} date={expanded === 'current' ? entry.live?.publishedAt.slice(0,10) ?? '' : entry.draft.publishedAt}
       eventDate={expanded === 'current' ? liveDate : entry.draft.eventDate}
-      cover={expanded === 'current' ? entry.live?.coverUrl : entry.coverUrl} close={() => setExpanded(undefined)}/>}
+      cover={cover(expanded === 'current')} close={() => setExpanded(undefined)}/>}
     {confirm === 'schedule' && checked && canPlan && <ScheduleDialog locked={locked}
       news={operation === 'publish' && entry ? {entry,chinese:locales.includes('zh')} : undefined}
       close={() => setConfirm(false)} submit={commit}>{summary}</ScheduleDialog>}

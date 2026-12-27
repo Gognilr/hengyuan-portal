@@ -8,6 +8,7 @@ import {
 } from '../../../lib/builder/news-contract'
 import { resolveDesign } from '../../../lib/design/resolve'
 import { newsDate } from '../../../lib/site/news'
+import { groupStories, groupStoryCover, groupStoryOrigin } from '../../../lib/site/group-news'
 import { listHref } from '../../../lib/site/routes'
 import type { SiteContext } from './contracts'
 import { same } from './merge'
@@ -92,7 +93,11 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
   const editable = !submitted && !entry?.withdrawn && (entry ? en ? entry.translate : entry.edit : library.create)
   const confirmSource = en && entry?.translationState === 'changed'
   const cover = coverFor(library,draft.cover)
-  const coverUrl = cover?.url ?? (entry && same(draft.cover,entry.draft.cover) ? entry.coverUrl : undefined)
+  const source = en ? translation.source : draft.source
+  const original = library.groupDesign ? groupStoryOrigin({slug:draft.slug,newsSource:source}) : undefined
+  const artwork = original && groupStoryCover({slug:draft.slug,newsSource:source},locale)
+  const coverUrl = draft.cover ? cover?.url ?? (entry && same(draft.cover,entry.draft.cover) ? entry.coverUrl : undefined)
+    : artwork?.src
   const invalidCover = !!draft.cover && !cover
   const [preview,setPreview] = useState(false)
   const [restore,setRestore] = useState(false)
@@ -183,6 +188,18 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
           {entry && <small>v{entry.revision} · {statusOf(entry)}</small>}
         </div>
         <fieldset disabled={locked} className={n.copy}>
+          {library.groupDesign && editable && !entry && <label>股份 D · 原报道
+            <select value={original?.slug ?? ''} onChange={event => {
+              const story = groupStories.find(item => item.slug === event.target.value)
+              if (story) patch({slug:story.slug,source:story.source,
+                title:!draft.title || draft.title === original?.title ? story.title : draft.title})
+              else if (original) patch({slug:'',source:'',title:draft.title === original.title ? '' : draft.title})
+            }}>
+              <option value="">自行编写</option>
+              {groupStories.map(story => <option key={story.slug} value={story.slug}>{story.title}</option>)}
+            </select>
+            <small>选用原报道会填写文章地址和来源。请逐项核对正文、日期、来源和配图，首次保存后文章地址固定。</small>
+          </label>}
           <label>本站栏目<select value={draft.category} disabled={!editable} data-news-field="/category"
             onChange={e => patch({category:e.target.value as NewsDraft['category']})}>
             {Object.entries(newsCategories).map(([key,name]) => <option key={key} value={key}>{name}</option>)}
@@ -212,10 +229,11 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
               const choice = library.covers.find(c => String(c.id) === e.target.value)
               patch({cover:choice ? {id:choice.id,revision:choice.revision} : null})
             }}>
-              <option value="">无图，使用文字版</option>
+              <option value="">{artwork ? '使用该报道的定稿原图' : '无图，使用文字版'}</option>
               {invalidCover && <option value="invalid" disabled>原封面不可用</option>}
               {library.covers.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select></label>
+            {artwork && <small>当前文章地址和来源对应股份 D 原报道。可另选本站图片，改用其他来源后不再带入定稿原图。</small>}
             {invalidCover && editable && <Notice tone="warning">原封面已变更或失效，请重选或改用文字版。</Notice>}
             <label className={s.check}><input type="checkbox" checked={draft.recommended} data-news-field="/recommended"
               onChange={e => patch({recommended:e.target.checked})}/>推荐这篇新闻</label>

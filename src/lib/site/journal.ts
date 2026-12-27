@@ -27,7 +27,7 @@ export type PublicJournalIssue = {
   summary: string
   href: string
   cover: { src: string; alt: string } | null
-  originals: { title: string; href: string }[]
+  originals: { title: string; href: string; language?:Locale | 'zh-en' }[]
 }
 type Filter = { kind: 'all' } | { kind: 'year'; value: number } | { kind: 'invalid' }
 
@@ -127,7 +127,8 @@ function original(doc: Row, owner: number, site: string, locale: Locale): Public
         issuedAt: a.issuedAt, sha256: a.sha256 }) || relation(doc.file) !== a.mediaId) return null
   // Existing endpoint rechecks current owner, visibility, approval and PDF bytes
   // at click time. An attested listing never promises that request will succeed.
-  return { title, href: documentLink(site,documentId,a.revision,locale) }
+  return { title, href: documentLink(site,documentId,a.revision,locale),
+    language:doc.languageTag === 'zh-en' ? 'zh-en' : locale }
 }
 
 function byId(rows: readonly Row[]) {

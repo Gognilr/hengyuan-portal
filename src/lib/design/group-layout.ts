@@ -2,16 +2,30 @@ import { imageSources, validImageBlock, type ImageSlot } from '../builder/image-
 import { corporateTemplates } from './group-corporate'
 import { homeTemplates } from './group-home'
 import { industryTemplates } from './group-industries'
+import { journalTemplates } from './group-journal'
+import { serviceTemplates } from './group-services'
 import type { GroupSection, GroupTemplate } from './group-template'
 import type { BlockBinding, ImageView, Locale, PlacedImage, PortalLink } from './public-model'
 import type { PlannedBlock } from './registry'
 import { words } from './text'
 
 export const groupTemplates:readonly GroupTemplate[] = [
-  ...homeTemplates, ...corporateTemplates, ...industryTemplates,
+  ...homeTemplates, ...corporateTemplates, ...industryTemplates, ...journalTemplates, ...serviceTemplates,
   {scene:'GD69',lang:'zh',slug:'sitemap',title:'网站地图',sections:[{key:'gd69-lead',title:'网站地图'}]},
   {scene:'GD69',lang:'en',slug:'sitemap',title:'Sitemap',sections:[{key:'gd69-lead',title:'Sitemap'}]},
 ]
+
+// These surfaces also consume a route-specific anonymous projection. Moving a
+// block to another page must never attach a service channel to that page.
+export function groupPageMatches(template:GroupTemplate, slug:string, role:string) {
+  if (serviceTemplates.includes(template) || journalTemplates.includes(template)) {
+    if (template.slug !== slug) return false
+    if (slug === 'contact') return role === 'contact'
+    if (slug === 'journal') return role === 'feature'
+    return role === 'standard'
+  }
+  return role === (template.slug === 'home' ? 'home' : 'standard')
+}
 
 // An explicit layout choice travels with the native blocks through page history.
 // Never select a template by company name, tenant slug or editable headline.
@@ -37,9 +51,9 @@ export function groupAsset(id?:string) {
   if (id === 'G-M37') return '/qianyu/brands/group-globe-r14.png'
   if (id === 'G-M24') return '/qianyu/brands/group-hysh-r14.png'
   if (id === 'G-M06') return '/qianyu/brands/carbon-csample-10-r14.jpg'
-  if (!id || !/^G-M(?:0[1-578]|10|1[2-9]|2[0-35-9]|3[2-58-9]|4[0-6])$/.test(id)) return
+  if (!id || !/^G-M(?:0[1-9]|[1-3]\d|4[0-6])$/.test(id)) return
   const ext = ['G-M19','G-M22','G-M23','G-M38','G-M46'].includes(id) ? 'png' :
-    ['G-M33','G-M35'].includes(id) ? 'svg' : 'jpg'
+    ['G-M30','G-M33','G-M35'].includes(id) ? 'svg' : 'jpg'
   return '/qianyu/group-d/' + id + '-r14.' + ext
 }
 

@@ -43,13 +43,14 @@ export type NewsQueue = {siteId:string;siteRevision:number;entries:NewsQueueEntr
 export type NewsEntry = {
   id:string; revision:number; draft:NewsDraft; live?:NewsPreview & NewsText & {eventDate?:string;publicUntil?:string}; coverUrl?:string; visitorPath?:string
   canExpire?:boolean; publicUntil?:string
-  liveTranslation?:NewsText; canPublishEnglish:boolean
+  liveTranslation?:NewsText; liveEnglishCoverUrl?:string; canPublishEnglish:boolean
   translation?:NewsText; original?:NewsText; terms:string[]; translationState?:NewsTranslation
   published:NewsLocale[]; submitted:NewsLocale[]; withdrawn:boolean; pending:boolean
   edit:boolean; translate:boolean; publish:boolean; withdraw:boolean; restore:boolean
   task?:NewsTask; returned?:{path:string;reason:string}; attachments:string[]
 }
 export type NewsLibrary = {
+  groupDesign?:true
   siteId:string; siteRevision:number; bilingual:boolean; create:boolean; design:boolean; entries:NewsEntry[]
   covers:{id:number;revision:number;label:string;url:string}[]
   rules:NewsRules; rulesRevision:number; publishRules:boolean; activeRules?:NewsRules; glossary:{zh:string;en:string}[]

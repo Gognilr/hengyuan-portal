@@ -193,18 +193,22 @@ function Story({ row, lead }: { row:PortalItem; lead?:boolean }) {
   </>
 }
 
-function News({ part }: { part:Parts }) {
+type Destinations = GroupView['site']['groupLinks']
+function News({ part, published }: { part:Parts; published?:Destinations }) {
   const news = part('gd-news')
   const topics = part('gd-topics')
   const links = part('gd-more')
   const limit = news?.block.fields.limit
   const [first,...rest] = news?.binding.items?.filter(row => visibleLink(itemLink(row)))
     .slice(0, typeof limit === 'number' ? limit : 4) ?? []
-  if (!news || (!first && !topics)) return null
+  const editions = [published?.journal,published?.gallery]
+  const rows = labels(topics).map(({name}) => ({name,
+    to:editions.find(link => link?.label === name) ?? destination(links,name)}))
+  if (!news || (!first && !rows.some(row => visibleLink(row.to)))) return null
   return <section className="press pad" {...news.props}>
     <div className="lead flex">
       <Heading name="NEWSROOM" title={news.title}/>
-      {topics && <Action text={topics.title} to={destination(links,topics.title) ?? news.binding.action}/>}
+      {topics && <Action text={topics.title} to={published ? published.news : news.binding.action}/>}
     </div>
     <div className="events">
       {first && <figure id={anchorId(first.anchor)}>
@@ -216,14 +220,14 @@ function News({ part }: { part:Parts }) {
           <Story row={row}/>
         </article>)}
         {topics && <div className="flex topics" {...topics.props}>
-          {labels(topics).map(({name},i) => <Action key={i} diagonal text={name} to={destination(links,name)}/>)}
+          {rows.map(({name,to},i) => <Action key={i} diagonal text={name} to={to}/>)}
         </div>}
       </div>
     </div>
   </section>
 }
 
-function Contact({ part,en }: SectionProps) {
+function Contact({ part,en,published }: SectionProps & {published?:Destinations}) {
   const contact = part('gd-contact')
   const links = part('gd-more')
   if (!contact?.lines.length) return null
@@ -231,7 +235,8 @@ function Contact({ part,en }: SectionProps) {
     <Heading name="GET IN TOUCH" title={contact.title}/>
     <div {...links?.props}>
       {labels(contact).map(({name},i) => <Action key={i} diagonal text={name}
-        to={destination(links,name) ?? (name === (en ? 'Careers' : '人才招聘') ? contact.binding.secondary : undefined)}/>)}
+        to={published ? published.services.find(link => link.label === name) : destination(links,name) ??
+          (name === (en ? 'Careers' : '人才招聘') ? contact.binding.secondary : undefined)}/>)}
     </div>
   </section>
 }
@@ -239,13 +244,14 @@ function Contact({ part,en }: SectionProps) {
 export function GroupHome(view:GroupView) {
   const part = homeSections(view)
   const en = view.lang === 'en'
+  const published = view.preview ? undefined : view.site.groupLinks
   return <div className={en ? 'gd-home eng' : 'gd-home'}>
     <HomeHero view={view} part={part}/>
     <Industries part={part}/>
     <Portrait part={part} en={en}/>
     <Research part={part} en={en}/>
     <History part={part} en={en}/>
-    <News part={part}/>
-    <Contact part={part} en={en}/>
+    <News part={part} published={published}/>
+    <Contact part={part} en={en} published={published}/>
   </div>
 }

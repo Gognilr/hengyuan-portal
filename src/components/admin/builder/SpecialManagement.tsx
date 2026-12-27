@@ -62,6 +62,9 @@ function Board(props:Props) {
   const [failed,setFailed] = useState(false)
   const [attempt,retry] = useState(0)
   const [query,search] = useState('')
+  const [lookup,setLookup] = useState('text')
+  const [year,setYear] = useState('')
+  const [issue,setIssue] = useState('')
   const [filter,choose] = useState('')
   const [languageTab,setLanguage] = useState<Locale>(initialLocale)
   const [onlyDrafts,showDrafts] = useState(false)
@@ -93,8 +96,19 @@ function Board(props:Props) {
   const locale = library?.locales.includes(languageTab) ? languageTab : library?.locales[0] ?? 'zh'
   const entries = library?.entries.filter(e => e.locale === locale) ?? []
   const term = query.trim().toLowerCase()
-  const rows = entries.filter(e => (!filter || filter === e.draft.type) && (!onlyDrafts || e.pending) &&
-    [e.draft.title,describe(e.draft),e.slug,...(kind === 'application' ? ['#'+e.id] : [])].some(v => v.toLowerCase().includes(term)))
+  const rows = entries.filter(e => {
+    if (filter && filter !== e.draft.type || onlyDrafts && !e.pending) return false
+    const draft = e.draft
+    if (kind === 'journal' && filter !== 'archive' && lookup !== 'text') {
+      if (draft.type !== 'issue') return false
+      const annual = draft.issueYear && draft.issueNumber
+      if (lookup === 'pending') return !annual
+      if (lookup === 'total') return !!draft.issueTotal && (!issue || String(draft.issueTotal) === issue)
+      return !!annual && (!year || String(draft.issueYear) === year) && (!issue || String(draft.issueNumber) === issue)
+    }
+    return [draft.title,describe(draft),e.slug,...(kind === 'application' ? ['#'+e.id] : [])]
+      .some(v => v.toLowerCase().includes(term))
+  })
   const categories = kind === 'tour' ? [['tour','文字路线']] : kind === 'application' ? [['application','应用专题']] :
     [['','全部栏目'],['issue','期刊单期'],['archive','期刊目录']]
   const create = (type:SpecialDraft['type']) => open({locale:'zh',draft:newSpecial(type)})
@@ -148,10 +162,23 @@ function Board(props:Props) {
           </section>
           <section className={a.panel}>
             <div className={a.head}>
-              <div className={c.search}><Search size={16} aria-hidden/>
+              {kind === 'journal' && filter !== 'archive' && <select aria-label="期刊查找方式" value={lookup}
+                onChange={event => {setLookup(event.target.value);setYear('');setIssue('')}}>
+                <option value="text">关键词</option>
+                <option value="total">总期号</option>
+                <option value="annual">年份与当年期号</option>
+                <option value="pending">待编年</option>
+              </select>}
+              {kind === 'journal' && filter !== 'archive' && lookup !== 'text' ? <div className={s.row}>
+                {lookup === 'annual' && <input inputMode="numeric" value={year} placeholder="年份" aria-label="年份"
+                  maxLength={16} onChange={event => setYear(event.target.value.trim())}/>}
+                {lookup !== 'pending' && <input inputMode="numeric" value={issue} maxLength={16}
+                  placeholder={lookup === 'total' ? '总期号' : '当年期号'} aria-label={lookup === 'total' ? '总期号' : '当年期号'}
+                  onChange={event => setIssue(event.target.value.trim())}/>}
+              </div> : <div className={c.search}><Search size={16} aria-hidden/>
                 <input type="search" placeholder={kind === 'tour' ? '搜索标题、地点或工序' :
                   kind === 'application' ? '搜索标题、应用地址或编号' : '搜索标题、刊名或期号'}
-                  aria-label="搜索内容" value={query} onChange={e => search(e.target.value)}/></div>
+                  aria-label="搜索内容" value={query} onChange={e => search(e.target.value)}/></div>}
               <label className={s.check}><input type="checkbox" checked={onlyDrafts}
                 onChange={e => showDrafts(e.target.checked)}/>仅看草稿</label>
             </div>

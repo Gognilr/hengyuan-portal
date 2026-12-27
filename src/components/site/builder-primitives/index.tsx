@@ -67,7 +67,7 @@ function Menu({ items, top = false, groupLang }: { items: readonly MenuItem[]; t
 
 export function SiteFrame({ design, lang, name, shortName, home, homeDisabledReason, navigation = [], footerLinks = [],
   footerText, children, identity, contact, registration, filingPending, channels, tools = [], searchControl, portal = false,
-  imageLead = false }: Pick<PortalSite,'identity' | 'contact' | 'registration' | 'filingPending' | 'channels'> & {
+  imageLead = false, groupLinks }: Pick<PortalSite,'identity' | 'contact' | 'registration' | 'filingPending' | 'channels' | 'groupLinks'> & {
   design: DesignV1
   lang: 'zh' | 'en'
   name: string
@@ -86,7 +86,7 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
 }) {
   const { shell } = design
   const links = navigation.filter(visibleMenu)
-  const footer = shell.footer === 'directory' ? footerLinks.filter(visibleMenu) : []
+  const footer = !groupLinks && shell.footer === 'directory' ? footerLinks.filter(visibleMenu) : []
   const utilities = tools.filter(usable)
   const brand = shortName?.trim() || name.trim()
   const menuLabel = lang === 'zh' ? '导航' : 'Navigation'
@@ -94,8 +94,8 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
   const contactItem = identity?.key && identity.key !== 'group' ? links.find(item => item.contact && !item.children?.length) : undefined
   const header = shell.header === 'overlay' && !imageLead ||
     pack && (shell.header === 'rail' || shell.header === 'masthead') ? 'top' : shell.header
-  const contacts = contactLines(contact)
-  const showMain = !!(footer.length || contacts.address || identity?.footer || channels?.footer.length)
+  const contacts = contactLines(groupLinks ? {phone:contact?.phone} : contact)
+  const showMain = !!(groupLinks || footer.length || contacts.address || identity?.footer || channels?.footer.length)
   const copyright = footerText?.trim()
   const showFooter = !!(showMain || channels?.groups.some(group => group.links.length) ||
     copyright || registration?.icp || registration?.police || filingPending)
@@ -149,24 +149,31 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
       <main id="hyb-main" tabIndex={-1}>{children}</main>
       {showFooter && (
         <footer id="site-footer" tabIndex={-1} className={channels ? 'hyb-foot hyb-channel-footer' : 'hyb-foot'}
-          data-footer={shell.footer}>
-          {pack && contacts.hasActions && <div className="hyb-contact-band"><div className="hyb-wrap">
+          data-footer={shell.footer} data-group-footer={groupLinks ? true : undefined}>
+          {pack && !groupLinks && contacts.hasActions && <div className="hyb-contact-band"><div className="hyb-wrap">
             <span>{lang === 'zh' ? '联系我们' : 'Contact us'}</span>
             <div>{contacts.actions}</div>
             {pack.wordmark && <strong aria-hidden="true">{pack.wordmark}<i>.</i></strong>}
           </div></div>}
           <div className="hyb-wrap hyb-foot-inner">
             {showMain && <div className="hyb-foot-main">
-              {(identity?.footer || footer.length > 0 && pack) && <div className="hyb-foot-identity">
+              {(groupLinks || identity?.footer || footer.length > 0 && pack) && <div className="hyb-foot-identity">
                 {lockup(identity?.footer)}
                 {name.trim() !== brand && <p className="hyb-company">{name}</p>}
               </div>}
               {footer.length > 0 && <Menu items={footer} />}
-              {contacts.address}
+              {groupLinks && contacts.address ? <div className="gd-switchboard">
+                {lang === 'en' ? 'Switchboard' : '公司总机'}{contacts.address}
+              </div> : contacts.address}
               {!!channels?.footer.length && <OfficialAccounts lang={lang} accounts={channels.footer} placement="footer" />}
             </div>}
             {!!channels?.groups.length && <PartnerLinks lang={lang} groups={channels.groups} brand={identity?.key} />}
-            {copyright && <p className="hyb-copyright">{copyright}</p>}
+            {groupLinks && groupLinks.legal.length > 0 ? <div className="gd-legal">
+              {copyright && <p className="hyb-copyright">{copyright}</p>}
+              <nav aria-label={lang === 'en' ? 'Footer' : '页脚'}>
+                {groupLinks.legal.map(item => <LinkText key={item.href} item={item}/>)}
+              </nav>
+            </div> : copyright && <p className="hyb-copyright">{copyright}</p>}
             <FilingArea lang={lang} registration={registration} filingPending={filingPending} />
           </div>
         </footer>

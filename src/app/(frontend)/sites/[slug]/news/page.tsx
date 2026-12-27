@@ -5,6 +5,7 @@ import { moduleEnabled } from '@/access/publicSite'
 import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { Directory } from '@/components/site/Directory'
 import { NewsCentre } from '@/components/site/NewsCentre'
+import { GroupNewsIndex } from '@/components/site/group-d/NewsIndex'
 import { PortalFrame } from '@/components/site/PortalPage'
 import { operationSite, OperationFrame } from '@/components/site/OperationFrame'
 import { detailPath, field, listingHref, pagination, type SiteRequest } from '@/components/site/operation-paths'
@@ -33,7 +34,10 @@ export async function generateMetadata({ params, searchParams }: SiteRequest): P
   const site = await operationSite((await params).slug, lang, '/news')
   if (!site || (sp.tab === 'news' && !moduleEnabled(site,'news')) ||
       ((sp.tab === 'procurement' || sp.tab === 'disclosure') && !moduleEnabled(site,'procurement'))) return hiddenMetadata(lang)
-  return siteMetadata(site,sp,'/news',{title:[heading(site,lang === 'en'),site.shortName || site.name].filter(Boolean).join(' | ')})
+  const group = site.designVersion === 'v1' && site.identity?.key === 'group' && moduleEnabled(site,'news')
+  if (group && sp.tab === 'notices' && !moduleEnabled(site,'procurement')) return hiddenMetadata(lang)
+  const title = group ? lang === 'en' ? 'News & notices' : '新闻中心' : heading(site,lang === 'en')
+  return siteMetadata(site,sp,'/news',{title:[title,site.shortName || site.name].filter(Boolean).join(' | ')})
 }
 
 function publishedDate(value: unknown, lang: Locale) {
@@ -67,6 +71,13 @@ export default async function SiteNewsPage({ params, searchParams }: SiteRequest
     q:brand === 'ruilai' && moduleEnabled(site,'search') ? field(sp.q) : '' }
   const posts = await getSitePosts(site.id, lang)
   const available = posts.filter(row => words(row.title) && detailPath(path,row.slug))
+  if (brand === 'group') {
+    if (requested === 'notices' && !notices) notFound()
+    const shell = await getPublicSiteShell(site.slug,lang,'/news')
+    if (shell?.identity?.key !== 'group') notFound()
+    return <GroupNewsIndex site={site} lang={lang} shell={shell} path={path} rows={available}
+      requested={requested} notices={notices} year={filters.year} page={sp.page}/>
+  }
   const result = newsPage(site,available,tab,sp.page,filters)
   const covers = await getNewsCovers(site.id,lang,result.docs.filter(post => newsCategory(post.category)))
   const labels = new Map([

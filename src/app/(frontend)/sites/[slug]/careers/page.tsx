@@ -1,7 +1,7 @@
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
-import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
+import { discoveryLanguage, hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import {
   getSiteBySlug,
   getSiteJobs,
@@ -13,6 +13,9 @@ import { visitorIntake } from '@/lib/site/intake'
 import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { SubpageHero } from '@/components/SubpageHero'
 import { CareersClient } from '@/components/CareersClient'
+import { PortalFrame } from '@/components/site/PortalPage'
+import { GroupCareers } from '@/components/site/group-d/Careers'
+import { getPublicSiteShell } from '@/lib/site/queries'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,7 +41,7 @@ export default async function SiteCareersPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string }>
+  searchParams: Promise<{ lang?: string; job?:string|string[]; preview?:string|string[] }>
 }) {
   const { slug } = await params
   const sp = await searchParams
@@ -47,6 +50,26 @@ export default async function SiteCareersPage({
   const site = await getSiteBySlug(slug, lang)
   if (!site || (site.enabledModules?.careers === false)) notFound()
   const presentation = modulePresentation(site)
+
+  if (site.designVersion === 'v1' && site.identity?.key === 'group') {
+    if (site.slug !== slug || !discoveryLanguage(sp.lang) || sp.preview !== undefined) notFound()
+    const [shell,jobs] = await Promise.all([getPublicSiteShell(slug,lang,'/careers'),getSiteJobs(site.id,lang)])
+    if (shell?.identity?.key !== 'group' || !shell.enabledModules?.careers) notFound()
+    const selected = jobs.find(row => String(row.id) === sp.job)
+    if (sp.job !== undefined && !selected) notFound()
+    let alternate = shell.alternate
+    if (selected && alternate) {
+      const other = await getSiteJobs(site.id,lang === 'en' ? 'zh' : 'en')
+      alternate = other.some(row => row.id === selected.id && row.updatedAt === selected.updatedAt)
+        ? {...alternate,href:alternate.href + (alternate.href.includes('?') ? '&' : '?') + 'job=' + selected.id}
+        : undefined
+    }
+    const channel = selected?.canApply ? await publicIntake(site.id,lang,'career') : null
+    return <PortalFrame lang={lang} site={{...shell,alternate}}>
+      <GroupCareers site={{id:site.id,slug,theme:site.theme}} shell={shell} lang={lang}
+        jobs={jobs} selected={selected} presentation={presentation} intake={channel && visitorIntake(channel)}/>
+    </PortalFrame>
+  }
 
   const [jobs, channel] = await Promise.all([
     getSiteJobs(site.id, lang),

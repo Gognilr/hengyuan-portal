@@ -68,6 +68,7 @@ function entry(value:unknown):value is NewsEntry {
   if (!optionalDeadline(value.publicUntil) || value.canExpire !== undefined && !bool(value.canExpire)) return false
   return [value.withdrawn,value.pending,value.edit,value.translate,value.publish,value.withdraw,value.restore,value.canPublishEnglish].every(bool) &&
     (value.liveTranslation === undefined || newsText(value.liveTranslation)) &&
+    (value.liveEnglishCoverUrl === undefined || photo(value.liveEnglishCoverUrl)) &&
     (value.coverUrl === undefined || photo(value.coverUrl)) && optional(value.visitorPath) &&
     (value.translation === undefined || newsText(value.translation)) && (value.original === undefined || newsText(value.original)) &&
     (translationState === undefined || string(translationState) && Object.hasOwn(newsTranslationLabels,translationState)) &&
@@ -76,6 +77,7 @@ function entry(value:unknown):value is NewsEntry {
 }
 export function readNews(body:unknown,siteId:string):body is NewsLibrary {
   if (!isObject(body) || body.siteId !== siteId || !isRevision(body.siteRevision) ||
+      body.groupDesign !== undefined && body.groupDesign !== true ||
       ![body.bilingual,body.create,body.design,body.publishRules].every(bool) ||
       !Array.isArray(body.glossary) || !body.glossary.every(term => isObject(term) && string(term.zh) && string(term.en)) ||
       !revision(body.rulesRevision) || !rules(body.rules) || body.activeRules !== undefined && !rules(body.activeRules) ||

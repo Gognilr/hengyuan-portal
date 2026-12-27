@@ -7,6 +7,8 @@ import { can } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import { planLayout } from '../design/registry'
 import { postIdentity, visiblePost } from '../site/news'
+import { groupStoryCover } from '../site/group-news'
+import { assignedDesignPack } from './brand-identity'
 import { routeCollisionKey } from '../site/routes'
 import { readOriginalBytes } from '../trust/original-response'
 import { hasOriginal } from '../trust/records'
@@ -99,7 +101,7 @@ function displayFields(old:NewsRules|undefined,next:NewsRules):Field[] {
     label:labels[key],before:before?.[key] ?? '跟随页面',after:after[key]}))
 }
 
-function postFields(row:Story,locales:NewsLocale[],withdraw:boolean,keepEnglish:boolean) {
+function postFields(row:Story,locales:NewsLocale[],withdraw:boolean,keepEnglish:boolean,group:boolean) {
   const fields:Field[] = []
   const {live,liveEn,draft,work,post} = row
   const field = (path:string,label:string,before:string,after:string,locale:Field['locale']='shared') =>
@@ -107,11 +109,18 @@ function postFields(row:Story,locales:NewsLocale[],withdraw:boolean,keepEnglish:
   const ended = live?.publicUntil!=null && !(Date.parse(live.publicUntil)>Date.now())
   field('/_status','公开状态',ended ? '已到期' : live ? '已发布' : '未公开',withdraw ? '撤回' : '已发布')
   const labels = {title:'标题',summary:'摘要',content:'正文',source:'来源'}
+  function cover(p:typeof post|undefined,locale:NewsLocale,newsSource = p?.newsSource) {
+    if (p?.coverImage) return '#'+p.coverImage+' · '+(p.coverRevision ?? '原版')
+    const image = group && p && groupStoryCover({...p,newsSource},locale)
+    return image ? '股份 D · '+image.src.split('/').pop() : '无图'
+  }
   for (const locale of locales) {
     const before = textOf(locale==='zh' ? live : liveEn)
     const after = locale==='zh' ? draft : work.translation
     for (const key of Object.keys(labels) as (keyof NewsText)[])
       field('/'+locale+'/'+key,labels[key],before[key],withdraw ? '' : after[key],locale)
+    if (group && locale === 'en') field('/cover','英文封面',cover(liveEn,locale),
+      withdraw ? '' : cover(post,locale,after.source),locale)
   }
   if (!withdraw && liveEn && !keepEnglish && !locales.includes('en'))
     field('/englishReady','英文入口',ended ? '已到期' : '已发布','停止展示，等待重新校对','en')
@@ -122,8 +131,7 @@ function postFields(row:Story,locales:NewsLocale[],withdraw:boolean,keepEnglish:
     field('/publishedAt','刊发日',live?.publishedAt?.slice(0,10) ?? '',withdraw ? '' : draft.publishedAt)
     field('/eventDate','发生日',live?.eventDate?.slice(0,10) ?? '',withdraw ? '' : draft.eventDate)
     field('/recommended','推荐',yes(live?.recommended),yes(!withdraw && draft.recommended))
-    const image = (p?:typeof post)=>p?.coverImage ? '#'+p.coverImage+' · '+(p.coverRevision ?? '原版') : '无图'
-    field('/cover','封面',image(live),withdraw ? '' : image(post))
+    field('/cover','封面',cover(live,'zh'),withdraw ? '' : cover(post,'zh'))
     field('/slug','网址标识',live?.slug ?? '',withdraw ? '' : draft.slug)
   }
   const attachments = (p?:typeof post)=>(p?.attachments ?? []).map(a=>[a.title,a.originalApproval?.revision].join(' · ')).join('\n')
@@ -191,7 +199,7 @@ export async function reviewNews(req:PayloadRequest,ctx:NewsContext,cmd:ReleaseI
       expiry = checked.expiry
       refs = checked.refs
     }
-    fields = postFields(row,locales,withdraw,keepEnglish)
+    fields = postFields(row,locales,withdraw,keepEnglish,await assignedDesignPack(req,ctx.site) === 'group')
     path = withdraw ? '/sites/'+ctx.publicSite.slug+'/news' : visitorPath(ctx,row,locales[0]==='en')
   } else {
     if (op!=='publishRules' || !ctx.publishRules || !display.revision || display.revision!==baseRevision) fail('STALE')

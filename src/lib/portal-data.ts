@@ -417,7 +417,7 @@ export async function getSitePosts(
     },
     sort: ['-publishedAt','-id'],
     limit:0, pagination:false, depth:0,
-    select:{...postIdentity,summary:true,publishedAt:true,recommended:true,coverImage:true,coverRevision:true,
+    select:{...postIdentity,summary:true,publishedAt:true,recommended:true,coverImage:true,coverRevision:true,newsSource:true,
       noticeCode:true,deadline:true,attachments:true},
     overrideAccess: false, context:{publicSiteScope:siteId,...(category !== 'news' && bulletinProjection)},
   })

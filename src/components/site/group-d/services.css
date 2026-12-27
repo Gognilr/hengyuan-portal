@@ -1,0 +1,233 @@
+/* R14 / Group-Complete-Studio / media.css. Keep the two types of directory
+   and the fragment panels inside the current D page, including without JS. */
+.gd-site .gd-services {--sv-gap:92px;--sv-line:1px solid var(--hair);--sv-muted:#516071}
+.gd-site .sv-section {padding-block:var(--sv-gap)}
+.gd-site .sv-panel {display:none}
+.gd-site .sv-panel:target {display:block}
+.gd-site .sv-panel:target ~ .sv-main {display:none}
+.gd-site .sv-lead>p,.gd-site .sv-split article>p {margin-top:20px;max-width:550px}
+.gd-site .sv-split {display:grid;grid-template-columns:35% 60%;justify-content:space-between;align-items:start}
+.gd-site .sv-lines {border-bottom:var(--sv-line)}
+.gd-site .sv-lines article {display:flex;align-items:center;gap:36px;padding-block:29px;border-top:var(--sv-line)}
+.gd-site .sv-lines em {align-self:start;font:20px/1.9 Georgia,serif;color:var(--copper)}
+.gd-site .sv-lines p {margin-top:9px;font-size:16px}
+.gd-site .sv-lines h3 {font-size:26px}
+.gd-site .sv-lines .ic {margin-left:auto;color:var(--copper)}
+.gd-site :is(.sv-grid,.sv-lines,.sv-cards) a[href]::after {content:'';position:absolute;inset:0}
+.gd-site .sv-tabs {display:flex;gap:44px;align-items:center;background:white;border-block:var(--sv-line);font-size:16px;font-weight:515;flex-wrap:wrap}
+.gd-site .sv-tabs a {padding:22px 0;position:relative}
+.gd-site .sv-tabs a[aria-current] {color:var(--copper)}
+.gd-site .sv-tabs a[aria-current]::after {content:'';position:absolute;bottom:-1px;left:0;right:0;height:3px;background:var(--copper)}
+.gd-site .gd-services .photo,.gd-site .gd-services .photo>.hyb-figure,.gd-site .gd-services .photo picture {display:block;width:100%;height:100%}
+.gd-site .gd-services .photo>.hyb-figure {position:static;margin:0}
+.gd-site .gd-services .photo img {width:100%;height:100%;object-fit:cover}
+.gd-site .sv-contacthero {isolation:isolate;display:flex;align-items:center;min-height:480px}
+.gd-site .sv-contacthero::after {content:'';position:absolute;inset:0;background:linear-gradient(90deg,#061728ed,#051421a6 32%,transparent 85%),linear-gradient(transparent 59%,#08142187);z-index:-1}
+.gd-site .sv-contacthero .photo {position:absolute;inset:0;z-index:-2}
+.gd-site .sv-contacthero img {object-position:center 61%}
+.gd-site .sv-contacthero small {position:absolute;right:var(--pad);bottom:29px;font-size:14px;color:#f7f5f0}
+.gd-site .sv-contacthero p {margin-top:18px;font-size:21px;color:white;max-width:530px}
+.gd-site .sv-contactinfo,.gd-site .sv-call {display:grid;grid-template-columns:41% 50%;justify-content:space-between;align-items:start}
+.gd-site .sv-facts {margin:0 0 30px;border-bottom:var(--sv-line)}
+.gd-site .sv-facts:empty {display:none}
+.gd-site .sv-facts>div {padding-block:22px;border-top:var(--sv-line);display:grid;grid-template-columns:29% 71%;font-size:16px}
+.gd-site .sv-facts dt {color:var(--sv-muted)}
+.gd-site .sv-facts dd {font-weight:550;margin:0;user-select:text}
+.gd-site .sv-number {gap:20px;font:400 51px/1.3 Georgia,serif;letter-spacing:-.035em;font-variant-numeric:lining-nums;margin-top:23px}
+.gd-site .sv-number .ic {width:31px;height:31px;color:var(--copper)}
+.gd-site .sv-contactinfo p {margin-top:20px;max-width:435px}
+.gd-site .sv-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px;margin-top:47px}
+.gd-site .sv-grid article {display:flex;align-items:center;gap:31px;border-top:var(--sv-line);padding-block:34px}
+.gd-site .sv-grid article:nth-last-child(-n+2) {border-bottom:var(--sv-line)}
+.gd-site .sv-grid article>.ic:first-child {width:38px;height:38px;stroke-width:1.3;color:var(--copper)}
+.gd-site .sv-grid article>.ic:last-child {margin-left:auto;width:19px}
+.gd-site .sv-grid h3 {font-size:26px}
+.gd-site .sv-grid p {margin-top:7px;font-size:15px}
+.gd-site .sv-departments {display:grid;gap:32px;padding-block:var(--sv-gap)}
+.gd-site .sv-departments article {border-top:var(--sv-line);padding-top:20px}
+.gd-site .sv-departments small {font-size:20px}
+.gd-site .sv-departments .sv-number {font-size:26px;margin-block:12px}
+.gd-site .sv-departments a:not(.sv-number),.gd-site .sv-call a:not(.sv-number) {display:block;text-decoration:underline;padding-block:6px}
+.gd-site .sv-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;padding-bottom:var(--sv-gap)}
+.gd-site .sv-main .sv-lead {padding-bottom:42px}
+.gd-site .sv-cards .photo {aspect-ratio:1.45;height:auto}
+.gd-site .sv-cards article:first-child img {object-position:32% center}
+.gd-site .sv-cards h2 {font-size:31px}
+.gd-site .sv-cards p {font-size:16px}
+.gd-site .sv-cards .flex {margin:24px 0 11px}
+.gd-site .sv-cards .ic {color:var(--copper)}
+.gd-site .sv-call {align-items:center;grid-template-columns:54% 39%;padding-block:67px}
+.gd-site .sv-call>div {border-left:1px solid #ffffff5c;padding-left:14%}
+.gd-site .sv-call h2 {font-size:39px}
+.gd-site .sv-call p {font-size:16px;margin-top:15px;max-width:540px}
+.gd-site .sv-call .sv-number {color:var(--gold);font-size:42px;margin-top:16px}
+.gd-site .sv-call .ic {color:var(--gold);width:26px;height:26px}
+.gd-site .sv-call small {font-size:15px}
+.gd-site .sv-hero {display:grid;grid-template-columns:48% 50%;align-items:center;justify-content:space-between}
+.gd-site .sv-hero article {padding:45px 15% 45px var(--pad)}
+.gd-site .sv-hero h1 {font-size:66px}
+.gd-site .sv-hero p {margin:23px 0 29px}
+.gd-site .sv-hero>figure {height:502px}
+.gd-site #product .sv-hero img {object-position:35% center}
+.gd-site .sv-hero figcaption {position:absolute;right:23px;bottom:21px;background:#061728c2;color:white;padding:9px 15px;font-size:13px}
+.gd-site .sv-privacy {display:grid;grid-template-columns:25% 63%;justify-content:space-between}
+.gd-site .sv-privacy aside>a {display:block;padding-block:20px;border-top:var(--sv-line)}
+.gd-site .sv-privacy aside>.eyebrow {margin-bottom:29px}
+.gd-site .sv-privacy em {color:var(--copper);font:italic 20px Georgia,serif;margin-right:23px}
+.gd-site .sv-privacy section+section {margin-top:43px}
+.gd-site .sv-privacy h2 {font-size:32px;margin-bottom:16px}
+.gd-site .sv-privacy section>div {margin-top:20px}
+.gd-site .sv-privacy section p {white-space:pre-line}
+.gd-site .sv-privacy .buttons {padding-top:31px;border-top:var(--sv-line);gap:31px;margin-top:33px;flex-wrap:wrap}
+/* GD67 and GD68 retain the existing protected-form styles and protocol. */
+:is([data-group-design="GD67"],[data-group-design="GD68"]) .sv-preparation {background:white}
+:is([data-group-design="GD67"],[data-group-design="GD68"]) a>.ic {width:19px;height:19px;margin-left:24px}
+[data-group-design="GD67"] .sv-privacy-link {margin-left:31px;color:inherit;display:inline-flex;align-items:center}
+.gd-site .sv-guidance {display:grid;grid-template-columns:54% 39%;justify-content:space-between;align-items:center;padding-block:67px}
+.gd-site .sv-guidance h2 {font-size:39px}
+.gd-site .sv-guidance p {font-size:16px;margin-top:15px;max-width:540px}
+.gd-site .sv-guidance aside {border-left:1px solid #ffffff5c;padding-left:14%;color:var(--gold)}
+.gd-site .sv-guidance:not(:has(aside)) {grid-template-columns:1fr}
+.gd-site .sv-report {padding-block:var(--sv-gap);grid-template-columns:52% 38%;align-items:start;background:radial-gradient(ellipse at 80% 40%,#1e3951,#0a1c30 74%)}
+.gd-site .sv-report h2 {font-size:48px}
+.gd-site .sv-report p {max-width:505px;font-size:17px;margin-top:20px}
+.gd-site .sv-report aside {padding-left:0;border:0;border-bottom:1px solid #fff5;color:white}
+.gd-site .sv-report aside>div {display:flex;gap:37px;align-items:center;border-top:1px solid #fff5;padding-block:19px;font-size:20px}
+.gd-site .sv-report em {color:var(--gold);font:italic 20px Georgia,serif}
+.gd-site .sv-report .star {color:var(--gold);margin-left:auto}
+/* GD38 shares the existing industry banner, links and confirmation dialog. */
+.gd-site .sv-dossier {display:grid;grid-template-columns:43% minmax(0,1fr);gap:8%;align-items:center;padding-block:93px}
+.gd-site .sv-dossier figure.industry-figure {height:470px}
+.gd-site .sv-dossier small {font-size:14px;color:#637486;margin-top:11px}
+.gd-site .sv-dossier p {margin-block:16px}
+.gd-site .sv-uses {display:flex;gap:9px;flex-wrap:wrap}
+.gd-site .sv-uses label {position:relative;cursor:pointer}
+.gd-site .sv-uses input {position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
+.gd-site .sv-uses span {display:block;border:1px solid var(--hair);padding:9px 19px;font-size:15px}
+.gd-site .sv-uses input:focus-visible+span {outline:3px solid var(--copper);outline-offset:3px}
+.gd-site .sv-uses input:checked+span {background:#fff7e7;border-color:#af8954;color:#754e1f}
+.gd-site .sv-dossier dl {padding-block:21px;border-block:1px solid var(--hair);margin:30px 0;display:grid;grid-template-columns:105px 1fr;gap:14px 18px}
+.gd-site .sv-dossier dd {margin:0}
+.gd-site .sv-dossier dt {color:#6a757e}
+.gd-site .sv-dossier .buttons {flex-wrap:wrap}
+.gd-site .sv-direction span {display:none}
+.gd-site .sv-uses:has(input[value="0"]:checked) ~ dl .sv-direction span:first-child,
+.gd-site .sv-uses:has(input[value="1"]:checked) ~ dl .sv-direction span:nth-child(2),
+.gd-site .sv-uses:has(input[value="2"]:checked) ~ dl .sv-direction span:nth-child(3) {display:inline}
+@media(max-width:1090px) {
+  .gd-site .gd-services {--sv-gap:64px}
+  .gd-site .sv-guidance:not(.sv-report) {padding-block:49px}
+  .gd-site .sv-guidance h2 {font-size:31px}
+  .gd-site .sv-guidance p {font-size:15px}
+  .gd-site .sv-report h2 {font-size:38px}
+  .gd-site .sv-report p {font-size:16px}
+  .gd-site .sv-report aside>div {padding-block:17px;font-size:17px}
+  .gd-site .sv-lines article {padding-block:21px;gap:23px}
+  .gd-site .sv-lines em {font-size:17px}
+  .gd-site .sv-lines h3 {font-size:23px}
+  .gd-site .sv-lines p {font-size:15px}
+  .gd-site .sv-split {grid-template-columns:1fr;gap:32px}
+  .gd-site .sv-split article>p {max-width:640px}
+  .gd-site .sv-tabs {font-size:15px;gap:29px}
+  .gd-site .sv-contacthero {min-height:405px}
+  .gd-site .sv-contacthero p {font-size:18px;max-width:366px}
+  .gd-site .sv-contactinfo {grid-template-columns:1fr;gap:34px}
+  .gd-site .sv-contactinfo p {max-width:none}
+  .gd-site .sv-number {font-size:43px}
+  .gd-site .sv-grid {gap:0 25px;margin-top:35px}
+  .gd-site .sv-grid article {gap:19px;padding-block:27px}
+  .gd-site .sv-grid article>.ic:first-child {width:28px;height:28px}
+  .gd-site .sv-grid p {font-size:14px}
+  .gd-site .sv-grid h3 {font-size:23px}
+  .gd-site .sv-cards {gap:17px}
+  .gd-site .sv-cards h2 {font-size:25px}
+  .gd-site .sv-cards p {font-size:14px}
+  .gd-site .sv-cards .flex {margin:19px 0 9px}
+  .gd-site .sv-call {grid-template-columns:49% 46%;padding-block:49px}
+  .gd-site .sv-call>div {padding-left:9%}
+  .gd-site .sv-call h2 {font-size:31px}
+  .gd-site .sv-call .sv-number {font-size:32px;gap:13px}
+  .gd-site .sv-call .ic {height:19px;width:19px}
+  .gd-site .sv-call p {font-size:15px}
+  .gd-site .sv-hero article {padding-right:9%}
+  .gd-site .sv-hero h1 {font-size:49px}
+  .gd-site .sv-hero>figure {height:399px}
+  .gd-site .sv-hero p {margin:17px 0 23px}
+  .gd-site .sv-privacy h2 {font-size:27px}
+  .gd-site .sv-privacy em {margin-right:13px;font-size:17px}
+  .gd-site .sv-dossier {gap:6%;grid-template-columns:40% minmax(0,1fr);padding-block:62px}
+  .gd-site .sv-dossier figure.industry-figure {height:294px}
+  .gd-site .sv-uses span {font-size:13px;padding:8px 11px}
+  .gd-site .sv-dossier dl {grid-template-columns:76px 1fr;font-size:14px;gap:10px;margin:22px 0}
+}
+@media(max-width:700px) {
+  .gd-site .gd-services {--sv-gap:47px}
+  .gd-site .sv-guidance {grid-template-columns:minmax(0,1fr);gap:32px}
+  .gd-site .sv-guidance:not(.sv-report) {padding-block:43px}
+  .gd-site .sv-guidance:not(.sv-report) aside {border-left:0;border-top:1px solid #fff5;padding:21px 0 0}
+  .gd-site .sv-guidance h2 {font-size:28px}
+  .gd-site .sv-report h2 {font-size:31px}
+  .gd-site .sv-report p {font-size:15px;margin-top:15px}
+  .gd-site .sv-report aside>div {font-size:15px;padding-block:15px;gap:20px}
+  .gd-site .sv-report em {font-size:17px}
+  .gd-site .sv-lines article {gap:13px;padding-block:19px}
+  .gd-site .sv-lines em {font-size:15px}
+  .gd-site .sv-lines h3 {font-size:20px}
+  .gd-site .sv-lines p {font-size:14px}
+  .gd-site .sv-lines .ic {width:17px}
+  .gd-site .sv-split {gap:25px}
+  .gd-site .sv-split article>p,.gd-site .sv-lead>p {margin-top:15px}
+  .gd-site .sv-tabs {font-size:14px;gap:0 27px}
+  .gd-site .sv-tabs a {padding:17px 0}
+  .gd-site .sv-contacthero {min-height:419px;align-items:end;padding-bottom:76px}
+  .gd-site .sv-contacthero::after {background:linear-gradient(transparent 18%,#0c1f3480 43%,#021225f2 86%)}
+  .gd-site .sv-contacthero p {font-size:15px;margin-top:13px}
+  .gd-site .sv-contacthero small {font-size:11px;bottom:20px}
+  .gd-site .sv-contactinfo {gap:28px}
+  .gd-site .sv-number {font-size:33px;gap:13px;margin-top:16px}
+  .gd-site .sv-number .ic {width:22px;height:22px}
+  .gd-site .sv-contactinfo p {margin-top:16px}
+  .gd-site .sv-facts {margin-bottom:22px}
+  .gd-site .sv-facts>div {font-size:14px;padding-block:17px;grid-template-columns:32% 68%}
+  .gd-site :is(.sv-grid,.sv-call,.sv-cards,.sv-privacy,.sv-hero) {grid-template-columns:minmax(0,1fr)}
+  .gd-site .sv-grid {margin-top:23px}
+  .gd-site .sv-grid article {padding-block:21px;gap:18px}
+  .gd-site .sv-grid article:nth-last-child(2) {border-bottom:none}
+  .gd-site .sv-grid h3 {font-size:21px}
+  .gd-site .sv-grid p {margin-top:4px;font-size:13px}
+  .gd-site .sv-cards {gap:32px}
+  .gd-site .sv-cards .photo {aspect-ratio:1.8}
+  .gd-site .sv-cards .flex {margin:14px 0 6px}
+  .gd-site .sv-call {gap:24px;padding-block:43px}
+  .gd-site .sv-call>div {border-left:none;padding:21px 0 0;border-top:1px solid #fff5}
+  .gd-site .sv-call h2 {font-size:28px}
+  .gd-site .sv-call small {font-size:13px}
+  .gd-site .sv-call .sv-number {font-size:31px;margin-top:10px}
+  .gd-site .sv-hero>figure {height:222px}
+  .gd-site .sv-hero article {padding:41px var(--pad) 35px}
+  .gd-site .sv-hero p {margin:13px 0 19px}
+  .gd-site .sv-hero h1 {font-size:41px}
+  .gd-site .sv-hero figcaption {font-size:11px;right:16px;bottom:16px;padding:7px 12px}
+  .gd-site .sv-privacy aside {display:none}
+  .gd-site .sv-privacy section+section {margin-top:24px}
+  .gd-site .sv-privacy h2 {font-size:23px;margin-bottom:12px}
+  .gd-site .sv-privacy .buttons {margin-top:25px;gap:20px}
+  .gd-site .sv-dossier {display:flex;flex-direction:column;gap:26px;align-items:stretch;padding-block:47px}
+  .gd-site .sv-dossier small {font-size:13px}
+  .gd-site .sv-dossier figure.industry-figure {height:237px}
+}
+@media(width < 768px) {
+  .gd-site .gd-services :is(.sv-hero>figure,.sv-cards .photo,.sv-dossier>div):has([data-no-phone]),
+  .gd-site .sv-contacthero:has([data-no-phone]) small {display:none}
+  .gd-site .gd-services .photo[data-phone] .hyb-figure img {object-position:var(--hy-phone-position)}
+}
+@media(768px <= width < 1200px) {
+  .gd-site .gd-services :is(.sv-hero>figure,.sv-cards .photo,.sv-dossier>div):has([data-no-tablet]),
+  .gd-site .sv-contacthero:has([data-no-tablet]) small {display:none}
+  .gd-site .gd-services .photo[data-tablet] .hyb-figure img {object-position:var(--hy-tablet-position,var(--hy-position))}
+}
+@media(width >= 1200px) {
+  .gd-site .gd-services :is(.sv-hero>figure,.sv-cards .photo,.sv-dossier>div):has([data-no-desk]),
+  .gd-site .sv-contacthero:has([data-no-desk]) small {display:none}
+  .gd-site .gd-services .photo[data-desk] .hyb-figure img {object-position:var(--hy-position)}
+}

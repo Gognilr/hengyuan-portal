@@ -54,8 +54,27 @@
 .gd-site .night .crumb i {color:var(--gold)}
 .gd-site .crumb span:last-child {opacity:.82}
 .gd-site .circle .ic {height:21px;width:21px}
+.hyb-foot[data-group-footer] .gd-switchboard {margin-inline:auto 11%;font-size:14px}
+.hyb-foot[data-group-footer] .gd-switchboard address {margin-top:4px}
+.hyb-foot[data-group-footer] .gd-legal {border-top:1px solid #dce2e7;color:#54616a;font-size:13px;min-height:72px}
+.hyb-foot[data-group-footer] :is(.gd-legal,.gd-legal nav) {display:flex;gap:12px 38px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+@media(max-width:700px) {
+  .hyb-foot[data-group-footer] .gd-switchboard {margin:0;font-size:12px}
+  .hyb-foot[data-group-footer] .gd-legal {padding-block:19px;font-size:11px;min-height:0}
+  .hyb-foot[data-group-footer] .gd-legal nav {gap:12px 24px}
+  .hyb-frame .hyb-foot[data-group-footer] .gd-legal .hyb-copyright {padding:0;font-size:11px}
+}
+.gd-site .gd-footlinks {padding-block:58px;display:flex;justify-content:space-between;align-items:center}
+.gd-site .gd-footlinks h2 {font-size:36px}
+.gd-site .gd-footlinks .eyebrow {font-size:12px}
+.gd-site .gd-footlinks>div+div {display:flex;gap:40px;flex-wrap:wrap}
+.gd-site .gd-footlinks .link {gap:13px;color:white}
+.gd-site .gd-footlinks .ic {color:var(--gold);width:17px}
+@media(max-width:1240px) { .gd-site .gd-footlinks>div+div {gap:24px} }
 @media(max-width:1240px) { .gd-site {--pad:6vw} }
 @media(max-width:1090px) {
+  .gd-site .gd-footlinks {display:block;padding-block:46px}
+  .gd-site .gd-footlinks>div+div {justify-content:space-between;margin-top:26px}
   .gd-site {--pad:5.5vw}
   .gd-site h1 {font-size:54px}
   .gd-site h2 {font-size:38px}
@@ -70,6 +89,11 @@
   .gd-site .circle {width:42px;height:42px}
 }
 @media(max-width:700px) {
+  .gd-site .gd-footlinks {padding-block:37px 29px}
+  .gd-site .gd-footlinks>div+div {display:grid;grid-template-columns:1fr 1fr;gap:0 28px;margin-top:19px}
+  .gd-site .gd-footlinks .link {justify-content:space-between;border-top:1px solid #ffffff43;padding:13px 0}
+  .gd-site .gd-footlinks h2 {font-size:29px}
+  .gd-site .gd-footlinks .eyebrow {font-size:10px}
   .gd-site {--pad:22px}
   .gd-site .desk {display:none}
   .gd-site .mob {display:block}

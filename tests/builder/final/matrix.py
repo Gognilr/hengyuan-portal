@@ -172,7 +172,8 @@ def open_home(page, session, site, row):
 
 
 def visitor_frame(page, theme, lang, brand, title, home):
-    frame = page.locator(".hyb-frame.hyp-portal")
+    # 设备对照区的 IndustrySlot 也使用同名样式，只有站点框架直接承载主内容。
+    frame = page.locator(".hyb-frame.hyp-portal:has(> main#hyb-main)")
     require(frame.count() == 1 and frame.is_visible() and frame.get_attribute("data-theme") == theme
             and frame.get_attribute("lang") == ("zh-CN" if lang == "zh" else "en"), "访客主题或语言不符")
     paper = frame.evaluate("el => getComputedStyle(el).getPropertyValue('--hy-paper').trim()")

@@ -175,7 +175,9 @@ class Session:
                         and marker.get_attribute("data-public-language") == locale, "missing public version")
                 metadata.update(publicVersion=version, pageId=marker.get_attribute("data-public-page"))
             if case_id.startswith(("TH-", "IND-")):
-                metadata["theme"] = page.locator(".hyb-frame.hyp-portal").get_attribute("data-theme")
+                frame = page.locator(".hyb-frame.hyp-portal:has(> main#hyb-main)")
+                require(frame.count() == 1, "expected one site frame containing the main region")
+                metadata["theme"] = frame.get_attribute("data-theme")
         else:
             require(page.context == self.admin, "studio evidence requires authenticated operator")
         text = page.locator("body").inner_text().strip()

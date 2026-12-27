@@ -162,10 +162,25 @@ def _brand(session, page, design, site_id, revision):
     if design.code == "G":
         _capture(session, page, "ADM-013")
         session.begin("ADM-014")
+        # 保存回执将整个外观表单锁定。从编辑器重新打开同一版草稿，
+        # 核对页眉、页脚沿用原标志后，再切换可以操作的手机预览。
+        _button(panel, "返回编辑").click()
+        editor = page.get_by_role("region", name="页面工作室", exact=True)
+        _button(editor, "主题与品牌").click()
+        _button(page.get_by_role("region", name="主题管理", exact=True), "品牌管理").click()
+        _button(panel, "标志与名称").click()
+        saved_mark = f"{site_id}:{result['revision']}:" + mark.split(":", 2)[2]
+        for label in ("页眉标志", "页脚标志"):
+            expect(panel.get_by_role("combobox", name=label, exact=True)).to_have_value(saved_mark)
         _width(page, 390)
-        _button(panel, "手机").click()
-        expect(panel.locator('[data-size="phone"]')).to_be_visible()
-        _capture(session, page, "ADM-014")
+        phone = _button(panel, "手机")
+        phone.click()
+        expect(phone).to_have_attribute("aria-pressed", "true")
+        preview = panel.locator('[data-size="phone"]')
+        expect(preview).to_be_visible()
+        preview.scroll_into_view_if_needed()
+        expect(preview).to_be_in_viewport()
+        session.capture(page, "ADM-014")
         _width(page, 1440)
         session.begin("ADM-015")
     _button(panel, "返回编辑").click()
@@ -202,6 +217,12 @@ def _edit(session, page, design, site_id, ids):
     sent, saved = _submit(session, page, _button(toolbar, "保存草稿"), "PATCH", f"pages/{home}/draft")
     _require(saved["revision"] == sent["baseRevision"] + 1 and saved["issues"] == [], "首页保存未完成")
     expect(toolbar.get_by_role("status")).to_contain_text(f'v{saved["revision"]} · 已保存')
+    # 等待本次保存触发的工作室预览完成，再串行发起独立回读。
+    frame = 'iframe[title="已保存的页面画布"][data-preview-candidate]'
+    expect(editor.locator(frame)).to_be_visible(timeout=25000)
+    candidate = editor.locator(frame).get_attribute("data-preview-candidate")
+    _require(re.fullmatch("[a-f0-9]{64}", candidate), "缺少画布候选版本")
+    _signed(editor, frame, design, candidate)
     draft = session.api("GET", f"sites/{site_id}/pages/{home}/zh")
     fields = draft["fields"]
     lead = fields["layout"][0]
@@ -211,11 +232,6 @@ def _edit(session, page, design, site_id, ids):
     if design.code == "G":
         _require({r["key"]: r["targetPageId"] for r in lead["locations"]} ==
                  {"left": int(ids["linyi"]), "right": int(ids["port-dickson"])}, "股份双城去向不符")
-    frame = 'iframe[title="已保存的页面画布"][data-preview-candidate]'
-    expect(editor.locator(frame)).to_be_visible(timeout=25000)
-    candidate = editor.locator(frame).get_attribute("data-preview-candidate")
-    _require(re.fullmatch("[a-f0-9]{64}", candidate), "缺少画布候选版本")
-    _signed(editor, frame, design, candidate)
     if design.code == "G":
         _capture(session, page, "ADM-015")
         session.begin("ADM-016")

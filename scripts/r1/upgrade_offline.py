@@ -85,6 +85,75 @@ REVIEWED_DDL={
         ('index','assist_page_history'):"""CREATE INDEX assist_page_history ON builder_events(site_id,object_id,to_rev,id)
     WHERE object_kind='page' AND outcome='success'""",
     },
+    '20261227_004500_qy45_editions':{
+        ('table','edition_catalog'):"""CREATE TABLE edition_catalog (
+    id integer PRIMARY KEY, kind text NOT NULL CHECK(kind IN ('theme','template','component','module')),
+    subject text NOT NULL, number integer NOT NULL CHECK(number > 0),
+    manifest text NOT NULL CHECK(json_valid(manifest) AND json_type(manifest)='object'),
+    state text NOT NULL CHECK(state IN ('registered','published','deprecated')),
+    version integer NOT NULL CHECK(version > 0), changed_at text NOT NULL,
+    UNIQUE(kind,subject,number)
+  )""",
+        ('table','edition_policies'):"""CREATE TABLE edition_policies (
+    site_id integer NOT NULL CHECK(site_id > 0), page_id integer NOT NULL CHECK(page_id >= 0),
+    locked integer NOT NULL CHECK(locked IN (0,1)), quota integer NOT NULL CHECK(quota BETWEEN 0 AND 100),
+    version integer NOT NULL CHECK(version > 0), PRIMARY KEY(site_id,page_id)
+  )""",
+        ('table','edition_jobs'):"""CREATE TABLE edition_jobs (
+    id integer PRIMARY KEY, edition_id integer NOT NULL REFERENCES edition_catalog(id),
+    edition_version integer NOT NULL CHECK(edition_version > 0),
+    owner_id integer NOT NULL CHECK(owner_id > 0),
+    phase text NOT NULL CHECK(phase IN ('pilot','batch')),
+    pilot_site integer CHECK(pilot_site > 0), paused integer NOT NULL CHECK(paused IN (0,1)),
+    version integer NOT NULL CHECK(version > 0), changed_at text NOT NULL,
+    CHECK(phase='pilot' OR pilot_site IS NOT NULL)
+  )""",
+        ('table','edition_targets'):"""CREATE TABLE edition_targets (
+    job_id integer NOT NULL REFERENCES edition_jobs(id), site_id integer NOT NULL CHECK(site_id > 0),
+    page_id integer CHECK(page_id > 0), block_key text,
+    state text NOT NULL CHECK(state IN ('pending','ready','conflict','failed','skipped','applied','restored')),
+    report text NOT NULL CHECK(json_valid(report) AND json_type(report)='object'),
+    version integer NOT NULL CHECK(version > 0), changed_at text NOT NULL,
+    PRIMARY KEY(job_id,site_id), CHECK(block_key IS NULL OR page_id IS NOT NULL)
+  )""",
+        ('index','edition_site_queue'):"""CREATE INDEX edition_site_queue ON edition_targets(site_id,state,job_id)""",
+        ('index','edition_site_history'):"""CREATE INDEX edition_site_history ON edition_targets(site_id,job_id)""",
+        ('table','edition_bindings'):"""CREATE TABLE edition_bindings (
+    site_id integer NOT NULL CHECK(site_id > 0), slot text NOT NULL,
+    job_id integer REFERENCES edition_jobs(id), version integer NOT NULL CHECK(version > 0),
+    PRIMARY KEY(site_id,slot)
+  )""",
+    },
+    '20261227_004600_qy46_projects':{
+        ('table','project_records'):"""CREATE TABLE project_records (
+    site_id integer NOT NULL CHECK(site_id > 0),
+    transfer_id integer NOT NULL CHECK(transfer_id >= 0),
+    kind text NOT NULL CHECK(kind IN ('project','proof','redesign')),
+    record_id text NOT NULL CHECK(length(record_id) BETWEEN 1 AND 64),
+    version integer NOT NULL CHECK(version > 0),
+    content text NOT NULL CHECK(json_valid(content) AND json_type(content)='object'),
+    changed_at text NOT NULL,
+    PRIMARY KEY(site_id,transfer_id,kind,record_id)
+  )""",
+    },
+    '20261227_004700_qy47_domains':{
+        ('table','domain_books'):"""CREATE TABLE domain_books (
+    site_id integer NOT NULL CHECK(site_id > 0),
+    transfer_id integer NOT NULL CHECK(transfer_id >= 0),
+    version integer NOT NULL CHECK(version > 0),
+    content text NOT NULL CHECK(json_valid(content) AND json_type(content)='object'),
+    PRIMARY KEY(site_id,transfer_id)
+  )""",
+        ('table','domain_claims'):"""CREATE TABLE domain_claims (
+    environment text NOT NULL CHECK(environment='local'),
+    host text NOT NULL CHECK(length(host) BETWEEN 3 AND 253 AND host=lower(host)),
+    site_id integer NOT NULL CHECK(site_id > 0),
+    transfer_id integer NOT NULL CHECK(transfer_id >= 0),
+    binding_id text NOT NULL UNIQUE,
+    release_after text,
+    PRIMARY KEY(environment,host)
+  )""",
+    },
 }
 
 def ro(path):

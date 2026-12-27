@@ -8,6 +8,8 @@ import { canCheckRelease, language, type BuilderAccess, type EditableBlock, type
 import { BlockInspector, blockName, blockTitle, cloneBlock, supported } from './BlockInspector'
 import { BlockPicker, place, type Position } from './BlockPicker'
 import { LiveCanvas, type CanvasData } from './LiveCanvas'
+import { MotionTrial } from './MotionTrial'
+import { availableEffects, resolveBlockMotion } from '../../../lib/motion/options'
 import type { Appearance } from './SiteSettings'
 import { OrdinaryPageDialog, type OrdinaryAction } from './OrdinaryPageDialog'
 import { PageFeatureFields } from './PageFeatureFields'
@@ -40,7 +42,6 @@ export type StudioProps = BuilderAccess & {
   readLatest: ReadPage
   onNavigate: (next: Destination) => void
   appearance?: Appearance
-  renderMotion?: React.ComponentProps<typeof BlockInspector>['renderMotion']
   startNewPage?: boolean
   navigationEnabled?: boolean
   appearanceEnabled?: boolean
@@ -64,7 +65,7 @@ const modeNames: Record<PageFields['leadMode'], string> = {
 function issueField(block: EditableBlock, field: string) {
   const target = field.replace(/^locations\/(left|right)\/media\b/, 'locations.$1.media')
   const location = /^locations\.(left|right)\.media$/.exec(target)
-  if (!location) return target
+  if (!location) return target.startsWith('motion/') ? 'motion' : target
   const index = block.locations?.findIndex(item => item.key === location[1])
   return index != null && index >= 0 ? 'locations/' + index + '/title' : target
 }
@@ -109,6 +110,7 @@ function Editor(props: StudioProps) {
   const [drawer, setDrawer] = useState<'tree' | 'properties'>()
   const [narrow, setNarrow] = useState(false)
   const [picker, setPicker] = useState<Position>()
+  const [trial, setTrial] = useState<{ block:EditableBlock; candidateId:string }>()
   const [imageFocus,setImageFocus] = useState<ImageControlsProps['imageFocus']>()
   const [selectedImages,setSelectedImages] = useState<MediaChoice[]>([])
   const basis = JSON.stringify([base.revision,base.imageBasis])
@@ -163,6 +165,17 @@ function Editor(props: StudioProps) {
   }
   const { preview: grant, reload, stale } = usePagePreview({ session, request, site, page:live },
     page.locale, showSaved, forVersion(returnCandidate, base.revision))
+  const canDesignMotion = canArrange && canPreview && site.state !== 'paused' && !locked
+  const motionGrant = canDesignMotion && showSaved && typeof grant === 'object' &&
+    forVersion(grant,base.revision) ? grant : undefined
+  const trialOpen = trial && trial.block === selected && motionGrant?.candidateId === trial.candidateId
+  useLayoutEffect(() => {
+    if (!trial || trialOpen) return
+    setTrial(undefined)
+    setPlacement('预览已过期或当前区块有变更，试看内容未应用。请重新获取画布预览。')
+    if (narrow) setDrawer('properties')
+    setFocus('motion')
+  }, [trial,trialOpen,narrow])
   useLayoutEffect(() => {
     if (typeof grant === 'object') {
       lastCandidate.current = { candidateId:grant.candidateId, revisionSet:grant.revisionSet }
@@ -423,6 +436,36 @@ function Editor(props: StudioProps) {
     canvas.current?.focus()
   }
   if (phase === 'denied' || grant === 'denied' || (preview && !canPreview)) return <NoAccess />
+  if (trialOpen && motionGrant) {
+    function closeTrial(message?: string) {
+      setTrial(undefined)
+      if (narrow) setDrawer('properties')
+      setFocus('motion')
+      if (message) {
+        setPlacement(message)
+        reload()
+      }
+    }
+    return <section className={s.studio} aria-label="动效与三维" ref={root}>
+      <MotionTrial {...{ session, request, site }} page={live} locale={page.locale} grant={motionGrant}
+        block={selected} initialWidth={viewport} onClose={closeTrial}
+        onApply={motion => {
+          const latest = queue.current()
+          if (!queue.editable() || !canDesignMotion || latest.phase !== 'clean' || latest.base !== base ||
+              latest.fields !== fields || latest.selection !== selected.blockKey || selected.hidden ||
+              Date.now() >= motionGrant.expiresAt || !forVersion(motionGrant,latest.base.revision) ||
+              resolveBlockMotion(motion,selected.blockType,selected.variant,selected.source).issue) {
+            closeTrial('页面或动效已变化，请重新核对区块。试看内容未应用。')
+            return
+          }
+          const layout = fields.layout.map(block => block === selected ? { ...block, motion } : block)
+          if (edit({ ...fields,layout },selected.blockKey)) {
+            setAnnounce('动效已应用到“' + blockTitle(selected) + '”的草稿。')
+          }
+          closeTrial()
+        }} />
+    </section>
+  }
   const canPublish = site.state === 'staging' ? site.permissions.first :
     site.state === 'active' && details.permissions?.publish
   const releaseScope = site.state === 'staging' ? 'first' : 'page'
@@ -527,7 +570,14 @@ function Editor(props: StudioProps) {
         copy={() => insert(cloneBlock(selected))} remove={remove} replace={() => setPicker('replace')}
         patch={(patch, key) => update({ layout: fields.layout.map(b => b.blockKey === selected.blockKey
           ? { ...b, ...patch } : b) }, key && selected.blockKey + '/' + key)}
-        renderMotion={props.renderMotion} /> : <>
+        motionReady={!!motionGrant}
+        tryMotion={canDesignMotion ? () => {
+          if (!motionGrant || selected.hidden || !availableEffects(selected.blockType,selected.variant,selected.source).length) return
+          if (Date.now() >= motionGrant.expiresAt) { reload(); return }
+          setDrawer(undefined)
+          setPlacement('')
+          setTrial({ block:selected, candidateId:motionGrant.candidateId })
+        } : undefined} /> : <>
         <label>标题 · {language(page.locale)}
           <input data-field="title" value={fields.title} maxLength={120}
             onChange={e => update({ title: e.target.value }, 'title')} />

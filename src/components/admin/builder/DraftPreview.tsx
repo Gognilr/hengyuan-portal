@@ -230,6 +230,8 @@ type DeviceProps = {
   fail: () => void
   report?: (outline: ReturnType<typeof pageOutline>) => void
   reportScale?: (scale: number) => void
+  /** A13/A14 reuse the verified A15 document and only expose its selected section. */
+  isolate?: (section: HTMLElement) => boolean
 }
 
 /** A17 直接使用只读视口，版本标题和全屏动作由外层对照栏提供。 */
@@ -240,7 +242,7 @@ export function PreviewDevice(props: DeviceProps) {
 }
 
 /** 外层承接滚动，内层保留真实视口宽高及媒体查询。页面不可点击、聚焦或执行脚本。 */
-function Device({ grant, pageId, locale, width, height: hostHeight, zoom, target, publicVersion, comparing, positions: shared,
+function Device({ grant, pageId, locale, width, height: hostHeight, zoom, target, publicVersion, comparing, positions: shared, isolate,
   expand, fail, report, reportScale }: DeviceProps) {
   const viewport = useRef<HTMLDivElement>(null)
   const own = useRef(new Map<string, Position>())
@@ -264,15 +266,16 @@ function Device({ grant, pageId, locale, width, height: hostHeight, zoom, target
     const host = viewport.current!
     function measure() {
       const available = host.clientWidth
-      const total = Math.max(height, doc?.scrollingElement?.scrollHeight ?? 0)
+      const total = isolate && doc ? doc.querySelector<HTMLElement>('[data-motion-poster]')?.offsetHeight ?? height
+        : Math.max(height, doc?.scrollingElement?.scrollHeight ?? 0)
       setArea(last => last.available === available && last.height === total ? last : { available, height: total })
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(host)
-    if (doc?.body) observer.observe(doc.body)
+    if (doc?.body) observer.observe(isolate ? doc.querySelector('[data-motion-poster]') ?? doc.body : doc.body)
     return () => observer.disconnect()
-  }, [doc, height])
+  }, [doc, height, isolate])
 
   useLayoutEffect(() => {
     if (!doc || !area.available) return
@@ -280,7 +283,7 @@ function Device({ grant, pageId, locale, width, height: hostHeight, zoom, target
     const root = doc.scrollingElement!
     const block = target && Array.from(doc.querySelectorAll<HTMLElement>('[data-block-key]'))
       .find(node => node.dataset.blockKey === target)
-    const header = doc.querySelector('header')
+    const header = isolate ? null : doc.querySelector('header')
     const overlay = header && ['fixed', 'sticky'].includes(doc.defaultView!.getComputedStyle(header).position)
       ? header.getBoundingClientRect().height : 0
     const top = block ? root.scrollTop + block.getBoundingClientRect().top - overlay : 0
@@ -290,7 +293,7 @@ function Device({ grant, pageId, locale, width, height: hostHeight, zoom, target
     host.scrollLeft = saved ? saved.left * scale : Math.max(0, (width * scale - host.clientWidth) / 2)
     root.scrollTo({ top: host.scrollTop / scale, behavior: 'instant' })
     reportScale?.(scale)
-  }, [doc, target, area.available, area.height, scale, width, positionKey, positions, reportScale])
+  }, [doc, target, area.available, area.height, scale, width, positionKey, positions, reportScale, isolate])
 
   function loaded(frame: HTMLIFrameElement) {
     const document = publicVersion ? frameDocument(frame, path) : readPreviewDocument(frame, grant)
@@ -301,6 +304,25 @@ function Device({ grant, pageId, locale, width, height: hostHeight, zoom, target
           !grant.publicVersion || page.dataset.publicVersion !== grant.publicVersion ||
           document.querySelector('[data-preview-candidate]')) return fail()
       applyPreviewAlt(document)
+    }
+    if (isolate) {
+      const root = document.querySelector<HTMLElement>('[data-preview-candidate]')
+      const matches = Array.from(root?.querySelectorAll<HTMLElement>('section[data-block-key]') ?? [])
+        .filter(node => node.dataset.blockKey === target)
+      if (publicVersion || !root || matches.length !== 1 || !isolate(matches[0])) return fail()
+      const section = matches[0]
+      section.dataset.motionPoster = ''
+      // Preserve the authenticated picture sources and layout ancestors. Never
+      // move draft markup, links or asset credentials into the editor document.
+      let node = section
+      while (node.parentElement && node !== document.body) {
+        const parent: HTMLElement = node.parentElement
+        for (const sibling of Array.from(parent.children)) {
+          if (sibling !== node && 'style' in sibling) (sibling as HTMLElement).style.setProperty('display','none','important')
+        }
+        node = parent
+      }
+      section.querySelectorAll<HTMLElement>('.hyp-motion').forEach(node => node.style.display = 'none')
     }
     document.documentElement.style.scrollbarWidth = 'none'
     report?.(pageOutline(document))

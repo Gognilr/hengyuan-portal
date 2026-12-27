@@ -1,4 +1,5 @@
 import { routeCollisionKey, validOrdinarySlug } from '../site/routes'
+import { resolveBlockMotion } from '../motion/options'
 import { PlanFormatError, readPlanJson } from './site-plan-input'
 import { checkPlanShape, type SitePlanV1 } from './site-plan-schema'
 
@@ -106,6 +107,12 @@ function firstSemanticIssue({ pages, navigation, site }: SitePlanV1, grants: Rea
   for (const { block, path } of planBlocks(pages)) {
     if ('mediaKey' in block && block.mediaKey && !grants.has(block.mediaKey)) {
       return issue(path + '/mediaKey', 'MEDIA_SCOPE', '媒体不在本次可用范围内')
+    }
+  }
+  for (const { block, path } of planBlocks(pages)) {
+    const source = block.type === 'contentList' ? block.source : undefined
+    if (resolveBlockMotion(block.motion,block.type,block.variant,source).issue) {
+      return issue(path + '/motion', 'FORMAT', '当前区块不支持此动效，请选择适用的效果或静态画面。')
     }
   }
 }

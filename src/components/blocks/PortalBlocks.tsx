@@ -243,7 +243,8 @@ export function PortalBlock(view: BlockView) {
     data-lead={isLead || undefined} data-lead-mode={leadMode} style={palette(section.surface)}>
     <div className="hyb-wrap">
       {body}
-      {block.motion && <MotionStage motion={block.motion} lang={lang} />}
+      {block.motion && <MotionStage motion={block.motion} lang={lang}
+        materialIndex={block.type === 'contentList' && f.source === 'products'} />}
     </div>
   </section>
 }

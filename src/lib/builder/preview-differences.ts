@@ -1,5 +1,6 @@
 import type { PortalPageProps, PlacedImage } from '../design/public-model'
 import { readingLines, records, words } from '../design/text'
+import { motionOptions, resolveBlockMotion } from '../motion/options'
 
 // Compare only the renderer's approved, localized fields. Never serialize a
 // CMS relation, private media id, ticket URL or editor-only row into A17.
@@ -24,8 +25,13 @@ function values(view: PortalPageProps) {
     add('variant','版式',block.variant)
     add('tone','色调',block.tone)
     add('density','间距',block.density)
-    add('motion','动效',typeof block.motion === 'object' && block.motion ?
-      (block.motion as {key?:string}).key : block.motion)
+    const { motion } = resolveBlockMotion(block.motion,block.blockType,block.variant,block.source)
+    if (motion) {
+      add('motion','动效',motionOptions[motion.key].label)
+      add('motion/intensity','动效强度',motion.intensity)
+      if (motionOptions[motion.key].loops) add('motion/periodMs','周期（毫秒）',motion.periodMs)
+      add('motion/mobile','手机动效',({ inherit:'继承', reduce:'减弱', off:'静态画面' })[motion.mobile])
+    }
     add('action','链接文字',binding?.action?.label)
     add('target','站内去向',binding?.action?.href)
     for (const [i,item] of (binding?.items ?? []).entries()) {

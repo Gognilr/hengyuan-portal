@@ -1,0 +1,72 @@
+.frame {
+  position: relative;
+  max-inline-size: 100%;
+}
+
+.frame > picture,
+.frame > picture > img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+/* Carbon-Complete-Studio/home.css, hdHome-45 through 47. Only the
+   photograph area below the header. Keep the original two-layer crop. */
+.frame:is([data-screen="CD45"],[data-screen="CD46"],[data-screen="CD47"]) {
+  --photo-x: 55%;
+  --photo-y: 47%;
+  block-size: 804px;
+}
+.frame[data-screen^="CD4"]:not([data-screen="CD44"]) > picture,
+.frame[data-screen^="CD4"]:not([data-screen="CD44"]) > picture > img,
+.split picture, .split img {
+  display: block;
+  block-size: 100%;
+  object-fit: cover;
+}
+.frame[data-screen^="CD4"]:not([data-screen="CD44"]) > picture > img {
+  object-position: var(--photo-x) var(--photo-y);
+  filter: saturate(.82);
+}
+.split {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0,59% 0,38% 100%,0% 100%);
+  background: radial-gradient(ellipse at 63% 48%,#b3966e 0%,#393129 45%,#101212 95%);
+}
+.split img { width: 86%; margin-left: 2%; }
+@media (min-width:701px) and (max-width:1080px) {
+  .frame:is([data-screen="CD45"],[data-screen="CD46"],[data-screen="CD47"]) { block-size: 936px; }
+}
+@media (max-width:700px) {
+  .frame:is([data-screen="CD45"],[data-screen="CD46"],[data-screen="CD47"]) {
+    block-size: 764px;
+    --photo-x: 29%;
+    --photo-y: 50%;
+  }
+}
+
+.surface {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.surface > canvas,
+.surface > video {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.frame[data-playback="still"] .surface {
+  visibility: hidden;
+}
+
+.frame:not([data-playback="still"]) > picture { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .surface { visibility: hidden; }
+  .frame:not([data-playback="still"]) > picture { visibility: visible; }
+}

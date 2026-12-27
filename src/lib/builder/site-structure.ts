@@ -3,7 +3,8 @@ import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
 import { can, hasPlatform, policyVersion, siteIds } from '../../access/policy'
 import { resolveDesign } from '../design/resolve'
-import { record as object, records } from '../design/text'
+import { records } from '../design/text'
+import { resolveBlockMotion } from '../motion/options'
 import { industryPagePath } from '../site/routes'
 import { documentById, fail, fields, id, positive, scoped, type Obj } from './command-utils'
 import { paragraphs } from './compile'
@@ -43,7 +44,7 @@ function slot(row: Readonly<Obj>, target: LinkTo): StructureBlock | undefined {
   if (row.version !== 1) return
   const style = { hidden: row.hidden === true, tone: pick(row.tone, 'inherit', 'light', 'dark'),
     density: pick(row.density, 'inherit', 'normal', 'airy', 'compact'),
-    motion: pick(object(row.motion)?.key, 'off', 'reveal', 'strata', 'ribbon') }
+    motion: resolveBlockMotion(row.motion,row.blockType,row.variant,row.source).motion?.key ?? 'off' as const }
   switch (row.blockType) {
     case 'intro': {
       const variant = pick(row.variant, 'text', 'split', 'locations')

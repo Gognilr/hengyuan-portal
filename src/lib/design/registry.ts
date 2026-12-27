@@ -1,5 +1,5 @@
 import { resolveImage, slotsOf, validImageBlock } from '../builder/image-slots'
-import { resolveMotion, type MotionConfig } from '../motion/options'
+import { resolveBlockMotion, type MotionConfig } from '../motion/options'
 import { readingLines, record, words } from './text'
 
 const roles = ['home', 'standard', 'contact', 'feature'] as const
@@ -192,7 +192,7 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
         report(path + '/' + field, 'FORMAT', '图片焦点必须在 0 和 1 之间。')
       }
     }
-    const effect = resolveMotion(f.motion)
+    const effect = resolveBlockMotion(f.motion, type, variant, f.source)
     if (effect.issue) {
       report(path + '/motion/' + effect.issue, 'INVALID_MOTION', '动效配置不可用，预览改用静帧。', legacy)
     }

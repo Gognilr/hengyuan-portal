@@ -2,6 +2,7 @@ import type { PayloadRequest } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
 import { randomBytes } from 'node:crypto'
 import { editableVariant, planLayout } from '../design/registry'
+import { resolveBlockMotion } from '../motion/options'
 import { resolveDesign } from '../design/resolve'
 import { moduleKeys } from '../site/context'
 import { pageRouteEnabled, readablePageSlug, reservedRoots, specialPage, validOrdinarySlug, validSlug } from '../site/routes'
@@ -91,7 +92,7 @@ function normalizeLayout(input: unknown, old: Obj[], restore: boolean, reinserts
       used.add(id)
     } else if (Object.hasOwn(row, 'reinsert')) fail('FORMAT')
   }
-  return rows(input, 24).map(b => {
+  return rows(input, 24).map((b,index) => {
     const type = b.blockType
     if (typeof type !== 'string' || !Object.hasOwn(byType, type) || !validSlug(b.blockKey) ||
         keys.has(b.blockKey) || b.version !== 1 || !editableVariant(type,b.variant)) fail('FORMAT')
@@ -108,8 +109,22 @@ function normalizeLayout(input: unknown, old: Obj[], restore: boolean, reinserts
     bind(row, prior ? [prior] : [])
     if (row.motion != null) {
       const motion = fields(row.motion, ['key','version','mobile','intensity','periodMs'])
-      if (motion.key !== 'ribbon' && motion.periodMs != null) fail('FORMAT')
-      if (motion.intensity != null && (typeof motion.intensity !== 'number' || motion.intensity < 0 || motion.intensity > 1)) fail('FORMAT')
+      // Validate hidden rows too. An unrecognized historical effect can pass
+      // through an unrelated edit on the same row, never move onto a new one.
+      const result = resolveBlockMotion(motion,type,row.variant,row.source)
+      const oldMotion = prior?.motion == null ? {} : record(prior.motion)
+      const filled = (value: Obj) => Object.fromEntries(Object.entries(value).filter(([,v]) => v != null))
+      const unchanged = prior && prior.blockType === type && prior.variant === row.variant &&
+        prior.source === row.source && isDeepStrictEqual(filled(motion),filled(oldMotion))
+      if (!unchanged && (result.issue || motion.key == null)) {
+        fail('INVALID_PLAN','/layout/' + index + '/motion/' + (result.issue ?? 'key'),
+          '请检查当前区块可用的动效、强度、周期和手机策略。双城首屏仅用静帧。')
+      }
+      if (!restore && !unchanged && prior?.motion != null) {
+        // Payload merges group updates. Explicitly clear optional fields left
+        // by the previous effect, especially the period when leaving ribbon.
+        row.motion = { intensity:null, periodMs:null, mobile:'reduce', ...motion }
+      }
     }
     if (row.hidden != null && typeof row.hidden !== 'boolean') fail('FORMAT')
     short(row.title, type === 'contactInfo' || type === 'contentList' ? 80 : 120)

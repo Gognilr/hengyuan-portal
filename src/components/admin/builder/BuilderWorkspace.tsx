@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import { MotionStage } from '../../blocks/motion/MotionStage'
 import { BlockPreview, SitePlanPreview } from '../../site/preview'
 import '../../site/portal.css'
 import { BuilderDashboard } from './BuilderDashboard'
@@ -738,8 +737,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       rememberPosition={screen.writer?.remember} resumeNotice={screen.resumeNotice} expected={route.expected}
       readLatest={readSnapshot(access.request)} onNavigate={navigate} focusPath={route.focusPath} imagePickerEnabled
       appearanceEnabled={!!book.appearance} navigationEnabled={site.permissions.configure} assistEnabled={assistEnabled}
-      appearance={book.appearance}
-      renderMotion={motion => <MotionStage motion={motion} lang={locale} />} />
+      appearance={book.appearance} />
     return null
   }
   return <div ref={root} className={s.host} tabIndex={-1} aria-label="网站工作室" role="region">{content()}</div>

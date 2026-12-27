@@ -3,8 +3,8 @@
 import React, { useState } from 'react'
 import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
 import { blockRegistry, editableVariant, registeredType, type EditableType as Core } from '../../../lib/design/registry'
-import { motionOptions, resolveMotion } from '../../../lib/motion/options'
-import type { BuilderTransport, EditableBlock, Locale, Motion, PageSummary, Session, SiteContext } from './contracts'
+import { availableEffects, motionOptions, resolveBlockMotion } from '../../../lib/motion/options'
+import type { BuilderTransport, EditableBlock, Locale, PageSummary, Session, SiteContext } from './contracts'
 import { requestKey } from './transport'
 import { Dialog, Notice } from './ui'
 import { ImageControls, type ImageControlsProps } from './ImageControls'
@@ -46,7 +46,8 @@ type InspectorProps = ImageControlsProps & {
   copy: () => void
   replace: () => void
   remove: () => void
-  renderMotion?: (value: NonNullable<ReturnType<typeof resolveMotion>['motion']>) => React.ReactNode
+  tryMotion?: () => void
+  motionReady: boolean
 }
 
 export function BlockInspector(props: InspectorProps) {
@@ -60,8 +61,9 @@ export function BlockInspector(props: InspectorProps) {
   const withMedia = type === 'intro' || type === 'mediaFigure'
   const titleLimit = type === 'contentList' || type === 'contactInfo' ? 80 : 120
   const textLimit = type === 'richText' ? 6000 : type === 'mediaFigure' ? 240 : 600
-  const motion: Motion = block.motion ?? { key: 'off', version: 1 }
-  const config = resolveMotion(motion)
+  const effects = availableEffects(type,block.variant,block.source)
+  const config = resolveBlockMotion(block.motion,type,block.variant,block.source)
+  const motion = config.motion
   return <>
     {canArrange && <div className={s.row}>
       <button type="button" className={s.icon} title="上移" aria-label="上移" disabled={!index} onClick={() => move(-1)}><ArrowUp size={18} /></button>
@@ -106,7 +108,8 @@ export function BlockInspector(props: InspectorProps) {
         onChange={e => patch(e.target.value === 'locations' ? {variant:'locations',
           locations:[{key:'left',title:{}},{key:'right',title:{}}]} : { variant: e.target.value })}>
         {blockRegistry[type].variants.filter(v => v !== 'locations' || block.variant === v ||
-          (props.page.role === 'home' && !index && props.canEditShared && !block.targetPageId && !placementsOf(block).some(hasPlacement)))
+          (props.page.role === 'home' && !index && props.canEditShared && !block.targetPageId &&
+            (!block.motion?.key || block.motion.key === 'off') && !placementsOf(block).some(hasPlacement)))
           .map(v => <option value={v} key={v}>{variants[v] ?? v}</option>)}
       </select></label>
       <label>色面<select value={block.tone ?? 'inherit'} onChange={e => patch({ tone: e.target.value as EditableBlock['tone'] })}>
@@ -117,31 +120,22 @@ export function BlockInspector(props: InspectorProps) {
       </select></label>
     </details>}
     {withMedia && <ImageControls {...props} enabled={!!props.imagePickerEnabled} pageTitle={props.page.title || '/' + props.page.slug} />}
-    {canArrange && <details className={s.group}>
-      <summary>动效</summary>
-      <label>效果<select data-field="motion" value={motion.key} onChange={e => {
-        const key = e.target.value as Motion['key']
-        patch({ motion: { key, version: 1, ...(key === 'off' ? {} : { mobile: 'reduce', intensity: 1 }),
-          ...(key === 'ribbon' ? { periodMs: 12000 } : {}) } })
-      }}>
-        <option value="off">关闭 · 静帧</option>
-        {Object.entries(motionOptions).map(([key, definition]) => <option key={key} value={key}>{definition.label}</option>)}
-      </select></label>
-      {motion.key !== 'off' && <>
-        <Focal value={motion.intensity ?? 1} label="强度"
-          change={intensity => patch({ motion: { ...motion, intensity } }, 'intensity')} />
-        {motion.key === 'ribbon' && <label>周期 · {motion.periodMs ?? 12000} 毫秒
-          <input type="range" min={500} max={30000} step={100} value={motion.periodMs ?? 12000}
-            onChange={e => patch({ motion: { ...motion, periodMs: Number(e.target.value) } }, 'periodMs')} />
-        </label>}
-        <label>手机策略<select value={motion.mobile ?? 'reduce'}
-          onChange={e => patch({ motion: { ...motion, mobile: e.target.value as Motion['mobile'] } })}>
-          <option value="inherit">继承</option><option value="reduce">减弱</option><option value="off">关闭</option>
-        </select></label>
-        {config.issue && <Notice tone="danger">请检查动效参数，当前只显示静帧。</Notice>}
-        {config.motion && props.renderMotion?.(config.motion)}
+    <details className={s.group}>
+      <summary>动效与三维</summary>
+      <p>{motion ? motionOptions[motion.key].label : '静态画面'}</p>
+      <small>{block.variant === 'locations' ? '双城首屏保留原静帧、两地入口和方针文字。' :
+        withMedia ? '静态后备沿用本区块对应设备的图片和文字。' : '静态后备保留本区块文字和可用入口。'}</small>
+      {config.issue && <Notice tone="warning">原动效与当前区块或版本不兼容，已回到静帧。</Notice>}
+      {props.tryMotion && effects.length > 0 && <>
+        <button type="button" data-field="motion" disabled={!props.motionReady || block.hidden}
+          onClick={props.tryMotion}>动效中心</button>
+        <small>{block.hidden ? '请先显示本区块。' : !props.motionReady ? '草稿保存并载入同版预览后可试看。' :
+          '仅在应用后修改本区块的草稿，中英文共用。'}</small>
       </>}
-    </details>}
+      {config.issue && canArrange && <button type="button" onClick={() => patch({ motion:{ key:'off', version:1 } })}>
+        移除失效动效
+      </button>}
+    </details>
     {canArrange && confirmRemove && <Dialog title="移除这个区块？" close={() => setConfirmRemove(false)}>
       <p>仅从此页草稿移除“{blockTitle(block)}”，可撤销。引用的素材不会从库中删除。</p>
       <div className={s.row}>
@@ -150,12 +144,6 @@ export function BlockInspector(props: InspectorProps) {
       </div>
     </Dialog>}
   </>
-}
-
-function Focal({ label, value, change }: { label: string; value: number; change: (n: number) => void }) {
-  return <label>{label} · {Math.round(value * 100)}%
-    <input type="range" value={value} min={0} max={1} step={0.01} onChange={e => change(Number(e.target.value))} />
-  </label>
 }
 
 function PageOptions({ pages, target }: { pages: PageSummary[]; target?: number | null }) {

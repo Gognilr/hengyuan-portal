@@ -12,6 +12,7 @@ import { api, creationReceipt, failure, isObject, issuesOf, numericId, requestKe
 import { creationStorageKey, defaultIntent, enterpriseLabel, invalidField, pendingCreation, planFor, resumableCreation,
   structurePreview, structureResponse, validEnterpriseName, type Intent } from './starter'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation, Viewport } from './ui'
+import { useStudioLeave } from './StudioHeader'
 import { AssistantSiteStep } from './AssistantSiteStep'
 import { SiteReview, useCandidateExpiry } from './AssistantViews'
 import {
@@ -55,9 +56,10 @@ const progress: Record<string, string> = {
 }
 const labelOf = (plan: SitePlanV1) =>
   plan.navigation.map(link => link.label).concat(plan.site.modules.includes('products') ? ['产品专页'] : []).join('、')
+const leaveEmptyWizard = (go: () => void) => go()
 
 export function CreateSiteWizard(props: WizardProps) {
-  if (!props.session.platform?.create) return <NoAccess />
+  if (props.session.role !== 'super_admin' || !props.session.platform?.create) return <NoAccess />
   return <Wizard key={props.session.scopeKey} {...props} />
 }
 
@@ -75,7 +77,7 @@ function Wizard(props: WizardProps) {
   const candidate = assistant && offer ? offer.options[offer.index] : undefined
   const expired = useCandidateExpiry(candidate?.expires)
   const [accepted, setAccepted] = useState(false)
-  const returnMethod = useRef<Purpose | undefined>(undefined)
+  const returnMethod = useRef<string | undefined>(undefined)
   const [template, setTemplate] = useState<Exclude<Starter, 'blank'>>('services')
   const [show, setShow] = useState<'preview' | 'templates' | 'copy'>()
   const [sources, setSources] = useState<Source[]>()
@@ -112,8 +114,13 @@ function Wizard(props: WizardProps) {
   const origin = structure && !assistant ? { copyFrom: structure.copyFrom } : {}
   const source = sources?.find(row => row.id === structure?.copyFrom.siteId)
   const warnings = issues.some(i => i.severity === 'warning')
-  const hasInput = !!(fields.name || fields.slug || draft.name || draft.slug || draft.brief || draft.key || draft.audience || draft.sample)
+  const hasInput = !!(fields.name || fields.shortName || fields.slug || fields.english || fields.enabled.length ||
+    fields.omit.length || fields.compare || fields.theme !== defaultIntent.theme || fields.starter !== defaultIntent.starter ||
+    enterpriseName || enterpriseId !== (props.enterpriseId ?? '') || structure || draft.name || draft.shortName || draft.slug ||
+    draft.brief || draft.key || draft.audience || draft.sample || draft.theme || draft.starter || draft.requirements.length || draft.areas?.length)
   useLeaveWarning(hasInput && !result && !denied && !job)
+  useStudioLeave(busy || listing.busy || denied || listing.denied || hasInput || step !== 0 || assistant || show || cancel
+    ? false : leaveEmptyWizard)
   useLayoutEffect(() => {
     // Across browser restarts keep only an opaque request id and expiry.
     // A lookup must still match the authenticated actor and current grants.
@@ -425,22 +432,24 @@ function Wizard(props: WizardProps) {
     {renderPlan({ plan: example, theme: example.site.theme, pageKey: 'home' })}
   </Viewport> : <p>{labelOf(example)}</p>
   return <section className={s.studio + ' ' + q.shell} aria-label="新建网站">
-    <div className={s.content}>
-      <div className={s.split}>
-        <div><small>多站中心　/　{session.account}</small>
-          <h1 ref={heading} tabIndex={-1}>{step === 6 ? '建站回执' : '新建网站'}</h1>
+    <div className={s.content + ' ' + q.wizard}>
+      <div className={q.intro}>
+        <div className={s.split + ' ' + q.heading}>
+          <div><small className={q.crumb}><span>工作台<span aria-hidden="true">/</span></span>多站中心</small>
+            <h1 ref={heading} tabIndex={-1}>{step === 6 ? '建站回执' : '新建网站'}</h1>
+          </div>
+          <button type="button" className={q.control} disabled={busy} onClick={() => {
+            if (step === 6) forget()
+            if (step >= 5 || (step === 0 && !hasInput)) onExit()
+            else setCancel(true)
+          }}><span><X size={17} />{step >= 5 ? props.initialAssistant ? '返回' : '返回工作台' : '取消建站'}</span></button>
         </div>
-        <button type="button" disabled={busy} onClick={() => {
-          if (step === 6) forget()
-          if (step >= 5 || (step === 0 && !hasInput)) onExit()
-          else setCancel(true)
-        }}><X size={16} />{step >= 5 ? props.initialAssistant ? '返回' : '返回工作台' : '取消建站'}</button>
+        {step < 5 && <ol className={q.steps} aria-label="建站步骤">
+          {steps.map((label, i) => <li key={label} aria-current={step === i ? 'step' : undefined}>
+            <span>{step > i ? <Check size={16} aria-label="完成" /> : i + 1}</span>{label}
+          </li>)}
+        </ol>}
       </div>
-      {step < 5 && <ol className={q.steps} aria-label="建站步骤">
-        {steps.map((label, i) => <li key={label} aria-current={step === i ? 'step' : undefined}>
-          <span>{step > i ? <Check size={16} aria-label="完成" /> : i + 1}</span>{label}
-        </li>)}
-      </ol>}
       {storageError && <Notice tone="warning">本次无法在刷新后自动找回请求编号。提交中请保留此页。</Notice>}
       {problem && <Notice tone={step === 5 ? 'warning' : 'danger'}>{problem}</Notice>}
       <IssueList issues={issues} />
@@ -462,10 +471,13 @@ function Wizard(props: WizardProps) {
                   selectOffer(); setAssistant(mode)
                 } : undefined
               const reason = key !== 'copy' ? '未启用' : listing.busy ? '读取中' : !sources ? '读取失败' : '暂无可复制的网站'
-              return <button type="button" key={key} id={mode && prefix + mode}
-                disabled={selectionPending || !start} data-method={key} onClick={start}>
+              return <button type="button" key={key} id={prefix + (mode ?? key)}
+                disabled={selectionPending || !start} data-method={key} onClick={() => {
+                  returnMethod.current = mode ?? key
+                  start?.()
+                }}>
                 <span><Icon size={22} /></span>
-                <span><strong>{title}</strong><small>{summary}{!start && ' · ' + reason}</small></span>
+                <span><strong>{title}</strong><small>{start ? summary : <><span className={q.inactiveHint}>{summary} · </span>{reason}</>}</small></span>
                 {key === 'template' && <CircleCheck size={20} />}
               </button>
             })}
@@ -481,14 +493,15 @@ function Wizard(props: WizardProps) {
           </div>
           <div className={s.split}>
             <div className={q.tabs}>{templates.map(([key, label]) =>
-              <button type="button" key={key} aria-pressed={key === template} onClick={() => setTemplate(key)}>{label}</button>)}</div>
+              <button type="button" key={key} aria-pressed={key === template} onClick={() => setTemplate(key)}><span>{label}</span></button>)}</div>
             <button type="button" className={s.action} disabled={selectionPending} onClick={() => setShow('preview')}><Maximize size={15} />放大预览</button>
           </div>
           {preview}
           <div className={s.split}>
             <div><h3>{template === 'services' ? '空间画册' : starterNames[template]} <span>虚构示例</span></h3>
               <small>{labelOf(example)}，共 {example.pages.length} 页{template === 'catalog' && '及产品模块'}</small></div>
-            <button type="button" className={s.primary} disabled={selectionPending} onClick={() => { changeStarter(template); setStep(1) }}>使用模板</button>
+            <button type="button" id={prefix + 'applyTemplate'} className={s.primary + ' ' + q.control} disabled={selectionPending}
+              onClick={() => { returnMethod.current = 'applyTemplate'; changeStarter(template); setStep(1) }}><span>使用模板</span></button>
           </div>
         </section>
         {show === 'copy' && <Dialog title="复制网站结构" busy={busy} close={() => { setShow(undefined); setSourceProblem('') }}>

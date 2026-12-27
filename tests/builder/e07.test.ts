@@ -50,12 +50,13 @@ test('E7 T07-3 public archive sorts by year and issue, and never chooses an ambi
 test('E7 T07-3 same-site display art and original approval project without private material', () => {
   const row = projectJournal(site, 'zh', input).entries[0]
   assert.deepEqual(row.cover, { src: '/api/media/file/' + encodeURIComponent(cover.filename), alt: cover.alt })
-  assert.deepEqual(row.originals, [{ title: doc.title,
+  assert.deepEqual(row.originals, [{ title: doc.title, language: 'zh',
     href: '/api/documents/7/download?site=sample-group&version=fixture-01&lang=zh' }])
   assert.doesNotMatch(JSON.stringify(row), /(?:private|mediaId|sha256|fileDigest|sourceRef|license|unknown\.example|[ab]{64})/i)
   const english = { ...doc, languageTag: 'zh-en' }
   assert.deepEqual(projectJournal(site, 'en', { ...input, documents: [english] }).entries[0].originals,
-    [{ title: doc.title, href: '/api/documents/7/download?site=sample-group&version=fixture-01&lang=en' }])
+    [{ title: doc.title, language: 'zh-en',
+      href: '/api/documents/7/download?site=sample-group&version=fixture-01&lang=en' }])
   for (const invalid of [{ ...doc, file: 41 }, { ...doc, site: 2 }, { ...doc, _status: 'draft' },
     { ...doc, originalApproval: undefined }, { ...doc, originalApproval: { ...doc.originalApproval, revision: 1 } }]) {
     const view = projectJournal(site, 'zh', { ...input, documents: [invalid], media: [] }).entries[0]

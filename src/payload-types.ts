@@ -261,6 +261,9 @@ export interface Site {
    * 如 hytcl / hyshjt / sdrlxc，访问路径 /sites/[slug]
    */
   slug: string;
+  /**
+   * 在千屿工作室的“本站域名与证书”中申请变更。
+   */
   domain?: string | null;
   industrySector?: string | null;
   siteStatus?: ('active' | 'staging' | 'paused') | null;

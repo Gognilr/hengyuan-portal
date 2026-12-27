@@ -5,6 +5,7 @@ import { renderToStaticMarkup as render } from 'react-dom/server'
 import { IndustryNotice, IndustryPage, IndustryProduct } from '../../src/components/site/roles'
 import { QuoteLedger } from '../../src/components/site/QuoteLedger'
 import { projectApplications } from '../../src/lib/site/applications'
+import { catalogueTerms, materialTerms } from '../../src/lib/site/catalogue-contract'
 import { projectJournal } from '../../src/lib/site/journal'
 import { materialGradeTable } from '../../src/lib/site/materials/grade-matrix'
 import { projectNotice } from '../../src/lib/site/materials/procurement-notice'
@@ -143,10 +144,10 @@ const keyed = {
       gradeEntries: [{ gradeCode: 'B', value: '8' }, { gradeCode: 'A', value: '8' }] },
   ],
 }
-function material(codes: string[]) {
-  const graph = projectApplications({ site, locale: 'en', pages: [], products: [product] })
+function material(codes: string[], lang: 'en' | 'zh' = 'en', codeLabel?: string) {
+  const graph = projectApplications({ site, locale: lang, pages: [], products: [product] })
   const table = materialGradeTable(keyed, codes)
-  return render(<IndustryProduct lang="en" product={graph.products[0]} grades={grades} table={table}
+  return render(<IndustryProduct lang={lang} codeLabel={codeLabel} product={graph.products[0]} grades={grades} table={table}
     filters={{ q: 'signal', category: 'demo', page: '2', use: 'test', app: 'stable', grade: codes,
       previewToken: 'never-emit', unknown: 'unapproved' }} />)
 }
@@ -168,18 +169,41 @@ test('C05: compare by code after reordering, distinguish incomplete rows from te
 })
 
 test('C05: do not invent a second grade, echo bad values, or interpret a legacy position as a code', () => {
-  const one = material(['A', 'A', 'not-a-grade'])
-  assert.match(one, /data-comparison="1"/)
-  assert.match(one, /Select up to two distinct, published grades/)
-  assert.doesNotMatch(one, /not-a-grade|grade-column-|Incomplete rows/)
-  assert.doesNotMatch(material(['not-a-grade']), /<table|not-a-grade/)
   const legacy = materialGradeTable({
     ...keyed, specMatrix: [{ id: 'r1', indicator: 'Signal', gradeValues: [{ value: 'sensitive-placeholder' }] }],
   }, ['A'])
-  const graph = projectApplications({ site, locale: 'zh', pages: [], products: [product] })
-  const waiting = render(<IndustryProduct lang="zh" table={legacy} product={graph.products[0]} />)
-  assert.match(waiting, /按牌号编码的指标对照待核实/)
-  assert.doesNotMatch(waiting, /sensitive-placeholder|<table|<form/)
+  for (const [lang, preset, term] of [
+    ['zh', undefined, '规格'], ['en', undefined, 'Specification'],
+    ['zh', materialTerms, '牌号'], ['en', materialTerms, 'Grade'],
+  ] as const) {
+    const en = lang === 'en'
+    const copy = catalogueTerms({ catalogTerms: preset }, lang)
+    assert.equal(copy.code, term)
+    // Exercise the component default independently of the configured label.
+    const codeLabel = preset ? copy.code : undefined
+    const pair = material(['B', 'A'], lang, codeLabel)
+    assert.ok(pair.includes('<h2 id="hyr-spec-title">' + (en ? 'Compare · ' + term : term + '对照') + '</h2>'))
+    assert.match(pair, /<td>≤ 1<\/td><td>0<\/td>/)
+    assert.ok(pair.includes('<td>4–6</td><td>' + (en ? 'Not provided' : '未提供') + '</td>'))
+    const warning = en ? 'Select up to two distinct, published options.'
+      : '请选择已发布的' + term + '，最多两种，不能重复。'
+    for (const codes of [['A', 'A'], ['A', 'not-a-grade'], ['A', 'A', 'not-a-grade']]) {
+      const one = material(codes, lang, codeLabel)
+      assert.match(one, /data-comparison="1"/)
+      assert.ok(one.includes('aria-label="' + (en ? 'Select · ' : '选择') + term + '"'))
+      assert.ok(one.includes('<p role="status">' + warning + '</p>'))
+      assert.doesNotMatch(one, /not-a-grade|grade-column-|Incomplete rows|缺值|never-emit|unapproved|previewToken/)
+    }
+    const rejected = material(['not-a-grade'], lang, codeLabel)
+    assert.ok(rejected.includes('<p role="status">' + warning + '</p>'))
+    assert.doesNotMatch(rejected, /<table|not-a-grade|grade-column-|never-emit|unapproved|previewToken/)
+    const graph = projectApplications({ site, locale: lang, pages: [], products: [product] })
+    const waiting = render(<IndustryProduct lang={lang} codeLabel={codeLabel} table={legacy} product={graph.products[0]} />)
+    const pending = en ? 'The column mapping is awaiting review. Any legacy values keep their original order.'
+      : '按' + term + '编码的指标对照待核实。旧表如有数据，仍按原顺序展示。'
+    assert.ok(waiting.includes('role="status">' + pending + '</p>'))
+    assert.doesNotMatch(waiting, /sensitive-placeholder|<table|<form/)
+  }
 })
 
 test('C08/C14: precise deadlines and paired results; unpublishing breaks only the link', () => {

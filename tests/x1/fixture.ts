@@ -49,10 +49,13 @@ try {
    assert.deepEqual(saved.grants.map(({duty,site,actions})=>({duty,site,actions})),grants)
    return invited.id
  }
+ // Only this synthetic site opts into the studio's bilingual material preset.
+ const {materialTerms}=await import('../../src/lib/site/catalogue-contract')
  // This is a legacy compatibility fixture. Platform creation only saves a draft.
  const site=await db.create({collection:'sites',...platform,draft:true,data:{
    slug:'hytcl',theme:'industrial-blue-dark',domain:'hytcl.example.invalid',name:'恒源碳材 · 合成验收',
    shortName:'碳材验收站',designVersion:'legacy',listed:true,_status:'draft',siteStatus:'active',
+   catalogTerms:materialTerms,
  }})
  assert.equal(site._status,'draft')
  const editor='publisher-x1@example.invalid'
@@ -66,7 +69,10 @@ try {
  const published=await db.update({collection:'sites',id:site.id,...opts,locale:'zh',
    data:{name:'恒源碳材 · 合成验收',shortName:'碳材验收站',_status:'published'}})
  assert.equal(published._status,'published')
- await db.update({collection:'sites',id:site.id,...opts,locale:'en',data:{name:'Carbon materials · synthetic pilot',shortName:'Materials pilot',_status:'published'}})
+ assert.deepEqual(published.catalogTerms,materialTerms)
+ const english=await db.update({collection:'sites',id:site.id,...opts,locale:'en',data:{name:'Carbon materials · synthetic pilot',shortName:'Materials pilot',_status:'published'}})
+ assert.equal(english._status,'published')
+ assert.deepEqual(english.catalogTerms,materialTerms)
  const landscape=await db.create({collection:'pages',...opts,locale:'zh',data:{site:site.id,slug:'home',title:'验收首页',isHome:true,_status:'published',layout:[
   {blockType:'ctaBanner',heading:'旧版首页询价推广',primaryLabel:'原立即询价入口',primaryHref:'#inquiry',secondaryLabel:'原产品目录',secondaryHref:'/products'},
  ]}})
@@ -82,6 +88,7 @@ try {
  execFileSync('python',['tests/t1/make-pdf.py',dir])
  const media=await db.create({collection:'media',...opts,filePath:join(dir,'source.pdf'),data:{site:site.id,alt:'合成核准资料',purpose:'editorial',visibility:'private'} as any})
  const hash=createHash('sha256').update(readFileSync(join(dir,'source.pdf'))).digest('hex')
+ let storageApplicationId:string|undefined
  for(const [i,slug] of ['pilot-coke','pilot-graphite'].entries()) {
    // Keep the historical rows as recorded, without assuming a grade order.
    const specMatrix:NonNullable<Product['specMatrix']>=[
@@ -104,6 +111,7 @@ try {
     specMatrix,
     ...(!i?{tdsFile:media.id,originalApproval:{mediaId:media.id,issuedAt:'2025-01-01',revision:'SYN-R1',sha256:hash}}:{})
    } as any})
+   if(slug==='pilot-graphite')storageApplicationId=product.applications?.[0]?.id ?? undefined
    await db.update({collection:'products',id:product.id,...opts,locale:'en',data:{name:i?'Graphite (fixture)':'Needle coke (fixture)',summary:'Synthetic specimen; not for commercial use.',_status:'published',
     // Only labels are localized. Retain the saved row IDs and both sets of values.
     applications:product.applications!.map(a=>({...a,label:i?'Energy storage':'Graphite electrodes'})),specMatrix:product.specMatrix!.map((r,k)=>({...r,indicator:indicators[k]}))}})
@@ -117,6 +125,7 @@ try {
  assert.equal(uses.length,1)
  const applicationId=uses[0].id
  assert.ok(applicationId)
+ assert.ok(storageApplicationId && storageApplicationId!==applicationId)
 
  // Configure only the published contact and selected material through the site's S05 command.
  const {runBuilderCommand}=await import('../../src/lib/builder/commands')
@@ -170,6 +179,6 @@ try {
    overrideAccess:false,where:{and:[{site:{equals:site.id}},{category:{equals:'inquiry'}}]}})
  assert.equal(count.totalDocs,51)
  writeFileSync(join(dir,'session.json'),JSON.stringify({password,siteId:site.id,hash,deskId,peerId,oldestId,
-   productId:String(coke.id),productUpdatedAt:coke.updatedAt,applicationId}),{mode:0o600})
+   productId:String(coke.id),productUpdatedAt:coke.updatedAt,applicationId,storageApplicationId}),{mode:0o600})
  console.log('X1_SYNTHETIC_FIXTURE_READY')
 } finally {await db.destroy()}

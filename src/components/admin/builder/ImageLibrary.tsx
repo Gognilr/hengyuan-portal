@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Check, ChevronDown, ChevronLeft, ChevronRight, Folder, Image as Picture, ImageOff,
+  Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Folder, Image as Picture, ImageOff,
   LayoutGrid, Link as LinkIcon, List, ListFilter, Maximize2, RefreshCw, Search, ShieldCheck, SquarePen,
 } from 'lucide-react'
 import type { ManagedSiteImage } from '../../../lib/builder/media-picker'
@@ -9,6 +9,7 @@ import { language, type BuilderAccess, type BuilderRequest, type Locale, type Me
 import { accessLost, api, isObject, isRevision, numericId } from './transport'
 import { ImageRights, ImageUploads } from './ImageMaintenance'
 import { ImageUsage, type LocateImage } from './ImageUsage'
+import { useStudioLeave } from './StudioHeader'
 import { Dialog, NoAccess, Notice, useOperation } from './ui'
 import s from './studio.module.css'
 import css from './image-library.module.css'
@@ -129,12 +130,13 @@ function Picker(props: ImageProps & { selection: string }) {
   const [checking, setChecking] = useState(false)
   const [pending, setPending] = useState(0)
   const [leaving, setLeaving] = useState<() => void>()
-  function leave(go: () => void) {
+  const leave = useCallback((go: () => void) => {
     if (pending) setLeaving(() => go)
     else go()
-  }
+  }, [pending])
   const close = () => leave(props.close)
   const manage = position === 'manage'
+  useStudioLeave(manage && !checking ? leave : false)
   const siteId = site.id
   const { onAccessLost } = session
   const label = props.positionLabel || positionNames[position]
@@ -171,13 +173,20 @@ function Picker(props: ImageProps & { selection: string }) {
   }
   const selected = location.uploadedRevision && !data?.images.some(image =>
     image.id === location.select && image.revision === location.uploadedRevision) ? undefined : location.select
+  const backLabel = props.backLabel ?? '工作台'
+  const siteLabel = <b>{site.name}<ChevronsUpDown size={13} strokeWidth={1.75} aria-hidden="true" /></b>
   const content = <div className={css.inner}>
     <div className={css.heading}>
       {manage ? <div>
-        <div className={css.crumb}>
-          <button type="button" className={s.action} onClick={close}>{props.backLabel ?? '工作台'}</button><ChevronRight size={13} />
-          <b>{site.name}</b>
-        </div>
+        <nav className={css.crumb} aria-label="当前位置">
+          <button type="button" className={s.action} onClick={close}>
+            {backLabel}<ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          {siteLabel}
+          <button type="button" className={s.action + ' ' + css.phoneBack} onClick={close}
+            aria-label={site.name + '，返回' + backLabel}>{siteLabel}</button>
+          <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />业务与内容
+        </nav>
         <h1>媒体素材中心</h1>
       </div> : <div>
         <strong>{site.name} / {props.pageTitle} · {language(locale)} · {label}</strong>
@@ -207,7 +216,7 @@ function Picker(props: ImageProps & { selection: string }) {
       </div>
     </Dialog>}
   </div>
-  return manage ? <section className={s.studio + ' ' + css.library} aria-label="媒体素材中心">{content}</section> :
+  return manage ? <section className={s.studio + ' ' + css.library + ' ' + css.standalone} aria-label="媒体素材中心">{content}</section> :
     <Dialog title="选择本站图片" close={close} size="wide">
       <div className={css.library} data-picker="true">{content}</div>
     </Dialog>

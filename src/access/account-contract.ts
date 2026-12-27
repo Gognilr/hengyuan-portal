@@ -110,6 +110,7 @@ export type AccountRow = {
   version: number
   frozen: boolean
   legacyRole?: string
+  creatorEligible?: boolean
   grants: Grant[]
   sessions?: number
   request?: string

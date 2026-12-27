@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Actor } from '../../src/access/current'
-import { fullGrant } from '../../src/access/policy'
+import { accountPolicy, can, creatorEligible, effectiveGrants, fullGrant, hasAction, hasPlatform } from '../../src/access/policy'
 import { sameDirectory } from '../../src/lib/builder/legacy'
 import { appearanceConflict, appearanceConflicts, operationSummary, restoreAppearance } from '../../src/lib/builder/operation-scope'
 import { directoryPage, memberTargets, newsPage, productPage } from '../../src/lib/site/operation-lists'
 import { CommandError } from '../../src/lib/builder/command-utils'
 import { directoryChanges, requireDirectoryOperator } from '../../src/lib/builder/directory-command'
-import { canWriteSite } from '../../src/lib/site/context'
+import { canWriteSite, studioPlatform } from '../../src/lib/site/context'
 
 // Partial automated evidence only. Not a substitute for role-bound requests,
 // signed versions, browser flows, revoked original downloads, or admin recovery.
@@ -44,8 +44,24 @@ test('T11-1 directory and member switch are separate projections', () => {
 })
 
 test('T11-2 re-evaluate all seven roles and revoked site membership', () => {
+  function creation(user: unknown, expected: boolean) {
+    assert.equal(hasPlatform(user, 'site.create'), expected)
+    assert.equal(hasAction(user, 'site.create'), expected)
+    assert.equal(can(user, 'site.create'), expected)
+    assert.equal(studioPlatform(user).create, expected)
+    assert.equal(effectiveGrants(user).some(g => g.duty === 'creator'), expected)
+  }
+  const platform = fullGrant('create','creator')
   for (const role of ['super_admin', 'site_admin', 'site_editor', 'business', 'hr', 'compliance', 'procurement']) {
     const user = { id: 1, role, sites: [1] }
+    const eligible = role === 'super_admin'
+    assert.equal(creatorEligible(user), eligible)
+    creation(user, eligible)
+    const assigned = { version: 1, frozen: false, grants: [platform] }
+    creation({ ...user, accessPolicy: assigned }, eligible)
+    creation({ ...user, accessPolicy: { ...assigned, frozen: true } }, false)
+    creation({ ...user, accessPolicy: { ...assigned, grants: [] } }, false)
+    creation({ ...user, accessPolicy: { ...assigned, grants: [platform, platform] } }, false)
     assert.equal(canWriteSite(user, 1, 'site'), role === 'site_admin')
     assert.equal(canWriteSite(user, 1, 'page'), ['site_admin','site_editor'].includes(role))
     for (const kind of ['site','page'] as const) {
@@ -54,7 +70,21 @@ test('T11-2 re-evaluate all seven roles and revoked site membership', () => {
       assert.equal(canWriteSite({ ...user, accessPolicy: { version: 1, frozen: false, grants: [] } }, 1, kind), false)
     }
   }
-  const platform = fullGrant('create','creator')
+  creation(null, false)
+  creation({ id: 1, accessPolicy: { version: 1, frozen: false, grants: [platform] } }, false)
+  // Historical creator grants remain visible to the grantor for revocation.
+  // Independently granted platform and single-site duties must keep working.
+  const editor = { id: 2, role: 'site_editor', accessPolicy: { version: 2, frozen: false,
+    grants: [platform, fullGrant('ops', 'lifecycle'), fullGrant('page', 'site_editor', 1, 'pages')] } }
+  creation(editor, false)
+  assert.deepEqual(accountPolicy(editor).grants.map(g => g.id), ['create', 'ops', 'page'])
+  assert.deepEqual(effectiveGrants(editor).map(g => g.id), ['ops', 'page'])
+  creation({ ...editor, role: 'super_admin', accessPolicy: { version: 3, frozen: false,
+    grants: [fullGrant('ops', 'lifecycle')] } }, false)
+  assert.ok(studioPlatform(editor).lifecycle)
+  assert.ok(canWriteSite(editor, 1, 'page'))
+  assert.ok(!canWriteSite(editor, 2, 'page'))
+  assert.ok(!canWriteSite(editor, 1, 'site'))
   const founder = { id: 1, role: 'super_admin', sites: [1], accessPolicy: { version: 1, frozen: false,
     grants: [platform, fullGrant('manage','site_admin',1), fullGrant('edit','site_editor',1,'pages')] } }
   const revoked = { ...founder, accessPolicy: { version: 2, frozen: false, grants: [platform] } }

@@ -1,5 +1,5 @@
 import type { PayloadRequest } from 'payload'
-import { accountPolicy, active, hasAction } from '../../access/policy'
+import { effectiveGrants, hasAction } from '../../access/policy'
 import { dutyLabels } from '../../access/account-contract'
 import { studioPlatform, studioSites } from '../site/context'
 import { fail, fields, id, positive, record, scoped } from './command-utils'
@@ -25,7 +25,7 @@ function query(input: unknown): WorkbenchQuery {
 export async function workbenchCommand(req: PayloadRequest, method: string, parts: string[], input: unknown) {
   const action = parts[1]
   if (method === 'GET' && parts.length === 1) {
-    const grants = accountPolicy(req.user).grants.filter(g => active(g))
+    const grants = effectiveGrants(req.user)
     const deadlines = grants.flatMap(g => g.expiresAt ? [Date.parse(g.expiresAt)] : [])
     const roleLabel = [...new Set(grants.map(g => dutyLabels[g.duty]))].join('、') || '未分配职责'
     const platform = studioPlatform(req.user)

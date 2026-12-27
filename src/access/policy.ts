@@ -106,19 +106,24 @@ export function accountPolicy(user: unknown): Policy {
 }
 export const policyVersion = (user: unknown) => accountPolicy(user).version
 export const active = (grant: GrantInput, now = Date.now()) => !grant.expiresAt || Date.parse(grant.expiresAt) > now
-function live(user: unknown) {
+// Eligibility to hold the duty is separate from having an active grant.
+// Keep historical assignments intact for review and revocation.
+export function creatorEligible(user: unknown) {
+  return !!user && typeof user === 'object' && 'role' in user && user.role === 'super_admin'
+}
+export function effectiveGrants(user: unknown) {
   const { grants, frozen } = accountPolicy(user)
   const now = Date.now()
-  return frozen ? [] : grants.filter(g => active(g, now))
+  return frozen ? [] : grants.filter(g => active(g, now) && (g.duty !== 'creator' || creatorEligible(user)))
 }
 export function siteIds(user: unknown): number[] {
-  return [...new Set(live(user).flatMap(g => g.site ? [g.site] : []))]
+  return [...new Set(effectiveGrants(user).flatMap(g => g.site ? [g.site] : []))]
 }
 export function hasPlatform(user: unknown, action: Action) {
-  return live(user).some(g => grantTemplates[g.duty].platform && g.actions.includes(action))
+  return effectiveGrants(user).some(g => grantTemplates[g.duty].platform && g.actions.includes(action))
 }
 export function hasAction(user: unknown, action: Action, site?: Id, resource?: string) {
-  return live(user).some(g => g.actions.includes(action) &&
+  return effectiveGrants(user).some(g => g.actions.includes(action) &&
     (site === undefined || (g.site && g.site === idOf(site))) &&
     (resource === undefined || matchesResource(g, resource)))
 }
@@ -127,7 +132,7 @@ function matchesResource(g: Grant, resource: string) {
 }
 export function scopes(user: unknown, action: Action, resource: string): Scope[] {
   const result: Scope[] = []
-  for (const g of live(user)) {
+  for (const g of effectiveGrants(user)) {
     if (!g.site) continue
     // Site metadata is needed to locate the allowed document. This confers
     // neither content access for a queue worker nor rights to another queue.
@@ -149,7 +154,7 @@ export function can(user: unknown, action: Action, site?: Id, resource?: string,
   if (site === undefined) return resource === undefined && objectId === undefined && !locale && hasPlatform(user, action)
   const id = idOf(site)
   if (!id || (objectId !== undefined && !idOf(objectId))) return false
-  if (resource === undefined) return live(user).some(g => g.site === id && g.actions.includes(action) &&
+  if (resource === undefined) return effectiveGrants(user).some(g => g.site === id && g.actions.includes(action) &&
     !g.resource && !g.objectId && !g.locale)
   return scopes(user, action, resource).some(s => s.site === id &&
     (!s.objectId || s.objectId === idOf(objectId)) && (!s.locale || s.locale === locale))

@@ -13,7 +13,7 @@ import type { LandingAction } from './builder/workbench-actions'
 import { getBuilderAccess } from './builderAccess'
 import { currentAccount, type Actor } from '../../access/current'
 import { inquiryQueue, needsHandler, ordinaryQueues } from '../../access/inbox'
-import { accountPolicy, active, can, hasAction, hasPlatform, policyVersion, scopes, siteIds, type TenantUser } from '../../access/policy'
+import { active, can, effectiveGrants, hasAction, hasPlatform, policyVersion, scopes, siteIds, type TenantUser } from '../../access/policy'
 import { dutyLabels } from '../../access/account-contract'
 import type { Inquiry } from '../../payload-types'
 
@@ -77,7 +77,7 @@ export async function PlatformDashboard(props: DashboardProps) {
   if (!req) return null
   const user = await currentAccount(req)
   if (!user) return null
-  const grants = accountPolicy(user).grants.filter(grant => active(grant))
+  const grants = effectiveGrants(user)
   const canCreateSite = hasPlatform(user, 'site.create')
   const builderAccess = await getBuilderAccess(payload, user)
   const selected = props.searchParams?.inboxSite

@@ -7,7 +7,7 @@ import { builderSessionScope, sessionMatches } from '../lib/builder/session'
 import { signature } from '../lib/builder/command-utils'
 import { accountFields, currentAccount, parsePolicy, validSession, type Actor } from './current'
 import { inquiryQueue } from './inbox'
-import { accountPolicy, active, can, covers, fullGrant, hasPlatform, isPolicy, positiveId, siteIds, validGrant, type Grant, type Policy } from './policy'
+import { accountPolicy, active, can, covers, creatorEligible, fullGrant, hasPlatform, isPolicy, positiveId, siteIds, validGrant, type Grant, type Policy } from './policy'
 import type { AccountCommand, AccountRow, AccountView } from './account-contract'
 import { verification } from './security'
 import { liveCase, moveCase } from '../lib/intake/desk-history'
@@ -105,6 +105,7 @@ export async function accountView(req: PayloadRequest): Promise<AccountView> {
       if (!platform && !own && !grants.length) continue
       accounts.push({ id: user.id, name: user.displayName, version: p.version, frozen: p.frozen, grants,
         ...(platform && p.version === 0 ? { legacyRole: user.role } : {}),
+        ...(manage || grants.some(g => g.duty === 'creator') ? { creatorEligible: creatorEligible(user) } : {}),
         ...(manage ? { email: user.email, request: requests.get(user.id) } : {}),
         ...(security ? { sessions: user.sessions?.filter(s => validSession(s, user.accessPolicy)).length ?? 0 } : {}),
       })
@@ -251,11 +252,17 @@ export async function changeAccount(req: PayloadRequest, input: unknown) {
         action === 'handover' ? !manage && !siteIds(actor).some(site => can(actor, 'handover', site, 'sites')) :
         action === 'revoke' ? !manage && !security : !manage) return deny()
     if (action === 'bind' && self) throw new AccessProblem('不能为自己增加权限，请由另一位授权人办理。')
+    // Check the stored role even for an old successful bind receipt. Reuse
+    // this transaction's directory for the policy and version checks below.
+    const recipients = action === 'bind' && c.grant?.duty === 'creator' ? await directory(tx) : undefined
+    if (recipients && !creatorEligible(recipients.find(user => user.id === c.target))) {
+      throw new AccessProblem('建站人职责仅可授予平台管理员。')
+    }
     const key = { actorId: actor.id, requestId: c.requestId }
     const receipt = await beginRequest(tx, { ...key, inputHash, operation: 'account/' + action })
     if (receipt.state === 'ready') return { ok: true }
     if (receipt.state !== 'claimed') throw new AccessProblem('请求编号已使用，请刷新后重试。', 409)
-    const all = action === 'request' || action === 'requireStrong' ? [actor] : await directory(tx)
+    const all = action === 'request' || action === 'requireStrong' ? [actor] : recipients ?? await directory(tx)
     const target = all.find(u => u.id === c.target)
     if (!target) return missing()
     const prior = accountPolicy(target)

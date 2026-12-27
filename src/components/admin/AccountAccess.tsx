@@ -17,7 +17,7 @@ import s from './AccountAccess.module.css'
 type Site = AccountView['sites'][number]
 type Area = 'site' | 'accounts' | 'security'
 type Operation = AccountCommand['action']
-type Edit = { action: Operation; grant?: Grant }
+type Edit = { action: Operation; grant?: Grant; trigger: HTMLButtonElement }
 type Submit = (command: AccountCommand) => void
 type Selection = { actor: number; area: Area; site?: number; account?: number }
 
@@ -52,13 +52,17 @@ const siteLabel = (view: AccountView, id?: number) => {
   return site ? siteTitle(site) : '站点 #' + id
 }
 
-function range(grant: GrantInput) {
-  if (grantTemplates[grant.duty].platform) return '平台'
+function ranges(grant: GrantInput) {
+  if (grantTemplates[grant.duty].platform) return ['平台']
   const resources = grant.resource ? [grant.resource] : grantTemplates[grant.duty].resources
-  return resources.map(key => resourceLabels[key]).join('、') +
-    (grant.objectId ? ' #' + grant.objectId : '') +
+  const scope = (grant.objectId ? ' #' + grant.objectId : '') +
     (grant.locale ? (grant.locale === 'zh' ? ' · 中文' : ' · 英文') : '')
+  return resources.map(key => resourceLabels[key] + scope)
 }
+
+const canBindCreator = (person: AccountRow) => person.creatorEligible === true && !person.frozen
+const inactiveCreator = (person: AccountRow, grant: GrantInput) => grant.duty === 'creator' && !canBindCreator(person)
+const assigned = (person: AccountRow, grant: GrantInput) => active(grant) && !inactiveCreator(person, grant)
 
 function Notice({ children, warn }: { children: React.ReactNode; warn?: boolean }) {
   return <div className={s.note + (warn ? ' ' + s.warn : '')}>
@@ -66,12 +70,13 @@ function Notice({ children, warn }: { children: React.ReactNode; warn?: boolean 
   </div>
 }
 
-function GrantSummary({ view, grant }: { view: AccountView; grant: GrantInput }) {
+function GrantSummary({ view, person, grant }: { view: AccountView; person: AccountRow; grant: GrantInput }) {
   return <>
     <b>{siteLabel(view, grant.site)} · {dutyLabels[grant.duty]}</b>
-    {grant.site && <small>{range(grant)}</small>}
+    {grant.site && <small>{ranges(grant).join('、')}</small>}
     <div className={s.row}>{grant.actions.map(a => actionLabels[a]).join('、')}</div>
-    <small>{grant.expiresAt ? date(grant.expiresAt) + (active(grant) ? ' 到期' : ' 已过期') : '长期有效'}</small>
+    <small>{inactiveCreator(person, grant) ? '建站职责不生效' :
+      grant.expiresAt ? date(grant.expiresAt) + (active(grant) ? ' 到期' : ' 已过期') : '长期有效'}</small>
   </>
 }
 
@@ -85,7 +90,7 @@ function LegacyNotice({ person }: { person: AccountRow }) {
   </Notice>
 }
 
-function GrantFields({ view, site }: { view: AccountView; site?: Site }) {
+function GrantFields({ view, person, site }: { view: AccountView; person: AccountRow; site?: Site }) {
   const [duty, setDuty] = useState<Duty | ''>('')
   const [resource, setResource] = useState<Resource | ''>('')
   const [locale, setLocale] = useState('')
@@ -108,7 +113,8 @@ function GrantFields({ view, site }: { view: AccountView; site?: Site }) {
       }}>
         <option value="">请选择职责</option>
         {[false, true].map(platform => <optgroup key={String(platform)} label={platform ? '平台职责' : '站内职责'}>
-          {duties.filter(key => grantTemplates[key].platform === platform).map(key =>
+          {duties.filter(key => grantTemplates[key].platform === platform &&
+            (key !== 'creator' || canBindCreator(person))).map(key =>
             <option key={key} value={key} disabled={!platform && !view.sites.length}>{dutyLabels[key]}</option>)}
         </optgroup>)}
       </select>
@@ -244,16 +250,16 @@ function CommandForm({ view, site, person, edit, onCancel, onSubmit }: {
         <details open={action === 'convert'} className={s.entry}>
           <summary>转换后的授权清单</summary>
           {person.grants.map(item => <div key={item.id} className={s.entry}>
-            <GrantSummary view={view} grant={item} />
+            <GrantSummary view={view} person={person} grant={item} />
             {action === 'revoke' && item.id === grant?.id && <small>本次撤销</small>}
           </div>)}
           {!person.grants.length && <p>无授权</p>}
         </details>
       </>}
-      {grant && <div><GrantSummary view={view} grant={grant} /></div>}
+      {grant && <div><GrantSummary view={view} person={person} grant={grant} /></div>}
       {person.request && ['request', 'dismiss', 'bind'].includes(action) &&
         <div><b>待处理申请</b><p>{person.request}</p></div>}
-      {action === 'bind' && <GrantFields view={view} site={site} />}
+      {action === 'bind' && <GrantFields view={view} person={person} site={site} />}
       {action === 'handover' && (successors.length ? <>
         <label>接手人
           <select name="successor" required defaultValue="">
@@ -292,18 +298,20 @@ function Details({ person, view, area, site, begin }: {
   const self = person.id === view.actorId
   const grants = area === 'site' && site ? person.grants.filter(item => item.site === site.id) : person.grants
   const events = area === 'site' ? [] : view.events.filter(event => event.target === person.id)
-  const bound = grants.some(item => active(item))
+  const bound = grants.some(item => assigned(person, item))
   const blocked = view.strong === 'unavailable'
   const actionButton = (action: Operation, grant?: Grant, danger = false) =>
     <button type="button" className={danger ? s.btn + ' ' + s.danger : s.link}
-      disabled={blocked && action !== 'request'} onClick={() => begin({ action, grant })}>
+      data-operation={action} data-grant={grant?.id}
+      disabled={blocked && action !== 'request'} onClick={event => begin({ action, grant, trigger: event.currentTarget })}>
       {operations[action]}
     </button>
   return <>
     <div className={s.head + ' ' + s.split}>
       <h3>权限详情</h3>
       {admin && !self && !person.frozen &&
-        <button type="button" className={s.link} disabled={blocked} onClick={() => begin({ action: 'bind' })}>
+        <button type="button" className={s.link} disabled={blocked} data-operation="bind"
+          onClick={event => begin({ action: 'bind', trigger: event.currentTarget })}>
           <SquarePen size={16} aria-hidden />新增职责
         </button>}
     </div>
@@ -313,7 +321,7 @@ function Details({ person, view, area, site, begin }: {
           <b className={s.avatar} aria-hidden>{person.name.charAt(0)}</b>
           <div>
             <h3>{person.name}</h3>
-            <div className={s.sub}>{unique(grants.filter(item => active(item)).map(item => dutyLabels[item.duty])) || '未绑定'}</div>
+            <div className={s.sub}>{unique(grants.filter(item => assigned(person, item)).map(item => dutyLabels[item.duty])) || '未绑定'}</div>
             <small>账号 #{person.id}{area !== 'site' && person.email ? ' · ' + person.email : ''}</small>
           </div>
         </div>
@@ -328,11 +336,11 @@ function Details({ person, view, area, site, begin }: {
       </div>
       <div className={s.entries}>
         {grants.map(grant => <div key={grant.id}>
-          <GrantSummary grant={grant} view={view} />
+          <GrantSummary grant={grant} person={person} view={view} />
           <div className={s.split}>
-            <span className={s.row + ' ' + (active(grant) && !person.frozen ? s.accent : s.sub)}>
-              {active(grant) && !person.frozen ? <><Check size={15} aria-hidden />已绑定</> :
-                <><LockKeyhole size={15} aria-hidden />{person.frozen ? '已冻结' : '已过期'}</>}
+            <span className={s.row + ' ' + (assigned(person, grant) && !person.frozen ? s.accent : s.sub)}>
+              {assigned(person, grant) && !person.frozen ? <><Check size={15} aria-hidden />已绑定</> :
+                <><LockKeyhole size={15} aria-hidden />{person.frozen ? '已冻结' : inactiveCreator(person, grant) ? '不生效' : '已过期'}</>}
             </span>
             {grant.site && active(grant) && (admin || (area === 'site' && (view.manage || site?.handover))) && actionButton('handover', grant)}
             {(admin || (security && grant.expiresAt)) && actionButton('revoke', grant, true)}
@@ -406,7 +414,7 @@ function Workspace({ view, onSubmit, reload, previous }: {
   const selected = results.find(person => person.id === selection) ?? results[0]
   const target = edit?.action === 'request' || edit?.action === 'requireStrong' ? actor : selected
   const blocked = view.strong === 'unavailable'
-  const count = accounts.filter(person => !person.frozen && grantsFor(person).some(grant => active(grant))).length
+  const count = accounts.filter(person => !person.frozen && grantsFor(person).some(grant => assigned(person, grant))).length
 
   useEffect(() => {
     previous.current = { actor: view.actorId, area, site: siteId, account: selected?.id }
@@ -420,13 +428,28 @@ function Workspace({ view, onSubmit, reload, previous }: {
   }
   function focusDetails() {
     requestAnimationFrame(() => {
-      aside.current?.focus({ preventScroll: true })
-      aside.current?.scrollIntoView({ block: 'nearest' })
+      const panel = aside.current
+      if (!panel) return
+      panel.focus({ preventScroll: true })
+      panel.scrollIntoView({ block: panel.offsetHeight > window.innerHeight ? 'start' : 'nearest' })
     })
   }
   function begin(next: Edit) {
     setEdit(next)
     focusDetails()
+  }
+  function cancel() {
+    setEdit(undefined)
+    if (!edit) return
+    requestAnimationFrame(() => {
+      if (edit.trigger.isConnected) return edit.trigger.focus()
+      // The form replaces the details. Restore the exact grant's newly mounted action.
+      const buttons = aside.current?.querySelectorAll<HTMLButtonElement>('button[data-operation]')
+      const source = Array.from(buttons ?? []).find(button =>
+        button.dataset.operation === edit.action && button.dataset.grant === edit.grant?.id)
+      const target = source ?? aside.current
+      target?.focus()
+    })
   }
 
   if (ownOnly && !site && !view.manage && !view.security && actor && !actor.grants.length) {
@@ -436,7 +459,7 @@ function Workspace({ view, onSubmit, reload, previous }: {
         <div className={s.form}>
           <Notice>请说明所需网站、工作内容和期限，由平台授权人处理。</Notice>
           {!edit && <div className={s.row}>
-            <button type="button" className={s.btn + ' ' + s.primary} onClick={() => begin({ action: 'request' })}>
+            <button type="button" className={s.btn + ' ' + s.primary} onClick={event => begin({ action: 'request', trigger: event.currentTarget })}>
               申请授权
             </button>
             <button type="button" className={s.link} onClick={reload}>刷新权限</button>
@@ -469,16 +492,16 @@ function Workspace({ view, onSubmit, reload, previous }: {
           {!blocked && <a className={s.btn} href="/admin/collections/users/create">新建账号</a>}
           {selected && selected.id !== view.actorId && !selected.frozen &&
             <button type="button" className={s.btn + ' ' + s.primary}
-              disabled={blocked} onClick={() => begin({ action: 'bind' })}>
+              disabled={blocked} onClick={event => begin({ action: 'bind', trigger: event.currentTarget })}>
               <UserPlus size={17} aria-hidden />绑定人员
             </button>}
         </>}
         {area === 'site' && actor && !actor.request &&
-          <button type="button" className={s.btn + ' ' + s.primary} onClick={() => begin({ action: 'request' })}>
+          <button type="button" className={s.btn + ' ' + s.primary} onClick={event => begin({ action: 'request', trigger: event.currentTarget })}>
             申请授权
           </button>}
         {security && actor && view.strong === 'available' &&
-          <button type="button" className={s.btn + ' ' + s.primary} onClick={() => begin({ action: 'requireStrong' })}>
+          <button type="button" className={s.btn + ' ' + s.primary} onClick={event => begin({ action: 'requireStrong', trigger: event.currentTarget })}>
             强制使用强验证
           </button>}
       </div>
@@ -486,7 +509,7 @@ function Workspace({ view, onSubmit, reload, previous }: {
     <div className={s.tools + ' ' + s.split}>
       {sections.length > 1 && <div className={s.segments} role="group" aria-label="人员管理范围">
         {sections.map(key => <button type="button" key={key} aria-pressed={area === key}
-          onClick={() => { if (key !== area) { setArea(key); reset() } }}>{areas[key]}</button>)}
+          onClick={() => { if (key !== area) { setArea(key); reset() } }}><span>{areas[key]}</span></button>)}
       </div>}
       {area === 'site' && site &&
         <span className={s.sub + ' ' + s.row}><ShieldCheck size={16} aria-hidden />当前操作仅限{siteTitle(site)}</span>}
@@ -518,18 +541,20 @@ function Workspace({ view, onSubmit, reload, previous }: {
           <span>姓名</span><span>角色</span><span>管理范围</span><span>状态</span><span>操作</span>
         </div>
         {results.map(person => {
-          const grants = grantsFor(person).filter(grant => active(grant))
+          const records = grantsFor(person)
+          const grants = records.filter(grant => assigned(person, grant))
           const current = person.id === selected?.id
           const status = person.frozen ? '已冻结' : admin && person.request ? '待处理' :
-            grants.length ? '已绑定' : grantsFor(person).length ? '已过期' : '未绑定'
+            grants.length ? '已绑定' : records.some(grant => inactiveCreator(person, grant)) ? '不生效' :
+              records.length ? '已过期' : '未绑定'
           return <button key={person.id} type="button" className={s.columns + ' ' + s.member}
             aria-pressed={current} onClick={() => { setSelection(person.id); setEdit(undefined); focusDetails() }}>
             <b><span className={s.avatar} aria-hidden>{person.name.charAt(0)}</span>
               <span>{person.name}<small>#{person.id}</small></span>
             </b>
             <span className={s.post}>{unique(grants.map(grant => dutyLabels[grant.duty])) || '—'}</span>
-            <span className={s.area}>{unique(grants.map(grant =>
-              area === 'site' ? range(grant) : siteLabel(view, grant.site))) || '—'}</span>
+            <span className={s.area}>{unique(area === 'site' ? grants.flatMap(ranges) :
+              grants.map(grant => siteLabel(view, grant.site))) || '—'}</span>
             <span className={s.badge}>
               {status === '已绑定' && <Check size={14} strokeWidth={2.5} aria-hidden />}{status}
             </span>
@@ -545,7 +570,7 @@ function Workspace({ view, onSubmit, reload, previous }: {
       <aside ref={aside} className={s.panel} tabIndex={-1} aria-label={edit ? operations[edit.action] : '权限详情'}>
         {edit && target ? <CommandForm key={target.id + ':' + edit.action + ':' + edit.grant?.id}
           view={view} person={target} edit={edit} site={area === 'site' ? site : undefined}
-          onCancel={() => setEdit(undefined)} onSubmit={onSubmit} />
+          onCancel={cancel} onSubmit={onSubmit} />
           : selected ? <Details key={selected.id} person={selected} view={view} area={area} site={site} begin={begin} />
             : <div className={s.empty}>选择人员后查看授权范围。</div>}
       </aside>

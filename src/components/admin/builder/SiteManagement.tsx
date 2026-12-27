@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { Building2, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react'
 import { businessKeys, moduleCatalog, moduleImpacts, moduleKeys } from '../../../lib/site/module-catalog'
 import { catalogueDefaults, catalogueKeys, catalogueLabels, materialTerms } from '../../../lib/site/catalogue-contract'
@@ -15,6 +15,7 @@ import { language, transferTitles, type BuilderAccess, type BuilderRequest, type
 import { same } from './merge'
 import { api, failure, isObject, issuesOf, numericId, requestKey, savedRevision } from './transport'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
+import { useStudioLeave } from './StudioHeader'
 import s from './studio.module.css'
 import a from './management.module.css'
 
@@ -42,9 +43,27 @@ type Panel = 'profile' | 'modules' | 'language' | 'terms' | 'filing' | 'copyrigh
 const titles = { profile: '网站基本信息', modules: '站点模块', language: '语言与术语', terms: '本站术语',
   filing: '备案与版权', copyright: '版权主体与声明' }
 const states = { staging: '筹备中', active: '已启用', paused: '暂停访问' }
-type Confirm = 'save' | 'publish' | 'leave' | 'reload'
+type Confirm = 'save' | 'publish' | 'reload' | { leave: () => void }
 type Attempt = { command: BuilderRequest; publish: boolean }
 type Diff = ReturnType<typeof settingDifferences>
+
+function describeSetting({ path }: Issue) {
+  const term = /^\/changes\/terms\/(\d+)\/(zh|en)$/.exec(path)
+  if (term) return { hint: (term[2] === 'zh' ? '中文' : '英文') + '术语 ' + (Number(term[1]) + 1) }
+  const key = editableKeys('zh').find(field => path === '/settings/' + field)
+  if (key) return { hint: profileFields[key][0] }
+  switch (path) {
+    case '/baseRevision': return { hint: '站点草稿版本' }
+    case '/requestId': return { hint: '原操作记录' }
+    case '/locales': return { hint: '发布语言' }
+    case '/settings/catalogMode': return { hint: '产品目录模式' }
+    case '/settings/catalogTerms': return { hint: '产品与服务目录用词' }
+    case '/settings/filing': return { hint: titles.filing }
+    case '/preferences':
+    case '/changes/terms': return { hint: titles.terms }
+    default: return { hint: '站点设置' }
+  }
+}
 
 function Differences({ rows }: { rows: Diff }) {
   return <ul className={a.changes}>{rows.map(row => <li key={row.path}>
@@ -89,8 +108,14 @@ export function SiteManagement(props: Props) {
   const title = panel === 'terms' ? '保存术语' :
     panel === 'filing' && dirty && draft.filing.state === 'reviewed' ? '复核并保存草稿' :
     panel === 'filing' && dirty && draft.filing.state === 'withdrawn' ? '保存撤回草稿' : '保存草稿'
+  const noAccess = denied || !site.permissions.configure || initial.siteId !== site.id
+  const leave = useCallback((go: () => void) => {
+    if (dirty || attempt) setConfirm({ leave: go })
+    else go()
+  }, [dirty, attempt])
+  useStudioLeave(noAccess || busy || waiting || attempt ? false : leave)
   useLeaveWarning(!denied && (dirty || !!attempt))
-  if (denied || !site.permissions.configure || initial.siteId !== site.id) return <NoAccess />
+  if (noAccess) return <NoAccess />
 
   function reset(next: SiteReview) {
     setBase(next)
@@ -175,27 +200,34 @@ export function SiteManagement(props: Props) {
 
   const primaryPanel = panel === 'terms' ? 'language' :
     panel === 'copyright' ? 'filing' : panel
-  return <section className={s.studio + ' ' + a.shell} aria-label="站点设置">
+  return <section className={s.studio + ' ' + a.shell + ' ' + a.settings} aria-label="站点设置">
     <div className={a.inner}>
-      <div className={s.split}>
-        <div><small>工作台　/　{base.draft.profile.zh.name}　/　管理设置</small><h1>站点设置</h1></div>
-        <div className={s.row}>
-          <button type="button" disabled={waiting} onClick={() => dirty || attempt ? setConfirm('leave') : onBack()}>
-            <Building2 size={17} />{props.returnLabel ?? '多站中心'}</button>
-          <button type="button" className={s.primary} disabled={locked || !dirty || invalid}
-            onClick={() => setConfirm('save')}><Save size={17} />{title}</button>
+      <div>
+        <div className={a.heading}>
+          <div>
+            <small className={a.crumb}><span>工作台　/　</span><b>{base.draft.profile.zh.name}</b>　/　管理设置</small>
+            <h1>站点设置</h1>
+          </div>
+          <div className={a.actions}>
+            <button type="button" className={props.returnLabel || attempt ? undefined : a.centerReturn}
+              disabled={waiting} onClick={() => leave(onBack)}>
+              <Building2 size={17} />{props.returnLabel ?? '多站中心'}</button>
+            <button type="button" className={s.primary} disabled={locked || !dirty || invalid}
+              onClick={() => setConfirm('save')}><Save size={17} />{title}</button>
+          </div>
         </div>
-      </div>
-      <div className={s.split}>
-        <div className={a.tabs} role="group" aria-label="站点设置栏目">
-          {(['profile','modules','language','filing'] as const).map(key => <button type="button" key={key}
-            aria-pressed={primaryPanel === key} disabled={disabled} onClick={() => choose(key)}>{titles[key]}</button>)}
+        <div className={s.split}>
+          <div className={a.tabs} role="group" aria-label="站点设置栏目">
+            {(['profile','modules','language','filing'] as const).map(key => <button type="button" key={key}
+              aria-pressed={primaryPanel === key} disabled={disabled} onClick={() => choose(key)}>
+              <span>{titles[key]}</span></button>)}
+          </div>
+          <span className={a.scope}><ShieldCheck size={16} />当前操作仅限{base.draft.profile.zh.name}</span>
         </div>
-        <span className={a.scope}><ShieldCheck size={16} />当前操作仅限{base.draft.profile.zh.name}</span>
       </div>
       {receipt && <Notice tone="success">{receipt}</Notice>}
       {message && <Notice tone="warning">{message}</Notice>}
-      <IssueList issues={issues} />
+      <IssueList issues={issues} describe={describeSetting} />
       {(dirty || attempt || stale) && <div className={s.row}>
         {dirty && <small>切换栏目或语言前，请先保存或放弃当前输入。</small>}
         {attempt && <button type="button" disabled={waiting} onClick={() => void commit(attempt.publish)}>原编号重试</button>}
@@ -368,10 +400,10 @@ export function SiteManagement(props: Props) {
             {!!base.dependencies[row.key] && ' 公开页面关联 ' + base.dependencies[row.key] + ' 处。'}</p>)}
           <small>仅发布以上设置，不发布目录、导航、外观或页面。</small>
         </>}
-        {(confirm === 'leave' || confirm === 'reload') && <p>本地输入将丢失。离开不会取消已提交的请求。</p>}
+        {(typeof confirm === 'object' || confirm === 'reload') && <p>本地输入将丢失。离开不会取消已提交的请求。</p>}
         <div className={s.row}><button type="button" disabled={waiting} onClick={() => setConfirm(undefined)}>继续核对</button>
           <button type="button" className={s.primary} disabled={waiting} onClick={() =>
-            confirm === 'leave' ? onBack() : confirm === 'reload' ? onReload() : void commit(confirm === 'publish')}>
+            typeof confirm === 'object' ? confirm.leave() : confirm === 'reload' ? onReload() : void commit(confirm === 'publish')}>
             {confirm === 'publish' ? '确认发布' : confirm === 'save' ? '确认保存' : '确认放弃'}</button></div>
       </Dialog>}
     </div>

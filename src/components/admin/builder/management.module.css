@@ -77,3 +77,58 @@
   .module > span { grid-column: 1/-1; grid-row: 2; font-size: 12px; }
   .shell .module button:first-child { font-size: 14px; }
 }
+
+/* A20 站点设置。顶栏由 StudioFrame 提供，其他管理页沿用各自的外框。 */
+.shell.settings { background: transparent; border: 0; border-radius: 0; }
+.settings .inner { grid-template-columns: minmax(0,1fr); padding: 0 5cqi 24px; }
+.heading, .actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 11px;
+}
+.heading { justify-content: space-between; min-block-size: 95px; }
+.heading > div:first-child { flex: 1 1 160px; }
+.settings .heading .crumb { color: #5e7275; margin-bottom: 5px; line-height: 1.5; }
+.crumb b { color: #345951; font-weight: 520; }
+.settings .heading h1 { margin: 0; font-size: 26px; }
+.settings .inner :is(h1,h2,h3) { line-height: 1.34; font-weight: 660; }
+.settings .inner h3 { font-size: 15px; }
+.settings .actions button { padding-inline: 15px; }
+.settings .scope { font-size: 13px; }
+.settings .tabs { gap: 12px 2px; border-radius: 9px; }
+/* 原稿分签的可见底色为 32 / 35px，按钮本身保留 44px 的键盘和触控区。 */
+.shell.settings .tabs button {
+  margin-block: -6px; padding: 0; background: transparent; color: #506268;
+  font-weight: 400; box-shadow: none;
+}
+.settings .tabs button span {
+  display: flex; align-items: center; justify-content: center; width: 100%;
+  min-block-size: 32px; padding-inline: 17px; border-radius: 6px;
+}
+.settings .tabs button[aria-pressed=true] span {
+  background: white; color: #086950; font-weight: 620; box-shadow: 0 1px 3px #183c3920;
+}
+.settings .module button:first-child[aria-pressed=true] { box-shadow: none; }
+.settings aside > .head { min-height: 60px; }
+
+@container workspace (max-width: 1100px) {
+  .settings .inner { --in: 18px; --gap: 16px; padding-inline: 20px; }
+  .heading { min-block-size: 88px; }
+  .settings .heading h1 { font-size: 24px; }
+  .actions { gap: 8px; }
+  .settings .scope { display: flex; }
+  .settings aside > .head { min-height: 56px; }
+}
+@container workspace (max-width: 680px) {
+  .settings .inner { --in: 16px; --gap: 14px; padding: 0 16px 18px; }
+  .heading { min-block-size: 84px; }
+  .settings .heading h1 { font-size: 21px; }
+  .settings .heading .crumb { font-size: 12px; }
+  .settings .crumb span, .settings .scope, .settings .actions .centerReturn { display: none; }
+  .actions { gap: 6px; }
+  .settings .actions button { font-size: 13px; gap: 6px; padding-inline: 12px; }
+  .settings .tabs { row-gap: 9px; }
+  .shell.settings .tabs button { flex: 1 1 auto; margin-block: -4.5px; }
+  .settings .tabs button span { min-block-size: 35px; padding-inline: 7px; }
+  .settings .panel { border-radius: 12px; }
+  .settings .layout > section > .head { min-height: auto; }
+  .settings aside > .head { min-height: 54px; }
+}

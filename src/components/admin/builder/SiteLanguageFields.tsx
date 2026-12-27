@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useId, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, LockKeyhole, Save } from 'lucide-react'
+import { LockKeyhole, Save } from 'lucide-react'
 import type { BuilderAccess, BuilderRequest, Issue, Locale, SiteContext } from './contracts'
 import { AccessChanged, readSiteLanguages, siteBookFrom } from './reader'
 import {
@@ -22,6 +22,23 @@ type Props = BuilderAccess & {
 }
 type Attempt = { key: string; command: BuilderRequest }
 type Modal = 'save' | 'leave' | 'merge' | 'reload'
+
+function languageHint(path: string, rows: TextRow[]) {
+  switch (path) {
+    case '/baseRevision': return '站点草稿版本'
+    case '/requestId': return '原保存请求'
+    case '/locale': return '站点语言'
+    case '/locale/public': return '站点公开版'
+  }
+  const entry = /^(\/site\/navigation\/\d+(?:\/children\/\d+)?)(?:\/([^/]+))?$/.exec(path)
+  if (entry) {
+    const label = rows.find(row => row.path === entry[1] + '/label')?.label ?? '导航入口'
+    const field = entry[2] === 'badge' ? '角标' : entry[2] === 'description' ? '说明' :
+      entry[2] === 'children' ? '下级入口' : entry[2] === 'label' ? '名称' : '位置与去向'
+    return label + ' · ' + field
+  }
+  return path === '/site/navigation' ? '导航文字' : '站名与导航'
+}
 
 /** The existing navigation editor's bilingual mode. Chinese is a read-only
  * source, never the initial value of a missing English field. */
@@ -142,7 +159,9 @@ function LanguageEditor(props: Props) {
       setPending(undefined)
       if (reply.status === 409) {
         setStale(true)
-        setNotice({ text: '站点版本或原请求发生冲突。你的输入还在本页，请先核对最新版本。' })
+        const cause = reply.body.code === 'STALE' ? '站点草稿已更新。' :
+          reply.body.code === 'KEY_REUSED' ? '本次保存的内容与原请求不一致。' : '站点版本或原请求发生冲突。'
+        setNotice({ text: cause + '本次未保存，输入已保留在本页。请先比较最新版本。' })
       } else setNotice({ text: '英文草稿未保存，请按提示修改。你的输入仍保留在本页。' })
       return
     }
@@ -193,7 +212,7 @@ function LanguageEditor(props: Props) {
   return <section className={s.studio} ref={form} aria-label="站名与导航">
     <div className={s.topbar}>
       <button type="button" disabled={busy} onClick={() => dirty || pending ? setModal('leave') : onBack()}>
-        <ArrowLeft size={16} aria-hidden="true" />返回编辑
+        返回编辑
       </button>
       <strong className={s.grow}>{siteName} · 站名与导航</strong>
       <span>{editing ? '英文' : '中文'} · v{base.revision} · {session.account}</span>
@@ -208,7 +227,7 @@ function LanguageEditor(props: Props) {
         <div className={s.row}>
           <small>{dirty && '未保存 ' + edits.length + ' 项 · '}已读取 {base.rows.length} 项，英文待补 {missing.length} 项</small>
           {missing.length > 0 && <button type="button" disabled={busy} onClick={() => locate(missing[0].path)}>
-            去补英文<ArrowRight size={16} aria-hidden="true" /></button>}
+            去补英文</button>}
         </div>
       </div>
       <div className={s.row}><LockKeyhole size={16} aria-hidden="true" />
@@ -231,9 +250,10 @@ function LanguageEditor(props: Props) {
           <button type="button" disabled={busy} onClick={() => void compare()}>{loading ? '正在读取…' : '比较最新版本'}</button>}
       </div>}
       <IssueList issues={issues} describe={issue => {
-        const path = issue.path.replace(/^\/(?:changes\/)?(?=navigation\/|name$|shortName$)/, '/site/')
+        const path = issue.path.replace(/^\/(?:changes\/)?(?=navigation(?:\/|$)|name$|shortName$)/, '/site/')
         const row = base.rows.find(field => field.path === path)
-        return row ? { hint: row.label, action: '核对英文', open: () => locate(path) } : { hint: issue.path }
+        return row ? { hint: row.label, action: '核对英文', open: () => locate(path) } :
+          { hint: languageHint(path, base.rows) }
       }} />
       {!!invalid.length && <Notice tone="danger">{invalid.length} 项暂不能保存。
         <button type="button" onClick={() => locate(invalid[0].path)}>核对首项</button></Notice>}

@@ -19,9 +19,9 @@ import { ProtectedDesk } from './ProtectedDesk'
 import type { ProtectedQueue } from '../../../lib/intake/protected-contract'
 import { LifecycleCenter } from './LifecycleCenter'
 import { CreateSiteWizard } from './CreateSiteWizard'
-import { AssistantPolicy } from './AssistantViews'
+import { AssistantConfig } from './AssistantConfig'
 import { OfflineAssistant } from './OfflineAssistant'
-import type { Purpose, UndoRecord } from './assistant-contract'
+import type { UndoRecord } from './assistant-contract'
 import { DraftPreview, type PreviewProps } from './DraftPreview'
 import { NavigationPreview } from './NavigationPreview'
 import { ImageLibrary } from './ImageLibrary'
@@ -58,7 +58,7 @@ import {
 } from './contracts'
 import type { SiteLanguages } from './site-translation'
 import { AccessChanged, bootstrap, readHistory, readManagement, readSettings, readSite, readSiteLanguages, readSnapshot, resumeCreation, type HistoryTarget, type Identity, type SiteBook } from './reader'
-import { defaultIntent, planFor, type Intent } from './starter'
+import { defaultIntent, planFor } from './starter'
 import { accessLost, api, requestKey } from './transport'
 import { Dialog, Notice, Viewport, type IssueDestination } from './ui'
 import s from './studio.module.css'
@@ -71,7 +71,7 @@ export type BuilderWorkspaceProps = Identity & {
 type NewsRoute = { kind: NewsView; focusId?: string; focusPath?:string }
 type Route =
   | { kind: 'edit'; focusPath?: string; position?: WorkPosition; expected?:PreviewProps['expected']; newPage?: boolean }
-  | { kind: 'assist'; blockKey?: string }
+  | { kind: 'assist'; blockKey?: string; undoRequestId?: string }
   | { kind: 'appearance' | 'navigation' | 'translation' | 'settings'; focusPath?: string }
   | { kind: 'navigationPreview' }
   | { kind: 'trial'; blockKey?: string }
@@ -108,10 +108,10 @@ type Scene =
   | { kind: 'intake'; access: BuilderAccess; site: WorkbenchSite; view: IntakeView | ProtectedQueue
       focus?: { placement:string; locale:Locale } }
   | { kind:'discovery'; access:BuilderAccess; site:WorkbenchSite; point?:DiscoveryPoint }
-  | { kind: 'wizard'; access: BuilderAccess; seed?: Intent; enterpriseId?: string; copySiteId?: string }
+  | { kind: 'wizard'; access: BuilderAccess; enterpriseId?: string; copySiteId?: string; fromConfig?: boolean }
   | { kind: 'lifecycle'; access: BuilderAccess; addEnterprise?: boolean }
   | { kind: 'example'; access: BuilderAccess }
-  | { kind: 'generate'; access: BuilderAccess; mode: Purpose }
+  | { kind: 'assistConfig'; access: BuilderAccess }
   | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
       snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview
       channels?: ChannelReview; desk?: ReleaseDesk; resumeNotice?: string; writer?: ReturnType<typeof workPosition> }
@@ -123,8 +123,9 @@ export function BuilderWorkspace(props: BuilderWorkspaceProps) {
   return <Workspace key={JSON.stringify([props.actorId, props.role, props.assistEnabled, props.startCreate, props.startOverview, props.landing])} {...props} />
 }
 
-function Workspace({ actorId, role, assistEnabled = false, startCreate = false, startOverview = false, landing }: BuilderWorkspaceProps) {
-  const [reversible, setReversible] = useState<UndoRecord>()
+function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCreate = false, startOverview = false, landing }: BuilderWorkspaceProps) {
+  const [assistActive, setAssistActive] = useState(false)
+  const assistEnabled = assistSwitch && assistActive
   const [screen, setScreen] = useState<Scene>({ kind: 'loading' })
   const root = useRef<HTMLDivElement>(null)
   const generation = useRef<AbortController | undefined>(undefined)
@@ -159,7 +160,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     clearPublicationJournal()
     clearDraftRedo()
     clearWorkbenchReturn()
-    setReversible(undefined)
+    setAssistActive(false)
     setScreen({ kind: 'denied' })
   }, [])
   const finishPosition = useCallback(async () => {
@@ -169,10 +170,9 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     previous.close()
     if (cursor.current === previous) cursor.current = undefined
   }, [])
-  const home = useCallback(async function refresh(created?: CreationReceipt | 'lifecycle' | 'enterprise' | 'wizard', copySiteId?: string) {
+  const home = useCallback(async function refresh(created?: CreationReceipt | 'lifecycle' | 'enterprise' | 'wizard' | 'tryAssist', copySiteId?: string) {
     const signal = load()
     discovery.current = undefined
-    setReversible(undefined)
     try {
       await finishPosition()
       if (signal.aborted) return
@@ -185,6 +185,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         return
       }
       journal.current = start.publications
+      setAssistActive(start.assistAvailable)
       const scopeKey = requestKey()
       activeScope.current = scopeKey
       if (start.expiresIn != null) {
@@ -212,7 +213,9 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       if ((created === 'lifecycle' || created === 'enterprise') && management) {
         return setScreen({ kind: 'lifecycle', access, addEnterprise: created === 'enterprise' })
       }
-      if (created === 'wizard' && start.platform.create) return setScreen({ kind: 'wizard', access, copySiteId })
+      if ((created === 'wizard' || created === 'tryAssist') && start.platform.create) {
+        return setScreen({ kind: 'wizard', access, copySiteId, fromConfig: created === 'tryAssist' && start.platform.assistant })
+      }
       if (typeof created === 'object') {
         // Founding a site changes the actor's grants inside the transaction.
         // Enter its editor only through a fresh, server-issued session scope.
@@ -342,6 +345,10 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         if (snapshot === 'denied') return deny()
         if (snapshot.revision !== current.revision) throw new Error('Changed during read')
         scene.snapshot = snapshot
+        if (route.kind === 'assist' && (!snapshot.assistAvailable || route.undoRequestId !== snapshot.assistUndo)) {
+          scene.location = { ...location, route: { kind: 'edit', focusPath: locale === 'en' ? '/title' : '/blocks/projects/variant' } }
+          scene.resumeNotice = '助手或当前草稿已变化，请核对最新内容。仍可手工编辑。'
+        }
         if (route.kind === 'edit' && route.position) {
           const { position } = route
           if (position.pageId !== current.id || position.locale !== locale || !current.permissions?.edit) return deny()
@@ -354,11 +361,11 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
             scene.resumeNotice = '上次编辑的是 v' + position.revision + '，已打开当前版本 v' + snapshot.revision + '。'
           }
         }
-        if (route.kind === 'edit' && current.permissions?.edit && snapshot.positionVersion !== undefined) {
+        if (scene.location.route.kind === 'edit' && current.permissions?.edit && snapshot.positionVersion !== undefined) {
           scene.writer = workPosition(access, snapshot)
           cursor.current = scene.writer
         }
-        if (route.kind === 'assist' && locale === 'en') {
+        if (scene.location.route.kind === 'assist' && locale === 'en') {
           const original = await readSnapshot(access.request)({ siteId, pageId: current.id, locale: 'zh' }, signal)
           if (signal.aborted) return
           if (original === 'denied') return deny()
@@ -421,7 +428,6 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     const origin = discovery.current
     const originLabel = origin?.point.section && discoveryTitles[origin.point.section]
     const backLabel = originLabel ?? (returnTo.current?.size === 5 ? '多站中心' : '工作台')
-    const wizard = () => setScreen({ kind: 'wizard', access })
     const dashboard = () => {
       if (activeScope.current !== access.session.scopeKey) return
       if (!origin) return void home()
@@ -435,13 +441,16 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     const launch = (siteId: string, route: Route, pageId?: string, locale: Locale = 'zh') =>
       void open(access, { siteId, route, pageId, locale })
     const create = access.session.platform?.create
-    const createAssist = (mode: Purpose) => setScreen({ kind: 'generate', mode, access })
+    const configAccess = role === 'super_admin' && access.session.platform?.assistant
     const assist = {
       ...access, dashboard,
       renderPlan: (input: Parameters<typeof SitePlanPreview>[0]) => <SitePlanPreview {...input} />,
       renderBlock: (input: Parameters<typeof BlockPreview>[0]) => <BlockPreview {...input} />,
       created: (result: CreationReceipt) => void home(result),
     }
+    if (screen.kind === 'assistConfig' && configAccess) return <AssistantConfig access={access}
+      enabled={assistSwitch} onChange={setAssistActive} onBack={dashboard}
+      onTry={create ? () => void home('tryAssist') : undefined} />
     if (screen.kind === 'lifecycle') return <LifecycleCenter {...access} onBack={dashboard} addEnterprise={screen.addEnterprise}
       onRefresh={() => void home('lifecycle')}
       onCreate={create ? enterpriseId => setScreen({ kind: 'wizard', access, enterpriseId }) : undefined} />
@@ -514,7 +523,9 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
         setScreen({ kind: 'intake', access, site, view })
       }}
       onManage={access.session.platform?.lifecycle ? add => void home(add ? 'enterprise' : 'lifecycle') : undefined}
-      tools={access.session.platform?.assistant && <AssistantPolicy enabled={assistEnabled} />}
+      tools={configAccess && <button type="button" onClick={() => setScreen({ kind: 'assistConfig', access })}>
+        平台管理 · 模型与接口
+      </button>}
       receipts={!!access.session.publications?.list().length && <PublicationInbox {...access} sites={screen.sites} refresh={dashboard}
         open={entry => launch(entry.siteId, { kind: 'publish', scope: entry.scope, changeId:entry.changeId },
           entry.scope === 'page' ? entry.objects[0].id : undefined)} />}
@@ -558,14 +569,12 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           <button type="button" className={s.primary} onClick={() => void home('wizard')}>创建我的网站</button></div>
       </Dialog></div>
     }
-    if (screen.kind === 'wizard') return <CreateSiteWizard {...access} seed={screen.seed} onExit={dashboard}
+    if (screen.kind === 'wizard') return <CreateSiteWizard {...access}
+      initialAssistant={screen.fromConfig && assistEnabled ? 'create' : undefined}
+      onExit={screen.fromConfig && configAccess ? () => setScreen({ kind: 'assistConfig', access }) : dashboard}
       enterpriseId={screen.enterpriseId} copySiteId={screen.copySiteId} resumeRequest={resumeCreation({ actorId, role })}
-      onStart={assistEnabled && create ? {
-        assistant: () => createAssist('create'), reference: () => createAssist('reference'),
-      } : undefined} onCreated={assist.created} renderPlan={assist.renderPlan} />
-    if (screen.kind === 'generate' && assistEnabled && create) return <OfflineAssistant {...assist}
-      goal={{ kind: 'new', mode: screen.mode }} back={wizard}
-      manual={seed => setScreen({ kind: 'wizard', access, seed })} />
+      assistEnabled={assistEnabled && !!create && role === 'super_admin'}
+      onCreated={assist.created} renderPlan={assist.renderPlan} />
     if (screen.kind !== 'site') return null
     const { book, current, location: { route, locale }, snapshot, versions } = screen
     const { site, pages } = book
@@ -644,7 +653,8 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     function navigate(to: Destination) {
       if (to.kind === 'dashboard') dashboard()
       else if (to.kind === 'page') edit(to.id, to.locale, to.focusPath)
-      else if (to.kind === 'assist' && assistEnabled) enter({ kind: 'assist', blockKey: to.blockKey }, to.id, to.locale)
+      else if (to.kind === 'assist' && assistSwitch) enter({ kind: 'assist', blockKey: to.blockKey,
+        undoRequestId: to.undoRequestId }, to.id, to.locale)
       else if (to.kind === 'publish') enter({ kind: 'publish', scope: to.scope,candidateId:to.candidateId }, to.id, locale)
       else if (to.kind === 'navigation') enter({ kind: siteField(to.focusPath) ? 'translation' : 'navigation',
         focusPath:to.focusPath }, current?.id, to.locale ?? locale)
@@ -654,14 +664,18 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     }
     if (route.kind === 'trial' && current) return <ThemeTrial {...access} site={site} pages={pages}
       initialLocale={locale} onBack={() => edit(current.id,locale,route.blockKey ? '/blocks/' + route.blockKey + '/title' : undefined)} />
-    if (route.kind === 'assist' && assistEnabled && snapshot && current) {
+    if (route.kind === 'assist' && assistSwitch && snapshot?.assistAvailable && current) {
+      const reversible: UndoRecord | undefined = snapshot.assistUndo ? {
+        requestId: snapshot.assistUndo, siteId: site.id, pageId: current.id, revision: snapshot.revision,
+        mode: locale === 'en' ? 'translate' : 'revise',
+      } : undefined
       const resume = () => edit(current.id, locale, route.blockKey && locale === 'zh'
         ? '/blocks/' + route.blockKey + '/variant' : '/title')
       return <OfflineAssistant {...assist}
         goal={{ kind: 'page', site, current, snapshot, sourceTitle: screen.sourceTitle, blockKey: route.blockKey, undo: reversible }}
         manual={resume} back={resume}
-        openPage={record => { setReversible(record); resume() }}
-        undo={record => { setReversible(record); enter({ kind: 'assist', blockKey: 'projects' }, current.id, 'zh') }} />
+        openPage={resume}
+        undo={record => enter({ kind: 'assist', blockKey: route.blockKey, undoRequestId: record.requestId }, current.id, locale)} />
     }
     if (route.kind === 'navigationPreview') return <NavigationPreview {...access} site={site}
       home={pages.find(page => page.role === 'home')} initialLocale={locale}
@@ -811,7 +825,7 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
       startNewPage={route.newPage} returnLabel={originLabel}
       rememberPosition={screen.writer?.remember} resumeNotice={screen.resumeNotice} expected={route.expected}
       readLatest={readSnapshot(access.request)} onNavigate={navigate} focusPath={route.focusPath} imagePickerEnabled
-      appearanceEnabled={!!book.appearance} navigationEnabled={site.permissions.configure} assistEnabled={assistEnabled}
+      appearanceEnabled={!!book.appearance} navigationEnabled={site.permissions.configure} assistEnabled={assistSwitch}
       appearance={book.appearance} />
     return null
   }

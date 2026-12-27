@@ -1,7 +1,7 @@
 import fixture from '../../../../docs/v2/plan/data/site-plan.example.json' with { type: 'json' }
 import { parseSitePlan } from '../site-plan-contract'
 import { CommandError, fail, fields, signature, type Obj } from '../command-utils'
-import { planOffline, type OfflineBrief } from './planner'
+import { planOffline, validAreas, type OfflineBrief } from './planner'
 import { layoutGrant } from './policy'
 import type { Ticket } from './candidate'
 
@@ -28,7 +28,8 @@ export function createOptions(
   actor: string, now: number, rawGrants: string | undefined,
 ) {
   const reference = mode === 'reference'
-  fields(target, ['name','shortName','slug','starterKey','theme','requirements', ...(reference ? ['device'] : [])])
+  fields(target, ['name','shortName','slug','starterKey','theme','requirements','enterpriseId','enterpriseName',
+    ...(reference ? ['device','areas'] : [])])
   if (sourceKeys.length !== (reference ? 1 : 0)) denied()
   if (reference && (typeof sourceKeys[0] !== 'string' || !/^[a-z0-9-]{1,48}$/.test(sourceKeys[0]))) denied()
   const sourceKey = reference ? String(sourceKeys[0]) : null
@@ -53,11 +54,12 @@ export function createOptions(
   const grant = sourceKey && (device === 'mobile' || device === 'desktop') ? layoutGrant(rawGrants, {
     key: sourceKey, device, actor, slug: data.slug, now,
   }) : undefined
-  if (reference && !grant) denied()
+  const areas = target.areas === undefined ? grant?.areas : target.areas
+  if (reference && (!grant || !validAreas(areas) || areas.some(area => !grant.areas?.includes(area)))) denied()
 
   const result = planOffline(
     { ...data, brief, ...(sourceKey ? { referenceKey: sourceKey } : {}) },
-    grant ? { device: grant.device, grants: [grant], now } : undefined,
+    grant ? { device: grant.device, grants: [grant], now, areas: validAreas(areas) ? areas : undefined } : undefined,
   )
   if (result.state !== 'review') {
     throw new CommandError('INVALID_PLAN', result.issues.map(i => ({
@@ -67,7 +69,7 @@ export function createOptions(
   const source = grant && {
     key: grant.key, scope: grant.scope, owner: grant.owner, purpose: grant.purpose,
     device: grant.device, expiresAt: new Date(grant.expiresAt).toISOString(),
-    grantVersion: grant.grantVersion, ...grant.layout,
+    grantVersion: grant.grantVersion, areas: grant.areas, ...grant.layout,
     usedTone: result.rationale.usedTone, usedIndex: result.rationale.usedIndex,
   }
   return result.candidates.map(({ plan, unverified }, choice) =>

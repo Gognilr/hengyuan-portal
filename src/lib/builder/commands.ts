@@ -5,6 +5,8 @@ import { withStudioAction } from '../../access/tenantAccess'
 import { studioPlatform, studioSites } from '../site/context'
 import { intakeSettings } from '../intake/settings'
 import { runAssistCommand } from './offline/assist-command'
+import { runAssistConfig } from './offline/config'
+import { needsTranslationReview, titleStamp } from './offline/assist-history'
 import { permission, replay, write, type LockScope, type Mutation } from './request'
 import { readStudio } from './reader'
 import { workbenchCommand } from './workbench-command'
@@ -36,7 +38,7 @@ import { issueNavigationPreview } from './navigation-preview'
 import { issuePagePreview } from './page-preview'
 import { issueRecoveryPreview } from './recovery-preview'
 import {
-  appendEvent, getRevision, legacyRouteInventory, readRequest, withBuilderTransaction,
+  appendEvent, getRevision, isConfigOperation, legacyRouteInventory, readRequest, withBuilderTransaction,
 } from './store'
 import { checkPublication, publicationScope, publish, reviewChange } from './publication'
 import { changeRule } from './publication-access'
@@ -113,7 +115,16 @@ async function changeDraft(
   const { changes, issues } = pageData ?? await siteDraft(req,site,recovery?.changes ?? body.changes)
   const reviewed = body.confirmEnglishTitle === true
   if (Object.hasOwn(body, 'confirmEnglishTitle') && (!reviewed || kind !== 'page' || restore ||
-      locale !== 'en' || typeof changes.title !== 'string' || !changes.title.trim())) fail('FORMAT')
+      locale !== 'en' || typeof changes.title !== 'string' || !changes.title.trim() ||
+      Object.keys(changes).length !== 1 || 'imageBasis' in body)) fail('FORMAT')
+  let reviewedStamp: string | undefined
+  if (reviewed) {
+    if (!await needsTranslationReview(req, objectId, base, 'en')) fail('STALE', '/title', '请重新读取待核译文。')
+    const original = await documentById(req, 'page', objectId, 'zh')
+    if (String(original.site) !== siteId) fail('NOT_FOUND')
+    if (typeof original.title !== 'string' || !original.title.trim()) fail('INVALID_PLAN', '/title', '请先补全中文标题。')
+    reviewedStamp = titleStamp(original.title, changes.title)
+  }
   const effect = kind === 'page' ? await readDraftPathEffect(req,{siteId,site,pageId:objectId,page:doc,changes,locale}) : undefined
   const nav = kind === 'site' && Object.hasOwn(changes,'navigation')
     ? { wish:structuredClone(changes.navigation), before:await documentById(req,'site',siteId,'all'),
@@ -145,9 +156,13 @@ async function changeDraft(
   if (recovery?.expected && !matchesChineseRestore(await documentById(req, 'page', objectId, 'all'), recovery.expected)) {
     fail('STALE', '/scope', '中英文或共享字段与预期不符，本次恢复已取消')
   }
+  const titleChanged = kind === 'page' && 'title' in changes && changes.title !== doc.title
   const eventId = await appendEvent(req, { actorId: req.user!.id, siteId, requestId, action: restore ? 'restore' : reviewed ? 'save-en-title' : 'save',
     objectKind: kind, objectId, fromRev: base, toRev: revision, outcome: 'success',
-    ...(recovery && { details:JSON.stringify({ scope:body.scope,versionId:body.versionId,paths:recovery.diff.map(d => d.path) }) }) })
+    ...((recovery || reviewedStamp || titleChanged) && { details:JSON.stringify({
+      ...(recovery && { scope:body.scope,versionId:body.versionId,paths:recovery.diff.map(d => d.path) }),
+      ...(reviewedStamp && { titleStamp: reviewedStamp }), ...(titleChanged && { titleChanged: true }),
+    }) }) })
   return { siteId, result: {
     revision, ...(!restore && identities), ...(imageBasis && {imageBasis}), ...(!restore && pageData && {imageChanges:pageData.imageChanges}),
     issues: [...issues,...(effect?.issues ?? [])], ...(recovery && { diff:recovery.diff,eventId }),
@@ -158,6 +173,14 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   const [resource, objectId, action] = parts
   if (resource === 'workbench') return { status: 200, body: await workbenchCommand(req, method, parts, input) }
   const post = method === 'POST'
+  if (resource === 'assist' && objectId === 'config') {
+    if (parts.length === 2 && method === 'GET') return runAssistConfig(req, 'read', {})
+    if (parts.length === 2 && method === 'PATCH') return runAssistConfig(req, 'save', record(input))
+    if (parts.length === 3 && post && (action === 'simulate' || action === 'activate')) {
+      return runAssistConfig(req, action, record(input))
+    }
+    fail('NOT_FOUND')
+  }
   if (method === 'GET' && resource === 'sites' && action === 'news' && parts.length === 4 && parts[3] === 'tasks') {
     return {status:200,body:await readNewsQueue(req,id(objectId))}
   }
@@ -231,8 +254,15 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   if (method === 'GET' && parts.length === 2 && resource === 'requests') {
     const row = await readRequest(req, { actorId: req.user!.id, requestId: key(objectId) })
     if (!row) return preparedStatus(req, objectId)
-    if (row.state !== 'ready' && (row.siteId == null || !studioSites(req.user).includes(Number(row.siteId)))) fail('NOT_FOUND')
+    // readRequest checks the current platform role and requires a null site
+    // for configuration keys, including when a receipt is not ready yet.
+    const config = isConfigOperation(row.operation)
+    if (!config && row.state !== 'ready' && (row.siteId == null || !studioSites(req.user).includes(Number(row.siteId)))) fail('NOT_FOUND')
     const result = row.state === 'ready' ? replay(req, row.siteId, row.result) : {}
+    if (config) return { status: 200, body: {
+      configOperation: row.operation, state: row.state, step: row.state === 'ready' ? 'complete' : row.step,
+      retryable: row.state === 'failed', ...(row.state === 'ready' && { receipt: result }),
+    } }
     const decision = row.state === 'ready' && /^sites\/[1-9]\d*\/(changes|release-rule)$/.test(row.operation)
       ? {releaseState:record(result).state} : row.state === 'ready' && /^sites\/[1-9]\d*\/schedules$/.test(row.operation)
         ? {scheduleState:record(result).state} : {}

@@ -1,11 +1,14 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto'
+import { candidateTTL } from './config-contract'
 
-export const candidateTTL = 15 * 60_000
+export { candidateTTL }
 
 // The opaque id contains the regeneration instructions, not a site/page snapshot.
 // No candidate or prompt goes in the request log; only the application hash does.
 export type Ticket = {
   actor: string
+  // Older sealed ids have no revision and are refused at adoption.
+  activeRevision?: number
   issued: number
   base: number
   path: string

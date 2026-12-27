@@ -91,7 +91,8 @@ async function studioAccess({ actorId, role }: Identity, signal: AbortSignal) {
       !isObject(tasks) || !(tasks.version === 0 || isRevision(tasks.version)) || !Array.isArray(tasks.hidden) ||
       !tasks.hidden.every((k): k is TaskKey => taskKeys.includes(k)) || signal.aborted) return malformed()
   return {
-    role, roleLabel, canRecord, tasks: { version: tasks.version, hidden: tasks.hidden }, expiresIn, sessionScope: body.sessionScope,
+    role, roleLabel, canRecord, assistAvailable: body.assistAvailable === true,
+    tasks: { version: tasks.version, hidden: tasks.hidden }, expiresIn, sessionScope: body.sessionScope,
     platform: { create: platform.create, directory: platform.directory, assistant: platform.assistant, lifecycle: platform.lifecycle === true },
     account: text(body.account) && body.account.trim() ? body.account : '账号 ' + actorId,
     request: makeTransport({ actorId, role, sessionScope: body.sessionScope }),
@@ -250,6 +251,9 @@ function isSnapshot(value: unknown): value is PageSnapshot {
   if (!isObject(value) || !isObject(value.fields) || !isRevision(value.revision) ||
       !(value.positionVersion === undefined || value.positionVersion === 0 || isRevision(value.positionVersion)) ||
       typeof value.editableLayout !== 'boolean' ||
+      (value.assistAvailable !== undefined && typeof value.assistAvailable !== 'boolean') ||
+      (value.assistUndo !== undefined && (!text(value.assistUndo) || !/^[a-zA-Z0-9_-]{8,64}$/.test(value.assistUndo))) ||
+      (value.englishSourceTitle !== undefined && (value.locale !== 'en' || !text(value.englishSourceTitle))) ||
       !(value.englishReviewRequired == null || typeof value.englishReviewRequired === 'boolean')) return false
   const { title, slug, leadMode, layout, pageHero } = value.fields
   if (value.imageBasis !== undefined && (typeof value.imageBasis !== 'string' || !/^[a-f0-9]{64}$/.test(value.imageBasis) ||

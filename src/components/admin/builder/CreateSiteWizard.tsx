@@ -12,6 +12,11 @@ import { api, creationReceipt, failure, isObject, issuesOf, numericId, requestKe
 import { creationStorageKey, defaultIntent, enterpriseLabel, invalidField, pendingCreation, planFor, resumableCreation,
   structurePreview, structureResponse, validEnterpriseName, type Intent } from './starter'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation, Viewport } from './ui'
+import { AssistantSiteStep } from './AssistantSiteStep'
+import { SiteReview, useCandidateExpiry } from './AssistantViews'
+import {
+  adoption, assistantTimeout, emptyForm, manualSeed, type Form, type Prompt, type Purpose, type SiteCandidate, type SiteOffer,
+} from './assistant-contract'
 import s from './studio.module.css'
 import q from './provision.module.css'
 
@@ -19,13 +24,19 @@ export type WizardProps = BuilderAccess & {
   seed?: Intent
   copySiteId?: string
   enterpriseId?: string
+  enterpriseName?: string
   resumeRequest?: BuilderTransport
   onExit: () => void
   onCreated: (result: CreationReceipt) => void
   renderPlan?: PlanRenderer
-  onStart?: Partial<Record<'assistant' | 'reference', () => void>>
+  assistEnabled?: boolean
+  initialAssistant?: Purpose
+  onManual?: (seed: Intent) => void
 }
-type Task = { id: string; plan?: SitePlanV1; enterpriseId?: string; enterpriseName?: string; copyFrom?: CopyFrom; retry: boolean }
+type Task = {
+  id: string; plan?: SitePlanV1; enterpriseId?: string; enterpriseName?: string; copyFrom?: CopyFrom; retry: boolean
+  assistant?: { candidate: SiteCandidate; prompt: Prompt }
+}
 type Source = { id: string; name: string }
 const steps = ['选择方式', '基本资料', '用途与页面', '比较外观', '核对创建']
 const methods = [
@@ -51,12 +62,20 @@ export function CreateSiteWizard(props: WizardProps) {
 }
 
 function Wizard(props: WizardProps) {
-  const { session, onExit, onCreated, renderPlan, onStart } = props
+  const { session, onExit, onCreated, renderPlan } = props
+  const available = props.assistEnabled && session.role === 'super_admin' && !!renderPlan
   const [job, setJob] = useState<Task>()
   const { busy, run, denied } = useOperation({ session, request: job && props.resumeRequest ? props.resumeRequest : props.request })
   const listing = useOperation(props)
   const [step, setStep] = useState(props.seed ? 1 : 0)
   const [fields, setFields] = useState<Intent>(props.seed ?? defaultIntent)
+  const [assistant, setAssistant] = useState<Purpose | undefined>(available ? props.initialAssistant : undefined)
+  const [draft, setDraft] = useState<Form>(() => ({ ...emptyForm, name: fields.name, shortName: fields.shortName, slug: fields.slug }))
+  const [offer, setOffer] = useState<SiteOffer>()
+  const candidate = assistant && offer ? offer.options[offer.index] : undefined
+  const expired = useCandidateExpiry(candidate?.expires)
+  const [accepted, setAccepted] = useState(false)
+  const returnMethod = useRef<Purpose | undefined>(undefined)
   const [template, setTemplate] = useState<Exclude<Starter, 'blank'>>('services')
   const [show, setShow] = useState<'preview' | 'templates' | 'copy'>()
   const [sources, setSources] = useState<Source[]>()
@@ -65,9 +84,10 @@ function Wizard(props: WizardProps) {
   const [sourceProblem, setSourceProblem] = useState('')
   const enterprises = session.platform?.lifecycle ? session.management?.enterprises : undefined
   const [enterpriseId, setEnterpriseId] = useState(props.enterpriseId ?? '')
-  const [enterpriseName, setEnterpriseName] = useState('')
+  const [enterpriseName, setEnterpriseName] = useState(props.enterpriseName ?? '')
   const owner = enterprises?.find(row => row.id === enterpriseId)
-  const ownership = owner ? { enterpriseId: owner.id } : enterprises && enterpriseName.trim()
+  const sample = !!assistant && draft.sample
+  const ownership = sample ? {} : owner ? { enterpriseId: owner.id } : enterprises && enterpriseName.trim()
     ? { enterpriseName: enterpriseName.trim() } : {}
   const [problem, setProblem] = useState('')
   const [invalid, setInvalid] = useState('')
@@ -86,13 +106,14 @@ function Wizard(props: WizardProps) {
   const resumeKey = session.requestNamespace ? storageKey + ':resume' : undefined
   const required = structure && requiredModules(structure, fields.omit)
   const base = planFor(required?.length ? { ...fields, enabled: [...new Set([...fields.enabled, ...required])] } : fields)
-  const current = structure ? structurePlan(structure, base.site, fields.omit) : base
+  const current = candidate?.plan ?? (structure ? structurePlan(structure, base.site, fields.omit) : base)
   const previewPlan = structure && step === 3 ? structurePreview(current, structure) : current
   const allPages = structure?.pages ?? planFor({ ...fields, omit: [] }).pages
-  const origin = structure ? { copyFrom: structure.copyFrom } : {}
+  const origin = structure && !assistant ? { copyFrom: structure.copyFrom } : {}
   const source = sources?.find(row => row.id === structure?.copyFrom.siteId)
   const warnings = issues.some(i => i.severity === 'warning')
-  useLeaveWarning(!!fields.name && !result && !denied && !job)
+  const hasInput = !!(fields.name || fields.slug || draft.name || draft.slug || draft.brief || draft.key || draft.audience || draft.sample)
+  useLeaveWarning(hasInput && !result && !denied && !job)
   useLayoutEffect(() => {
     // Across browser restarts keep only an opaque request id and expiry.
     // A lookup must still match the authenticated actor and current grants.
@@ -104,21 +125,55 @@ function Wizard(props: WizardProps) {
       }
     } catch { setStorageError(true) }
     if (saved) {
+      setAssistant(undefined)
       setJob({ id: saved, retry: false })
       setStep(5)
       setProblem('上次提交尚未核实。请先查询原任务。')
-    } else {
+    } else if (!props.initialAssistant) {
       void loadSources(props.copySiteId)
     }
   }, [storageKey, resumeKey])
   useLayoutEffect(() => {
     if (invalid) document.getElementById(prefix + invalid)?.focus()
     else if (step) heading.current?.focus()
-  }, [step, invalid, prefix, problem])
+    else if (!assistant) {
+      if (returnMethod.current) document.getElementById(prefix + returnMethod.current)?.focus()
+      returnMethod.current = undefined
+    }
+  }, [step, invalid, prefix, problem, assistant])
 
   function patch(values: Partial<Intent>) {
     setFields(old => ({ ...old, ...values }))
+    if (values.name !== undefined || values.shortName !== undefined || values.slug !== undefined) {
+      setDraft(old => ({ ...old, name: values.name ?? old.name, shortName: values.shortName ?? old.shortName,
+        slug: values.slug ?? old.slug }))
+    }
     setProblem(''); setInvalid(''); setIssues([]); setWarned(false)
+  }
+  function selectOffer(value?: SiteOffer) {
+    setOffer(value); setAccepted(false); setProblem(''); setIssues([]); setWarned(false)
+  }
+  function leaveAssistant(manual: boolean) {
+    if (busy || job) return
+    if (!manual && props.initialAssistant) { onExit(); return }
+    if (manual) {
+      // Keep manually selected languages, modules and ownership. Discard
+      // candidate-only structure and authorization when switching methods.
+      const seed = manualSeed({ ...draft, sample: false })
+      const starter = draft.starter || (!structure && draft.requirements.some(key => key === 'products' || key === 'project-index')
+        ? seed.starter : fields.starter)
+      const next = { ...fields, name: draft.name, shortName: draft.shortName, slug: draft.slug,
+        starter, theme: draft.theme || fields.theme, omit: fields.starter === starter ? fields.omit : [] }
+      if (props.onManual) { props.onManual(next); return }
+      if (structure && draft.starter) setStructure(undefined)
+      if (props.initialAssistant && !sources && !listing.busy) void loadSources()
+      setFields(next); setStep(1)
+    } else {
+      returnMethod.current = assistant
+      setFields(old => ({ ...old, name: draft.name, shortName: draft.shortName, slug: draft.slug }))
+      setStep(0)
+    }
+    selectOffer(); setAssistant(undefined)
   }
   async function loadSources(direct?: string) {
     setSourceProblem('')
@@ -179,6 +234,12 @@ function Wizard(props: WizardProps) {
   }
 
   async function validate() {
+    if (busy || job) return
+    if (assistant && (!available || !candidate || !offer || expired || candidate.expires <= Date.now() ||
+      candidate.issues.some(issue => issue.severity === 'error'))) return
+    if (assistant && !sample && (enterpriseId && !owner || !owner && enterpriseName.trim() && !validEnterpriseName(enterpriseName))) {
+      setProblem('请回到基本资料核对企业归属后再继续。'); return
+    }
     const parsed = parseSitePlan(JSON.stringify(current))
     if (!parsed.ok) { setIssues(parsed.issues); return }
     const reply = await run({ method: 'POST', path: api + '/plans/validate', body: { plan: current, ...ownership, ...origin } }, false, 20000)
@@ -187,14 +248,17 @@ function Wizard(props: WizardProps) {
     setIssues(found ?? [])
     if (reply.status !== 200 || !found || found.some(i => i.severity === 'error') ||
       !isObject(reply.body) || !isObject(reply.body.summary) || reply.body.summary.canCreate !== true ||
-      reply.body.summary.pages !== current.pages.length) {
-      if (isObject(reply.body) && reply.body.code === 'PATH_TAKEN') {
+      reply.body.summary.pages !== current.pages.length || candidate && (
+        reply.body.summary.topLevelNavigation !== parsed.summary.topLevelNavigation ||
+        JSON.stringify(reply.body.summary.modules) !== JSON.stringify(parsed.summary.modules))) {
+      if (!assistant && isObject(reply.body) && reply.body.code === 'PATH_TAKEN') {
         setStep(1); setInvalid('slug')
       }
-      setProblem(reply.status ? failure(reply) : '尚未完成检查，填写内容已保留，请重试。')
+      setProblem(reply.status && reply.status !== 200 ? failure(reply) : '尚未完成检查，填写内容已保留，请重试。')
       return
     }
-    setProblem(''); setWarned(false); setStep(4)
+    if (candidate && candidate.expires <= Date.now()) { setProblem('候选已到期，请重新生成。'); return }
+    setProblem(''); setWarned(false); setAccepted(false); setStep(4)
   }
   function next(review = false) {
     if (busy) return
@@ -210,6 +274,11 @@ function Wizard(props: WizardProps) {
     setProblem(''); setIssues([]); setStep(step + 1)
   }
   async function create(task: Task) {
+    // The signed candidate provisions its own site. Never prepare or
+    // submit a second creation command for an assistant request.
+    if (task.assistant) {
+      return run(adoption(task.assistant.candidate, task.assistant.prompt, task.id), false, assistantTimeout)
+    }
     // A key-only write is available only after an explicit, authorized
     // lookup of the prepared command. Its payload never returns to the tab.
     if (!task.plan) {
@@ -230,7 +299,11 @@ function Wizard(props: WizardProps) {
   async function submit(mode: 'start' | 'retry' | 'lookup') {
     if (busy || (mode === 'start' && (step !== 4 || job || (warnings && !warned))) ||
       (mode === 'retry' && !job?.retry)) return
-    const task: Task | undefined = mode === 'start' ? { id: requestKey(), plan: current, ...ownership, ...origin, retry: false } : job
+    if (assistant && mode === 'start' && (!available || !candidate || !offer || !accepted ||
+        expired || candidate.expires <= Date.now())) return
+    if (mode === 'retry' && job?.assistant && (!available || job.assistant.candidate.expires <= Date.now())) return
+    const task: Task | undefined = mode === 'start' ? { id: requestKey(), plan: current, ...ownership, ...origin, retry: false,
+      ...(candidate && offer ? { assistant: { candidate, prompt: offer.prompt } } : {}) } : job
     if (!task) return
     setJob({ ...task, retry: false })
     try { sessionStorage.setItem(storageKey, task.id) } catch { setStorageError(true) }
@@ -244,14 +317,30 @@ function Wizard(props: WizardProps) {
     if (!reply) return
     const receipt = creationReceipt(reply, task.plan?.pages.map(page => page.key))
     if (receipt && Object.hasOwn(receipt.pageIds, 'home') && (!task.enterpriseId || receipt.enterpriseId === task.enterpriseId)) {
-      clearTracking(task.id); setResult(receipt); setStep(6); return
+      clearTracking(task.id); setResult(receipt); setStep(6)
+      if (task.assistant) {
+        setJob({ id: task.id, plan: task.plan, retry: false })
+        setOffer(undefined); setAssistant(undefined); setDraft(emptyForm)
+      }
+      return
     }
     const body = isObject(reply.body) ? reply.body : {}
     const found = issuesOf(body) ?? []
     setIssues(found)
     if (!lookup && ((reply.status === 409 && body.code !== 'KEY_REUSED') ||
       reply.status === 400 || reply.status === 422)) {
+      if (task.assistant && mode === 'retry') {
+        setProblem('本次重试被拒绝，请使用原编号核对首次采用结果。'); return
+      }
       clearTracking(task.id); setJob(undefined)
+      if (task.assistant) {
+        setStep(0); setOffer(undefined); setAccepted(false)
+        setProblem(body.code === 'CANDIDATE_EXPIRED' ? '候选已到期。请重新生成，或手工建站。' :
+          body.code === 'STALE' ? '网站、授权或助手配置已更新。请重新生成。' :
+          body.code === 'ASSIST_DISABLED' ? '助手已停用，请手工建站。' :
+          body.code === 'SCOPE_VIOLATION' ? '候选超出当前授权范围，输入仍保留。' : failure(reply))
+        return
+      }
       if (!task.plan) {
         setStep(0)
         void loadSources()
@@ -262,7 +351,7 @@ function Wizard(props: WizardProps) {
       setInvalid(body.code === 'PATH_TAKEN' ? 'slug' : '')
       setProblem(failure(reply)); return
     }
-    if (lookup && reply.status === 200 && body.state === 'pending' && body.step === 'prepared' &&
+    if (!task.assistant && lookup && reply.status === 200 && body.state === 'pending' && body.step === 'prepared' &&
       body.requestId === task.id && body.retryable === true) {
       setJob({ ...task, retry: true })
       setProblem('已找到上次确认的建站方案，尚未创建网站或占用路径。可按原方案续建。')
@@ -274,9 +363,13 @@ function Wizard(props: WizardProps) {
       return
     }
     const absent = (lookup || !task.plan) && reply.status === 404
-    setJob({ ...task, retry: !!task.plan && (absent || reply.status === 0 || reply.status >= 500 ||
-      (body.retryable === true && body.code !== 'KEY_REUSED')) })
-    if ((!task.plan && absent) || (lookup && (reply.status === 409 || reply.status === 422)) ||
+    const retry = task.assistant
+      ? lookup && reply.status === 200 && body.state === 'failed' && body.retryable === true
+      : !!task.plan && (absent || reply.status === 0 || reply.status >= 500 ||
+        (body.retryable === true && body.code !== 'KEY_REUSED'))
+    setJob({ ...task, retry })
+    if ((task.assistant && lookup && (absent || (body.state === 'failed' && !retry))) || (!task.plan && absent) ||
+      (lookup && (reply.status === 409 || reply.status === 422)) ||
       (lookup && reply.status === 200 && (body.state === 'ready' || (!task.plan && body.state === 'failed')))) {
       // No original content in storage. Never submit a newly entered plan under
       // an unverified key or replay a pending operation with a different key.
@@ -287,6 +380,24 @@ function Wizard(props: WizardProps) {
     setProblem(absent ? '未查到原任务，可原样重试。' : failure(reply.status ? reply : undefined))
   }
   if (denied || listing.denied) return <NoAccess />
+  if (assistant && !available && !job) return <section className={s.studio + ' ' + q.shell}>
+    <div className={s.content}>
+      <Notice tone="warning">离线助手已停用，已保留你填写的网站资料。</Notice>
+      <div className={s.row}>
+        <button type="button" disabled={busy} onClick={() => leaveAssistant(false)}>返回</button>
+        <button type="button" disabled={busy} className={s.primary} onClick={() => leaveAssistant(true)}>手工建站</button>
+      </div>
+    </div>
+  </section>
+  const ownerLabel = !sample && owner ? enterpriseLabel(owner) :
+    (!sample && enterpriseName.trim() || (candidate ? candidate.plan.site.name : draft.name) || '默认使用网站名称') + ' · 新建独立企业'
+  if (assistant && renderPlan && step === 0) {
+    return <AssistantSiteStep session={session} request={props.request}
+      goal={{ kind: 'new', mode: assistant, ...ownership }} form={draft} offer={offer} select={selectOffer}
+      change={value => { setDraft(value); selectOffer() }} expired={expired} busy={busy} renderPlan={renderPlan}
+      owner={ownerLabel} problem={problem} issues={issues} backLabel={props.initialAssistant ? '返回' : '返回向导'}
+      manual={() => leaveAssistant(true)} back={() => leaveAssistant(false)} review={() => void validate()} />
+  }
   const previewKey = current.pages.some(page => page.key === pageKey) ? pageKey : 'home'
   const selectionPending = busy || (!!props.copySiteId && listing.busy)
   const selectedPages = structure?.pages.filter(page => !fields.omit.includes(page.key))
@@ -297,7 +408,7 @@ function Wizard(props: WizardProps) {
       ? block.items.filter(item => selectedKeys.has(item.to)).length : block.type === 'intro'
         ? [block.target, block.left, block.right].filter(key => key && selectedKeys.has(key)).length : 0), 0)
   const scopeNote = <p>只保留页面布局、区段空位和可复用模板，站内目标重新关联。原站名称、标志、图文、联系方式、域名、备案、人员、授权、业务资料、表单、来件、凭据和统计全部清空。</p>
-  const copySummary = structure && <Notice>
+  const copySummary = !assistant && structure && <Notice>
     <strong>复制结构 · {source?.name} · 来源版本 {structure.revision}</strong>
     <p>保留 {current.pages.length} 页、{selectedSlots.length} 个区段空位，重连 {references} 个站内目标。
       {structure.excluded > 0 && '已排除 ' + structure.excluded + ' 项专属页面、区段或菜单。'}</p>
@@ -321,9 +432,9 @@ function Wizard(props: WizardProps) {
         </div>
         <button type="button" disabled={busy} onClick={() => {
           if (step === 6) forget()
-          if (step >= 5 || (step === 0 && !fields.name && !fields.slug)) onExit()
+          if (step >= 5 || (step === 0 && !hasInput)) onExit()
           else setCancel(true)
-        }}><X size={16} />{step >= 5 ? '返回工作台' : '取消建站'}</button>
+        }}><X size={16} />{step >= 5 ? props.initialAssistant ? '返回' : '返回工作台' : '取消建站'}</button>
       </div>
       {step < 5 && <ol className={q.steps} aria-label="建站步骤">
         {steps.map((label, i) => <li key={label} aria-current={step === i ? 'step' : undefined}>
@@ -333,7 +444,7 @@ function Wizard(props: WizardProps) {
       {storageError && <Notice tone="warning">本次无法在刷新后自动找回请求编号。提交中请保留此页。</Notice>}
       {problem && <Notice tone={step === 5 ? 'warning' : 'danger'}>{problem}</Notice>}
       <IssueList issues={issues} />
-      {structure && step > 0 && step < 5 && issues.some(issue => issue.path === '/copyFrom') &&
+      {!assistant && structure && step > 0 && step < 5 && issues.some(issue => issue.path === '/copyFrom') &&
         <button type="button" disabled={busy} onClick={() => {
           setStep(0); setShow('copy'); setProblem(''); setIssues([])
         }}>重新选择来源</button>}
@@ -342,11 +453,17 @@ function Wizard(props: WizardProps) {
           <h2>从哪里开始？</h2>
           <div className={q.choices}>
             {methods.map(([key, Icon, title, summary]) => {
+              const mode = key === 'assistant' ? 'create' : key === 'reference' ? 'reference' : undefined
               const start = key === 'blank' || key === 'template' ? () => {
                 changeStarter(key === 'blank' ? 'blank' : template); setStep(1)
-              } : key === 'copy' ? sources?.length ? () => { setSourceProblem(''); setShow('copy') } : undefined : onStart?.[key]
+              } : key === 'copy' ? sources?.length ? () => { setSourceProblem(''); setShow('copy') } : undefined :
+                available && mode ? () => {
+                  setDraft(old => ({ ...old, sample: mode === 'create' && old.sample }))
+                  selectOffer(); setAssistant(mode)
+                } : undefined
               const reason = key !== 'copy' ? '未启用' : listing.busy ? '读取中' : !sources ? '读取失败' : '暂无可复制的网站'
-              return <button type="button" key={key} disabled={selectionPending || !start} data-method={key} onClick={start}>
+              return <button type="button" key={key} id={mode && prefix + mode}
+                disabled={selectionPending || !start} data-method={key} onClick={start}>
                 <span><Icon size={22} /></span>
                 <span><strong>{title}</strong><small>{summary}{!start && ' · ' + reason}</small></span>
                 {key === 'template' && <CircleCheck size={20} />}
@@ -490,25 +607,34 @@ function Wizard(props: WizardProps) {
         {copySummary}
         <dl className={s.summary}>
           <dt>简称</dt><dd>{current.site.shortName}</dd>
-          <dt>路径</dt><dd>/sites/{fields.slug}</dd>
-          <dt>所属企业</dt><dd>{owner ? enterpriseLabel(owner) : (enterpriseName.trim() || current.site.name) + ' · 新建独立企业'}</dd>
+          <dt>路径</dt><dd>/sites/{current.site.slug}</dd>
+          <dt>所属企业</dt><dd>{candidate ? ownerLabel : owner ? enterpriseLabel(owner) : (enterpriseName.trim() || current.site.name) + ' · 新建独立企业'}</dd>
           <dt>语言</dt><dd>{current.site.locales.map(language).join('、')}</dd>
-          <dt>页面</dt><dd>{structure ? current.pages.map(page => page.title).join('、') : labelOf(current)}</dd>
-          <dt>外观</dt><dd>{themeNames[fields.theme]} · v1</dd>
+          <dt>页面</dt><dd>{structure || candidate ? current.pages.map(page => page.title).join('、') : labelOf(current)}</dd>
+          {candidate && <><dt>导航</dt><dd>{labelOf(current)}</dd></>}
+          <dt>外观</dt><dd>{themeNames[current.site.theme]} · v1</dd>
           <dt>模块</dt><dd>{current.site.modules.map(k => moduleNames[k]).join('、') || '未启用业务模块'}</dd>
-          <dt>待补资料</dt><dd>页面正文{fields.english && '、各页英文翻译'}，不提供默认企业资料</dd>
+          {!candidate && <><dt>待补资料</dt><dd>页面正文{fields.english && '、各页英文翻译'}，不提供默认企业资料</dd></>}
         </dl>
         <Notice>新站只保存为草稿，不加入公开目录。你将担任本站首位管理员，获得本站编辑、发布和素材上传权限。收件需单独授权。</Notice>
-        <p>确认后，服务器会暂存方案，{structure ? '来源版本有效期内' : '24 小时内'}可用同一账号查询原任务并续建。暂存不占用路径，建站成功即清除方案。</p>
+        {candidate ? <>
+          <SiteReview candidate={candidate} form={draft} />
+          {(structure || fields.english || fields.enabled.length > 0 || fields.compare || fields.omit.length > 0) &&
+            <Notice tone="warning">本次只创建上方列出的页面和模块。已填写的手工设置仍保留，可返回上一步改为手工建站。</Notice>}
+          {expired ? <Notice tone="warning">候选或参考授权已到期，请返回上一步重新生成。</Notice> :
+            <label className={s.check}><input type="checkbox" checked={accepted} disabled={busy}
+              onChange={e => setAccepted(e.target.checked)} />已核对企业归属、页面、授权范围与待补内容，只采用所选方案</label>}
+        </> : <p>确认后，服务器会暂存方案，{structure ? '来源版本有效期内' : '24 小时内'}可用同一账号查询原任务并续建。暂存不占用路径，建站成功即清除方案。</p>}
         {warnings && <label className={s.check}><input type="checkbox" checked={warned}
           onChange={e => setWarned(e.target.checked)} />我已核对以上提示</label>}
       </section>}
       {step >= 1 && step <= 4 && <footer className={s.split}>
-        <button type="button" onClick={() => { setStep(step - 1); setProblem(''); setInvalid(''); setIssues([]) }}
+        <button type="button" onClick={() => { setStep(assistant ? 0 : step - 1); setProblem(''); setInvalid(''); setIssues([]); setAccepted(false) }}
           disabled={busy}>上一步</button>
         {step === 4
-          ? <button type="button" className={s.primary} disabled={busy || (warnings && !warned)} onClick={() => void submit('start')}>
-            <LockKeyhole size={16} />创建草稿网站</button>
+          ? <button type="button" className={s.primary} disabled={busy || (warnings && !warned) || !!assistant && (!candidate || !accepted || expired)}
+            onClick={() => void submit('start')}>
+            <LockKeyhole size={16} />{candidate ? '采用所选并创建草稿网站' : '创建草稿网站'}</button>
           : <div className={s.row}>
             {step === 1 && <button type="button" disabled={busy} onClick={() => next(true)}>按当前结构直接核对</button>}
             <button type="button" className={s.primary} disabled={busy} onClick={() => next()}>
@@ -521,10 +647,12 @@ function Wizard(props: WizardProps) {
         <p>在创建、页面与导航全部就绪前，网站不会公开。请勿另开一个重复任务。</p>
         <div className={s.row}>
           <button type="button" className={s.primary} disabled={busy} onClick={() => void submit('lookup')}>查询原任务</button>
-          {orphan && <button type="button" onClick={() => { forget(); onExit() }}>结束本地跟踪，返回站点列表核对</button>}
-          {job.retry && <button type="button" disabled={busy} onClick={() => void submit('retry')}>
+          {orphan && <button type="button" onClick={() => { forget(); onExit() }}>
+            {props.initialAssistant ? '结束本地跟踪并返回' : '结束本地跟踪，返回站点列表核对'}</button>}
+          {job.retry && !(job.assistant && (expired || !available)) && <button type="button" disabled={busy} onClick={() => void submit('retry')}>
             {job.plan ? '原样重试' : '按原方案续建'}</button>}
         </div>
+        {job.assistant && expired && <Notice tone="warning">候选已到期。只能查询原任务，不能再次提交或延长候选期限。</Notice>}
       </section>}
       {step === 6 && result && <div className={s.panel}>
         <Notice tone="success">建站时已保存 {Object.keys(result.pageIds).length} 个草稿页面。首次发布前访客无法访问。</Notice>

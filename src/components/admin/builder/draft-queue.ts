@@ -225,9 +225,10 @@ export class DraftQueue {
         this.uncertain = undefined
         const newer = !same(current, committed)
         this.set({
-          fields: current, base: { ...base, revision: version, fields: committed,
+          fields: current, base: { ...base, revision: version, fields: committed, assistUndo: undefined,
             ...(typeof imageBasis === 'string' && {imageBasis}),
-            englishReviewRequired: task.confirmEnglish ? false : base.englishReviewRequired },
+            englishReviewRequired: !task.confirmEnglish && (base.englishReviewRequired ||
+              (base.englishSourceTitle !== undefined && base.fields.title !== committed.title)) },
           phase: newer ? 'dirty' : 'clean', issues: newer ? [] : issues,
           message: newer ? '上一版已保存，仍有新输入。' : '',
         })

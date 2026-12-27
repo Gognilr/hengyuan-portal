@@ -24,6 +24,9 @@ type Props = BuilderAccess & {
 const labels:Record<string,string> = {
   submit:'提交核对',approve:'核对通过',return:'退回修改',withdraw:'撤回送审',publish:'发布',
   restore:'生成恢复稿',save:'保存草稿','release-rule':'调整发布规则',
+  'assist-create':'采用建站建议','assist-reference':'采用授权结构',
+  'assist-revise':'采用项目版式','assist-undo':'撤销项目版式',
+  'assist-translate':'采用英文标题','assist-undo-title':'撤销英文标题',
 }
 const targetName = (id:string,pages:PageSummary[]) => pages.find(page => page.id === id)?.title || '页面 ' + id
 const timeLabel = (time:string) => Number.isFinite(Date.parse(time)) ?

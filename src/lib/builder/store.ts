@@ -4,6 +4,7 @@ import { drizzle } from '@payloadcms/db-sqlite/drizzle/libsql'
 import type { PayloadRequest } from 'payload'
 import { currentAccount } from '../../access/current'
 import { hasPlatform } from '../../access/policy'
+import type { AssistConfigReceipt } from './offline/config-contract'
 import { reachableRedirectTarget } from '../site/redirect-target'
 import { industryPagePath, readableAliasSlug, readablePageSlug, routeCollisionKey, validOrdinarySlug } from '../site/routes'
 import { available, hasIncomingAlias, redirectDestination, routeInventory, siteRoutes } from './route-claims'
@@ -14,7 +15,7 @@ type Key = { actorId: Id; requestId: string }
 type SessionState = {
   created: Set<string>
   expected: Map<string, number>
-  claims: Map<string, { inputHash: string; receipt?: string }>
+  claims: Map<string, { inputHash: string; operation: string; receipt?: string }>
   move?: { site: string; owner: string; from: string; to: string; pending: boolean }
 }
 const sessions = new WeakMap<object, SessionState>()
@@ -179,6 +180,26 @@ type Row = {
   step: string; operation: string; input_hash: string
 }
 
+export function isConfigOperation(operation: string) {
+  return operation === 'assist/config' || operation === 'assist/config/activate'
+}
+
+function requireConfigActor(req: PayloadRequest) {
+  if (req.user?.role !== 'super_admin' || !hasPlatform(req.user, 'assistant')) deny()
+}
+
+function requestResult(row: Row): object | undefined {
+  if (!row.result_ids) return
+  const result: unknown = JSON.parse(row.result_ids)
+  if (!result || typeof result !== 'object' || Array.isArray(result)) retry()
+  const config = 'kind' in result && result.kind === 'assist-config'
+  if (config !== isConfigOperation(row.operation)) retry()
+  if (config && (row.site_id !== null || !('receipt' in result) || !result.receipt ||
+      typeof result.receipt !== 'object' ||
+      ('activeRevision' in result.receipt) !== (row.operation === 'assist/config/activate'))) retry()
+  return result
+}
+
 async function lookup(req: PayloadRequest, key: Key) {
   const db = await database(req, true)
   return firstRow<Row>(db, sql`SELECT state,site_id,step,result_ids,operation,input_hash FROM builder_requests
@@ -188,9 +209,13 @@ async function lookup(req: PayloadRequest, key: Key) {
 export async function readRequest(req: PayloadRequest, key: Key): Promise<Stored | null> {
   const row = await lookup(req,key)
   if (!row) return null
+  if (isConfigOperation(row.operation)) {
+    requireConfigActor(req)
+    if (row.site_id !== null) retry()
+  }
   return { operation: row.operation, inputHash: row.input_hash,
     state: row.state, siteId: row.site_id ?? undefined, step: row.step,
-    result: row.result_ids ? JSON.parse(row.result_ids) : undefined }
+    result: requestResult(row) }
 }
 
 export async function beginRequest(req: PayloadRequest, key: Key & {operation: string; inputHash: string}):
@@ -198,6 +223,7 @@ export async function beginRequest(req: PayloadRequest, key: Key & {operation: s
   const db = await database(req)
   const state = sessions.get(db)
   if (!state) retry()
+  if (isConfigOperation(key.operation)) requireConfigActor(req)
   if (key.operation !== 'sites' && await firstRow(db, sql`SELECT 1 FROM site_intents
     WHERE actor_request=${actorKey(req,key)} AND expires_at>${new Date().toISOString()}`)) {
     return { state: 'conflict' }
@@ -207,25 +233,37 @@ export async function beginRequest(req: PayloadRequest, key: Key & {operation: s
     VALUES (${actorKey(req,key)},${String(key.actorId)},${key.requestId},${key.operation},${key.inputHash},
       'pending','start',${new Date().toISOString()}) ON CONFLICT(actor_request) DO NOTHING RETURNING id`)
   if (claim) {
-    state.claims.set(actorKey(req,key),{inputHash:key.inputHash})
+    state.claims.set(actorKey(req,key),{inputHash:key.inputHash,operation:key.operation})
     return { state: 'claimed' }
   }
   const row = await lookup(req,key)
   if (!row) retry()
   if (row.operation !== key.operation || row.input_hash !== key.inputHash) return { state: 'conflict' }
+  if (isConfigOperation(row.operation) && row.site_id !== null) retry()
   if (row.state === 'pending') return { state: 'pending' }
   if (row.state !== 'ready' || !row.result_ids) retry()
-  return { state: 'ready', result: JSON.parse(row.result_ids) }
+  return { state: 'ready', result: requestResult(row) }
 }
 
-export async function completeRequest(req: PayloadRequest, key: Key & {siteId: Id; result: object}) {
+// Keep the actor/request key global across domains, including prepared sites.
+// A platform receipt is never associated with a tenant, even for an operator
+// who also manages sites. Neither scope can complete the other's claim.
+type Completion = {siteId: Id; result: object} |
+  {siteId: null; result: {kind: 'assist-config'; receipt: AssistConfigReceipt}}
+export async function completeRequest(req: PayloadRequest, key: Key & Completion) {
   const db = await database(req)
   const claim = sessions.get(db)?.claims.get(actorKey(req,key))
   if (!claim || claim.receipt != null) retry()
+  if (key.siteId === null) {
+    requireConfigActor(req)
+    const operation = 'activeRevision' in key.result.receipt ? 'assist/config/activate' : 'assist/config'
+    if (claim.operation !== operation || key.result.kind !== 'assist-config') retry()
+  } else if (isConfigOperation(claim.operation)) retry()
+  const siteId = key.siteId === null ? null : String(key.siteId)
   const receipt = JSON.stringify(key.result)
   const updated = await firstRow(db, sql`UPDATE builder_requests SET state='ready', step='complete',
-    result_ids=${receipt},site_id=${String(key.siteId)},changed_at=${new Date().toISOString()}
-    WHERE actor_request=${actorKey(req,key)} AND state='pending' RETURNING id`)
+    result_ids=${receipt},site_id=${siteId},changed_at=${new Date().toISOString()}
+    WHERE actor_request=${actorKey(req,key)} AND operation=${claim.operation} AND state='pending' RETURNING id`)
   if (!updated) retry()
   claim.receipt = receipt
 }

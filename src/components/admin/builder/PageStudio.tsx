@@ -33,7 +33,7 @@ export type Destination =
   | { kind: 'navigation'; locale?: Locale; focusPath?: string }
   | { kind: 'page'; id: string; locale: Locale; focusPath?: string }
   | { kind: 'publish'; scope: 'page' | 'first' | 'appearance' | 'navigation'; id: string; candidateId?:string }
-  | { kind: 'assist'; id: string; blockKey?: string; locale: Locale }
+  | { kind: 'assist'; id: string; blockKey?: string; locale: Locale; undoRequestId?: string }
 
 export type StudioProps = BuilderAccess & {
   site: SiteContext
@@ -642,12 +642,13 @@ function Editor(props: StudioProps) {
         {site.locales.length > 1 && <Notice>路径、区块顺序和设备设置跨语言共用。标题与正文只修改当前语言。</Notice>}
       </>}
     </fieldset>
-    {editable && props.assistEnabled && (page.locale === 'en' && fields.title === '' ||
+    {editable && props.assistEnabled && base.assistAvailable && (page.locale === 'en' && (fields.title === '' || !!base.assistUndo) ||
       page.locale === 'zh' && details.role === 'home' && selected?.blockKey === 'projects' &&
-      selected.blockType === 'contentList' && canArrange) &&
+      selected.blockType === 'contentList' && canArrange &&
+      (selected.variant === 'rows' || selected.variant === 'gallery' && !!base.assistUndo)) &&
       <button type="button" disabled={locked} onClick={() =>
-        navigate({ kind: 'assist', id: page.id, blockKey: selected?.blockKey, locale: page.locale })}>
-        离线助手 · {page.locale === 'en' ? '英文标题' : '项目版式'}
+        navigate({ kind: 'assist', id: page.id, blockKey: selected?.blockKey, locale: page.locale, undoRequestId: base.assistUndo })}>
+        离线助手 · {base.assistUndo && '撤销'}{page.locale === 'en' ? '英文标题' : '项目版式'}
       </button>}
   </div>
 
@@ -696,7 +697,7 @@ function Editor(props: StudioProps) {
       </Notice>}
       <IssueList issues={state.issues} onLocate={issue => locate(issue.path)} />
       {editable && base.englishReviewRequired && page.locale === 'en' && <Notice tone="warning">
-        英文标题待人工核对。<button type="button" disabled={pending || !fields.title.trim()}
+        英文标题待人工核对。<button type="button" disabled={pending || !fields.title.trim() || !base.englishSourceTitle?.trim()}
           onClick={() => setReview(true)}>核对英文标题</button>
       </Notice>}
     </div>
@@ -761,7 +762,8 @@ function Editor(props: StudioProps) {
     </Dialog>}
     {merge && state.latest && <MergeDialog queue={queue} close={() => setMerge(false)} />}
     {review && <Dialog title="确认英文标题" close={() => setReview(false)}>
-      <p>{site.name} · v{base.revision} · 英文</p><strong>{fields.title}</strong>
+      <p>{site.name} · v{base.revision}</p>
+      <p>中文原题　{base.englishSourceTitle}</p><strong>英文标题　{fields.title}</strong>
       <p>确认会记录你已人工核对本页英文标题，不会直接发布。</p>
       <div className={s.row}>
         <button type="button" onClick={() => setReview(false)}>继续修改</button>

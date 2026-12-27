@@ -1,5 +1,6 @@
+import { hasAsciiControl } from '../../ascii-controls'
 import { readPlanJson } from '../site-plan-input'
-import type { LayoutReference } from './planner'
+import { layoutAreas, validAreas, type LayoutReference } from './planner'
 
 export type OfflineConfig = {
   enabled: boolean
@@ -66,7 +67,7 @@ export function readTranslation(source: unknown, response: unknown, limit: Limit
 }
 
 type Binding = { actor: string; slug: string; key: string; device: 'desktop' | 'mobile'; now: number }
-type Grant = LayoutReference & { owner: string; purpose: 'new-site'; grantVersion: string }
+type Grant = LayoutReference & { owner: string; purpose: 'new-site'; grantVersion: string; areas: typeof layoutAreas }
 const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 // Server provisioning only. Never take a grant, active flag, scope or time from the body.
@@ -81,14 +82,20 @@ export function layoutGrant(raw: string | undefined, binding: Binding): Grant | 
   if (!plain(g) || g.actorId !== binding.actor || g.slug !== binding.slug || g.active !== true ||
       g.scope !== 'layout' || g.purpose !== 'new-site' || g.device !== binding.device ||
       (g.device !== 'desktop' && g.device !== 'mobile') ||
-      typeof g.owner !== 'string' || !g.owner.trim() || g.owner.length > 80 ||
+      typeof g.owner !== 'string' || !g.owner.trim() || g.owner.length > 80 || hasAsciiControl(g.owner) ||
       typeof g.grantVersion !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(g.grantVersion) ||
       typeof g.expiresAt !== 'number' || !Number.isSafeInteger(g.expiresAt) || g.expiresAt > 8640000000000000 || g.expiresAt <= binding.now ||
-      !plain(g.layout) || (g.layout.tone !== 'dark' && g.layout.tone !== 'light') ||
-      (g.layout.index !== 'rows' && g.layout.index !== 'gallery')) return
+      !plain(g.layout) || Object.keys(g.layout).some(k => k !== 'tone' && k !== 'index')) return
+  const areas = g.areas === undefined ? layoutAreas : g.areas
+  if (!validAreas(areas) ||
+      (areas.includes('tone') && g.layout.tone !== 'dark' && g.layout.tone !== 'light') ||
+      (areas.includes('index') && g.layout.index !== 'rows' && g.layout.index !== 'gallery')) return
   return {
     key: binding.key, device: g.device, active: true, purpose: 'new-site', owner: g.owner,
-    scope: 'layout', expiresAt: g.expiresAt, grantVersion: g.grantVersion,
-    layout: { tone: g.layout.tone, index: g.layout.index },
+    scope: 'layout', expiresAt: g.expiresAt, grantVersion: g.grantVersion, areas,
+    layout: {
+      tone: areas.includes('tone') && g.layout.tone === 'dark' ? 'dark' : 'light',
+      index: areas.includes('index') && g.layout.index === 'gallery' ? 'gallery' : 'rows',
+    },
   }
 }

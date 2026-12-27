@@ -1,5 +1,5 @@
 /**
- * D3 未定版：仅用于离线开发的纯规则，输入为已解码的向导字段，不是任意 JSON。
+ * N2 本地确定性规则。输入限已解码的向导字段和获准的结构枚举。
  * 返回的 plan 仍须经 SitePlan 共用校验器和服务端授权检查。这里不建站、不保存、不发布。
  */
 type Starter = 'blank' | 'brand' | 'catalog' | 'services'
@@ -17,12 +17,20 @@ export type OfflineBrief = {
   referenceKey?: string
 }
 
+export type LayoutArea = 'tone' | 'index'
+export const layoutAreas: readonly LayoutArea[] = ['tone', 'index']
+export function validAreas(value: unknown): value is LayoutArea[] {
+  return Array.isArray(value) && value.length > 0 && value.length <= layoutAreas.length &&
+    new Set(value).size === value.length && value.every(area => layoutAreas.includes(area))
+}
+
 export type LayoutReference = {
   key: string
   active: boolean
   scope: 'layout'
   device: 'desktop' | 'mobile'
   expiresAt: number
+  areas?: readonly LayoutArea[]
   /** 人工标注。没有图片、地址、源文件或访问远程站点的接口。 */
   layout: { tone: 'dark' | 'light'; index: 'rows' | 'gallery' }
 }
@@ -30,6 +38,7 @@ export type LayoutReference = {
 type ReferenceContext = {
   now: number
   device: LayoutReference['device']
+  areas?: readonly LayoutArea[]
   /** 由调用方限定为当前操作者、当前站点获授权的本地记录。 */
   grants: readonly LayoutReference[]
 }
@@ -107,7 +116,7 @@ function validKey(key: unknown): key is string {
   return text(key, 48) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(key)
 }
 
-function referenceFor(key: string, context?: ReferenceContext): LayoutReference['layout'] | undefined {
+function referenceFor(key: string, context?: ReferenceContext): Partial<LayoutReference['layout']> | undefined {
   if (!context || !validKey(key) || !Number.isSafeInteger(context.now) || context.now < 0) return
   if (context.device !== 'desktop' && context.device !== 'mobile') return
   const found = context.grants.filter(grant => grant.key === key)
@@ -118,7 +127,13 @@ function referenceFor(key: string, context?: ReferenceContext): LayoutReference[
   // 先验授权，再读描述。只提取枚举，不把参考记录、原文和素材带入计划。
   const layout = grant.layout
   if (!layout || !['dark', 'light'].includes(layout.tone) || !['rows', 'gallery'].includes(layout.index)) return
-  return { tone: layout.tone, index: layout.index }
+  const granted = grant.areas ?? layoutAreas
+  const selected = context.areas ?? granted
+  if (!validAreas(granted) || !validAreas(selected) || selected.some(area => !granted.includes(area))) return
+  return {
+    ...(selected.includes('tone') && { tone: layout.tone }),
+    ...(selected.includes('index') && { index: layout.index }),
+  }
 }
 
 function draftFor(site: OfflinePlan['site'], index: 'rows' | 'gallery') {
@@ -233,8 +248,8 @@ export function planOffline(input: OfflineBrief, context?: ReferenceContext) {
     rationale: {
       starter: input.starterKey === undefined ? 'brief-hint' as const : 'explicit' as const,
       layoutSource: reference ? input.referenceKey : undefined,
-      usedTone: Boolean(reference && !preferred),
-      usedIndex: Boolean(reference && starter === 'services'),
+      usedTone: Boolean(reference?.tone && !preferred),
+      usedIndex: Boolean(reference?.index && starter === 'services'),
       notice: '仅比较同一内容的主题，不解析其余自然语言承诺。请核对需求、授权和全部待核内容。尚未创建或发布站点。',
     },
   }

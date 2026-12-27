@@ -14,6 +14,9 @@ const actions = new Map([
   ['release-submitted','submit'], ['release-approved','approve'], ['release-returned','return'],
   ['release-withdrawn','withdraw'], ['release-rule','release-rule'], ['publish','publish'],
   ['restore','restore'], ['save','save'], ['save-en-title','save'], ['save-site-en','save'],
+  ['assist-create','assist-create'], ['assist-reference','assist-reference'],
+  ['assist-revise','assist-revise'], ['assist-undo','assist-undo'],
+  ['assist-translate','assist-translate'], ['assist-undo-title','assist-undo-title'],
 ])
 const pageSize = 100
 const numeric = (value:unknown):value is string => typeof value === 'string' &&

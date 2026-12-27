@@ -12,7 +12,8 @@ import { resolveDesign } from '../design/resolve'
 import { canArrange, editableLayout } from './editable-layout'
 import { getRevision } from './store'
 import { documentById, fail, id, language, record, scoped, type Obj } from './command-utils'
-import { needsTranslationReview } from './offline/assist-command'
+import { previousAdoption, translationStatus } from './offline/assist-history'
+import { assistAvailable } from './offline/config'
 import { history } from './history'
 import { footerHistory } from './footer-release'
 import { releasePermissions } from './publication-access'
@@ -186,13 +187,28 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
     const feature = await projectFeature(req, site, page, locale)
     const hero = record(page.pageHero ?? {})
     const revision = await getRevision(req, 'page', pageId)
-    const englishReviewRequired = locale === 'en' && await needsTranslationReview(req, pageId, revision, locale)
-    return { id: pageId, siteId, locale, revision, englishReviewRequired,
-      ...(can(req.user, 'edit', siteId, 'pages', pageId, locale) &&
-        { positionVersion: await positionVersion(req, siteId, pageId, locale) }),
+    const review = locale === 'en' ? await translationStatus(req, pageId, revision, locale) : undefined
+    const edit = can(req.user, 'edit', siteId, 'pages', pageId, locale)
+    const arrange = canArrange(req.user, siteId, pageId)
+    const source = edit && review !== undefined && canReadPage(req.user, siteId, pageId, 'zh')
+      ? await documentById(req, 'page', pageId, 'zh') : undefined
+    if (source && String(source.site) !== siteId) fail('NOT_FOUND')
+    const projects = locale === 'zh' && arrange && page.isHome === true ?
+      layout?.find(b => b.blockKey === 'projects' && b.blockType === 'contentList' && b.version === 1) : undefined
+    const eligible = locale === 'en' ? canReadPage(req.user, siteId, pageId, 'zh') && (!page.title || review === true) :
+      projects?.variant === 'rows' || projects?.variant === 'gallery'
+    const assistant = edit && eligible && await assistAvailable(req)
+    const undoable = locale === 'en' ? !!source && !!page.title : projects?.variant === 'gallery'
+    const undo = assistant && undoable
+      ? await previousAdoption(req, { siteId, pageId, mode: locale === 'en' ? 'translate' : 'revise' }, revision) : undefined
+    return { id: pageId, siteId, locale, revision, englishReviewRequired: review === true,
+      assistAvailable: assistant && (!undoable || !!undo),
+      ...(source && typeof source.title === 'string' && { englishSourceTitle: source.title }),
+      ...(undo && { assistUndo: undo.requestId }),
+      ...(edit && { positionVersion: await positionVersion(req, siteId, pageId, locale) }),
       ...(page.pageRole === 'contact' && Array.isArray(page.layout) &&
         page.layout.some(block => block?.blockType === 'embeddedForm' && block.hidden !== true) && { embeddedIntake: true }),
-      canArrange: canArrange(req.user, siteId, pageId), featureChoices: feature.featureChoices,
+      canArrange: arrange, featureChoices: feature.featureChoices,
       ...(catalogueAccess && {canReadCatalogue:true}),
       ...(!layout && Array.isArray(page.layout) && { lockedBlocks: page.layout.slice(0,24).map(row => ({
         type: registeredType(row?.blockType) ? row.blockType : null,

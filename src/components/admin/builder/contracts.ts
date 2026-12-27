@@ -202,6 +202,9 @@ export type PageSnapshot = {
   canReadCatalogue?: boolean
   featureChoices?: import('../../../lib/builder/feature-contract').FeatureChoices
   englishReviewRequired?: boolean
+  englishSourceTitle?: string
+  assistAvailable?: boolean
+  assistUndo?: string
 }
 export type ReadPage = (target: {
   siteId: string; pageId: string; locale: Locale

@@ -3,6 +3,8 @@ import { hasPlatform } from '../../access/policy'
 import { releasePermissions, requireRelease } from './publication-access'
 import type { ReleaseScope } from './publication-contract'
 import { beginRequest, completeRequest } from './store'
+import { canArrange } from './editable-layout'
+import { replayAssistConfig } from './offline/config'
 import { replayImage } from './image-command'
 import { replayFootage } from './footage-command'
 import { replayEnterprise } from './enterprise-command'
@@ -23,6 +25,7 @@ import type { ChannelKind } from './channels-contract'
 import { fail, id, key, record, requireGrant, signature, type Kind, type Language, type Obj, type Reply, type StudioAction } from './command-utils'
 
 export type LockScope = {
+  assist?: 'revise' | 'translate'
   submitRelease?: ReleaseScope; releaseRule?:true
   channel?: { kind: ChannelKind; action: ChannelAction }
   siteId: string; kind: Kind; directory?: true; lifecycle?: true; settings?: true; action?: StudioAction
@@ -30,6 +33,15 @@ export type LockScope = {
 }
 export type Mutation = { siteId: string; result: Obj }
 export function permission(req: PayloadRequest, scope: LockScope | null) {
+  if (scope?.assist !== undefined) {
+    if (scope.kind !== 'page' || !scope.objectId ||
+        (scope.assist !== 'revise' && scope.assist !== 'translate')) fail('DENIED')
+    const locale = scope.assist === 'translate' ? 'en' : 'zh'
+    if (scope.locale !== locale) fail('DENIED')
+    requireGrant(req, scope.siteId, 'page', 'edit', scope.objectId, locale)
+    if (scope.assist === 'revise' && !canArrange(req.user, scope.siteId, scope.objectId)) fail('DENIED')
+    return
+  }
   if (scope?.submitRelease) {
     requireRelease(req.user,scope.siteId,scope.submitRelease,scope.objectId)
     return
@@ -70,10 +82,12 @@ function safeReceipt(scope: LockScope | null, result: Obj, body: Obj) {
   const assigned = !scope && ('enterpriseId' in body || 'enterpriseName' in body)
   return { kind: scope?.lifecycle ? 'lifecycle' : scope?.directory ? 'directory' : scope?.kind ?? 'create',
     scope, receipt: safe, ...(assigned ? { requiresLifecycle: true } : {}),
+    ...(!scope && 'candidateId' in body ? { requiresSuperAdmin: true } : {}),
     ...(!scope && body.copyFrom !== undefined ? {copySourceId:id(record(body.copyFrom).siteId)} : {}) }
 }
 export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   const stored = record(input)
+  if (stored.kind === 'assist-config') return replayAssistConfig(req, siteId, stored)
   if (stored.kind === 'schedule') return replaySchedule(req,siteId,stored)
   if (stored.kind === 'news') return replayNews(req,siteId,stored)
   if (stored.kind === 'image') return replayImage(req, siteId, stored)
@@ -103,6 +117,7 @@ export function replay(req: PayloadRequest, siteId: unknown, input: unknown) {
   const receipt = record(stored.receipt)
   if (stored.kind === 'create') {
     permission(req, null)
+    if (stored.requiresSuperAdmin && req.user?.role !== 'super_admin') fail('DENIED')
     if (stored.copySourceId !== undefined && !canCopyStructure(req.user,id(stored.copySourceId))) fail('DENIED')
     if (stored.requiresLifecycle && !hasPlatform(req.user, 'site.lifecycle')) fail('DENIED')
     const created = id(receipt.siteId)

@@ -4,6 +4,7 @@ import { dutyLabels } from '../../access/account-contract'
 import { studioPlatform, studioSites } from '../site/context'
 import { fail, fields, id, positive, record, scoped } from './command-utils'
 import { studioContext } from './reader'
+import { assistAvailable } from './offline/config'
 import { platformSites } from './site-lifecycle'
 import { readWorkbench } from './workbench'
 import { saveMark, taskPreferences, workRecords } from './workbench-marks'
@@ -27,8 +28,11 @@ export async function workbenchCommand(req: PayloadRequest, method: string, part
     const grants = accountPolicy(req.user).grants.filter(g => active(g))
     const deadlines = grants.flatMap(g => g.expiresAt ? [Date.parse(g.expiresAt)] : [])
     const roleLabel = [...new Set(grants.map(g => dutyLabels[g.duty]))].join('、') || '未分配职责'
-    return { account: req.user!.displayName, roleLabel, platform: studioPlatform(req.user),
-      canRecord: hasAction(req.user, 'edit', undefined, 'pages'),
+    const platform = studioPlatform(req.user)
+    const canRecord = hasAction(req.user, 'edit', undefined, 'pages')
+    const eligible = canRecord || (platform.create && req.user!.role === 'super_admin')
+    return { account: req.user!.displayName, roleLabel, platform, canRecord,
+      assistAvailable: eligible && await assistAvailable(req),
       tasks: await taskPreferences(req), expiresIn: deadlines.length ? Math.max(0, Math.min(...deadlines) - Date.now()) : null }
   }
   if (parts.length !== 2) fail('NOT_FOUND')

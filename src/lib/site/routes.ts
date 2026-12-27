@@ -169,6 +169,17 @@ export function slicePage<T>(values: readonly T[], value: unknown) {
   return { page, totalPages: Math.ceil(values.length / 12), docs: values.slice(offset, offset + 12) }
 }
 
+const productTabs = new Set(['name','filter','filters','uses','applications','prices','grid','list'])
+
+function productListTab(value: string, lang: 'zh' | 'en') {
+  if (productTabs.has(value)) return true
+  if (value === 'selection' || value === 'supply') return lang === 'zh'
+  // Ruilai's item and list views use a product ID and an optional form key.
+  // The catalogue resolves that key against the site's published entries.
+  const match = /^(?:item|list)-([1-9]\d*)(?:-[a-z0-9][a-z0-9_-]{0,63})?$/.exec(value)
+  return !!match && Number.isSafeInteger(Number(match[1]))
+}
+
 /** Return only to a known list, never a user-provided return URL. */
 export function listHref(slug: string, list: 'products' | 'news', lang: 'zh' | 'en',
   filters: Record<string, unknown>) {
@@ -177,6 +188,7 @@ export function listHref(slug: string, list: 'products' | 'news', lang: 'zh' | '
   for (const key of list === 'products' ? ['q','category','use','app','kind','order','tab','process','size'] : ['tab','year','q']) {
     const value = filters[key]
     if (typeof value === 'string' && value && value.length <= 128 && !hasAsciiControl(value)) {
+      if (list === 'products' && key === 'tab' && !productListTab(value, lang)) continue
       params.set(key,value)
     }
   }

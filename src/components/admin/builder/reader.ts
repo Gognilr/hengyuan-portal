@@ -73,7 +73,7 @@ function isSite(s: unknown): s is SiteContext {
       grants.profiles,grants.units,grants.sharing,grants.journal,grants.tour,grants.application,
       grants.delivery,grants.technical,grants.prices,grants.procurement,grants.disclosures,grants.supply,
       grants.project,grants.proof,grants.redesign,
-      grants.releaseRules,grants.releaseAudit,grants.historyAppearance,grants.historyNavigation]
+      grants.quality,grants.runAudit,grants.incident,grants.releaseRules,grants.releaseAudit,grants.historyAppearance,grants.historyNavigation]
       .every(v => v === undefined || typeof v === 'boolean') &&
     (grants.publishIds === undefined || (Array.isArray(grants.publishIds) && grants.publishIds.every(numericId))) &&
     ['edit','preview','configure','singlePage','publish','history','upload','copy','withdraw','first','createPage','restoreAppearance']

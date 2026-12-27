@@ -26,6 +26,14 @@ export function studioPostSites(user: unknown) {
   return new Set(scopes(user, 'read', 'posts').filter(scope => !scope.locale).map(scope => scope.site))
 }
 
+export function monitorPermissions(user:unknown,siteId:string|number) {
+  const quality = can(user,'synthetic',siteId,'sites') || can(user,'manualCheck',siteId,'sites')
+  const runAudit = can(user,'runAudit',siteId,'sites')
+  const incident = can(user,'incident',siteId,'sites') || (can(user,'notificationIncident',siteId,'sites') &&
+    ['inquiry','career','supplier','form'].some(channel => can(user,'statistics',siteId,channel)))
+  return {quality,runAudit,incident}
+}
+
 /** Library duties do not confer page access. */
 export function studioSites(user: unknown) {
   const pages = new Set(scopes(user, 'read', 'pages').map(scope => scope.site))
@@ -34,7 +42,8 @@ export function studioSites(user: unknown) {
     pages.has(siteId) || posts.has(siteId) || can(user, 'upload', siteId, 'media') || Object.values(libraryPermissions(user,siteId)).some(Boolean) ||
     can(user, 'edit', siteId, 'links') || can(user, 'edit', siteId, 'accounts') ||
     canWriteSite(user, siteId, 'site') || can(user, 'publish', siteId, 'sites', siteId) ||
-    siteHistoryAccess(user,siteId).history || can(user,'releaseAudit',siteId,'sites'))
+    siteHistoryAccess(user,siteId).history || can(user,'releaseAudit',siteId,'sites') ||
+    Object.values(monitorPermissions(user,siteId)).some(Boolean))
 }
 
 export function studioPlatform(user: unknown) {

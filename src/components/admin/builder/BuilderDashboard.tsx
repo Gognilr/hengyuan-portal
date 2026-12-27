@@ -6,6 +6,8 @@ import type { BuilderAccess } from './contracts'
 import { continuitySections, continuityTitles } from './continuity-view'
 import { DirectorySettings } from './DirectorySettings'
 import { DomainSummary } from './DomainSummary'
+import { MonitorSummary } from './MonitorSummary'
+import { monitorTitles } from '../../../lib/builder/monitor-contract'
 import { AccessChanged } from './reader'
 import { creationStorageKey, pendingCreation, resumableCreation } from './starter'
 import { api, isObject, requestKey } from './transport'
@@ -109,7 +111,7 @@ export function BuilderDashboard(props: DashboardProps) {
           const duties = [...actions.keys()].filter(key => key !== 'visit')
           if (primary && site.studio &&
               ['resume', 'edit', 'images', 'settings', 'newsTasks', 'translations', 'news', 'discovery',
-                'project', 'proof', 'redesign'].includes(primary.key)) primary.run()
+                'project', 'proof', 'redesign', 'quality', 'runAudit', 'incident'].includes(primary.key)) primary.run()
           else if (primary && duties.length === 1 && inboxKeys.has(primary.key) &&
             performance.getEntriesByType('navigation').every(item =>
               (item as PerformanceNavigationTiming).type !== 'back_forward')) primary.run()
@@ -193,21 +195,30 @@ export function BuilderDashboard(props: DashboardProps) {
   const active = visible[0]
   const configurable = visible.filter(site => site.studio && site.permissions.configure)
   const operations = continuitySections.filter(section => session.platform?.[section])
-  function siteChoices(title: string, open: (siteId: string) => void) {
+  function siteChoices(title: string, open: (siteId: string) => void, sites = configurable) {
     return <fieldset className={s.panel} key={title}>
       <legend>平台管理 · {title}</legend>
-      <div className={s.row}>{configurable.map(site => <button type="button" key={site.id}
+      <div className={s.row}>{sites.map(site => <button type="button" key={site.id}
         onClick={() => open(site.id)}>{site.name}</button>)}</div>
       {data.total > visible.length && <small>其他网站请先在多站中心查找。</small>}
     </fieldset>
   }
-  const platformSites = configurable.length > 0 && !!(session.platform?.lifecycle || operations.length) && <>
-    {session.platform?.lifecycle && siteChoices('域名接入与解析、证书托管与巡检', id => onOpen(id, 'domainOps'))}
-    {operations.map(section => siteChoices(continuityTitles[section], id => onOpen(id, {kind:'continuity', section})))}
+  const monitorSites = (['runAudit','incident'] as const).flatMap(section => {
+    const sites = visible.filter(site => site.studio && site.permissions[section])
+    return sites.length ? [siteChoices(monitorTitles[section],id => onOpen(id,{kind:'monitor',section}),sites)] : []
+  })
+  const platformSites = (monitorSites.length > 0 || configurable.length > 0 && !!(session.platform?.lifecycle || operations.length)) && <>
+    {!!configurable.length && session.platform?.lifecycle && siteChoices('域名接入与解析、证书托管与巡检', id => onOpen(id, 'domainOps'))}
+    {!!configurable.length && operations.map(section => siteChoices(continuityTitles[section], id => onOpen(id, {kind:'continuity', section})))}
+    {monitorSites}
   </>
-  const summary = active?.studio && active.permissions.configure
-    ? <DomainSummary key={active.id + '/' + active.revision} session={session} request={request} site={active}
-        open={() => onOpen(active.id, 'domains')} /> : undefined
+  const summary = <>
+    {visible.some(site => site.studio && (site.permissions.quality || site.permissions.incident)) &&
+      <MonitorSummary sites={page.sites} session={session} request={request} open={onOpen} />}
+    {active?.studio && active.permissions.configure &&
+      <DomainSummary key={active.id + '/' + active.revision} session={session} request={request} site={active}
+        open={() => onOpen(active.id, 'domains')} />}
+  </>
   const view: WorkbenchView = {
     account: session.account, roleLabel: session.roleLabel ?? '', query, data, loading, error,
     update, retry, reset: () => update({ ...initial, size: query.size }),
@@ -224,6 +235,9 @@ export function BuilderDashboard(props: DashboardProps) {
     directory: session.platform?.directory ? () => window.open('/', '_blank', 'noopener,noreferrer') : undefined,
     primary: site => {
       const item = /公众号|抖音|视频号|企业微信|二维码|社交账号|官方账号/.test(query.search) ? 'accounts'
+        : /故障|应急|告警|值守/.test(query.search) ? 'incident'
+        : /运行与审计|审计|变更轨迹/.test(query.search) ? 'runAudit'
+        : /体验|关键路径|可访问性|无障碍|性能/.test(query.search) ? 'quality'
         : /运营分析|问题与修复|断链|零结果|收录|搜索|旧链接|内容健康|访问表现|受理与时效|SEO/i.test(query.search) ? 'discovery'
         : /投诉|建议/.test(query.search) ? 'complaint'
         : /招采|采购|招投标|招标|中标|撤结果/.test(query.search) ? (!site.studio && site.native.posts ? 'posts' : 'procurement')

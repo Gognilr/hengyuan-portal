@@ -94,6 +94,12 @@ export function tenantScopedRead(options?: {
           for (const grant of scopes(user,'translate','posts')) all.add(grant.site)
           for (const grant of scopes(user, 'upload', 'media')) if (!grant.objectId) all.add(grant.site)
           for (const grant of scopes(user,'releaseAudit','sites')) all.add(grant.site)
+          for (const action of ['synthetic','manualCheck','runAudit','incident'] as const) {
+            for (const grant of scopes(user,action,'sites')) all.add(grant.site)
+          }
+          for (const grant of scopes(user,'notificationIncident','sites')) {
+            if (['inquiry','career','supplier','form'].some(kind => can(user,'statistics',grant.site,kind))) all.add(grant.site)
+          }
           for (const collection of ['pages','sites']) {
             for (const grant of scopes(user,'history',collection)) all.add(grant.site)
           }

@@ -44,6 +44,9 @@ import { SiteSettings } from './SiteSettings'
 import { ThemeTrial } from './ThemeTrial'
 import { SiteManagement } from './SiteManagement'
 import { ContinuityDesk } from './ContinuityDesk'
+import { MonitorDesk } from './MonitorDesk'
+import { monitorPath, validMonitor } from './monitor-view'
+import { monitorSections, type MonitorReceipt, type MonitorView, type MonitorSection } from '../../../lib/builder/monitor-contract'
 import { continuityPath, validContinuity, type ContinuitySection } from './continuity-view'
 import type { ContinuityReceipt, ContinuityView } from '../../../lib/builder/continuity-contract'
 import { DomainDesk } from './DomainDesk'
@@ -88,6 +91,7 @@ type Route =
   | { kind: 'appearance' | 'navigation' | 'translation' | 'settings'; focusPath?: string }
   | { kind: 'domains' | 'domainOps'; receipt?: DomainReceipt; host?: string; tls?: boolean }
   | { kind: 'continuity'; section: ContinuitySection; receipt?: ContinuityReceipt }
+  | { kind: 'monitor'; section: MonitorSection; receipt?: MonitorReceipt }
   | { kind: 'navigationPreview' }
   | { kind: 'trial'; blockKey?: string }
   | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string; editionJobId?:string }
@@ -142,7 +146,7 @@ type Scene =
   | { kind: 'assistConfig'; access: BuilderAccess }
   | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
       snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview; domains?: DomainView
-      channels?: ChannelReview; desk?: ReleaseDesk; project?: ProjectView; continuity?: ContinuityView
+      channels?: ChannelReview; desk?: ReleaseDesk; project?: ProjectView; continuity?: ContinuityView; monitor?: MonitorView
       resumeNotice?: string; writer?: ReturnType<typeof workPosition> }
 
 /** Only the server-projected identity is passed through the RSC boundary. The
@@ -376,6 +380,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
           ((route.kind === 'domains' || route.kind === 'domainOps') && !grant.configure) ||
           (route.kind === 'domainOps' && !access.session.platform?.lifecycle) ||
           (route.kind === 'continuity' && (!grant.configure || !access.session.platform?.[route.section])) ||
+          (route.kind === 'monitor' && !grant[route.section]) ||
           (route.kind === 'navigationPreview' && !canPreviewNavigation(book)) ||
           (route.kind === 'publish' && !canCheckRelease(site,route.scope,pages,current?.id))) return deny()
       const scene: Scene = { kind: 'site', access, location, current, book }
@@ -454,6 +459,14 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         if (route.kind === 'domainOps' && !reply.body.operate) return deny()
         scene.domains = reply.body
         scene.settings = await readSettings(access.request, site, signal)
+      } else if (route.kind === 'monitor') {
+        const reply = await access.request({method:'GET', path:monitorPath(siteId)},signal)
+        if (signal.aborted) return
+        if (accessLost(reply.status)) return deny()
+        const view = reply.body
+        if (reply.status !== 200 || !validMonitor(view,siteId) || view.revision !== site.revision) throw new Error('Invalid monitor view')
+        if (!view.access[route.section] || monitorSections.some(key => view.access[key] !== !!grant[key])) return deny()
+        scene.monitor = view
       } else if (route.kind === 'continuity') {
         const reply = await access.request({ method:'GET', path:continuityPath(siteId) }, signal)
         if (signal.aborted) return
@@ -945,10 +958,15 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         }}
         reload={(host,receipt,tls) => void open(access, { ...screen.location, route:{ kind:route.kind, host, receipt, tls } })} />
     }
+    if (route.kind === 'monitor' && screen.monitor) return <MonitorDesk {...access} site={site}
+      view={screen.monitor} section={route.section} receipt={route.receipt} onBack={dashboard} backLabel={backLabel}
+      reload={(section,receipt) => void open(access,{...screen.location,route:{kind:'monitor',section,receipt}})} />
     if (route.kind === 'continuity' && screen.continuity) return <ContinuityDesk {...access} site={site}
       view={screen.continuity} section={route.section} receipt={route.receipt} onBack={dashboard} backLabel={backLabel}
       reload={(section,receipt) => void open(access, { ...screen.location, route:{kind:'continuity', section, receipt} })} />
     if (route.kind === 'settings' && screen.settings) return <SiteManagement {...access} site={site} initial={screen.settings}
+      onMonitor={section => void open(access,{siteId:site.id,route:{kind:'monitor',section},
+        locale:site.readLocale ?? 'zh',from:screen.location})}
       onContinuity={section => void open(access, {siteId:site.id, route:{kind:'continuity', section},
         locale:site.readLocale ?? 'zh', from:screen.location})}
       onDomains={linked('domains')}

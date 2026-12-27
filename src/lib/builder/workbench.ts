@@ -6,7 +6,7 @@ import { moduleEnabled } from '../../access/publicSite'
 import { resolveDesign } from '../design/resolve'
 import { words } from '../design/text'
 import { validSlug } from '../site/routes'
-import { libraryPermissions, studioPostSites } from '../site/context'
+import { libraryPermissions, monitorPermissions, studioPostSites } from '../site/context'
 import { fail, scoped, type Language } from './command-utils'
 import { directoryVisible, isLegacySite } from './legacy'
 import { studioContext } from './reader'
@@ -254,6 +254,7 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
     const intake = intakeAccess(req, id)
     const jobs = jobSites.has(id) && moduleEnabled(site, 'careers')
     const libraries = site.designVersion === 'v1' && libraryPermissions(req.user,id)
+    const monitoring = site.designVersion === 'v1' && monitorPermissions(req.user,id)
     const articles = news.get(id)
     if (keyword && ![name, site.shortName, owner?.name, live.name, live.shortName, live.domain, '/sites/' + live.slug,
       products.has(id) && moduleEnabled(site,'products') ? '产品与服务档案 更新产品 增加服务 产品目录' : '',
@@ -281,6 +282,9 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
       libraries && libraries.application ? '应用与选型指南 应用专题' : '',
       libraries && libraries.supply ? '生产与供应状态 生产记录 供应核实 可供 供货' : '',
       discoveryVisible(req.user,live) ? '问题与修复 运营分析 内容健康与搜索收录' : '',
+      monitoring && monitoring.quality ? '运营分析 体验与关键路径 性能 可访问性 无障碍' : '',
+      monitoring && monitoring.incident ? '故障与应急 告警 值守' : '',
+      monitoring && monitoring.runAudit ? '运行与审计 变更轨迹' : '',
       can(req.user,'statistics',id,'traffic') ? '内容与访问表现' : '',
       can(req.user,'statistics',id,'searchGaps') && moduleEnabled(live,'search') ? '搜索与需求 零结果' : '',
       hasAction(req.user,'statistics',id,'inquiry') || hasAction(req.user,'statistics',id,'career') ||
@@ -354,7 +358,7 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
       (news.has(id) || channels.get(id)?.links || channels.get(id)?.accounts || Object.values(libraryPermissions(req.user,id)).some(Boolean) ||
         pageCount !== undefined || can(req.user, 'upload', id, 'media') || can(req.user, 'configure', id, 'sites') ||
         can(req.user, 'publish', id, 'sites') || siteHistoryAccess(req.user,id).history ||
-        can(req.user,'releaseAudit',id,'sites'))
+        can(req.user,'releaseAudit',id,'sites') || Object.values(monitorPermissions(req.user,id)).some(Boolean))
     const context = studio ? await studioContext(req, { ...site }, { ...live }, channels.get(id),
       { news:news.get(id),market:markets.get(id) }) : undefined
     const published = destinations.has(id)

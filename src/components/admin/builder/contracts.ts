@@ -96,6 +96,9 @@ export type SiteRow = {
     historyNavigation?: boolean
     releaseRules?: boolean
     releaseAudit?: boolean
+    quality?: boolean
+    runAudit?: boolean
+    incident?: boolean
     project?: boolean
     proof?: boolean
     redesign?: boolean

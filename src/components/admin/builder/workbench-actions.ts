@@ -6,6 +6,7 @@ import { canOpenReleases, canPublish, type Locale } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
 import type { ProtectedQueue } from '../../../lib/intake/protected-contract'
 import type { ContinuitySection } from './continuity-view'
+import { monitorSections, monitorTitles, type MonitorSection } from '../../../lib/builder/monitor-contract'
 
 type StudioLanding = 'edit' | 'newPage' | 'appearance' | 'settings' | 'news'
 export type LandingAction = StudioLanding | ProtectedQueue
@@ -14,7 +15,7 @@ export type WorkAction = StudioLanding | 'preview' | 'history' | 'navigation' | 
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'technical' | 'supply' |
   'prices' | 'procurement' | 'disclosures' | 'project' | 'proof' | 'redesign' |
   'releases' | 'releaseRules' | 'releaseAudit' | NewsView | { kind: 'newsTasks'; focusId: string } |
-  {kind:'discovery';site:WorkbenchSite} | {kind:'continuity';section:ContinuitySection}
+  {kind:'discovery';site:WorkbenchSite} | {kind:'continuity';section:ContinuitySection} | {kind:'monitor';section:MonitorSection}
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
 
@@ -95,6 +96,9 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   }
   if (studio && p.sharing) add('sharing','互链与资料许可',() => open(id,'sharing'))
   if (site.discovery === true) add('discovery','运营分析与收录',() => open(id,{kind:'discovery',site}))
+  if (studio) for (const section of monitorSections) {
+    if (p[section]) add(section, monitorTitles[section], () => open(id,{kind:'monitor',section}))
+  }
   if (studio && canOpenReleases(site)) add('releases','送审与待核',() => open(id,'releases',site.readLocale))
   if (studio && p.redesign) add('redesign','改版与发布计划',() => open(id,'redesign'))
   if (studio && p.releaseRules) add('releaseRules','审核和发布规则',() => open(id,'releaseRules',site.readLocale))
@@ -124,7 +128,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
     'profiles','units','sharing','journal','tour','delivery','technical','prices','disclosures','application','supply',
     'contacts', 'routes', 'definitions', 'pages', 'site', 'jobs', ...deskQueues, 'complaint', 'report', 'forms',
     'posts', 'procurement', 'products', 'productCategories', 'history', 'publishAppearance', 'releases', 'releaseAudit',
-    'project', 'proof', 'redesign', 'discovery', 'visit')
+    'project', 'proof', 'redesign', 'incident', 'quality', 'runAudit', 'discovery', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
   return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page', 'releases') }
 }

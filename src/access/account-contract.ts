@@ -1,6 +1,9 @@
 // Browser-safe vocabulary. The server validates commands against these allow-lists.
 export const actionLabels = {
   statistics: '查看获准的汇总统计',
+  synthetic: '查看与登记本站本机合成观测', manualCheck: '查看与登记本站人工核对',
+  runAudit: '查看本站脱敏运行与授权审计', incident: '处置本站路径与观测告警',
+  notificationIncident: '处置获准统计的本站受理通知异常',
   translate: '翻译与校对新闻',
   releaseRules: '管理本站核对规则', releaseAudit: '查阅本站发布记录',
   arrange: '编排页面区段',
@@ -35,6 +38,9 @@ const queue = (resource: 'complaint'|'report', extra:Action[] = []) => template(
   'receive', 'process', 'claim', 'attachment', 'assign', 'manageChannel', 'inspectSealed', ...extra,
 ], [resource])
 export const grantTemplates = {
+  quality: template(['synthetic','manualCheck'], ['sites']),
+  run_auditor: template(['runAudit'], ['sites']),
+  responder: template(['incident','notificationIncident'], ['sites']),
   analyst: template(['statistics'], ['traffic', 'searchGaps']),
   queue_analyst: template(['statistics'], ['inquiry', 'career', 'supplier', 'form']),
   news_translator: template(['translate'], ['posts']),
@@ -66,6 +72,7 @@ export const grantTemplates = {
 }
 export type Duty = keyof typeof grantTemplates
 export const dutyLabels: Record<Duty, string> = {
+  quality: '体验与关键路径负责人', run_auditor: '运行审计人', responder: '故障值守负责人',
   analyst: '网站运营统计', queue_analyst: '受理时效统计',
   news_translator: '新闻译校员',
   intake_manager: '渠道管理员', contact_editor: '联系资料维护人',

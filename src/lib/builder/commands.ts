@@ -15,6 +15,7 @@ import { isProjectKind, projectCommand, replayProjectCommand } from './project-c
 import { domainCommand, domainOverview, replayDomain } from './domain-command'
 import { replayTls, tlsCommand } from './tls-command'
 import { continuityCommand, replayContinuity } from './continuity-command'
+import { monitorCommand, monitorReminder, replayMonitor } from './monitor-command'
 import { writeImage } from './image-command'
 import { readFootage, writeFootage } from './footage-command'
 import { readEnterprise, writeEnterprise } from './enterprise-command'
@@ -178,6 +179,9 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   const [resource, objectId, action] = parts
   if (resource === 'workbench') return { status: 200, body: await workbenchCommand(req, method, parts, input) }
   const post = method === 'POST'
+  if (method === 'GET' && resource === 'sites' && action === 'monitor' && parts.length === 4 && parts[3] === 'summary') {
+    return {status:200,body:await monitorReminder(req,id(objectId))}
+  }
   if (post && resource === 'sites' && parts.length === 4 && isProjectKind(action)) {
     return projectCommand(req,id(objectId),action,parts[3],input)
   }
@@ -197,6 +201,7 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     return uploadDocument(req,id(objectId),input)
   }
   if (resource === 'sites' && parts.length === 3) {
+    if (action === 'monitor' && (method === 'GET' || post)) return monitorCommand(req,id(objectId),method,input)
     if (action === 'continuity' && (method === 'GET' || post)) {
       return continuityCommand(req,id(objectId),method,input)
     }
@@ -270,6 +275,11 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   if (method === 'GET' && parts.length === 2 && resource === 'requests') {
     const row = await readRequest(req, { actorId: req.user!.id, requestId: key(objectId) })
     if (!row) return preparedStatus(req, objectId)
+    if (/^sites\/[1-9]\d*\/monitor$/.test(row.operation)) {
+      if (row.state !== 'ready') fail('NOT_FOUND')
+      const receipt = await replayMonitor(req,row.operation,row.siteId,objectId,row.result)
+      return {status:200,body:{...receipt,state:'ready',step:'complete',retryable:false}}
+    }
     if (/^sites\/[1-9]\d*\/continuity$/.test(row.operation)) {
       if (row.state !== 'ready') fail('NOT_FOUND')
       const receipt = await replayContinuity(req,row.operation,row.siteId,objectId,row.result)

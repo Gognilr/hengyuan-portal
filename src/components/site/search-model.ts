@@ -17,7 +17,10 @@ export type SearchHit = {
 export const searchTypes = ['product','post','page'] as const
 export type SearchFilter = 'all' | SearchHit['type']
 export const searchPageSize = 8
-export type SearchPage = {results:SearchHit[];page:number;total:number;types:SearchHit['type'][]}
+export const materialGroups = ['all','product','technical','other'] as const
+export type MaterialGroup = typeof materialGroups[number]
+export type SearchPage = {results:SearchHit[];page:number;total:number;types:SearchHit['type'][]
+  counts?:Record<MaterialGroup,number>}
 
 export function validSearchScope(scope: unknown): scope is string {
   return typeof scope === 'string' && scope.length <= 48 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(scope)
@@ -120,5 +123,11 @@ export function searchPage(scope:string,lang:Locale,value:unknown):SearchPage | 
       typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1 ||
       page > Math.max(1,Math.ceil(total/searchPageSize)) ||
       results.length !== Math.min(searchPageSize,total-(page-1)*searchPageSize)) return
+  const counts = record(row.counts)
+  if (counts && materialGroups.every(key=>Number.isSafeInteger(counts[key]) && Number(counts[key])>=0) &&
+      counts.all===Number(counts.product)+Number(counts.technical)+Number(counts.other)) {
+    return {results,total,page,types:row.types,counts:{all:Number(counts.all),product:Number(counts.product),
+      technical:Number(counts.technical),other:Number(counts.other)}}
+  }
   return {results,total,page,types:row.types}
 }

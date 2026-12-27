@@ -18,7 +18,7 @@ import { PageFeatureFields } from './PageFeatureFields'
 import { featureKinds, isFeatureKind } from '../../../lib/builder/feature-contract'
 import { blockRegistry, planLayout } from '../../../lib/design/registry'
 import { DraftQueue } from './draft-queue'
-import { carbonPreviewGrant, DraftPreview, usePagePreview, type PreviewProps } from './DraftPreview'
+import { carbonPreviewGrant, ruilaiPreviewGrant, DraftPreview, usePagePreview, type PreviewProps } from './DraftPreview'
 import { CanvasFrame, type CanvasPosition } from './CanvasFrame'
 import { chosenImage, type ImageControlsProps } from './ImageControls'
 import { addressKey, placementsOf, slotsOf } from '../../../lib/builder/image-slots'
@@ -160,7 +160,7 @@ function Editor(props: StudioProps) {
     slug: fields.slug, revision: base.revision, draft: details.draft || base.revision > details.revision,
     untranslated: !fields.title.trim() })
   const live = visible.get(page.id)!
-  const canvasData: CanvasData = { site, fields, pages:[...visible.values()], role:live.role,groupDesign:base.groupDesign,carbonDesign:base.carbonDesign,
+  const canvasData: CanvasData = { site, fields, pages:[...visible.values()], role:live.role,groupDesign:base.groupDesign,carbonDesign:base.carbonDesign,ruilaiDesign:base.ruilaiDesign,
     appearance:props.appearance, images, locale:page.locale, catalogue:catalogue?.data ?? undefined }
   const canPreview = site.permissions.preview && details.permissions?.previewLocales.includes(page.locale) === true
   const showSaved = canPreview && phase === 'clean' && !preview
@@ -170,8 +170,11 @@ function Editor(props: StudioProps) {
   }
   const { preview: savedGrant, reload, stale } = usePagePreview({ session, request, site, page:live },
     page.locale, showSaved, forVersion(returnCandidate, base.revision))
-  const grant = React.useMemo(() => base.carbonDesign && typeof savedGrant === 'object'
-    ? carbonPreviewGrant(savedGrant,selection) : savedGrant,[base.carbonDesign,savedGrant,selection])
+  const grant = React.useMemo(() => {
+    if (typeof savedGrant !== 'object') return savedGrant
+    if (base.ruilaiDesign) return ruilaiPreviewGrant(savedGrant,selection)
+    return base.carbonDesign ? carbonPreviewGrant(savedGrant,selection) : savedGrant
+  },[base.carbonDesign,base.ruilaiDesign,savedGrant,selection])
   const canDesignMotion = canArrange && canPreview && site.state !== 'paused' && !locked
   const motionGrant = canDesignMotion && showSaved && typeof grant === 'object' &&
     forVersion(grant,base.revision) ? grant : undefined
@@ -518,8 +521,8 @@ function Editor(props: StudioProps) {
     </ul>
     <small>移出导航只移除菜单入口，不等于下架页面。</small>
     </details>
-    {canArrange && (base.groupDesign || base.carbonDesign) &&
-      <GroupLayoutPicker carbon={base.carbonDesign} fields={fields} page={live} pages={canvasData.pages} locale={page.locale}
+    {canArrange && (base.groupDesign || base.carbonDesign || base.ruilaiDesign) &&
+      <GroupLayoutPicker carbon={base.carbonDesign} ruilai={base.ruilaiDesign} fields={fields} page={live} pages={canvasData.pages} locale={page.locale}
         news={site.modules.includes('news')} procurement={site.modules.includes('procurement')} disabled={locked} apply={edit} />}
     <div className={s.split}><h2>{live.role === 'home' ? '首页楼层' : '页面章节'}</h2>
       {canArrange && <button type="button" aria-label="添加区块" className={s.icon} disabled={locked || fields.layout.length >= 24}
@@ -574,7 +577,7 @@ function Editor(props: StudioProps) {
     <fieldset disabled={locked} className={s.stack}>
       {selected && allowLayout ? <BlockInspector key={selected.blockKey} block={selected} canArrange={canArrange} page={live} pages={[...visible.values()]}
         {...{basis,images,imageFocus,replaceImages}} layout={fields.layout} canEditShared={base.canEditShared === true}
-        groupDesign={base.groupDesign} carbonDesign={base.carbonDesign}
+        groupDesign={base.groupDesign} carbonDesign={base.carbonDesign} ruilaiDesign={base.ruilaiDesign}
         catalogue={catalogue} leadGallery={fields.leadMode === 'gallery' && fields.layout.find(row => !row.hidden) === selected}
         site={site} session={session} index={current} count={fields.layout.length}
         request={request} locale={page.locale} imagePickerEnabled={props.imagePickerEnabled && !locked}
@@ -723,7 +726,7 @@ function Editor(props: StudioProps) {
           <small>{preview ? '设备预览' : showSaved ? '草稿画布' : pending ? '编辑画布 · 未保存' : '编辑画布'} · {viewport} px</small>
         </div>
         {preview ? <div aria-hidden="true" /> : showSaved ? (
-          typeof grant === 'object' ? <CanvasFrame key={[grant.candidateId,grant.expiresAt,grant.carbonView].join(':')} grant={grant} width={viewport}
+          typeof grant === 'object' ? <CanvasFrame key={[grant.candidateId,grant.expiresAt,grant.carbonView,grant.ruilaiView].join(':')} grant={grant} width={viewport}
             {...{ actual, outlines, selection, bookmark, locate, reload }} layout={allowLayout ? fields.layout : []} locale={page.locale} /> :
           grant === 'waiting' ? <p role="status">正在读取已保存的页面…</p> :
           stale ? <Notice tone="warning">页面或关联内容已更新，请重新读取后再核对。
@@ -754,7 +757,7 @@ function Editor(props: StudioProps) {
       basis={basis} index={current} start={picker} allowImage={!!props.imagePickerEnabled}
       apply={insert} close={() => setPicker(undefined)} />}
     {preview && canPreview && <DraftPreview request={request} session={session} site={site} page={live}
-      initialLocale={page.locale} initialWidth={viewport} blockKey={selection} expected={preview.expected} carbonDesign={base.carbonDesign}
+      initialLocale={page.locale} initialWidth={viewport} blockKey={selection} expected={preview.expected} carbonDesign={base.carbonDesign} ruilaiDesign={base.ruilaiDesign}
       onCandidate={rememberCandidate} onLocate={locatePreviewIssue} onClose={closePreview} />}
     {leaving && <Dialog title="有尚未保存的更改" close={stay}>
       <p>{site.name} / {fields.title} · {language(page.locale)} · v{base.revision}</p>

@@ -8,6 +8,8 @@ import type { BlockBinding, PlacedImage } from '../../../lib/design/public-model
 import { imageSources, resolveImage, type ImageSlot } from '../../../lib/builder/image-slots'
 import { PortalBlock } from '../../blocks/PortalBlocks'
 import { groupBinding, groupLayout } from '../../../lib/design/group-layout'
+import { ruilaiLayout, selectedRuilaiView } from '../../../lib/design/ruilai-layout'
+import { RuilaiContent } from '../../site/ruilai-d/Content'
 import { carbonLayout, selectedCarbonView } from '../../../lib/design/carbon-layout'
 import { CarbonContent } from '../../site/carbon-d/Content'
 import { groupContent } from '../../site/group-d/GroupContent'
@@ -25,6 +27,7 @@ import s from './studio.module.css'
 export type CanvasData = {
   groupDesign?:boolean
   carbonDesign?:boolean
+  ruilaiDesign?:boolean
   site: SiteContext
   appearance?: Appearance
   fields: PageFields
@@ -46,7 +49,7 @@ function siteStyles() {
     for (const rule of Array.from(source.cssRules)) {
       if (rule instanceof CSSImportRule) {
         if (rule.styleSheet) collect(rule.styleSheet)
-      } else if (/\.hy[bpn]-|--hy-|\.gd-|\.carbon-d|\.cd-|font-family:\s*["']?(?:ns|song)\b/.test(rule.cssText)) rules.push(rule.cssText)
+      } else if (/\.hy[bpn]-|--hy-|\.gd-|\.rd-|\.carbon-d|\.cd-|font-family:\s*["']?(?:ns|song)\b/.test(rule.cssText)) rules.push(rule.cssText)
     }
   }
   for (const source of Array.from(document.styleSheets)) {
@@ -165,6 +168,8 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
   const mode = fields.leadMode
   const template = data.groupDesign && leadKey && mode !== 'finder'
     ? groupLayout(blocks,data.role === 'home',locale) : undefined
+  const ruilai = data.ruilaiDesign && leadKey && mode !== 'finder'
+    ? ruilaiLayout(blocks,locale,{slug:fields.slug,role:data.role}) : undefined
   const carbon = data.carbonDesign && leadKey && mode !== 'finder'
     ? carbonLayout(blocks,locale,{slug:fields.slug,role:data.role}) : undefined
   const group = template && groupContent({
@@ -183,6 +188,14 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
             <h1 data-page-field="title">{fields.title || '填写页面标题'}</h1>
             {fields.pageHero?.summary && <p data-page-field="pageHero.summary">{fields.pageHero.summary}</p>}
           </header>}
+          {ruilai && <div className="rd-site"><RuilaiContent lang={locale} scene={ruilai.scene} preview
+            blocks={blocks.filter(b=>ruilai.sections.some(s=>s.key===b.key))}
+            view={selectedRuilaiView(controls.selection)} links={{home:''}}
+            site={{theme:site.theme,designVersion:'v1',themeVersion:1,identity:{key:'ruilai'},name:site.name,home:''}}
+            page={{...fields,pageRole:data.role,eyebrow:fields.pageHero?.eyebrow,description:fields.pageHero?.summary,
+              ruilai:{scene:ruilai.scene,preview:true}}}
+            bindings={Object.fromEntries(blocks.map(b=>[b.key,groupBinding(ruilai,b,bind(data,layout[b.index],width),width)]))}/>
+          </div>}
           {carbon && <div className="carbon-d"><CarbonContent lang={locale} blocks={blocks} scene={carbon.scene}
             view={selectedCarbonView(controls.selection)}
             site={{theme:site.theme,designVersion:'v1',themeVersion:1,identity:{key:'carbon'},name:site.name,home:''}}
@@ -192,7 +205,7 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
           </div>}
           {group?.content}
           {(group?.remaining ?? blocks).map(view => {
-            if (carbon?.sections.some(section=>section.key===view.key)) return null
+            if ((carbon ?? ruilai)?.sections.some(section=>section.key===view.key)) return null
             const block = layout[view.index]
             const binding = bind(data, block, width)
             const lead = view.key === leadKey

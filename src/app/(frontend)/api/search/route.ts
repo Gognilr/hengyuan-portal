@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import { readJson } from '@/access/intake'
 import { moduleEnabled, resolvePublicSite } from '@/access/publicSite'
-import { searchInput, searchPageSize, searchTypes, type SearchHit, type SearchPage } from '@/components/site/search-model'
+import { materialGroups, type MaterialGroup, searchInput, searchPageSize, searchTypes, type SearchHit, type SearchPage } from '@/components/site/search-model'
 import { matchIndex, publicIndex, type IndexEntry } from '@/lib/discovery/projection'
 import { discoverySettings, includedEntries } from '@/lib/discovery/settings'
 import { carbonSearch } from '@/lib/site/carbon-search'
@@ -24,6 +24,10 @@ async function search(params:Record<string,unknown> | null) {
   if (!params) return response(empty,400)
   const input = searchInput(params.site,params.lang,params.q)
   const filter = params.type === undefined ? 'all' : params.type
+  const materialGroup = params.materialGroup
+  if (materialGroup!==undefined && (filter!=='all' || !materialGroups.some(value=>value===materialGroup))) {
+    return response(empty,400)
+  }
   const requested = params.page === undefined ? '1' : typeof params.page === 'number' ? String(params.page) : params.page
   const number = pageNumber(requested)
   if (!input || (filter !== 'all' && !searchTypes.some(type => type === filter)) ||
@@ -37,7 +41,18 @@ async function search(params:Record<string,unknown> | null) {
     const allowed = includedEntries(entries,settings.excluded).filter(entry => entry.kind !== 'home')
     const types = searchTypes.filter(type => allowed.some(entry => typeOf(entry) === type))
     const methods = await carbonSearch(payload,site,input.lang,allowed,input.q,settings.aliases)
-    const hits = matchIndex(allowed,input.q,settings.aliases).filter(row => filter === 'all' || typeOf(row) === filter)
+    const matched = matchIndex(allowed,input.q,settings.aliases)
+    // The materials view groups the exact same anonymous hits, before paging.
+    // Never load a protected document to supply a title or an extra match.
+    const counts = materialGroup===undefined ? undefined : {all:matched.length,product:0,technical:0,other:0}
+    const hits = matched.filter(row=>{
+      if (!counts) return filter==='all' || typeOf(row)===filter
+      const path = row.href.split('?')[0].slice(('/sites/'+site.slug+'/').length)
+      const group:Exclude<MaterialGroup,'all'> = row.kind==='product' || path==='products' ? 'product'
+        : /^(?:technology|downloads|research(?:\/[^/]+)?)$/.test(path) ? 'technical' : 'other'
+      counts[group]++
+      return materialGroup==='all' || materialGroup===group
+    })
     // Stable sort preserves relevance for records with the same timestamp.
     if (params.order === 'date') hits.sort((a,b) => updated(b)-updated(a))
     const total = hits.length
@@ -51,7 +66,7 @@ async function search(params:Record<string,unknown> | null) {
       const method = methods.get(row.href)
       return {type:typeOf(row),badge:row.badge,title:row.title,subtitle:row.subtitle,href:row.href,...(image && {image}),...(method && {method})}
     })
-    return response({results,total,page,types})
+    return response({results,total,page,types,...(counts && {counts})})
   } catch {
     // An unavailable projection is not a confirmed zero-result search.
     return response(empty,503)

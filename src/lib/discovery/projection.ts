@@ -202,7 +202,9 @@ export async function publicIndex(payload:Payload,site:PublishedSite,lang:Locale
     const summary = plan?.leadKey ? topic?.summary : contactSummary(words(page.pageHero?.summary))
     // Never flatten raw blocks or relationships. Only the text rendered by
     // the current layout survives hidden rows, locale and module checks.
-    const body = plan?.blocks.flatMap(({type,fields}) => {
+    const body = plan?.blocks.flatMap(({type,fields,key}) => {
+      // R14 editorial examples and document error copy do not describe a public original.
+      if ((plan?.leadKey==='rd04-lead' || plan?.leadKey==='rd16-lead') && /^rd(?:29|52|53|80)-/.test(key)) return []
       if (type === 'richText') return [fields.title,...readingLines(fields.body).map(line => line.text)]
       if (type === 'intro' || type === 'contactInfo') return [fields.title,fields.body]
       return []

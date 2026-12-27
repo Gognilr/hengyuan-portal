@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { language, type BuilderAccess, type Issue, type Locale, type PageSummary, type SiteContext } from './contracts'
 import { encodeRouteSlug, pageRouteEnabled, readableSegment } from '../../../lib/site/routes'
+import { homeFrames, previewOnlyViews, selectedRuilaiView } from '../../../lib/design/ruilai-layout'
 import { selectedCarbonView } from '../../../lib/design/carbon-layout'
 import { accessLost, api, isObject, isRevision, issuesOf, numericId } from './transport'
 import s from './draft-preview.module.css'
@@ -16,6 +17,7 @@ import s from './draft-preview.module.css'
 export type PreviewGrant = {
   path: string
   carbonView?: string
+  ruilaiView?: string
   expiresAt: number
   candidateId: string
   revisionSet: Record<string, number>
@@ -34,6 +36,13 @@ export function carbonPreviewGrant(grant:PreviewGrant,blockKey?:string):PreviewG
   return {...grant,carbonView:view,path:grant.path+'&view='+view,
     ...(grant.publicPath && {publicPath:grant.publicPath+publicQuery})}
 }
+export function ruilaiPreviewGrant(grant:PreviewGrant,blockKey?:string,frame=''):PreviewGrant {
+  const view = homeFrames.includes(frame) ? frame : selectedRuilaiView(blockKey)
+  if (!view) return grant
+  return {...grant,ruilaiView:view,path:grant.path+'&view='+view,
+    publicPath:previewOnlyViews.includes(view) ? undefined : grant.publicPath && grant.publicPath+'&view='+view}
+}
+
 type Expected = Pick<PreviewGrant, 'candidateId' | 'revisionSet'>
 type PreviewState = PreviewGrant | 'waiting' | 'expired' | 'error' | 'denied'
 export type PreviewProps = BuilderAccess & {
@@ -46,6 +55,7 @@ export type PreviewProps = BuilderAccess & {
   onReviewNavigation?: (candidateId:string)=>void
   blockKey?: string
   carbonDesign?: boolean
+  ruilaiDesign?: boolean
   returnLabel?: string
   onClose: () => void
   onLocate?: (locale: Locale, path: string) => void
@@ -252,7 +262,7 @@ type DeviceProps = {
 export function PreviewDevice(props: DeviceProps) {
   const { grant, width, publicVersion } = props
   if (publicVersion && !grant.publicPath) return <span>暂无公开版</span>
-  return <Device key={[grant.candidateId, grant.expiresAt, width, publicVersion, grant.carbonView].join('/')} {...props} />
+  return <Device key={[grant.candidateId, grant.expiresAt, width, publicVersion, grant.carbonView, grant.ruilaiView].join('/')} {...props} />
 }
 
 /** 外层承接滚动，内层保留真实视口宽高及媒体查询。页面不可点击、聚焦或执行脚本。 */
@@ -397,6 +407,7 @@ function Frame(props: PreviewProps) {
   const [full, setFull] = useState(false)
   const [compare, setCompare] = useState(false)
   const [target, setTarget] = useState(props.blockKey ?? '')
+  const [still,setStill] = useState('')
   const [check, setCheck] = useState<'menu' | 'language'>()
   const [outline, setOutline] = useState<ReturnType<typeof pageOutline>>()
   const [failed, setFailed] = useState(false)
@@ -404,8 +415,9 @@ function Frame(props: PreviewProps) {
   const { preview, reload, stale } = usePagePreview(props, locale, true, initialLocale === locale ? expected : undefined)
   const grant = useMemo(() => {
     if (failed || typeof preview !== 'object') return
+    if (props.ruilaiDesign) return ruilaiPreviewGrant(preview,target,still)
     return props.carbonDesign ? carbonPreviewGrant(preview,target) : preview
-  },[failed,preview,props.carbonDesign,target])
+  },[failed,preview,props.carbonDesign,props.ruilaiDesign,target,still])
   const lastCandidate = useRef<string>('')
   const staleReported = useRef(false)
   const { onCandidate, onStale } = props
@@ -449,6 +461,7 @@ function Frame(props: PreviewProps) {
   }
   function switchLocale(value: Locale) {
     if (value === locale) return
+    setStill('')
     positions.current.clear()
     setOutline(undefined)
     setCheck(undefined)
@@ -523,8 +536,19 @@ function Frame(props: PreviewProps) {
             <div className={s.caption}>
               <h2>{page.title || '/' + page.slug}</h2>
               <span className={s.tag} title={'候选版本 ' + grant.candidateId}>{props.navigation ? '导航草稿' : page.draft ? '草稿' : '当前版'} v{props.navigation ? site.revision : page.revision}</span>
+              {props.ruilaiDesign && page.role==='home' && outline?.blocks.some(item=>item.key==='rd-maleic') &&
+                <select aria-label="顺酐模型分镜" value={still} onChange={event=>{
+                  positions.current.clear();setTarget('rd-maleic');setStill(event.target.value)
+                }}>
+                  <option value="">首页</option>
+                  <option value="RD84">0 秒</option>
+                  <option value="RD85">6 秒</option>
+                  <option value="RD86">12 秒</option>
+                  <option value="RD87">减少动态</option>
+                  <option value="RD48">缺图</option>
+                </select>}
               {!!outline?.blocks.length && <select aria-label="跳转楼层" value={target}
-                onChange={event => { positions.current.clear(); setTarget(event.target.value) }}>
+                onChange={event => { positions.current.clear(); setStill(''); setTarget(event.target.value) }}>
                 <option value="">页面顶部</option>
                 {target && !outline.blocks.some(item => item.key === target) && <option value={target}>原位置不可见</option>}
                 {outline.blocks.map(block => <option key={block.key} value={block.key}>{block.label}</option>)}

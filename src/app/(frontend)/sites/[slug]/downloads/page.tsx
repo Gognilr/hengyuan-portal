@@ -15,6 +15,9 @@ import config from '@payload-config'
 import { sharedDocuments } from '@/lib/builder/sharing-public'
 import { sharedDownload } from '@/lib/builder/sharing-contract'
 import { documentLink } from '@/lib/trust/document-policy'
+import { ruilaiResearchAlternate } from '@/lib/site/ruilai-read'
+import { readRuilaiResearch } from '@/lib/site/ruilai-corporate'
+import { RuilaiDownloads } from '@/components/site/ruilai-d/ResearchLibrary'
 import { carbonDirectory } from '@/lib/site/carbon-read'
 import { Resources, carbonDownloadAlternate, type CarbonFile } from '@/components/site/carbon-d/Resources'
 import type { SearchParams } from '@/components/site/operation-paths'
@@ -56,6 +59,15 @@ export default async function SiteDownloadsPage({
   const site = await getSiteBySlug(slug, lang)
 
   if (!site || site.enabledModules?.downloads === false) notFound()
+  if (site.designVersion==='v1' && site.identity?.key==='ruilai') {
+    const research = await readRuilaiResearch(site,lang,sp)
+    const params = await ruilaiResearchAlternate(site,lang,sp,research)
+    return <PublicModuleFrame site={site} lang={lang} path="/downloads"
+      ruilaiAlternate={href=>params && (params.size ? href+(href.includes('?')?'&':'?')+params : href)}
+      ruilaiContent={shell=><RuilaiDownloads lang={lang} links={shell.ruilaiLinks ?? {home:''}} sp={sp} research={research}/>}>
+      {null}
+    </PublicModuleFrame>
+  }
   const presentation = modulePresentation(site)
   const documents = (await getSiteDocuments(site.id, lang))
     .filter(doc => site.enabledModules.bilingual || doc.languageTag !== 'en')

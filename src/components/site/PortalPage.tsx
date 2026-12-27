@@ -12,6 +12,11 @@ import { OfficialAccounts } from './FooterChannels'
 import { isImagePath, RouteLink, validLink, visibleLink } from './links'
 import { SiteSearch } from './SiteSearch'
 import { validSearchScope } from './search-model'
+import { RuilaiFrame } from './ruilai-d/Navigation'
+import { RuilaiContent } from './ruilai-d/Content'
+import { RuilaiUnavailable } from './ruilai-d/Unavailable'
+import type { RuilaiHomeProps } from './ruilai-d/model'
+import { ruilaiLayout, ruilaiScene } from '../../lib/design/ruilai-layout'
 import { CarbonFrame } from './carbon-d/Navigation'
 import { CarbonContent } from './carbon-d/Content'
 import type { CarbonServiceData } from './carbon-d/Services'
@@ -28,11 +33,13 @@ const states = {
   error: ['暂时无法加载，请稍后重试。', 'Unable to load this page. Please try again later.'],
 }
 
-export function PortalFrame({ lang, site, children, imageLead = false }: {
-  lang: Locale; site: PortalSite; children: ReactNode; imageLead?: boolean
+export function PortalFrame({ lang, site, children, imageLead = false, homeApplications }: {
+  lang: Locale; site: PortalSite; children: ReactNode; imageLead?: boolean; homeApplications?: boolean
 }) {
   const design = resolveDesign(site)
   if (design.kind !== 'v1') return null
+  if (site.identity?.key === 'ruilai') return <RuilaiFrame site={site} lang={lang} design={design}
+    homeApplications={homeApplications}>{children}</RuilaiFrame>
   if (site.identity?.key === 'carbon') return <CarbonFrame site={site} lang={lang} design={design}>{children}</CarbonFrame>
   const tools = site.enabledModules?.bilingual === true && visibleLink(site.alternate) ? [site.alternate] : []
   const scope = site.searchScope
@@ -59,11 +66,13 @@ export function PortalFrame({ lang, site, children, imageLead = false }: {
 /** Import portal.css once at the host route. Call only for explicit v1. No fetching or client-side CMS queries.
  * The host handles redirects/404 status, unsupported versions and the legacy branch. */
 export function PortalPage({ lang, site, page, bindings = {}, formFor, children, policy, contactPanels,
-  services, groupBody, carbonBody, carbonServices, carbonView }: PortalPageProps & {
+  services, groupBody, carbonBody, carbonServices, carbonView, ruilaiBody, ruilaiData }: PortalPageProps & {
   children?: ReactNode
   contactPanels?: ReactNode
   services?: GroupServiceData
   groupBody?: ReactNode
+  ruilaiBody?: ReactNode
+  ruilaiData?: Pick<RuilaiHomeProps,'view'|'points'|'sp'|'research'>
   carbonBody?: ReactNode
   carbonServices?: CarbonServiceData
   carbonView?: unknown
@@ -76,6 +85,9 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
   const en = lang === 'en'
   const homePolicy = page.pageRole === 'home' ? policy : undefined
   const home = { label: en ? 'Home' : '首页', href: site.home, disabledReason:site.homeDisabledReason }
+  if (page.state==='missing-translation' && site.identity?.key==='ruilai' && en) {
+    return <PortalFrame lang={lang} site={site}><RuilaiUnavailable site={site} back={page.back}/></PortalFrame>
+  }
   if (page.state === 'missing-translation' && site.identity?.key === 'group' && en) {
     return <PortalFrame lang={lang} site={site}><GroupUnavailable site={site} back={page.back}/></PortalFrame>
   }
@@ -127,6 +139,29 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
       form={block.type === 'embeddedForm' && page.pageRole === 'contact' ? formFor?.(block.key) : null} />
   }
   const crumbs = page.breadcrumbs?.filter(validLink)
+  const ruilai = site.identity?.key==='ruilai' && page.ruilai && hasLead && !finder
+    ? ruilaiLayout(plan.blocks,lang) : undefined
+  if (site.identity?.key==='ruilai' && (ruilaiBody || (ruilai && ruilai.scene===page.ruilai?.scene))) {
+    const keys = new Set(ruilai?.sections.map(row=>row.key))
+    const blocks = plan.blocks.filter(b=>keys.has(b.key))
+    const links = site.ruilaiLinks ?? {home:''}
+    const selected = ruilaiBody ?? (page.ruilai && <RuilaiContent {...page.ruilai} {...ruilaiData}
+      site={site} page={page} lang={lang} blocks={blocks} bindings={bindings} links={links}/>)
+    if (page.ruilai?.preview && ruilaiScene(page.ruilai.scene,blocks,ruilaiData?.view,true)==='RD80') {
+      return <div className="rd-site">{selected}</div>
+    }
+    const homeApplications = page.pageRole==='home' && !!bindings['rd-maleic']?.image &&
+      ruilaiData?.view!=='RD48' && (['wind','yacht','coating'] as const)
+      .some(key=>links[key] && blocks.some(b=>b.key==='rd-'+key))
+    return <PortalFrame lang={lang} site={site} homeApplications={homeApplications}>
+      {page.notice && <p role="status" className="hyb-wrap hyp-notice">{page.notice}</p>}
+      {selected}
+      {plan.blocks.filter(b=>!keys.has(b.key)).map(b=>renderBlock(b,-1))}
+      {children}
+      {!!site.channels?.sidebar?.length && <OfficialAccounts lang={lang} placement="sidebar" accounts={site.channels.sidebar}/>}
+      {validLink(page.back) && <div className="hyb-wrap hyp-return"><RouteLink link={page.back} back/></div>}
+    </PortalFrame>
+  }
   const carbon = site.identity?.key === 'carbon' && page.carbon && hasLead && !finder
     ? carbonLayout(plan.blocks,lang) : undefined
   if (site.identity?.key === 'carbon' && (carbonBody || (carbon && carbon.scene===page.carbon?.scene))) {

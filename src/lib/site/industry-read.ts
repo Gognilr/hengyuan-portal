@@ -2,6 +2,7 @@ import { getPayload, type Payload, type Where } from 'payload'
 import config from '@payload-config'
 import type { Page, Product, Site, Post, Media } from '../../payload-types'
 import { moduleEnabled } from '../../access/publicSite'
+import type { PortalSite } from '../design/public-model'
 import { getAllSites, getSitePage, type LocaleCode } from '../portal-data'
 import { relId } from '../trust/records'
 import { projectApplications, publicFormNames } from './applications'
@@ -133,7 +134,7 @@ export async function readIndustryCatalogue(site:Site,locale:LocaleCode,inventor
   return graph.products.map(target => ({...target,substance:target.service ? undefined : identities.get(target.id)}))
 }
 
-export async function readIndustryPage(site:Site, path:string, locale:LocaleCode, year?: unknown,total?:unknown) {
+export async function readIndustryPage(site:Site & Pick<PortalSite,'identity'>, path:string, locale:LocaleCode, year?: unknown,total?:unknown) {
   if (!visible(site,locale) || !routeEnabled(site,path) ||
       !/^(journal(\/[^/]+)?|applications\/[^/]+|tour|members)$/.test(path)) return null
   const page = await getSitePage(site.id,path,locale,undefined,site.slug,true) as Page | null
@@ -169,7 +170,8 @@ export async function readIndustryPage(site:Site, path:string, locale:LocaleCode
       const image = images.get(Number(relId(source?.image)))
       const target = targets.find(p => p.id === source?.readingPageId && p.id !== page.id &&
         p.site === site.id && p._status === 'published' && p.title?.trim() && pageRouteEnabled(site,p.slug,!!p.isHome))
-      return {...point,...(image && image.revision === source?.imageRevision && {
+      return {...point,...(site.designVersion==='v1' && site.identity?.key==='ruilai' && source?.image && {assignedImage:true}),
+        ...(image && image.revision === source?.imageRevision && {
         image:{src:image.src,alt:image.alt || point.title}}),
         ...(target && {reading:{title:target.title,href:'/sites/'+site.slug+
           (target.isHome ? '' : '/'+encodeRouteSlug(target.slug))+(locale === 'en' ? '?lang=en' : '')}})}

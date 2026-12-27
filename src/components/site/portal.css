@@ -13,6 +13,16 @@
 @import "./carbon-d/services.css";
 @import "./carbon-d/news.css";
 @import "./carbon-d/careers.css";
+@import "./ruilai-d/base.css";
+@import "./ruilai-d/navigation.css";
+@import "./ruilai-d/home.css";
+@import "./ruilai-d/catalogue.css";
+@import "./ruilai-d/detail.css";
+@import "./ruilai-d/applications.css";
+@import "./ruilai-d/corporate.css";
+@import "./ruilai-d/tour.css";
+@import "./ruilai-d/research.css";
+@import "./ruilai-d/search.css";
 @import "./group-d/access.css";
 @import "./group-d/group.css";
 @import "./group-d/corporate.css";

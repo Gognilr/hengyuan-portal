@@ -20,13 +20,16 @@ import './portal.css'
 type Site = NonNullable<Awaited<ReturnType<typeof getSiteBySlug>>>
 type Heading = { title: string; summary?: string; eyebrow?: string; image?: PortalImage; crumbs?: readonly PortalLink[] }
 
-export async function PublicModuleFrame({ site, lang, path, publicHeading, legacyHero, children, detail, carbonContent, carbonAlternate }: {
+export async function PublicModuleFrame({ site, lang, path, publicHeading, legacyHero, children, detail, carbonContent, carbonAlternate,
+  ruilaiContent, ruilaiAlternate }: {
   site: Site
   lang: Locale
   path: string
   publicHeading?: Heading
   legacyHero?: ReactNode
   children: ReactNode
+  ruilaiContent?: (shell:PortalSite)=>ReactNode
+  ruilaiAlternate?: (href:string)=>string|undefined
   carbonContent?: (shell:PortalSite)=>ReactNode
   carbonAlternate?: (href:string)=>string
   // The route has already read this exact published detail under its existing
@@ -90,10 +93,17 @@ export async function PublicModuleFrame({ site, lang, path, publicHeading, legac
   if (shell.identity?.key==='carbon' && alternate && carbonAlternate) {
     alternate = {...alternate,href:carbonAlternate(alternate.href)}
   }
+  if (shell.identity?.key==='ruilai' && alternate && ruilaiAlternate) {
+    const href = ruilaiAlternate(alternate.href)
+    alternate = href ? {...alternate,href} : undefined
+    if (!href) missingTranslation = true
+  }
+  const ruilai = site.identity?.key==='ruilai' && shell.identity?.key==='ruilai' && ruilaiContent
+    ? ruilaiContent({...shell,alternate}) : undefined
   const carbon = site.identity?.key==='carbon' && shell.identity?.key==='carbon' && carbonContent
     ? carbonContent({...shell,alternate}) : undefined
   return <PortalFrame lang={lang} site={{ ...shell, alternate }}>
-    {!carbon && publicHeading && <>
+    {!ruilai && !carbon && publicHeading && <>
       <nav className="hyb-wrap hyp-crumbs" aria-label={en ? 'Breadcrumbs' : '面包屑'}>
         <a href={shell.home}>{en ? 'Home' : '首页'}</a>
         {publicHeading.crumbs?.filter(validLink).map((link, i) => <a key={i} href={link.href}>{link.label}</a>)}
@@ -109,6 +119,6 @@ export async function PublicModuleFrame({ site, lang, path, publicHeading, legac
     {missingTranslation && <p className="hyb-wrap hyp-notice" role="status">
       {en ? 'This page is not available in Chinese yet.' : '该页面的英文版尚未发布。'}
     </p>}
-    {carbon ?? children}
+    {ruilai ?? carbon ?? children}
   </PortalFrame>
 }

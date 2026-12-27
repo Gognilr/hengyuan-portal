@@ -9,6 +9,8 @@ import { publicNewsRules } from '../builder/news-display-store'
 import config from '@payload-config'
 import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PortalSearch, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
 import { planLayout } from '../design/registry'
+import { ruilaiLayout } from '../design/ruilai-layout'
+import { ruilaiLinks } from './ruilai-read'
 import { carbonLayout } from '../design/carbon-layout'
 import { carbonDirectory, carbonFeature, carbonLinks } from './carbon-read'
 import { groupBinding, groupLayout, groupPageMatches } from '../design/group-layout'
@@ -242,6 +244,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     leadMode:page.leadMode ?? 'auto', enabledModules })
   const chosenLayout = site.identity?.key === 'group' && plan.leadKey && !plan.finder
     ? groupLayout(plan.blocks,!!page.isHome,lang) : undefined
+  const ruilaiTemplate = site.identity?.key==='ruilai' && plan.leadKey && !plan.finder
+    ? ruilaiLayout(plan.blocks,lang,{slug:page.slug,role:page.pageRole}) : undefined
   const carbonTemplate = site.identity?.key === 'carbon' && plan.leadKey && !plan.finder
     ? carbonLayout(plan.blocks,lang,{slug:page.slug,role:page.pageRole}) : undefined
   if (carbonTemplate?.scene==='CD32' && !enabledModules.procurement) return null
@@ -524,7 +528,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   }
   const menu = await visitorMenu({payload,site:{...site},slug,lang,path,pageId:page.id,req,
     visitor:visitor ? {...visitor} : null,navigation,contacts:contactPages,disabledReason,action,preview:!!overlay})
-  const groupMenu = template || carbonTemplate ? menu.flatMap(row => [row,...row.children]) : []
+  const groupMenu = template || carbonTemplate || ruilaiTemplate ? menu.flatMap(row => [row,...row.children]) : []
   function menuTarget(target:string) {
     const item = groupMenu.find(row => !row.disabledReason && !row.approvedExternal &&
       row.href === href('/'+encodeRouteSlug(target)))
@@ -538,10 +542,15 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   // including localized labels, renamed paths and disabled-module filtering.
   const chrome = { ...shell,navigation:menu,footerLinks:menu,
     home:publicHome ? href('') : '', ...(!publicHome && !errorShell && {homeDisabledReason:disabledReason}) }
+  const destinations = site.identity?.key==='ruilai' && !preview && !overlay && !errorShell
+    ? await ruilaiLinks(payload,site,lang,chrome.home,menu,!!shell.searchScope) : undefined
+  const originalPage = missing && destinations ? await getSitePage(site.id,path,'zh',undefined,slug,true) : undefined
+  const originalTitle = originalPage && originalPage.id===page.id && originalPage.slug===path &&
+    originalPage._status==='published' && hasVisiblePublicationText(originalPage.title) ? words(originalPage.title) : undefined
   if (missing) return result({
-    lang,site:chrome,page:{ pageRole:page.pageRole,title:'',layout:[],
+    lang,site:destinations ? {...chrome,ruilaiLinks:destinations} : chrome,page:{ pageRole:page.pageRole,title:'',layout:[],
       state:'missing-translation',back:req ? {label:'查看中文版',href:'',disabledReason:'请在工作室重新打开中文预览。'}
-        : { label:'查看中文版',href:root+currentPath } },
+        : { label:originalTitle || '查看中文版',href:root+currentPath } },
   })
   const used = new Set<number>()
   const bindings: Record<string,BlockBinding> = Object.create(null)
@@ -573,7 +582,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       }
     }
     if (template?.scene === 'GD47' && b.key === 'gd47-lead') out.items = publicNotices
-    const selectedTemplate = template ?? carbonTemplate
+    const selectedTemplate = template ?? carbonTemplate ?? ruilaiTemplate
     bindings[b.key] = selectedTemplate ? groupBinding(selectedTemplate,b,out,undefined,menuTarget) : out
     if (b.type === 'featuredProducts') {
       out.items = productLists.get(b.key) ?? []
@@ -632,6 +641,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     enterprise:overlay && enterprise ? enterprisePreview(enterprise) : enterprise}
   const groupLinks = site.identity?.key === 'group' && !req && !overlay && !errorShell
     ? await publicGroupLinks(payload,site,lang,path,template?.scene) : undefined
+  const ruilai = ruilaiTemplate && {scene:ruilaiTemplate.scene,preview:!!(preview || overlay)}
   const carbonSite = site.identity?.key === 'carbon'
   const directory = carbonSite && visitor && enabledModules.products && visitor.enabledModules?.products === true &&
     (!req || carbonTemplate?.slug==='home') ? await carbonDirectory({...visitor,identity:site.identity},lang,req) : {records:[],categories:[]}
@@ -645,8 +655,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   }
   const carbon = carbonTemplate && {scene:carbonTemplate.scene,preview:!!(preview || overlay),
     feature:feature && (req || overlay ? {...feature,href:'',samples:[]} : feature)}
-  return result({lang,site:{...chrome,alternate,...(groupLinks && {groupLinks}),...(links && {carbonLinks:links})},
+  return result({lang,site:{...chrome,alternate,...(destinations && {ruilaiLinks:destinations}),...(groupLinks && {groupLinks}),...(links && {carbonLinks:links})},
     page:{title:words(page.title),breadcrumbs,pageRole:page.pageRole,leadMode:page.leadMode??'auto',layout,
-      ...(group && {group}),...(carbon && {carbon}),
+      ...(group && {group}),...(carbon && {carbon}),...(ruilai && {ruilai}),
       ...(finder && {finder}),description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings})
 }

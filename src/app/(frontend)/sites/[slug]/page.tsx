@@ -1,4 +1,6 @@
 import '@/components/site/portal.css'
+import { homeFrames } from '@/lib/design/ruilai-layout'
+import { RuilaiMap } from '@/components/site/ruilai-d/Navigation'
 import { SiteIndex } from '@/components/site/carbon-d/Navigation'
 import { PortalFrame, PortalPage } from '@/components/site/PortalPage'
 import { PageFootage } from '@/components/site/PageFootage'
@@ -39,7 +41,7 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string; preview?: string; tab?:string }>
+  searchParams: Promise<{ lang?: string; preview?: string; tab?:string; view?:string }>
 }): Promise<Metadata> {
   const { slug } = await params
   const sp = await searchParams
@@ -57,7 +59,7 @@ export default async function SiteHomePage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string; preview?: string; tab?:string }>
+  searchParams: Promise<{ lang?: string; preview?: string; tab?:string; view?:string }>
 }) {
   const { slug } = await params
   const sp = await searchParams
@@ -69,7 +71,8 @@ export default async function SiteHomePage({
     const signed = await signedPage(preview,{site:slug,page:'home',lang})
     if (!signed) notFound()
     if (!signed.legacy) return <div data-preview-candidate={signed.value.candidateId} style={{display:'contents'}}>
-      <LivePreviewListener enabled /><PortalPage {...signed.value.props} />
+      <LivePreviewListener enabled /><PortalPage {...signed.value.props}
+        ruilaiData={typeof sp.view==='string' && homeFrames.includes(sp.view) ? {view:sp.view} : undefined}/>
     </div>
   }
 
@@ -81,11 +84,11 @@ export default async function SiteHomePage({
     if (preview) notFound()
     const props = await getPublicSitePage(slug, 'home', lang)
     if (!props) notFound()
-    if (props.site.identity?.key==='carbon' && !props.page.state && sp.tab==='sitemap') {
+    if ((props.site.identity?.key==='carbon' || props.site.identity?.key==='ruilai') && !props.page.state && sp.tab==='sitemap') {
       const alternate = props.site.alternate
       return <PortalFrame site={{...props.site,alternate:alternate && {...alternate,
         href:alternate.href+(alternate.href.includes('?')?'&':'?')+'tab=sitemap'}}} lang={lang}>
-        <SiteIndex site={props.site} lang={lang}/>
+        {props.site.identity.key==='ruilai' ? <RuilaiMap site={props.site} lang={lang}/> : <SiteIndex site={props.site} lang={lang}/>}
       </PortalFrame>
     }
     const enterprise = props.page.group ? undefined :

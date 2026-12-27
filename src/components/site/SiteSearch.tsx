@@ -3,14 +3,17 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { Locale, PortalMenu } from '../../lib/design/public-model'
+import { RuilaiSearch } from './ruilai-d/Search'
+import { Icon as RuilaiIcon } from './ruilai-d/Icon'
+import type { RuilaiLinks } from './ruilai-d/model'
 import { CarbonSearch } from './carbon-d/Search'
 import type { CarbonLinks } from './carbon-d/model'
 import { GroupSearch } from './group-d/GroupSearch'
-import { searchInput, searchPage, searchPageSize, type SearchFilter, type SearchPage } from './search-model'
+import { searchInput, searchPage, searchPageSize, type MaterialGroup, type SearchFilter, type SearchPage } from './search-model'
 
 type ResponseState = { key:string; kind:'loading'|'error' } | { key:string; kind:'ready'; value:SearchPage }
 type Selection = {scope:string;lang:Locale;query:string;type:SearchFilter;page:number
-  dateOrder?:boolean;position?:number;target?:string}
+  materialGroup?:MaterialGroup;dateOrder?:boolean;position?:number;target?:string}
 
 // Only the next Back within this document may reopen the search. Keep the
 // pending selection in memory, never the results, URL parameters or history
@@ -35,12 +38,12 @@ function remember(selection:Selection) {
   window.addEventListener('pagehide',clear)
 }
 
-type SearchProps = {scope:string;lang:Locale;group?:readonly PortalMenu[];carbon?:CarbonLinks;inline?:boolean}
+type SearchProps = {scope:string;lang:Locale;group?:readonly PortalMenu[];carbon?:CarbonLinks;ruilai?:RuilaiLinks;inline?:boolean}
 export function SiteSearch(props:SearchProps) {
   return <Search key={props.scope + ':' + props.lang} {...props} />
 }
 
-function Search({ scope, lang, group, carbon, inline }:SearchProps) {
+function Search({ scope, lang, group, carbon, ruilai, inline }:SearchProps) {
   const en = lang === 'en'
   const title = en ? 'Search this site' : '站内搜索'
   const id = useId()
@@ -54,6 +57,7 @@ function Search({ scope, lang, group, carbon, inline }:SearchProps) {
   const [composing, setComposing] = useState(false)
   const [query, setQuery] = useState('')
   const [type,setType] = useState<SearchFilter>('all')
+  const [materialGroup,setMaterialGroup] = useState<MaterialGroup>('all')
   const [dateOrder,setDateOrder] = useState(false)
   const resume = useRef<Selection | undefined>(undefined)
   const [page,setPage] = useState(1)
@@ -62,7 +66,7 @@ function Search({ scope, lang, group, carbon, inline }:SearchProps) {
   const [reply, setReply] = useState<ResponseState>()
   const term = query.trim()
   const params = searchInput(scope,lang,query)
-  const body = params && JSON.stringify({...params,type,page,...(group && dateOrder && {order:'date'})})
+  const body = params && JSON.stringify({...params,type,page,...(ruilai && {materialGroup}),...(group && dateOrder && {order:'date'})})
 
   useEffect(() => {
     if (!dialog.current || typeof dialog.current.showModal !== 'function') return
@@ -70,6 +74,7 @@ function Search({ scope, lang, group, carbon, inline }:SearchProps) {
     if (!inline && returning && returning.scope === scope && returning.lang === lang) {
       setQuery(returning.query)
       setType(returning.type)
+      setMaterialGroup(returning.materialGroup ?? 'all')
       setPage(returning.page)
       setDateOrder(!!returning.dateOrder)
       resume.current = returning
@@ -168,6 +173,7 @@ function Search({ scope, lang, group, carbon, inline }:SearchProps) {
     setQuery('')
     setType('all')
     setDateOrder(false)
+    setMaterialGroup('all')
     resume.current = undefined
     setPage(1)
     setTypes([])
@@ -207,16 +213,16 @@ function Search({ scope, lang, group, carbon, inline }:SearchProps) {
           (en ? 'No matching results. Try another term.' : '未找到结果，可以换个关键词。') :
           (en ? 'Searching…' : '正在搜索…')
   return <>
-    {ready && <button id={carbon && !inline ? 'carbon-search' : undefined}
-      className={carbon && inline ? 'cd-search-inline xt-search flex' : 'hyp-search-open'} type="button" ref={trigger}
+    {ready && <button id={ruilai ? 'ruilai-search' : carbon && !inline ? 'carbon-search' : undefined}
+      className={ruilai ? 'rd-search-open' : carbon && inline ? 'cd-search-inline xt-search flex' : 'hyp-search-open'} type="button" ref={trigger}
       aria-label={title} aria-haspopup="dialog" aria-controls={id} onClick={show}>
-      <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6"
+      {ruilai ? <RuilaiIcon name="search"/> : <><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="10" cy="10" r="7.2" /><path d="M15.2 15.2L21.5 21.5" />
       </svg>
-      <span className="hyp-search-label">{inline ? (en ? 'Search this site' : carbon?'搜索品名、栏目或资料':'搜索站内内容') : title}</span>
+      <span className="hyp-search-label">{inline ? (en ? 'Search this site' : carbon?'搜索品名、栏目或资料':'搜索站内内容') : title}</span></>}
     </button>}
-    <dialog ref={dialog} id={id} className={carbon ? 'cd-search-dialog' : group ? 'gd-search-dialog' : 'hyp-search-dialog'} aria-labelledby={id + '-title'}
+    <dialog ref={dialog} id={id} className={ruilai ? 'rd-search-dialog' : carbon ? 'cd-search-dialog' : group ? 'gd-search-dialog' : 'hyp-search-dialog'} aria-labelledby={id + '-title'}
       onCancel={event => {
         event.preventDefault()
         if (!ime.current) dismiss()
@@ -226,7 +232,18 @@ function Search({ scope, lang, group, carbon, inline }:SearchProps) {
       onKeyDown={event => {
         if (event.key === 'Escape' && (ime.current || event.nativeEvent.isComposing)) event.preventDefault()
       }}>
-      {carbon ? <CarbonSearch {...{lang,input,query,term,types,type,data,status,totalPages,dismiss,changePage}}
+      {ruilai ? <RuilaiSearch {...{lang,input,query,term,data,status,totalPages,dismiss,changePage,materialGroup}}
+        links={ruilai} titleId={id+'-title'} submitEnabled={!!body && !composing} submit={()=>setAttempt(n=>n+1)}
+        composition={active=>{ime.current=active;if (active) request.current?.abort();setComposing(active)}}
+        update={value=>{update(value);if (!value.trim()) setMaterialGroup('all')}}
+        filter={value=>{if (materialGroup!==value || page!==1) {
+          request.current?.abort();setMaterialGroup(value);setPage(1)
+        }}}
+        navigate={href=>{
+          if (href!==window.location.pathname+window.location.search) remember({
+            scope,lang,query:term,type,materialGroup,page:data?.page ?? page,target:href,position:dialog.current?.scrollTop})
+          dismiss()
+        }}/> : carbon ? <CarbonSearch {...{lang,input,query,term,types,type,data,status,totalPages,dismiss,changePage}}
         titleId={id+'-title'} links={carbon} submitEnabled={!!body && !composing} submit={()=>setAttempt(n=>n+1)}
         composition={active=>{ime.current=active;if (active) request.current?.abort();setComposing(active)}}
         update={value=>{update(value);if (!value.trim()) setType('all')}}

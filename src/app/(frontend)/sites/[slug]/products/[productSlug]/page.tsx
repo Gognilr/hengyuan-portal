@@ -2,6 +2,7 @@ import '@/components/site/portal.css'
 import '@/components/site/roles/roles.css'
 import '@/components/site/technical.css'
 import { CarbonDetail } from '@/components/site/carbon-d/Detail'
+import { RuilaiDetail } from '@/components/site/ruilai-d/Detail'
 import { carbonDirectory } from '@/lib/site/carbon-read'
 import { IndustryProduct } from '@/components/site/roles'
 import { IndustrySlot } from '@/components/site/IndustrySlot'
@@ -119,9 +120,10 @@ export default async function ProductDetailPage({
   const technical = service || formKey ? undefined : selectTechnical(industry.technical, sp, table)
   const selected = technical ? technicalGrades(technical,industry.grades) : grades.map(g => g.gradeCode)
   const carbon = site.designVersion==='v1' && site.identity?.key==='carbon'
+  const ruilai = site.designVersion==='v1' && site.identity?.key==='ruilai'
   const sample = carbon && !formKey ? industry.technical?.samples.find(row=>row.id===sp.sample) : undefined
   const filters = {q:sp.q,category:sp.category,page:sp.page,use:sp.use,app:sp.app,kind:sp.kind,order:sp.order,
-    ...(carbon && {tab:sp.tab,process:sp.process,size:sp.size})}
+    ...(carbon && {tab:sp.tab,process:sp.process,size:sp.size}),...(ruilai && {tab:sp.tab})}
   const backHref = listHref(site.slug,'products',lang,{...filters,grade:selected}) + '#product-' + product.id +
     (formKey ? '-' + formKey : sample ? '-sample-' + sample.id : '')
   const path = '/products/' + product.slug
@@ -160,9 +162,26 @@ export default async function ProductDetailPage({
     ? await publicIntake(site.id, lang, 'product:' + product.id) : null
   const intake = channel?.kind === 'inquiry' ? visitorIntake(channel) : null
   const allowInquiry = !!intake?.open && intake.optional.includes('productInterest')
-  const details = <IndustrySlot site={site} lang={lang}><IndustryProduct lang={lang} {...industry} separateTable={!!specMatrix.length}
+  const industryView = (published:typeof industry.product.applications) => <IndustrySlot site={site} lang={lang}>
+    <IndustryProduct lang={lang} {...industry} product={{...industry.product,applications:published}} separateTable={!ruilai && !!specMatrix.length}
     codeLabel={copy.code} useLabel={copy.use} compact={compare} technicalSelection={technical}
     filters={{...filters,grade:requested}}/></IndustrySlot>
+  const details = industryView(industry.product.applications)
+  if (ruilai) {
+    const binding = formKey ? product.forms?.find(row=>row.key===formKey) : product
+    const image = formKey ? industry.delivery?.image : cover
+    const picture = image ?? (binding?.image!=null || binding?.imageRevision!=null ? null : undefined)
+    return <PublicModuleFrame site={site} lang={lang} path={path} detail={detail}
+      ruilaiContent={shell=>shell.ruilaiLinks && <RuilaiDetail lang={lang} industry={industry}
+        links={shell.ruilaiLinks} back={backHref} slug={product.slug}
+        picture={picture} summary={formKey?undefined:product.summary} packaging={formKey?undefined:product.packaging}>
+        {industryView(industry.product.applications.filter(row=>shell.ruilaiLinks?.uses?.some(item=>
+          item.id===row.id && item.href===row.href)))}
+        {!formKey && site.enabledModules.downloads && <OriginalDownload row={product}
+          endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}
+        {approvedPrices}
+      </RuilaiDetail>}>{details}</PublicModuleFrame>
+  }
   // Both historical templates contain product-level claims. Keep their TDS,
   // summary, images, grade tables and packaging on the original URL. Each
   // price is scoped separately to its exact product or form.

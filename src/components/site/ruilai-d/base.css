@@ -1,0 +1,130 @@
+/* R14 · Ruilai-Complete-Studio base.css and ui.css. Fonts use the shared local faces. */
+.rd-site {
+  isolation:isolate;
+  color:var(--ink);
+  background:#fff;
+  overflow-wrap:anywhere;
+  font:425 16px/1.55 Arial,ns,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  --red:#e72b1b;
+  --ink:#131619;
+  --muted:#535b64;
+  --line:1px solid #cbd0d2;
+  --pad:6.25vw;
+  --space:96px;
+  :is(a,button,input,select,summary){min-inline-size:0;min-block-size:0}
+  a,summary{padding:0;line-height:inherit;text-decoration:none;color:inherit}
+  button,select,summary{cursor:pointer}
+  input,button,select{border:0;padding:0;font:inherit;color:inherit;background:transparent}
+  :focus-visible{outline:2px solid currentColor;outline-offset:4px}
+  :disabled{cursor:default}
+  p{white-space:normal;max-inline-size:none}
+  .rd-hidden{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  *{box-sizing:border-box}
+  h1,h2,h3,h4,p,figure,section,article,nav,footer,header{margin:0}
+  h1,h2,h3,h4{font-weight:650;line-height:1.22}
+  img,svg{display:block}
+  .flex,.row,.buttons{display:flex;align-items:center}
+  .flex{justify-content:space-between}
+  section,footer,figure,article,header{position:relative}
+  .shot{width:100%;height:100%;object-fit:cover}
+  .logo{width:189px;height:59px;display:flex;align-items:center;justify-content:center}
+  .logo img{width:100%;height:auto;transform:translateY(-2%)}
+  .ic{display:inline-block;width:1.35em;height:1.35em;vertical-align:middle;flex:none}
+  .pad{padding-inline:var(--pad)}
+  .bleed{position:absolute;inset:0;pointer-events:none}
+  .circle{border:1px solid;display:grid;place-items:center;border-radius:50%;width:48px;height:48px}
+  .left{transform:rotate(180deg)}
+  .up{transform:rotate(-90deg)}
+  .mob{display:none}
+  .legal{font:13px Arial,ns;border-top:1px solid;padding-block:26px}
+  .fit{position:relative;overflow:hidden}
+  .mono{font-family:Consolas,monospace}
+  .slab{font-family:song,serif}
+  .tag{gap:15px;font:500 15px/1.3 ns;color:#59616a;letter-spacing:.045em}
+  .tag b{font-weight:600;color:var(--ink)}
+  .cta,.quiet{display:inline-flex;align-items:center;gap:49px;height:60px;padding:0 25px;font-size:17px;font-weight:550;background:var(--ink);color:white}
+  .cta .ic{width:18px}
+  .quiet{background:none;color:var(--ink);padding:0 0 10px;border-bottom:1px solid;gap:30px;line-height:1.6;height:auto;font-weight:560;font-size:16px}
+  .section{padding-block:var(--space)}
+  .tag i{width:25px;height:4px;background:var(--red);flex:none}
+  .tag em{font:16px Arial;color:#969fa8}
+  .cta.red{background:var(--red)}
+  .buttons{gap:30px}
+  .quiet .ic{color:var(--red);width:18px}
+  .ic{vertical-align:middle}
+  h1{font:720 96px/1.2 ns;letter-spacing:-.05em}
+  h2{font-size:52px;font-weight:650;letter-spacing:-.04em;line-height:1.29}
+  h3{font-size:26px;letter-spacing:-.02em;line-height:1.4}
+  p{font-size:17px;color:var(--muted);line-height:1.92;text-wrap:pretty}
+  .hd>i{display:inline-block;width:.184em;height:.184em;margin-left:.115em;background:var(--red)}
+  .ui-lead{background:linear-gradient(160deg,#fcfcfc 5%,#e7ebef);padding-block:78px 85px}
+  .thread{position:absolute;right:0;top:0;width:100%;mask-image:linear-gradient(90deg,transparent 28%,#0006 52%,black)}
+  .ui-lead h1{margin:25px 0 0 -.045em}
+  .ui-lead p{margin-top:21px;max-width:685px}
+  .ui-tabs{display:flex;flex-wrap:wrap;gap:0 55px;align-items:center;border-block:var(--line);font-size:17px;font-weight:530}
+  .ui-tabs span{padding:24px 0;position:relative}
+  .ui-tabs span.selected{color:var(--red)}
+  .ui-tabs .selected:after{content:"";position:absolute;inset:auto 0 -1px;height:3px;background:var(--red)}
+  .ui-rows>div{padding-block:34px;display:grid;grid-template-columns:14% 34% 1fr 32px;gap:10px;align-items:center;border-top:var(--line)}
+  .ui-rows{border-bottom:var(--line)}
+  .ui-rows small{color:var(--red);font-size:15px}
+  .ui-rows b{font-weight:590;line-height:1.4;font-size:23px}
+  .ui-rows span{color:var(--muted)}
+  .ui-rows .ic{justify-self:end}
+  .ui-rgrid{margin-top:45px;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:28px}
+  .ui-related figure{overflow:hidden;aspect-ratio:1.81;background:#e9edef;display:grid;place-items:center}
+  .ui-related figure img{width:100%;height:100%;min-height:0;object-fit:cover}
+  .ui-related figure img.render{object-fit:contain;height:85%}
+  .ui-related small{display:block;margin:23px 0 11px;color:var(--muted);font-size:14px}
+  .ui-related h3{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+  .ui-related h3 .ic{width:21px;height:21px}
+  .ui-notice{padding:19px 24px;background:#f1f4f5;border-left:3px solid var(--red);color:#48525b;line-height:1.8;font-size:15px}
+  @media(max-width:1099px){&{--space:68px;--pad:5.2vw}
+  h1{font-size:72px}
+  h2{font-size:41px}
+  h3{font-size:22px}
+  p{font-size:16px}
+  .ui-tabs{gap:0 28px;font-size:15px}
+  .ui-tabs span{padding:21px 0}
+  .ui-rows>div{grid-template-columns:13% 30% 1fr 24px;padding-block:25px}
+  .ui-rows b{font-size:19px}
+  .ui-rows span{font-size:14px}
+  .ui-rgrid{margin-top:33px;gap:18px}
+  .ui-related h3{font-size:20px}
+  .ui-related h3 .ic{width:16px;height:16px}
+  .thread{width:135%}
+  .ui-lead p{max-width:550px}}
+  @media(max-width:700px){.desk{display:none!important}
+  .mob{display:block}
+  .legal{font-size:10px;padding-block:20px}
+  .logo{width:145px;height:46px}
+  .ic{width:1.3em;height:1.3em}}
+  @media(max-width:700px){&{--pad:5vw;--space:52px}
+  .tag{font-size:13px;gap:10px}
+  .tag i{height:3px;width:19px}
+  .tag em{font-size:13px}
+  h1{font-size:52px}
+  h2{font-size:33px}
+  h3{font-size:21px}
+  p{font-size:15px}
+  .buttons{gap:21px}
+  .cta{font-size:15px;gap:22px;padding-inline:18px;height:52px}
+  .cta .ic{width:16px}
+  .quiet{font-size:14px;gap:17px;padding-bottom:7px}
+  .quiet .ic{width:16px}
+  .ui-lead{padding-block:45px 51px}
+  .thread{width:168%}
+  .ui-lead h1{margin-top:21px}
+  .ui-lead p{margin-top:15px}
+  .ui-tabs{font-size:14px;gap:0 20px}
+  .ui-tabs span{padding:16px 0}
+  .ui-rows>div{grid-template-columns:1fr 26px;gap:6px 8px;padding-block:20px}
+  .ui-rows .ic{grid-column:2;grid-row:1/4;align-self:center}
+  .ui-rows small{font-size:12px}
+  .ui-rows b{font-size:18px}
+  .ui-rows span{font-size:14px;grid-column:1}
+  .ui-rgrid{grid-template-columns:1fr;gap:32px;margin-top:24px}
+  .ui-related small{margin:14px 0 6px;font-size:12px}
+  .ui-notice{padding:15px 18px;font-size:13px}}
+}

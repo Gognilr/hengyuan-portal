@@ -7,6 +7,8 @@ import {
 } from '../../../lib/builder/image-slots'
 import { Notice } from './ui'
 import { ImageLibrary } from './ImageLibrary'
+import { ruilaiAsset } from '../../../lib/design/ruilai-assets'
+import { ruilaiTemplates } from '../../../lib/design/ruilai-layout'
 import { carbonTemplates } from '../../../lib/design/carbon-layout'
 import { carbonAsset } from '../../../lib/design/carbon-assets'
 import { groupAsset, groupTemplates } from '../../../lib/design/group-layout'
@@ -17,6 +19,7 @@ type Target = ImageAddress & { blockKey: string }
 export type ImageControlsProps = {
   groupDesign?:boolean
   carbonDesign?:boolean
+  ruilaiDesign?:boolean
   layout: EditableBlock[]
   images: MediaChoice[]
   canEditShared: boolean
@@ -70,12 +73,12 @@ export function ImageControls(props: Props) {
   const current = resolveImage(source,active,locale,device)
   const first = props.layout.find(b => !b.hidden)
   const still = locale === 'zh' && props.layout.find(b => !b.hidden && /^gd(18|19|20)-still$/.test(b.blockKey))
-  const section = (props.groupDesign || props.carbonDesign) && !imageSources(source,active,locale,device).file
-    ? (props.carbonDesign ? carbonTemplates : groupTemplates).find(t => t.lang === locale && t.sections[0]?.key === first?.blockKey &&
+  const section = (props.groupDesign || props.carbonDesign || props.ruilaiDesign) && !imageSources(source,active,locale,device).file
+    ? (props.ruilaiDesign ? ruilaiTemplates : props.carbonDesign ? carbonTemplates : groupTemplates).find(t => t.lang === locale && t.sections[0]?.key === first?.blockKey &&
       (!still || t.sections.some(s => s.key === still.blockKey)))?.sections.find(s => s.key === block.blockKey)
     : undefined
   const artwork = active === 'media' ? section : section?.locations?.[active === 'locations.left.media' ? 0 : 1]
-  const original = props.carbonDesign ? carbonAsset(artwork?.asset) : groupAsset(artwork?.asset)
+  const original = props.ruilaiDesign ? ruilaiAsset(artwork?.asset) : props.carbonDesign ? carbonAsset(artwork?.asset) : groupAsset(artwork?.asset)
   const choice = images.find(image => image.id === current.media)
   const writable = enabled && (!sharedOnly || canEditShared)
   const label = slotLabel(block,active,locale)
@@ -133,7 +136,7 @@ export function ImageControls(props: Props) {
         <div><strong>{choice.label}</strong><small>#{choice.id} · {label}</small></div>
       </div> : original ? <div className={s.imageSummary}>
         <img src={original} alt="" style={{objectPosition:current.x*100 + '% ' + current.y*100 + '%'}} />
-        <div><strong>{label}</strong><small>{props.carbonDesign ? '碳材' : '股份'} D 定稿 · R14 · {artwork?.asset}</small></div>
+        <div><strong>{label}</strong><small>{props.ruilaiDesign ? '瑞来' : props.carbonDesign ? '碳材' : '股份'} D 定稿 · R14 · {artwork?.asset}</small></div>
       </div> : <small>{current.media ? '图片 #' + current.media : '尚未配图，保留文字'}</small>}
     {current.scope && current.device && <small>图源 · {current.scope === 'shared' ? '本站共用' : language(locale)} · {names[current.device]}
       {current.scope !== scope || current.device !== device ? '（继承）' : '（已指定）'}</small>}

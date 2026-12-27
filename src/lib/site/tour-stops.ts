@@ -11,6 +11,8 @@ export type TourPoint = Readonly<{
   previous: PointLink | null
   next: PointLink | null
   back: PointLink
+  /** An unavailable assignment must not silently revert to a package still. */
+  assignedImage?: boolean
   image?: {src:string;alt:string}
   reading?: PointLink
 }>

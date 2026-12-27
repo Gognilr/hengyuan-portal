@@ -1,11 +1,12 @@
 import React, { useState } from 'react'
 import { groupPageMatches, groupTemplates } from '../../../lib/design/group-layout'
+import { ruilaiPageMatches, ruilaiTemplates } from '../../../lib/design/ruilai-layout'
 import { carbonPageMatches, carbonTemplates } from '../../../lib/design/carbon-layout'
 import type { GroupSection, GroupTemplate } from '../../../lib/design/group-template'
 import type { EditableBlock, Locale, PageFields, PageSummary } from './contracts'
 import s from './studio.module.css'
 
-const homeLabels:Record<string,string> = {CD01:'油系针状焦',CD03:'生产基地',CD04:'研究院',CD34:'英文首页',GD01:'完整首页',GD18:'实景 · 临邑产业园',
+const homeLabels:Record<string,string> = {RD01:'完整首页',RD03:'英文首页',CD01:'油系针状焦',CD03:'生产基地',CD04:'研究院',CD34:'英文首页',GD01:'完整首页',GD18:'实景 · 临邑产业园',
   GD19:'实景 · 碳材料研发',GD20:'实景 · 海运现场',GD21:'英文首页'}
 
 type Options = {
@@ -16,6 +17,7 @@ type Options = {
   news:boolean
   procurement?:boolean
   carbon?:boolean
+  ruilai?:boolean
   disabled:boolean
   apply:(fields:PageFields,key:string)=>boolean
 }
@@ -30,7 +32,8 @@ function draft(template:GroupTemplate,options:Options,targets:Map<string,number>
     if (!slug) return
     if (template.slug === 'home' && (slug === 'news' || slug === 'careers' || slug.startsWith('contact/'))) return
     const alternate = slug==='research' ? 'institute' : slug==='institute' ? 'research' : undefined
-    const id = targets.get(slug) ?? (options.carbon && alternate ? targets.get(alternate) : undefined)
+    const other = options.ruilai && slug==='research' ? 'technology' : options.carbon ? alternate : undefined
+    const id = targets.get(slug) ?? (other ? targets.get(other) : undefined)
     if (!id) missing.add(slug)
     return id
   }
@@ -85,8 +88,8 @@ function draft(template:GroupTemplate,options:Options,targets:Map<string,number>
 
 export function GroupLayoutPicker(options:Options) {
   const {fields,locale,page,pages,disabled,apply} = options
-  const matches = options.carbon ? carbonPageMatches : groupPageMatches
-  const choices = (options.carbon ? carbonTemplates : groupTemplates).filter(item => item.lang === locale &&
+  const matches = options.ruilai ? ruilaiPageMatches : options.carbon ? carbonPageMatches : groupPageMatches
+  const choices = (options.ruilai ? ruilaiTemplates : options.carbon ? carbonTemplates : groupTemplates).filter(item => item.lang === locale &&
     matches(item,page.slug,page.role) && (item.scene!=='CD32' || options.procurement) &&
     (locale === 'zh' || item.sections[0]?.key === fields.layout[0]?.blockKey))
   const [selected,select] = useState('')
@@ -108,7 +111,7 @@ export function GroupLayoutPicker(options:Options) {
   const needsCity = cities && (!cities[0]?.targetPageId || !cities[1]?.targetPageId ||
     cities[0].targetPageId === cities[1].targetPageId)
   return <details className={s.group}>
-    <summary>{options.carbon ? '碳材' : '股份'} D · 选用定稿版式</summary>
+    <summary>{options.ruilai ? '瑞来' : options.carbon ? '碳材' : '股份'} D · 选用定稿版式</summary>
     <label>页面样稿
       <select value={selected} disabled={disabled} onChange={event => {
         select(event.target.value);confirm(false);assign({})
@@ -122,7 +125,8 @@ export function GroupLayoutPicker(options:Options) {
       {options.carbon && choice.slug==='home' && <small>分类、样品和指标取自本站已发布的产品与技术表。请在产品与服务中维护。</small>}
       {options.carbon && ['CD32','CD71','CD68'].includes(choice.scene) &&
         <small>请在渠道、表单与隐私中维护本站受理方式。咨询清单仅供本机整理。</small>}
-      {choice.slug === 'home' && !options.carbon && <small>新闻、招聘和联络入口随本站已发布的栏目与服务渠道更新。</small>}
+      {options.ruilai && <small>在产品档案中分别维护交付形态、包装、资料和供应状态。已产出不代表可供。</small>}
+      {choice.slug === 'home' && !options.carbon && !options.ruilai && <small>新闻、招聘和联络入口随本站已发布的栏目与服务渠道更新。</small>}
       {locale === 'zh' && choice.sections[0].locations?.map((city,index) => {
         const existing = fields.layout.find(b => b.blockKey === choice.sections[0].key)?.locations
           ?.find(row => row.key === (index === 0 ? 'left' : 'right'))?.targetPageId

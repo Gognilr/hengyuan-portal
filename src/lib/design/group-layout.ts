@@ -1,4 +1,6 @@
 import { imageSources, validImageBlock, type ImageSlot } from '../builder/image-slots'
+import { ruilaiAsset } from './ruilai-assets'
+import { ruilaiTemplates } from './ruilai-layout'
 import { carbonAsset } from './carbon-assets'
 import { carbonTemplates } from './carbon-layout'
 import { corporateTemplates } from './group-corporate'
@@ -61,7 +63,7 @@ export function groupAsset(id?:string) {
 
 type Artwork = Pick<GroupSection,'asset'|'alt'>
 function placed(block:PlannedBlock,slot:ImageSlot,art:Artwork,lang:Locale,photo?:PlacedImage,canvasWidth?:number):PlacedImage|undefined {
-  const src = art.asset?.startsWith('C-') ? carbonAsset(art.asset) : groupAsset(art.asset)
+  const src = art.asset?.startsWith('R-') ? ruilaiAsset(art.asset) : art.asset?.startsWith('C-') ? carbonAsset(art.asset) : groupAsset(art.asset)
   if (!src || !validImageBlock(block.fields)) return photo
   function view(viewport:'desk'|'tablet'|'phone'): ImageView | null {
     const device = canvasWidth === undefined ? viewport : canvasWidth < 768 ? 'phone' : canvasWidth < 1200 ? 'tablet' : 'desk'
@@ -101,8 +103,9 @@ export function groupBinding(template:GroupTemplate,block:PlannedBlock,binding:B
   // Page targets are shared. An English section with a different destination
   // must use its own published navigation entry or remain unlinked.
   const carbon = template.scene.startsWith('CD')
-  const original = template.lang === 'en' ? (carbon ? carbonTemplates : groupTemplates).find(t =>
-    t.slug === template.slug && t.lang === 'zh' && (!carbon || t.sections[0].key === template.sections[0].key))
+  const ruilai = template.scene.startsWith('RD')
+  const original = template.lang === 'en' ? (ruilai ? ruilaiTemplates : carbon ? carbonTemplates : groupTemplates).find(t =>
+    t.slug === template.slug && t.lang === 'zh' && (!(carbon || ruilai) || t.sections[0].key === template.sections[0].key))
     ?.sections.find(s => s.key === section.key) : undefined
   const alternate = original && original.to !== section.to
   const dedicated = section.to === 'news' || section.to === 'careers'

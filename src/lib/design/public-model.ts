@@ -104,6 +104,7 @@ export interface PortalSite extends DesignInput {
   homeDisabledReason?: string
   logo?: PortalImage | null
   identity?: import('./brand-contract').PublicBrand
+  ruilaiLinks?:import('../../components/site/ruilai-d/model').RuilaiLinks
   carbonLinks?:import('../../components/site/carbon-d/model').CarbonLinks
   groupLinks?: {
     news?:PortalLink; journal?:PortalLink; gallery?:PortalLink; contact?:PortalLink
@@ -123,6 +124,7 @@ export interface PortalSite extends DesignInput {
 }
 export interface PortalPageModel {
   title: string
+  ruilai?: {scene:string;preview:boolean}
   carbon?: {scene:string;preview:boolean;feature?:import('../../components/site/carbon-d/model').CarbonFeature}
   group?: {
     scene:string

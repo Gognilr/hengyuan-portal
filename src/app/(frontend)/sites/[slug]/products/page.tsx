@@ -6,6 +6,10 @@ import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { InquirySection } from '@/components/InquirySection'
 import { catalogue, Catalogue } from '@/components/site/Catalogue'
 import { CarbonCatalogue } from '@/components/site/carbon-d/Catalogue'
+import { RuilaiCatalogue } from '@/components/site/ruilai-d/Catalogue'
+import { ApplicationDirectory, SelectionGuide, selectionPage } from '@/components/site/ruilai-d/Applications'
+import { ApplicationSupply } from '@/components/site/ruilai-d/ApplicationSupply'
+import { readRuilaiCovers } from '@/lib/site/ruilai-products'
 import { carbonDirectory } from '@/lib/site/carbon-read'
 import { getPublicSiteShell } from '@/lib/site/queries'
 import { PortalFrame } from '@/components/site/PortalPage'
@@ -16,7 +20,7 @@ import { QuoteLedger } from '@/components/site/QuoteLedger'
 import { priceDirectory, RuilaiQuotes } from '@/components/site/RuilaiQuotes'
 import { isLegacySite, usesComparison } from '@/lib/builder/legacy'
 import { getSitePage, getSitePrices, getSiteProducts, parseLocale } from '@/lib/portal-data'
-import { readIndustryCatalogue } from '@/lib/site/industry-read'
+import { readIndustryCatalogue, readIndustryPage } from '@/lib/site/industry-read'
 import { catalogueTerms, readCatalogueTerms } from '@/lib/site/catalogue-contract'
 import { getThemeTokens } from '@/lib/themes'
 import { publicIntake } from '@/lib/intake/public'
@@ -71,6 +75,35 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
     listingHref(path,lang,data?.filters,data?.result.page),lang,sp,
     contact?.pageRole==='contact' && !!contact.title?.trim()) : undefined
 
+  if (data && inventory && site.identity?.key==='ruilai' && site.designVersion==='v1') {
+    const shell = await getPublicSiteShell(slug,lang,'/products')
+    if (shell?.identity?.key!=='ruilai' || !shell.ruilaiLinks?.products) notFound()
+    const links = shell.ruilaiLinks
+    const tab = field(sp.tab)
+    const applications = tab==='applications'
+    const selection = !en && tab==='selection'
+    const supply = !en && tab==='supply'
+    const step = field(sp.step)
+    const guide = selection && selectionPage(links,step)
+    const entry = guide && await readIndustryPage(site,guide.slug,lang)
+    const application = guide && entry && entry.kind==='application' && entry.data.id===guide.id &&
+      entry.data.href===guide.href ? entry.data : undefined
+    const filters = {...data.filters,tab}
+    const alternate = !selection && !supply && shell.alternate ? {...shell.alternate,
+      href:listingHref(path,en?'zh':'en',filters,data.result.page)} : undefined
+    const content = applications ? <ApplicationDirectory links={links} lang={lang}/> :
+      selection ? <SelectionGuide links={links} step={step} application={application}/> :
+      supply ? <ApplicationSupply links={links}/> :
+      <RuilaiCatalogue data={data} lang={lang} path={path} sp={sp} links={links}
+        images={await readRuilaiCovers(site,lang,inventory.products)}/>
+    return <PortalFrame site={{...shell,alternate}} lang={lang}>
+      {content}
+      {!applications && !selection && !supply && prices && directory &&
+        <QuoteLedger prices={prices} siteId={site.id} lang={lang} standalone={false}
+          canInquire={canInquire} primary={getThemeTokens(site.theme).primary}
+          ruilai={{directory,Component:RuilaiQuotes}}/>}
+    </PortalFrame>
+  }
   if (data && site.identity?.key==='carbon' && site.designVersion==='v1') {
     const shell = await getPublicSiteShell(slug,lang,'/products')
     if (shell?.identity?.key!=='carbon' || !shell.carbonLinks) notFound()

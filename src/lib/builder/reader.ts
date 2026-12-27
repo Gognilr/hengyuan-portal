@@ -212,6 +212,7 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
       canArrange: arrange, featureChoices: feature.featureChoices,
       ...(designPack === 'group' && {groupDesign:true}),
       ...(designPack === 'carbon' && {carbonDesign:true}),
+      ...(designPack === 'ruilai' && {ruilaiDesign:true}),
       ...(catalogueAccess && {canReadCatalogue:true}),
       ...(!layout && Array.isArray(page.layout) && { lockedBlocks: page.layout.slice(0,24).map(row => ({
         type: registeredType(row?.blockType) ? row.blockType : null,

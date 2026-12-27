@@ -2,6 +2,11 @@ import '@/components/site/portal.css'
 import '@/components/site/roles/roles.css'
 import { IndustryPage } from '@/components/site/roles'
 import { IndustrySlot } from '@/components/site/IndustrySlot'
+import { ApplicationDetail } from '@/components/site/ruilai-d/Applications'
+import { RuilaiMap } from '@/components/site/ruilai-d/Navigation'
+import { ruilaiLayout, ruilaiScene } from '@/lib/design/ruilai-layout'
+import { ruilaiResearchAlternate } from '@/lib/site/ruilai-read'
+import { readRuilaiResearch } from '@/lib/site/ruilai-corporate'
 import { CarbonApplication } from '@/components/site/carbon-d/Catalogue'
 import { Resources } from '@/components/site/carbon-d/Resources'
 import { SiteIndex } from '@/components/site/carbon-d/Navigation'
@@ -87,7 +92,7 @@ export default async function CustomSiteSubpage({
 }: {
   params: Promise<{ slug: string; path: string[] }>
   searchParams: Promise<ContactQuery & { lang?: string; preview?: string; year?: string | string[]; total?:string | string[]
-    view?:string|string[]; film?:string|string[]; issue?:string|string[]; tab?:string|string[]; grade?:string|string[] }>
+    view?:string|string[]; stop?:string|string[]; mode?:string|string[]; film?:string|string[]; issue?:string|string[]; tab?:string|string[]; grade?:string|string[] }>
 }) {
   const { slug, path } = await params
   const sp = await searchParams
@@ -105,7 +110,7 @@ export default async function CustomSiteSubpage({
       const archive = props.site.identity?.key === 'group' && /^journal(?:\/[^/]+)?$/.test(pageSlug) &&
         !!props.page.special?.length
       return <div data-preview-candidate={signed.value.candidateId} style={{display:'contents'}}>
-        <LivePreviewListener enabled /><PortalPage {...props} carbonView={sp.view} groupBody={archive ?
+        <LivePreviewListener enabled /><PortalPage {...props} carbonView={sp.view} ruilaiData={{view:sp.view}} groupBody={archive ?
           <JournalArchivePreview page={props.page} lang={props.lang} bindings={props.bindings}
             archive={pageSlug === 'journal'}/> : undefined} />
       </div>
@@ -139,6 +144,19 @@ export default async function CustomSiteSubpage({
     const group = !props.page.state && props.site.identity?.key === 'group'
     const servicePage = group && ['GD14','GD38','GD60','GD70','GD90'].includes(props.page.group?.scene ?? '')
     const serviceData = servicePage ? await readGroupServices(site,lang,pageSlug,scope,sp,props.page.group?.enterprise) : undefined
+    const ruilai = !props.page.state && props.site.identity?.key==='ruilai' && props.site.ruilaiLinks
+    const rdScene = ruilai ? props.page.ruilai?.scene : undefined
+    const tour = rdScene==='RD19' ? entry :
+      rdScene==='RD04' && ruilai && ruilai.tour ? await readIndustryPage(site,'tour',lang) : null
+    const points = tour?.kind==='tour' ? tour.data.points : undefined
+    if (rdScene==='RD19' && !points?.length) {
+      return <div data-public-page={props.publicPageId} data-public-language={lang}
+        data-public-version={props.publicVersion} style={{display:'contents'}}>
+        <PortalPage {...props} page={{...props.page,state:lang==='en'?'missing-translation':'unavailable',
+          back:lang==='en' ? props.site.alternate : undefined}}/>
+      </div>
+    }
+    const research = rdScene==='RD16' ? await readRuilaiResearch(site,lang,sp) : undefined
     const carbonScene = !props.page.state && props.site.identity?.key==='carbon' ? props.page.carbon?.scene : undefined
     const carbonContact = contact && carbonScene==='CD71'
     const checklist = carbonContact && (sp.tab==='sales' || sp.product!==undefined || sp.grade!==undefined ||
@@ -161,6 +179,28 @@ export default async function CustomSiteSubpage({
       : undefined
     const alternate = props.site.alternate
     const params = new URLSearchParams()
+    if (alternate && rdScene && typeof sp.view==='string') {
+      const enabledModules = props.site.enabledModules
+      const current = planLayout({...page,locale:lang,enabledModules})
+      const view = ruilaiScene(rdScene,current.blocks,sp.view)
+      if (view!==rdScene) {
+        const locale = lang==='zh' ? 'en' : 'zh'
+        const other = await getSitePage(site.id,pageSlug,locale,undefined,slug,true)
+        if (other?.id===props.publicPageId && other.pageRole===page.pageRole) {
+          const plan = planLayout({layout:other.layout ?? [],pageRole:page.pageRole,locale,enabledModules,
+            leadMode:other.leadMode ?? 'auto'})
+          const template = plan.leadKey && !plan.finder && ruilaiLayout(plan.blocks,locale,{slug:pageSlug,role:page.pageRole})
+          if (template && template.scene===rdScene && ruilaiScene(rdScene,plan.blocks,view)===view) params.set('view',view)
+        }
+      }
+    }
+    if (alternate && rdScene==='RD19' && points?.some(point=>point.key===sp.stop) && typeof sp.stop==='string') {
+      const translated = await readIndustryPage(site,'tour',lang==='zh'?'en':'zh')
+      if (translated?.kind==='tour' && translated.data.points.some(point=>point.key===sp.stop)) {
+        params.set('stop',sp.stop)
+        if (sp.mode==='text') params.set('mode','text')
+      }
+    }
     if (alternate && carbonScene && ['CD20','CD22','CD24'].includes(carbonScene) && typeof sp.view==='string') {
       const enabledModules = props.site.enabledModules
       const current = planLayout({...page,locale:lang,enabledModules})
@@ -187,13 +227,23 @@ export default async function CustomSiteSubpage({
     }
     if (entry?.kind === 'journal' && typeof sp.total === 'string' && entry.data.entries.some(i =>
         i.total && String(i.total) === sp.total && (!activeIssue || activeIssue.total === i.total))) params.set('total',sp.total)
-    const shell = scope?.alternate === null ? { ...props.site, alternate:undefined }
+    const translatedSelection = alternate && research && (params.get('view')==='RD27' || params.get('view')==='RD28')
+      ? await ruilaiResearchAlternate(site,lang,sp,research) : null
+    translatedSelection?.forEach((value,key)=>params.set(key,value))
+    const shell = scope?.alternate === null || translatedSelection===undefined ? { ...props.site, alternate:undefined }
       : params.size && alternate ? { ...props.site, alternate: { ...alternate,
         href: alternate.href + (alternate.href.includes('?') ? '&' : '?') + params +
           (scope?.alternate ? '#' + scope.alternate.anchor : '') } } : props.site
     const contactHref = '/sites/' + slug + '/contact' + (lang === 'en' ? '?lang=en' : '')
     const contactLink = shell.groupLinks?.contact ?? shell.navigation?.flatMap(item => [item,...(item.children ?? [])])
       .find(item => !item.approvedExternal && !item.disabledReason && item.href === contactHref)
+    let ruilaiBody:React.ReactNode
+    if (ruilai && entry?.kind==='application' && ruilai.products && entry.data.href===sourcePage+(lang==='en'?'?lang=en':'') &&
+        ruilai.uses?.some(use=>use.id===props.publicPageId && use.href===entry.data.href)) {
+      ruilaiBody = <ApplicationDetail application={entry.data} lang={lang} links={ruilai}/>
+    } else if (ruilai && pageSlug==='sitemap' && page.pageRole==='standard') {
+      ruilaiBody = <RuilaiMap site={shell} lang={lang}/>
+    }
     const carbon = !page.state && shell.identity?.key==='carbon' && shell.carbonLinks
     let carbonBody:React.ReactNode
     if (carbon && entry?.kind==='application' && carbon.products && entry.data.href===sourcePage+(lang==='en'?'?lang=en':'')) {
@@ -216,7 +266,8 @@ export default async function CustomSiteSubpage({
     return <div data-public-page={props.publicPageId} data-public-language={lang}
       data-public-version={props.publicVersion} style={{display:'contents'}}>
       <PortalPage {...props} site={shell} page={page} services={serviceData} groupBody={journalBody} carbonBody={carbonBody}
-        carbonServices={carbonServices} carbonView={sp.view}
+        carbonServices={carbonServices} carbonView={sp.view} ruilaiBody={ruilaiBody}
+        ruilaiData={rdScene ? {view:sp.view,sp,points,research} : undefined}
         contactPanels={contact && !checklist && scope && <ProtectedPanels siteId={site.id} siteSlug={slug} lang={lang}
           brand={props.site.identity?.key} channels={scope.channels} privacyHref={serviceData?.links.privacy ?? shell.carbonLinks?.privacy} />}
         formFor={key =>
@@ -224,7 +275,7 @@ export default async function CustomSiteSubpage({
           ? <EmbeddedCustomForm intake={intake} siteSlug={slug} theme={site.theme} lang={lang}
             presentation={presentation} eyebrow={words(embedded.eyebrow)} heading={words(embedded.heading)} />
           : null}>
-        {!journal && !carbonBody && roleContent}
+        {!journal && !carbonBody && !ruilaiBody && rdScene!=='RD19' && roleContent}
         {enterprise?.content}
         {!journal && <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />}
         {!servicePage && !carbonContact && scope && <ContactDetails site={site} lang={lang} brand={props.site.identity?.key} query={sp} scope={scope} />}

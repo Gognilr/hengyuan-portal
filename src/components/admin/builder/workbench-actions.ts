@@ -9,6 +9,7 @@ export type LandingAction = 'edit' | 'newPage' | 'appearance' | 'settings' | 'ne
 export type WorkAction = LandingAction | 'preview' | 'history' | 'navigation' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'technical' | 'supply' |
+  'prices' | 'procurement' | 'disclosures' |
   'releases' | 'releaseRules' | 'releaseAudit' | NewsView | { kind: 'newsTasks'; focusId: string }
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
@@ -61,6 +62,9 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (studio && p.tour) add('tour','基地与导览',() => open(id,'tour'))
   if (studio && p.delivery) add('delivery','物质、形态与包装',() => open(id,'delivery'))
   if (studio && p.technical) add('technical','用途、牌号与技术指标',() => open(id,'technical'))
+  if (studio && p.prices) add('prices','价格与有效期',() => open(id,'prices'))
+  if (studio && p.procurement) add('procurement','招采公告与结果',() => open(id,'procurement'))
+  if (studio && p.disclosures) add('disclosures','公示与披露',() => open(id,'disclosures'))
   if (studio && p.application) add('application','应用与选型指南',() => open(id,'application'))
   if (studio && p.supply) add('supply','生产与供应状态',() => open(id,'supply'))
   if (studio && site.news) {
@@ -98,7 +102,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (!studio && native.pages) collection('pages', '原后台页面', 'pages')
   if (!studio && native.site) add('site', '原后台站点', () => openNative('/admin/collections/sites/' + id, id))
   if (!studio && native.posts) collection('posts', native.writePost ? '管理新闻' : '新闻与招采', 'posts')
-  if (native.procurement) collection('procurement','招采与相关公示','posts','&where[category][in][0]=procurement&where[category][in][1]=disclosure')
+  if (!studio && native.procurement) collection('procurement','招采与相关公示','posts','&where[category][in][0]=procurement&where[category][in][1]=disclosure')
   if (native.jobs) collection('jobs', '岗位与招聘信息', 'jobs')
   if (native.products) collection('products','产品与服务档案','products')
   if (native.productCategories) collection('productCategories','分类与筛选','product-categories')
@@ -112,7 +116,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   const first = (...keys: string[]) => keys.map(key => actions.get(key)).find(Boolean)
   const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'newsTasks',
     ...(!site.news?.create ? ['translations'] : []), 'news', 'images', 'footage', 'documents', 'qualifications',
-    'profiles','units','sharing','journal','tour','delivery','technical','application','supply',
+    'profiles','units','sharing','journal','tour','delivery','technical','prices','disclosures','application','supply',
     'contacts', 'routes', 'definitions', 'pages', 'site', 'jobs', ...deskQueues, 'inbox', 'forms',
     'anonymous', 'posts', 'procurement', 'products', 'productCategories', 'history', 'publishAppearance', 'releases', 'releaseAudit', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback

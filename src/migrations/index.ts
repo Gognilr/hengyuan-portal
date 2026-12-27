@@ -23,6 +23,7 @@ import * as news from './20261226_201500_qy27_news';
 import * as schedules from './20261226_204000_qy28_schedules';
 import * as catalog from './20261227_003200_qy32_catalog';
 import * as technical from './20261227_003300_qy33_technical';
+import * as market from './20261227_003400_qy34_market';
 
 export const migrations = [
   {
@@ -68,4 +69,5 @@ export const migrations = [
   { up: schedules.up, down: schedules.down, name: '20261226_204000_qy28_schedules' },
   { up: catalog.up, down: catalog.down, name: '20261227_003200_qy32_catalog' },
   { up: technical.up, down: technical.down, name: '20261227_003300_qy33_technical' },
+  { up: market.up, down: market.down, name: '20261227_003400_qy34_market' },
 ];

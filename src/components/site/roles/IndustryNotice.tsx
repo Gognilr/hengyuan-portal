@@ -19,6 +19,8 @@ export function IndustryNotice({ lang, notice }: IndustryNoticeProps) {
   const disclosure = notice.kind === 'disclosure'
   const heading = disclosure ? (en ? 'Disclosure details' : '公示信息') : (en ? 'Procurement details' : '招采信息')
   const prefix = notice.href.slice(0, notice.href.lastIndexOf('/') + 1)
+  const local = (href:string) => isPublicPath(href) && href.startsWith(prefix) &&
+    href === href.split('?')[0] + (en ? '?lang=en' : '')
   if (!isPublicPath(notice.href) || !/^\/sites\/[a-z0-9-]+\/news\/$/.test(prefix) ||
     notice.href !== notice.href.split('?')[0] + (en ? '?lang=en' : '')) return null
   return <section className="hyb-wrap hyr-section hyr-notice" aria-label={heading}>
@@ -26,16 +28,21 @@ export function IndustryNotice({ lang, notice }: IndustryNoticeProps) {
     <dl>
       <div><dt>{en ? 'Notice reference' : '公告编号'}</dt>
         <dd className="hyr-number">{notice.noticeCode || missing}</dd></div>
-      <div><dt>{en ? 'Stage' : '阶段'}</dt>
-        <dd>{notice.stage ? stageLabels[notice.stage][lang] : missing}</dd></div>
-      <div><dt>{en ? 'Deadline' : '截止时间'}</dt>
+      {!notice.archived && <div><dt>{en ? 'Stage' : '阶段'}</dt>
+        <dd>{notice.stage ? stageLabels[notice.stage][lang] : missing}</dd></div>}
+      {!notice.archived && <div><dt>{en ? 'Deadline' : '截止时间'}</dt>
         <dd>{deadline.state === 'provided' ?
-          <time dateTime={deadline.value}>{deadline.value.replace('T', ' ')}</time>
-          : deadline.state === 'unknown' ? (en ? 'Awaiting confirmation' : '待核实') : missing}</dd></div>
+          <time dateTime={deadline.value}>{deadline.value.endsWith('Z') ?
+            new Date(Date.parse(deadline.value)+8*3600000).toISOString().slice(0,19).replace('T',' ')+(en?' UTC+8':' 北京时间') :
+            deadline.value.replace('T', ' ')}</time>
+          : deadline.state === 'unknown' ? (en ? 'Awaiting confirmation' : '待核实') : missing}</dd></div>}
     </dl>
-    {!disclosure && related && isPublicPath(related.href) && related.href.startsWith(prefix) &&
-      related.href === related.href.split('?')[0] + (en ? '?lang=en' : '') &&
-      <RouteLink link={{ href: related.href, label: (related.kind === 'origin'
-        ? (en ? 'Original notice: ' : '原招标公告：') : (en ? 'Award notice: ' : '结果公示：')) + related.title }} />}
+    {notice.archived && <p>{en ? 'Archived' : '已归档'}</p>}
+    {!disclosure && related && [related,...(notice.moreResults ?? [])].map(row => local(row.href) &&
+      <RouteLink key={row.href} link={{ href: row.href, label: (row.kind === 'origin'
+        ? (en ? 'Original notice: ' : '原招标公告：') : (en ? 'Award notice: ' : '结果公示：')) + row.title }} />)}
+    {notice.correction && <p>{en ? 'Correction: ' : '更正说明：'}{notice.correction}</p>}
+    {notice.changes?.map(row => local(row.href) && <RouteLink key={row.href} link={{href:row.href,
+      label:(row.original ? (en ? 'Original: ' : '原文：') : (en ? 'Correction: ' : '更正公告：')) + row.title}} />)}
   </section>
 }

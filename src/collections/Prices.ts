@@ -1,11 +1,15 @@
 import {quoteFields, ensureQuoteApproval} from '../lib/trust/approval'
-import type { CollectionConfig, Where } from 'payload'
+import { quoteProjection } from '../lib/trust/quotes'
+import { protectMarketChange, protectMarketDelete } from '../lib/builder/market-guard'
+import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook, tenantOperation,
   tenantScopedCreate,
   tenantScopedRead,
   tenantScopedWrite,
 } from '../access/tenantAccess'
+
+const editorial = tenantScopedRead({collection:'prices'})
 
 export const Prices: CollectionConfig = {
   slug: 'prices',
@@ -17,17 +21,31 @@ export const Prices: CollectionConfig = {
     group: '产品与商务',
     useAsTitle: 'gradeName',
     defaultColumns: ['gradeName', 'site', 'price', 'currency', 'validUntil', 'archived'],
-    description: '发布人工挂牌与指导参考报价；超过有效期（validUntil）的报价将在前台自动归档，不再作为当期有效报价展示。',
+    description: '请在工作室按产品、形态与计价条件核准报价。到期即离开当期，仅明确核准的历史仍可查询。',
   },
   access: {
-    read: tenantScopedRead({collection: 'prices', publicFilter: (): Where => ({and: [{publicationState: {equals:'approved'}},{sourceRef: {exists:true}},{quotedAt: {less_than_equal: new Date().toISOString()}}]})}),
+    read: args => {
+      const {req} = args
+      if (req.user) return editorial(args)
+      // Product/version checks must precede any disclosure, including direct
+      // REST reads by ID or populated relationships on an unrelated page.
+      if (req.context.quoteProjection !== quoteProjection.quoteProjection || !req.context.publicSiteScope ||
+          (req.locale !== 'zh' && req.locale !== 'en')) return false
+      const now = new Date().toISOString()
+      return tenantScopedRead({collection:'prices',publicFilter:{and:[
+        {publicationState:{equals:'approved'}},{sourceRef:{exists:true}},{productRevision:{exists:true}},
+        {quotedAt:{less_than_equal:now}},
+        {or:[{and:[{archived:{equals:false}},{validUntil:{greater_than:now}}]},{historyPublic:{equals:true}}]},
+      ]}})(args)
+    },
     create: tenantScopedCreate('prices'),
     update: tenantScopedWrite('prices'),
     delete: tenantScopedWrite('prices', true),
   },
   hooks: {
     beforeOperation: [tenantOperation],
-    beforeChange: [ensureQuoteApproval],
+    beforeChange: [protectMarketChange,ensureQuoteApproval],
+    beforeDelete: [protectMarketDelete],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
@@ -93,9 +111,9 @@ export const Prices: CollectionConfig = {
         {
           name: 'tradeTerm',
           type: 'text',
-          label: '价格条件（含税/交货地）',
+          label: '原价格条件（历史只读）',
           localized: true,
-          admin: { width: '35%', placeholder: '含13%增值税 · 临邑工厂出厂价' },
+          admin: { width: '35%', readOnly:true },
         },
       ],
     },

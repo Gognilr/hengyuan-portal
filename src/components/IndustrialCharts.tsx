@@ -1,6 +1,8 @@
 'use client'
 
 import {quoteHistories} from '@/lib/trust/records'
+import { priceTerms, quotedAmount, type PublicQuote } from '@/lib/trust/quotes'
+import { QuoteTrend } from './site/QuoteTrend'
 import React, { useMemo, useState } from 'react'
 import { Activity, BarChart3, ChevronRight, Layers } from 'lucide-react'
 import { getThemeTokens } from '@/lib/themes'
@@ -644,16 +646,18 @@ export function ProcessFlowTopology({
 /* ============================================================================
  * 3. 金融/化工行情级参考报价走势面积折线图（用于报价中心与首页价格快览）
  * ============================================================================ */
-export function PriceTrendChart({prices,theme,lang}:{prices:any[];theme:string;lang:LocaleCode}) {
+export function PriceTrendChart({prices,theme,lang}:{prices:PublicQuote[];theme:string;lang:LocaleCode}) {
   const groups=quoteHistories(prices)
   const en=lang==='en'
   const tokens=getThemeTokens(theme)
   if(!groups.length) return <p className="mb-5 text-sm">{en?'Insufficient comparable approved quotes for a trend.':'暂无足够的同口径核准历史报价，不展示走势。'}</p>
   return <section aria-label={en?'Approved quote history':'核准报价历史'} className="mb-8 space-y-4">
     {groups.map(rows=><details key={rows[0].id} className="border p-4">
-      <summary className="cursor-pointer font-semibold">{rows[0].gradeCode} · {rows[0].currency}/{rows[0].unitCode} · {en?'Approved quote history':'核准报价历史'}</summary>
+      <summary className="cursor-pointer font-semibold">{[rows[0].gradeName,rows[0].formKey,rows[0].gradeCode,
+        rows[0].currency+'/'+rows[0].unitCode,priceTerms(rows[0]),en?'Approved quote history':'核准报价历史'].filter(Boolean).join(' · ')}</summary>
+      <QuoteTrend rows={rows} lang={lang} color={tokens.isDarkBase?tokens.accent:tokens.primary}/>
       <table className="mt-4 w-full text-left text-sm tabular-nums"><thead><tr>{(en?['Effective date','Unit price','Source']:['生效日期','挂牌单价','来源单号']).map(t=><th key={t} scope="col">{t}</th>)}</tr></thead>
-      <tbody>{rows.map(r=><tr key={r.id}><td>{r.quotedAt.slice(0,10)}</td><td style={{color:tokens.isDarkBase?tokens.accent:tokens.primary}}>{r.price}</td><td>{r.sourceRef}</td></tr>)}</tbody></table>
+      <tbody>{rows.map(r=><tr key={r.id}><td>{r.quotedAt.slice(0,10)}</td><td style={{color:tokens.isDarkBase?tokens.accent:tokens.primary}}>{quotedAmount(r.price,lang)}</td><td>{r.sourceRef}</td></tr>)}</tbody></table>
     </details>)}
   </section>
 }

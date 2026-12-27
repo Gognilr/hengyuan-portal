@@ -29,6 +29,7 @@ import { positionVersion } from './workbench-marks'
 import { brandEditor } from './brand-identity'
 import { channelFlags, type ChannelFlags } from './channel-access'
 import { newsSummary } from './news-reader'
+import { marketFlags } from './market-records'
 import type { NewsSummary } from './news-contract'
 
 export { editableLayout, editableText } from './editable-layout'
@@ -39,7 +40,7 @@ function directoryGroupKey(value: unknown) {
 }
 
 export async function studioContext(req: PayloadRequest, site: Obj, publishedSite?: Obj, flags?: ChannelFlags,
-  workbench?: { news?: NewsSummary }) {
+  workbench?: { news?: NewsSummary; market?:Awaited<ReturnType<typeof marketFlags>> }) {
   const siteId = id(String(site.id))
   const manager = canWriteSite(req.user, siteId, 'site')
   const channels = flags ?? (await channelFlags(req,[+siteId])).get(+siteId)
@@ -70,13 +71,15 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
   const withdraw = manager && hasAction(req.user, 'withdraw', siteId, 'pages')
   const libraries = libraryPermissions(req.user,+siteId)
   const technical = libraries.technical && moduleEnabled(site,'products')
+  const market = workbench?.market ?? await marketFlags(req,siteId,site,live)
+  const {prices,procurement,disclosures} = market.flags
   return {
     id: siteId, name: site.name, slug: site.slug,
     locales, previewLocale, readLocale,
     liveEnglish: live._status === 'published' && record(live.enabledModules ?? {}).bilingual === true,
     state: live.siteStatus, published,
     // Directory draft values are not proof that the visitor directory changed.
-    listed, hasDrafts: site._status === 'draft' || !!channels?.pending || !!news?.drafts, updatedAt: site.updatedAt,
+    listed, hasDrafts: site._status === 'draft' || !!channels?.pending || !!news?.drafts || market.pending, updatedAt: site.updatedAt,
     ...(news && { news }),
     ...(directory && site._status === 'draft' &&
       typeof site.listed === 'boolean' && site.listed !== listed ? { draftListed: site.listed } : {}),
@@ -94,13 +97,14 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
       hasAction(req.user,'publish',siteId,'delivery') && '形态发布',
       technical && hasAction(req.user,'edit',siteId,'technical') && '技术维护',
       technical && hasAction(req.user,'publish',siteId,'technical') && '技术指标发布',
+      prices && '报价管理', procurement && '招采公告', disclosures && '公示与披露',
       hasAction(req.user,'edit',siteId,'supply') && '供应登记',
       hasAction(req.user,'publish',siteId,'supply') && '供应核实',
       withdraw && '下架', versions.history && (restore ? '恢复' : '查看版本'),
       releases.releaseAudit && '发布记录'].filter(Boolean).join(' · ') || (previewLocale ? '预览' : '只读'),
     permissions: {
       ...releases,
-      ...libraries, technical,
+      ...libraries, technical, prices, procurement, disclosures,
       links:!!channels?.links, accounts:!!channels?.accounts,
       edit, createPage: canWriteSite(req.user, siteId, 'page'), preview: !!previewLocale,
       configure: manager, publish, singlePage: pagePublish.length > 0, withdraw,

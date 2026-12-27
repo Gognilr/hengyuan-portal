@@ -3,9 +3,10 @@ import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook, tenantOperation,
   tenantScopedCreate,
-  tenantScopedRead,
   tenantScopedWrite,
 } from '../access/tenantAccess'
+import { bulletinRead, maskBulletin } from '../access/bulletins'
+import { protectMarketChange, protectMarketDelete } from '../lib/builder/market-guard'
 
 export const IrReports: CollectionConfig = {
   slug: 'ir-reports',
@@ -21,16 +22,20 @@ export const IrReports: CollectionConfig = {
       '按站点模块开关启用（默认对恒源石化/马来西亚上市 HRC 开启，非上市子公司可关闭）：管理定期报告、公司治理制度与资本市场重大公告。',
   },
   access: {
-    read: tenantScopedRead({ collection:'ir-reports' }),
+    read: bulletinRead('ir-reports'),
     create: tenantScopedCreate('ir-reports'),
     update: tenantScopedWrite('ir-reports'),
     delete: tenantScopedWrite('ir-reports', true),
   },
   hooks: {
     beforeOperation: [tenantOperation],
+    beforeChange: [protectMarketChange],
+    beforeDelete: [protectMarketDelete],
+    afterRead: [maskBulletin],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
+    { name:'bulletin',type:'json',label:'核准公开范围与更正关系',admin:{readOnly:true} },
     originalApproval('ir-reports'),
     {
       type: 'row',

@@ -10,11 +10,12 @@ import { scheduleZone, type ScheduleItem, type ScheduleReceipt, type ScheduleSco
 import { database, firstRow } from './store'
 
 export type PlanSource = {
-  target:ScheduleTarget; timeZone:typeof scheduleZone; localTime:string; expiresLocal?:string
+  target:ScheduleTarget | {market:true;id:string;siteRevision:number;baseRevision:number;action:'publish'
+    revisionSet:Record<string,number>;locales:['zh']}; timeZone:typeof scheduleZone; localTime:string; expiresLocal?:string
   grant:string; commitment:string; projection:string; executionKey:string
 }
 export type ScheduleRow = {
-  id:number; site_id:string; actor_id:string; scope:ScheduleScope; object_id:string
+  id:number; site_id:string; actor_id:string; scope:ScheduleScope|'market'; object_id:string
   state:ScheduleState; run_at:string; expires_at:string|null; source:string; seal:string
   version:number; event_id:string; publication_event_id:string|null; changed_at:string; message:string|null
 }
@@ -34,7 +35,10 @@ export function scheduleObject(siteId:string,target:ScheduleTarget):{scope:Sched
   return target.action==='publish' ? {scope:'news',objectId:id(target.postId)} : {scope:'newsDisplay',objectId:siteId}
 }
 
-export function canSchedule(user:unknown,site:string,scope:ScheduleScope,objectId:string) {
+export function canSchedule(user:unknown,site:string,scope:ScheduleRow['scope'],objectId:string) {
+  // Market schedules are private to the corresponding collection and
+  // native object. The generic page/news desk has no such authority.
+  if (scope==='market') return false
   if (!siteIds(user).includes(+site)) return false
   if (scope==='news') return can(user,'read',site,'posts',objectId) && can(user,'publish',site,'posts',objectId)
   if (scope==='newsDisplay') return objectId===site && displayRights(user,site).publishRules
@@ -58,6 +62,12 @@ export function planSeal(req:PayloadRequest,row:ScheduleRow) {
 export function sourceOf(req:PayloadRequest,row:ScheduleRow) {
   if (planSeal(req,row)!==row.seal) fail('STALE')
   const source:PlanSource = JSON.parse(row.source)
+  if ('market' in source.target) {
+    if (row.scope!=='market' || row.object_id!==source.target.id || source.timeZone!==scheduleZone ||
+        row.run_at!==source.localTime || (source.expiresLocal ?? null)!==row.expires_at ||
+        row.expires_at && row.expires_at<=row.run_at) fail('STALE')
+    return source
+  }
   const {scope,objectId} = scheduleObject(row.site_id,source.target)
   if (row.scope!==scope || row.object_id!==objectId || source.timeZone!==scheduleZone ||
       instant(source.localTime,'/localTime')!==row.run_at ||
@@ -67,6 +77,7 @@ export function sourceOf(req:PayloadRequest,row:ScheduleRow) {
 }
 
 export function scheduleItem(req:PayloadRequest,row:ScheduleRow):ScheduleItem {
+  if (row.scope==='market') fail('DENIED')
   const source = sourceOf(req,row)
   const {target} = source
   const baseRevision = 'scope' in target

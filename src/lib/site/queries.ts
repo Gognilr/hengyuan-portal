@@ -18,6 +18,7 @@ import { visitorMenu } from './public-navigation'
 import { encodeRouteSlug, pageRouteEnabled, readablePageSlug, routeEnabled, validSlug } from './routes'
 import { publicModulePath } from './module-path'
 import { newsCategory, newsDate, newsLabel, postIdentity, visiblePost } from './news'
+import { bulletinProjection, bulletinWindow, eligibleBulletins, noticeFields } from './bulletins'
 import { newsCovers } from './news-covers'
 import { projectApplications } from './applications'
 import { catalogueFacets, catalogueTerms, catalogueView, selectCatalogue, type CatalogueCategory, type CatalogueView } from './catalogue-contract'
@@ -454,9 +455,11 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     if (!posts) continue
     const categories = topic === 'news' ? ['company_news','industry_news'] : ['procurement','disclosure']
     const {docs} = await payload.find({...posts,collection:'posts',where:{and:[permitted,{category:{in:categories}}]},
-      sort:['-publishedAt','-id'],limit:0,pagination:false,select:{...postIdentity,summary:true,publishedAt:true,
+      ...(visitor && topic === 'procurement' && {context:{...base.context,...bulletinProjection}}),
+      sort:['-publishedAt','-id'],limit:0,pagination:false,select:{...noticeFields,...postIdentity,summary:true,
         updatedAt:true,recommended:true,coverImage:true,coverRevision:true}})
-    const rows = docs.filter(post => visiblePost(post,site.id,lang) && categories.includes(post.category) &&
+    const candidates = !visitor && topic === 'procurement' ? eligibleBulletins(docs,site.id,lang) : docs
+    const rows = candidates.filter(post => visiblePost(post,site.id,lang) && categories.includes(post.category) &&
       (visitor || req && can(req.user,'read',site.id,'posts',post.id,lang)))
     if (topic === 'news') {
       newsRules = await publicNewsRules(payload,site.id,req)
@@ -471,7 +474,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     const covers = await newsCovers(payload,site.id,lang,illustrated,req ? {req,media} : undefined)
     lists[topic] = selected.map(post => {
       if (req) referencesUsed.push([topic,post.id,post.updatedAt])
-      return {title:post.title,summary:words(post.summary),
+      return {title:post.title,summary:bulletinWindow(post,lang)?.archived ? '' : words(post.summary),
         date:topic !== 'news' ? post.publishedAt : rules?.showDate === false ? undefined : newsDate(post.publishedAt),
         eyebrow:newsCategory(post.category) && rules?.showCategory !== false ? newsLabel(post.category,lang) : undefined,
         image:covers.get(post.id),

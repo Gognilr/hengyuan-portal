@@ -1,5 +1,6 @@
 import { encodeRouteSlug, pageRouteEnabled } from '@/lib/site/routes'
 import { postIdentity, visiblePost } from '@/lib/site/news'
+import { bulletinProjection, bulletinWindow } from '@/lib/site/bulletins'
 import { productPath } from '@/lib/site/product-routes'
 import { publishedProductOwners } from '@/lib/site/product-read'
 import { searchDeliveries } from '@/lib/site/delivery-read'
@@ -65,8 +66,8 @@ export async function GET(req: Request) {
             },
           ],
         },
-        limit: 8,
-        overrideAccess: false, context:{publicSiteScope:site.id},
+        limit: 0, pagination:false,
+        overrideAccess: false, context:{publicSiteScope:site.id,...bulletinProjection},
       }),
       payload.find({
         collection: 'pages', depth: 0, draft:false, sort: ['title','id'],
@@ -104,7 +105,9 @@ export async function GET(req: Request) {
       }))
     const results = [
       ...Array.from(new Map([...deliveries,...products].map(row => [row.href,row])).values()).slice(0,8),
-      ...postsRes.docs.filter(p=>visiblePost(p,site.id,lang) && postEnabled(site,p.category)).slice(0,8).map(p => ({
+      ...postsRes.docs.filter(p=>visiblePost(p,site.id,lang) && postEnabled(site,p.category) &&
+        (!bulletinWindow(p,lang)?.archived || [p.title,p.noticeCode].some(value => value?.toLowerCase().includes(q.toLowerCase()))))
+        .slice(0,8).map(p => ({
         type: 'post',
         badge:
           p.category === 'procurement'
@@ -119,7 +122,7 @@ export async function GET(req: Request) {
                 ? 'News'
                 : '新闻动态',
         title: p.title,
-        subtitle: p.noticeCode ? `${p.noticeCode} · ${p.summary || ''}` : p.summary || '',
+        subtitle: [p.noticeCode,p.summary].filter(Boolean).join(' · '),
         href: `${root}/news/${encodeURIComponent(p.slug)}${langSuffix}`,
       })),
       ...pagesRes.docs

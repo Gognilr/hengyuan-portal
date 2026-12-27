@@ -38,6 +38,7 @@ import { SpecialManagement } from './SpecialManagement'
 import { DeliveryManagement } from './DeliveryManagement'
 import { TechnicalManagement } from './TechnicalManagement'
 import { SupplyManagement } from './SupplyManagement'
+import { MarketManagement } from './MarketManagement'
 import { NewsManagement } from './NewsManagement'
 import type { NewsView } from '../../../lib/builder/news-contract'
 import { DocumentManagement } from './DocumentManagement'
@@ -71,6 +72,7 @@ type Route =
   | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string }
   | { kind: 'images' }
   | { kind: 'footage' | 'documents' | 'qualifications' | 'profiles' | 'units' | 'sharing' | 'delivery' | 'technical' | 'supply' }
+  | { kind: 'prices' | 'procurement' | 'disclosures' }
   | { kind: 'journal' | 'tour' | 'application'; focusId?:string }
   | NewsRoute
   | { kind: 'links' | 'accounts'; fromBrand?: boolean }
@@ -304,7 +306,8 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
           ((route.kind === 'footage' || route.kind === 'documents' || route.kind === 'qualifications' ||
             route.kind === 'profiles' || route.kind === 'units' || route.kind === 'sharing' ||
             route.kind === 'journal' || route.kind === 'tour' || route.kind === 'application' ||
-            route.kind === 'delivery' || route.kind === 'technical' || route.kind === 'supply') && !grant[route.kind]) ||
+            route.kind === 'delivery' || route.kind === 'technical' || route.kind === 'supply' ||
+            route.kind === 'prices' || route.kind === 'procurement' || route.kind === 'disclosures') && !grant[route.kind]) ||
           ((route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'settings' || route.kind === 'translation') && !grant.configure) ||
           (route.kind === 'navigationPreview' && !canPreviewNavigation(book)) ||
           (route.kind === 'publish' && !canCheckRelease(site,route.scope,pages,current?.id))) return deny()
@@ -508,6 +511,9 @@ function Workspace({ actorId, role, assistEnabled = false, startCreate = false, 
     }
     if (route.kind === 'profiles' || route.kind === 'units') {
       return <EnterpriseManagement {...access} site={site} kind={route.kind} onBack={dashboard} backLabel={backLabel} />
+    }
+    if (route.kind === 'prices' || route.kind === 'procurement' || route.kind === 'disclosures') {
+      return <MarketManagement {...access} site={site} kind={route.kind} onBack={dashboard} backLabel={backLabel} />
     }
     if (route.kind === 'journal' || route.kind === 'tour' || route.kind === 'application') {
       return <SpecialManagement {...access} site={site} kind={route.kind} onBack={dashboard}

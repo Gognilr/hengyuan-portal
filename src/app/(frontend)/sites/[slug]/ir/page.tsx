@@ -1,4 +1,5 @@
 import {OriginalDownload} from '@/components/OriginalDownload'
+import { bulletinPolicy, bulletinWindow, corrections } from '@/lib/site/bulletins'
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -180,11 +181,16 @@ export default async function SiteIrPage({
             </p>}
             <div className="divide-y border-t border-b" style={{ borderColor: borderCol }}>
               {reports.map((rep) => {
+                const policy = bulletinPolicy(rep.bulletin)
+                const window = bulletinWindow(rep,lang)
+                if (!window) return null
+                const {original,updates} = corrections(rep,reports)
                 const cat = site.designVersion === 'v1' && rep.category === 'hrc_filing'
                   ? { zh: '交易所公告', en: 'Exchange filing' } : IR_CATS[rep.category] || IR_CATS.periodic
                 return (
                   <div
                     key={rep.id}
+                    id={'report-' + rep.id}
                     style={{ borderColor: borderCol }}
                     className="grid grid-cols-1 lg:grid-cols-12 gap-5 py-6 items-center hover:bg-[#0052D9]/5 px-2 lg:px-4"
                   >
@@ -194,7 +200,7 @@ export default async function SiteIrPage({
                           className="px-2.5 py-0.5 text-[11px] font-semibold text-white"
                           style={{ backgroundColor: tokens.primary, color: presentation?.onAction }}
                         >
-                          {lang === 'en' ? cat.en : cat.zh}
+                          {window.archived ? (lang === 'en' ? 'Archived' : '已归档') : lang === 'en' ? cat.en : cat.zh}
                         </span>
                         <span className="font-mono text-[11px]" style={{ color: mutedText }}>
                           {rep.reportCode}
@@ -213,12 +219,22 @@ export default async function SiteIrPage({
                         />
                         <div>
                           <h3 className="text-[17px] font-bold">{rep.title}</h3>
-                          {rep.summary && (
+                          {!window.archived && rep.summary && (
                             <p className="mt-1.5 text-[13px] leading-relaxed" style={{ color: mutedText }}>
                               {rep.summary}
                             </p>
                           )}
-                          {rep.exchangeTag && (
+                          {!window.archived && policy?.correction && (
+                            <p className="mt-1.5 text-[13px] leading-relaxed" style={{ color: mutedText }}>
+                              {lang === 'en' ? 'Correction: ' : '更正说明：'}{policy.correction}
+                            </p>
+                          )}
+                          {original && <a className="mt-1.5 block text-[13px] underline" href={'#report-' + original.id}>
+                            {lang === 'en' ? 'Original: ' : '原文：'}{original.title}
+                          </a>}
+                          {updates.map(update => <a key={update.id} className="mt-1.5 block text-[13px] underline"
+                            href={'#report-' + update.id}>{lang === 'en' ? 'Correction: ' : '更正公告：'}{update.title}</a>)}
+                          {!window.archived && rep.exchangeTag && (
                             <div
                               className="mt-2 font-mono text-[11px] font-semibold"
                               style={{ color: tokens.accent }}
@@ -230,8 +246,10 @@ export default async function SiteIrPage({
                       </div>
                     </div>
 
-                    {site.enabledModules.downloads && <div className="lg:col-span-2 flex lg:justify-end">
-                      <OriginalDownload row={rep} endpoint={`/api/ir-pdf/${rep.id}`} siteSlug={site.slug} lang={lang} />
+                    {site.enabledModules.downloads && window.files && (!policy || rep.originalApproval) &&
+                    <div className="lg:col-span-2 flex lg:justify-end">
+                      <OriginalDownload row={rep} endpoint={`/api/ir-pdf/${rep.id}`} siteSlug={site.slug} lang={lang}
+                        version={policy?.revision} />
                     </div>}
                   </div>
                 )

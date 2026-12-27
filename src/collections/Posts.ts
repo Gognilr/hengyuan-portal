@@ -3,12 +3,14 @@ import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook, tenantOperation,
   tenantScopedCreate,
-  tenantScopedRead,
   tenantVersionRead,
   tenantScopedWrite,
 } from '../access/tenantAccess'
 import { seoFields } from '../fields/seo'
 import { protectNewsChange, protectNewsDelete } from '../access/news'
+import { bulletinRead, maskBulletin } from '../access/bulletins'
+import { bulletinProjection } from '../lib/site/bulletins'
+import { protectMarketChange, protectMarketDelete } from '../lib/builder/market-guard'
 
 export const Posts: CollectionConfig = {
   slug: 'posts',
@@ -28,15 +30,16 @@ export const Posts: CollectionConfig = {
   },
   access: {
     readVersions:tenantVersionRead('posts'),
-    read: tenantScopedRead({ collection:'posts', hasDrafts: true }),
+    read: bulletinRead('posts'),
     create: tenantScopedCreate('posts'),
     update: tenantScopedWrite('posts'),
     delete: tenantScopedWrite('posts', true),
   },
   hooks: {
     beforeOperation: [tenantOperation],
-    beforeChange: [protectNewsChange],
-    beforeDelete: [protectNewsDelete],
+    beforeChange: [protectNewsChange, protectMarketChange],
+    beforeDelete: [protectNewsDelete, protectMarketDelete],
+    afterRead: [maskBulletin],
     beforeValidate: [({ data, req, originalDoc, operation }) => enforceTenantSiteHook({ data, req, originalDoc, operation })],
   },
   fields: [
@@ -146,6 +149,7 @@ export const Posts: CollectionConfig = {
         {
           label: '招采与公示属性',
           fields: [
+            { name:'bulletin',type:'json',label:'核准公开范围与更正关系',admin:{readOnly:true} },
             {
               type: 'row',
               fields: [
@@ -179,9 +183,10 @@ export const Posts: CollectionConfig = {
               name: 'relatedPost',
               type: 'relationship',
               relationTo: 'posts',
-              label: '关联中标结果 / 原招标公告（双向互链）',
+              label: '关联原招标公告',
+              access: {read:({req}) => !!req.user || req.context.bulletinProjection === bulletinProjection.bulletinProjection},
               admin: {
-                description: '招标公告可关联其中标结果公示，中标公示亦可反向关联原招标公告。',
+                description: '在结果公示中核对原公告和编号。原公告自动列出当前可查的关联结果。',
               },
             },
             {

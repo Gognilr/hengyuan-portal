@@ -17,14 +17,14 @@ import { modulePresentation } from '@/lib/design/module-presentation'
 import { usesComparison } from '@/lib/builder/legacy'
 import {OriginalDownload} from '@/components/OriginalDownload'
 import React from 'react'
-import {PriceTrendChart} from '@/components/IndustrialCharts'
+import { QuoteLedger } from '@/components/site/QuoteLedger'
+import type { PublicQuote } from '@/lib/trust/quotes'
 import {publicMaterial} from '@/components/pilot/materials'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { ArrowLeft, CheckCircle2, FileText, Package, ShieldCheck } from 'lucide-react'
 import {
-  formatDateStr,
   siteSwitches, getAllSites,
   getProductBySlug,
   getSiteBySlug,
@@ -91,7 +91,7 @@ export default async function ProductDetailPage({
   const requested = Array.isArray(sp.grade) ? sp.grade : sp.grade ? [sp.grade] : []
   const [industry, pricesData, cover] = await Promise.all([
     readIndustryProduct(site,product,lang,service ? [] : requested,sp.form),
-    !service && site.enabledModules.prices && sp.form === undefined ? getSitePrices(site.id, lang) : { active: [], archived: [] },
+    !service && site.enabledModules.prices ? getSitePrices(site.id, lang) : { active: [], archived: [] },
     sp.form === undefined ? readProductCover(site,product,lang) : undefined,
   ])
   if (!industry) notFound()
@@ -102,14 +102,14 @@ export default async function ProductDetailPage({
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
 
-  const relatedPrices = pricesData.active.filter((pr) => {
-    const pid = typeof pr.product === 'object' && pr.product !== null ? pr.product.id : pr.product
-    return String(pid) === String(product.id)
-  })
-
   const table = industry.table
   const grades = table.state === 'ready' ? table.columns : []
   const formKey = industry.product.formKey
+  const applies = (row:PublicQuote) => row.product === product.id && row.productRevision === product.updatedAt &&
+    row.formKey === (formKey ?? '')
+  const prices = {active:pricesData.active.filter(applies),archived:pricesData.archived.filter(applies)}
+  const approvedPrices = prices.active.length || prices.archived.length ?
+    <QuoteLedger prices={prices} siteId={site.id} lang={lang} standalone={false} primary={tokens.primary} canInquire={false}/> : null
   const technical = service || formKey ? undefined : selectTechnical(industry.technical, sp, table)
   const selected = technical ? technicalGrades(technical,industry.grades) : grades.map(g => g.gradeCode)
   const filters = {q:sp.q,category:sp.category,page:sp.page,use:sp.use,app:sp.app,kind:sp.kind,order:sp.order}
@@ -154,7 +154,8 @@ export default async function ProductDetailPage({
     codeLabel={copy.code} useLabel={copy.use} compact={compare} technicalSelection={technical}
     filters={{...filters,grade:requested}}/></IndustrySlot>
   // Both historical templates contain product-level claims. Keep their TDS,
-  // summary, images, grade tables, packaging and prices on the original URL.
+  // summary, images, grade tables and packaging on the original URL. Each
+  // price is scoped separately to its exact product or form.
   if (formKey) {
     const title = industry.product.title
     const eyebrow = industry.delivery?.substance?.name || product.name
@@ -165,6 +166,7 @@ export default async function ProductDetailPage({
       legacyHero={<SubpageHero site={{...site,coverImageUrl:undefined}} lang={lang} title={title}
         eyebrow={eyebrow} imageUrl={image?.src} breadcrumbs={[{label,href:backHref},{label:title}]} />}>
       {details}
+      {approvedPrices}
       {intake && <InquirySection site={inquirySite(site)} intake={intake} lang={lang}
         selection={{ productId:String(product.id), gradeCodes:[], locale:lang, formKey }}
         defaultProductInterest={[product.name,title].join(' · ')}
@@ -176,7 +178,7 @@ export default async function ProductDetailPage({
       useLabel={copy.use} cover={cover && <PublicFigure image={cover} lead />}
       site={inquirySite(site)} intake={intake} lang={lang} product={publicMaterial({...product,specMatrix:undefined})}
       applicationId={!technical && typeof sp.app==='string'?sp.app:''} embedded={site.designVersion === 'v1'}
-      approvedPrices={site.enabledModules?.prices!==false && relatedPrices.length>0 ? <section aria-label={lang==='en'?'Approved price records':'核准报价记录'}><PriceTrendChart prices={[...relatedPrices,...pricesData.archived.filter((pr)=>String(typeof pr.product==='object'&&pr.product!==null?pr.product.id:pr.product)===String(product.id))]} theme={site.theme} lang={lang}/></section>:null}
+      approvedPrices={approvedPrices}
       document={site.enabledModules.downloads && <OriginalDownload row={product} endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}/>
     if (site.designVersion === 'v1') {
       return <PublicModuleFrame site={site} lang={lang} path={path} detail={detail}>{material}</PublicModuleFrame>
@@ -553,51 +555,12 @@ export default async function ProductDetailPage({
                   </div>
                 )}
 
-                {relatedPrices.length > 0 && (
-                  <div
-                    className="lg:col-span-6 border p-7"
-                    style={{
-                      borderColor: borderCol,
-                      backgroundColor: isDark ? '#080D17' : '#FFFFFF',
-                    }}
-                  >
-                    <div className="text-sm font-bold uppercase tracking-wider mb-4">
-                      {lang === 'en' ? 'Active Reference Quotations' : '本产品当期有效参考报价'}
-                    </div>
-                    <div className="divide-y" style={{ borderColor: borderCol }}>
-                      {relatedPrices.map((pr) => (
-                        <div
-                          key={pr.id}
-                          style={{ borderColor: borderCol }}
-                          className="py-3 flex flex-wrap items-center justify-between gap-4"
-                        >
-                          <div>
-                            <div className="text-sm font-semibold">{pr.gradeName}</div>
-                            <div className="text-xs" style={{ color: mutedText }}>
-                              {pr.tradeTerm} · {lang === 'en' ? 'Valid' : '有效至'}{' '}
-                              {formatDateStr(pr.validUntil, lang)}
-                            </div>
-                          </div>
-                          <div
-                            className="font-mono text-xl font-bold tabular-nums max-w-full"
-                            style={{ color: isDark ? tokens.accent : tokens.primary }}
-                          >
-                            {pr.currency === 'USD' ? '$' : '¥'}
-                            {Number(pr.price).toLocaleString()}
-                            <span className="text-xs font-normal" style={{ color: mutedText }}>
-                              /{pr.unit}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
           </section>
         )}
 
+        {approvedPrices}
         {intake && (
           <InquirySection
             site={inquirySite(site)}

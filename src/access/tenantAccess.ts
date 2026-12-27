@@ -1,5 +1,6 @@
 import { APIError, type Access, type AccessResult, type CollectionBeforeOperationHook, type FieldAccess, type PayloadRequest, type Where } from 'payload'
 import { isBuilderTransaction } from '../lib/builder/store'
+import { marketCreation } from '../lib/builder/market-guard'
 import { liveSite, moduleEnabled, type Module } from './publicSite'
 import { currentAccount } from './current'
 import { accountPolicy, active, can, hasAction, hasPlatform, scopes, type Action } from './policy'
@@ -341,7 +342,11 @@ export function tenantScopedCreate(slug: string): Access {
     const user = await currentAccount(req)
     if (!user) return false
     const actions = writeActions(req, slug) ?? [editAction(slug)]
-    const ids = scopes(user, editAction(slug), slug).filter(s => !s.objectId && !s.locale)
+    // An approved market draft first acquires a native ID at publication.
+    // Only its bound site may materialize it with a publisher-only grant.
+    const approvedSite = marketCreation(req,slug)
+    const ids = scopes(user, approvedSite ? 'publish' : editAction(slug), slug)
+      .filter(s => !s.objectId && !s.locale && (!approvedSite || s.site===approvedSite))
       .map(s => s.site).filter(site => permits(user, actions, slug, site))
     if (!data) return ids.length > 0
     const site = rel(data.site)

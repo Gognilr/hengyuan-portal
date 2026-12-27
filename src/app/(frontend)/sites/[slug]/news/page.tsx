@@ -11,6 +11,7 @@ import type { Locale, PortalItem } from '@/lib/design/public-model'
 import { words, records } from '@/lib/design/text'
 import { getNewsCovers, getSitePosts, parseLocale, formatDateStr } from '@/lib/portal-data'
 import { newsCategory, newsDate } from '@/lib/site/news'
+import { bulletinWindow } from '@/lib/site/bulletins'
 import { getPublicSiteShell } from '@/lib/site/queries'
 import { newsPage } from '@/lib/site/operation-lists'
 import { hasOriginal } from '@/lib/trust/records'
@@ -75,6 +76,7 @@ export default async function SiteNewsPage({ params, searchParams }: SiteRequest
     const attachments = moduleEnabled(site, 'downloads') && records(post.attachments).filter(row =>
       typeof row.originalApproval === 'object' && hasOriginal(row.originalApproval)).length
     const info = [labels.get(post.category), words(post.noticeCode),
+      bulletinWindow(post,lang)?.archived && (en ? 'Archived' : '已归档'),
       deadline && (en ? 'Deadline: ' : '截止日期：') + deadline,
       attachments && (en ? 'Approved attachments: ' + attachments : attachments + ' 份核准附件'),
     ].filter(Boolean)

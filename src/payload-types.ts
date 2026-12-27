@@ -1149,7 +1149,7 @@ export interface CustomForm {
   createdAt: string;
 }
 /**
- * 发布人工挂牌与指导参考报价；超过有效期（validUntil）的报价将在前台自动归档，不再作为当期有效报价展示。
+ * 请在工作室按产品、形态与计价条件核准报价。到期即离开当期，仅明确核准的历史仍可查询。
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "prices".
@@ -1158,8 +1158,15 @@ export interface Price {
   id: number;
   publicationState?: ('pending' | 'approved') | null;
   sourceRef?: string | null;
+  productRevision?: string | null;
+  formKey?: string | null;
   gradeCode?: string | null;
   unitCode?: string | null;
+  quoteKind?: string | null;
+  taxBasis?: string | null;
+  deliveryPlace?: string | null;
+  deliveryTerm?: string | null;
+  historyPublic?: boolean | null;
   site: number | Site;
   product?: (number | null) | Product;
   gradeName: string;
@@ -1197,11 +1204,20 @@ export interface Post {
   content: string;
   coverImage?: (number | null) | Media;
   coverImageUrl?: string | null;
+  bulletin?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   noticeCode?: string | null;
   deadline?: string | null;
   procurementStage?: ('bidding' | 'awarded' | 'compliance' | 'closed') | null;
   /**
-   * 招标公告可关联其中标结果公示，中标公示亦可反向关联原招标公告。
+   * 在结果公示中核对原公告和编号。原公告自动列出当前可查的关联结果。
    */
   relatedPost?: (number | null) | Post;
   attachments?:
@@ -1408,6 +1424,15 @@ export interface FormSubmission {
  */
 export interface IrReport {
   id: number;
+  bulletin?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   /**
    * 核对正式 PDF 后登记版本、签发日期、附件媒体 ID、原件 SHA-256。四项齐全且文件逐字节匹配才允许下载。撤回请清空摘要。
    */
@@ -2678,8 +2703,15 @@ export interface ProductsSelect<T extends boolean = true> {
 export interface PricesSelect<T extends boolean = true> {
   publicationState?: T;
   sourceRef?: T;
+  productRevision?: T;
+  formKey?: T;
   gradeCode?: T;
   unitCode?: T;
+  quoteKind?: T;
+  taxBasis?: T;
+  deliveryPlace?: T;
+  deliveryTerm?: T;
+  historyPublic?: T;
   site?: T;
   product?: T;
   gradeName?: T;
@@ -2714,6 +2746,7 @@ export interface PostsSelect<T extends boolean = true> {
   content?: T;
   coverImage?: T;
   coverImageUrl?: T;
+  bulletin?: T;
   noticeCode?: T;
   deadline?: T;
   procurementStage?: T;
@@ -2938,6 +2971,7 @@ export interface FormSubmissionsSelect<T extends boolean = true> {
  * via the `definition` "ir-reports_select".
  */
 export interface IrReportsSelect<T extends boolean = true> {
+  bulletin?: T;
   originalApproval?:
     | T
     | {

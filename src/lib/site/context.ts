@@ -12,7 +12,9 @@ export function libraryPermissions(user: unknown, siteId: number) {
   const products = scopes(user,'read','products').filter(s => s.site === siteId)
   const paired = (kind:string) => scopes(user,'read',kind).some(scope => scope.site === siteId &&
     products.some(p => !p.locale && (!scope.objectId || !p.objectId || scope.objectId === p.objectId)))
-  return { profiles:allowed('profiles'), units:allowed('units'), sharing:can(user,'read',siteId,'sharing'),
+  const bulletins = scopes(user,'read','posts').some(s => s.site === siteId && !s.locale && !s.newsOnly)
+  return { prices:allowed('prices'), procurement:bulletins, disclosures:bulletins || allowed('ir-reports'),
+    profiles:allowed('profiles'), units:allowed('units'), sharing:can(user,'read',siteId,'sharing'),
     application:allowed('pages'), delivery:paired('delivery'), technical:paired('technical'), supply:paired('supply'),
     journal:allowed('pages'), tour:allowed('pages'), footage:allowed('footage') || can(user,'upload',siteId,'media'),
     documents:allowed('documents') || can(user,'upload',siteId,'media'), qualifications:allowed('certificates') }

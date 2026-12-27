@@ -1,0 +1,166 @@
+/* 瑞来 D · R14 RD10、RD41–43 */
+.ledger {
+  --price-red: #e32b19;
+  --price-rule: #cdd1d3;
+  --price-text: #565c61;
+  background: white;
+  color: #141719;
+  font: 400 16px/1.9 var(--hy-sans, sans-serif);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 90px;
+}
+.ledger :where(p, h2, h3, table) { margin: 0; }
+.ledger .wrap { width: min(87.5%, 1500px); margin-inline: auto; }
+.ledger .banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(155deg, #fbfbfb, #e8ebef);
+  border-block: 1px solid var(--price-rule);
+}
+.banner::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: repeating-radial-gradient(ellipse 115% 245% at 134% 241%, transparent 0 18px, #cdd2d6 19px, transparent 20px);
+  mask-image: linear-gradient(120deg, transparent 42%, #000 75%, transparent 99%);
+}
+.ledger .banner .wrap { padding-block: clamp(70px,5.6vw,96px) clamp(64px,6vw,106px); }
+.ledger .label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 15px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.ledger .label::before { content: ""; width: 25px; height: 4px; background: var(--price-red); }
+.ledger .label span { font-weight: 400; color: #8b9296; }
+.ledger .banner h2, .ledger :is(.block,.empty,.support) h3 {
+  font: 850 clamp(38px,3.56vw,64px)/1.22 var(--hy-sans, sans-serif);
+  letter-spacing: -.045em;
+  margin-block: 21px 27px;
+  color: inherit;
+}
+.ledger .banner h2 { font-size: clamp(64px,6.7vw,120px); scroll-margin-top: 140px; margin-block: 31px 20px; }
+.ledger .banner h2::after, .ledger :is(.empty,.support) h3::after {
+  content: "";
+  display: inline-block;
+  width: .18em;
+  height: .18em;
+  margin-inline-start: .07em;
+  margin-bottom: .07em;
+  background: var(--price-red);
+}
+.ledger :is(.banner,.empty,.block) p:not(.label,.amount,.notice) { font-size: 17px; color: var(--price-text); }
+.ledger .tabs { border-block-end: 1px solid var(--price-rule); }
+.ledger .tabs .wrap { display: flex; flex-wrap: wrap; gap: 0 clamp(28px,3.85vw,72px); }
+.ledger .tabs a {
+  padding-block: 22px 23px;
+  font-size: 17px;
+  font-weight: 600;
+  color: inherit;
+  border-bottom: 3px solid transparent;
+}
+.ledger .tabs [aria-current] { color: var(--price-red); border-color: currentColor; }
+.block, .empty, .support .wrap {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.04fr);
+  gap: 6.8%;
+  align-items: start;
+  padding-block: clamp(80px,6.75vw,122px) clamp(82px,8.5vw,155px);
+}
+.block + .block { border-top: 1px solid var(--price-rule); }
+.ledger .block .terms { line-height: 1.65; }
+.ledger .block :is(.amount,.chart) { margin-block-start: 36px; }
+.chart { max-width: 520px; }
+.ledger .block .amount { font: 400 clamp(56px,5.95vw,106px)/1.2 Arial,sans-serif; letter-spacing: -.045em; }
+.ledger .block .amount small { font-size: 18px; letter-spacing: 0; }
+.block table { border-collapse: collapse; width: 100%; table-layout: fixed; text-align: start; }
+.block table tr { border-block-end: 1px solid var(--price-rule); }
+.block table :is(th,td) { padding: 24px 0; text-align: start; font-size: 17px; font-weight: 400; }
+.block table :is(th,td):last-child { text-align: end; width: 40%; }
+.block table thead th { padding-block: 12px 18px; color: var(--price-text); font-size: 14px; font-weight: 600; }
+.block table strong { font-size: 24px; }
+.block table strong small { font-size: 15px; font-weight: 400; }
+.block table th small { display: block; color: var(--price-text); }
+.ledger .block .notice {
+  padding: 18px 24px;
+  margin-block-start: 22px;
+  background: #f0f3f4;
+  color: var(--price-text);
+  font-size: 15px;
+  border-inline-start: 3px solid var(--price-red);
+}
+.periods { margin-block-start: 14px; color: var(--price-text); font-size: 14px; }
+.periods p { padding-top: 12px; }
+.history { padding-block: 32px; border-top: 1px solid var(--price-rule); }
+.history > summary { font-size: 20px; font-weight: 600; }
+.empty { align-items: center; padding-block: clamp(78px,7.3vw,136px); }
+.empty > div { max-width: 450px; }
+.ledger .empty a {
+  display: inline-flex;
+  align-items: center;
+  gap: 44px;
+  font-size: 17px;
+  font-weight: 600;
+  padding: 14px 25px;
+  background: var(--price-red);
+  color: white;
+  margin-block-start: 30px;
+}
+.empty a svg { width: 22px; height: 22px; stroke-width: 1.2; }
+.empty picture { width: 85%; justify-self: center; }
+.empty img { width: 100%; height: auto; }
+.support { background: #eef1f3; }
+.support .wrap { padding-block: clamp(64px,6.7vw,120px); }
+.ledger .support a {
+  display: grid;
+  grid-template-columns: 9% 33% 1fr auto;
+  align-items: center;
+  border-top: 1px solid var(--price-rule);
+  padding-block: 23px;
+  color: inherit;
+}
+.support a:last-child { border-bottom: 1px solid var(--price-rule); }
+.support a span:first-child { color: var(--price-red); }
+.support a b { font-size: 20px; }
+.support a b + span { color: var(--price-text); }
+.support a svg { width: 26px; height: 26px; stroke-width: 1.4; }
+@media (min-width: 701px) and (max-width: 1024px) {
+  .ledger { font-size: 14px; }
+  .ledger .wrap { width: 90%; }
+  .ledger .banner .wrap { padding-block: 35px 40px; }
+  .ledger .banner h2 { font-size: 54px; margin-block: 16px 12px; }
+  .ledger :is(.block,.empty,.support) h3 { font-size: 34px; margin-block: 12px 14px; }
+  .block,.empty,.support .wrap { padding-block: 64px; gap: 5%; }
+  .ledger .label { font-size: 13px; }
+  .ledger :is(.banner,.empty,.block) p:not(.label,.amount,.notice) { font-size: 14px; }
+  .ledger .block .notice { padding: 12px; font-size: 13px; }
+  .block table :is(th,td),.block table strong small { font-size: 13px; padding-block: 18px; }
+  .block table strong,.support a b { font-size: 16px; }
+}
+@media (max-width: 700px) {
+  .ledger { font-size: 14px; scroll-margin-top: 68px; }
+  .ledger .wrap { width: calc(100% - 40px); }
+  .ledger .banner .wrap { padding-block: 42px 44px; }
+  .ledger .banner h2 { font-size: clamp(39px,12vw,55px); margin-block: 17px 11px; }
+  .ledger :is(.block,.empty,.support) h3 { font-size: 32px; margin-block: 12px 14px; }
+  .ledger :is(.banner,.empty,.block) p:not(.label,.amount,.notice) { font-size: 15px; }
+  .ledger .label { font-size: 13px; gap: 5px 9px; }
+  .ledger .label::before { width: 20px; height: 3px; }
+  .ledger .tabs .wrap { gap: 0 20px; }
+  .ledger .tabs a { font-size: 14px; padding-block: 13px; }
+  .block,.empty,.support .wrap { grid-template-columns: minmax(0,1fr); gap: 24px; padding-block: 50px; }
+  .empty picture { grid-row: 1; width: 82%; }
+  .ledger .block .amount { font-size: 56px; }
+  .ledger .block :is(.amount,.chart) { margin-block-start: 25px; }
+  .ledger .block .notice { padding: 15px 18px; font-size: 14px; }
+  .block table :is(th,td),.block table strong small { font-size: 13px; padding-block: 16px; }
+  .block table strong { font-size: 19px; }
+  .support a b { font-size: 16px; }
+  .ledger .support a { grid-template-columns: 10% 34% 1fr auto; padding-block: 15px; }
+}

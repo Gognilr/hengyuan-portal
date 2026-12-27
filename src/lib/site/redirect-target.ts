@@ -4,6 +4,7 @@ import { hasVisiblePublicationText } from '../builder/publication-language'
 import { resolveDesign } from '../design/resolve'
 import { publicModulePath } from './module-path'
 import { postIdentity, visiblePost } from './news'
+import { bulletinProjection } from './bulletins'
 import { productPath } from './product-routes'
 import { pageRouteEnabled, routeCollisionKey, routeEnabled, validSlug } from './routes'
 
@@ -77,6 +78,8 @@ export async function reachableRedirectTarget(
     return matches.length === 1 && matches[0].slug === route.slug && (!v1 || hasVisiblePublicationText(matches[0].name))
   }
   const rows = await payload.find({ ...base, collection:'posts', where:published(siteId),
+    overrideAccess:false,req:req?.transactionID ? {transactionID:req.transactionID} : undefined,
+    context:{publicSiteScope:siteId,...bulletinProjection},
     select:postIdentity })
   const matches = rows.docs.filter(row => routeCollisionKey('/news/' + row.slug) === key)
   const post = matches[0]

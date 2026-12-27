@@ -3,6 +3,7 @@ import { hasAsciiControl } from './ascii-controls'
 import { directoryVisible, isLegacySite } from './builder/legacy'
 import { hasVisiblePublicationText } from './builder/publication-language'
 import { postIdentity, visiblePost } from './site/news'
+import { bulletinProjection } from './site/bulletins'
 import { newsCovers } from './site/news-covers'
 import { brandProjection, photoProjection } from './builder/editorial-image'
 import { publicBrand } from './builder/brand-identity'
@@ -17,6 +18,9 @@ import { completeModuleLocale } from './site/module-locale'
 import { jobWindow } from './site/job-window'
 import { expandModules } from './site/context'
 import { publicDocuments } from './trust/document-read'
+import { bulletinFiles } from './trust/bulletin-files'
+import { publicQuote, quoteLedger, quoteProjection, type PublicQuote } from './trust/quotes'
+import { quoteProducts } from './trust/quote-products'
 import { decodeRoutePath, encodeRouteSlug, isDedicated, publishedActionEnabled, readableAliasSlug, readableSegment, routeCollisionKey, routeEnabled } from './site/routes'
 import { relId } from './trust/records'
 import { publishedRouteKeys, reachableRedirectTarget } from './site/redirect-target'
@@ -105,7 +109,7 @@ export async function legacyActions(site: any, locale: LocaleCode, rows: any[]) 
   if (wanted.size) {
     const payload = await getPayload({config})
     const result = await payload.find({collection:'posts', locale, fallbackLocale:false, draft:false, depth:0, limit:0, pagination:false,
-      overrideAccess:false, context:{publicSiteScope:site.id},
+      overrideAccess:false, context:{publicSiteScope:site.id,...bulletinProjection},
       where:{and:[{site:{equals:site.id}},{_status:{equals:'published'}},{slug:{in:[...wanted]}}]},
       select:postIdentity})
     for (const row of result.docs) {
@@ -379,33 +383,28 @@ export async function getProductBySlug(
 
 export async function getSitePrices(siteId: string | number, locale: LocaleCode = 'zh') {
   const policy = await localizedRead(siteId,locale)
-  if (!policy) return {active:[], archived:[]}
+  const site = Number(siteId)
+  if (!policy || !Number.isSafeInteger(site) || site <= 0) return {active:[], archived:[]}
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'prices',
-    ...policy,
-    where: { and: [{ site: { equals: siteId } },{publicationState:{equals:'approved'}},{quotedAt:{less_than_equal:new Date().toISOString()}}] },
-    sort: '-quotedAt',
+    ...policy, fallbackLocale:false, draft:false,
+    where: { and: [{ site: { equals: site } },{publicationState:{equals:'approved'}},{quotedAt:{less_than_equal:new Date().toISOString()}}] },
+    sort: ['-quotedAt','-id'],
     pagination: false, limit: 0,
     depth: 0,
-    overrideAccess: false, context:{publicSiteScope:siteId},
+    overrideAccess: false, context:{publicSiteScope:site,...quoteProjection},
   })
-
+  const ids = [...new Set(res.docs.flatMap(row => typeof row.product === 'number' ? [row.product] : []))]
+  const products = await quoteProducts(payload,site,ids,locale)
   const now = Date.now()
-  const active: any[] = []
-  const archived: any[] = []
-
-  for (const item of res.docs as any[]) {
-    if (item.publicationState !== 'approved' || !item.sourceRef?.trim() || !(Date.parse(item.quotedAt) <= now)) continue
-    const expired = item.validUntil ? new Date(item.validUntil).getTime() < now : false
-    if (item.archived || expired) {
-      archived.push({ ...item, isExpired: expired })
-    } else {
-      active.push({ ...item, isExpired: false })
-    }
+  const visible:PublicQuote[] = []
+  for (const row of res.docs) {
+    if (typeof row.product !== 'number') continue
+    const quote = publicQuote({...row},products.get(row.product),site,now)
+    if (quote) visible.push(quote)
   }
-
-  return { active, archived }
+  return quoteLedger(visible,site,now)
 }
 
 export async function getSitePosts(
@@ -429,12 +428,14 @@ export async function getSitePosts(
     limit:0, pagination:false, depth:0,
     select:{...postIdentity,summary:true,publishedAt:true,recommended:true,coverImage:true,coverRevision:true,
       noticeCode:true,deadline:true,attachments:true},
-    overrideAccess: false, context:{publicSiteScope:siteId},
+    overrideAccess: false, context:{publicSiteScope:siteId,...(category !== 'news' && bulletinProjection)},
   })
   const visible = res.docs.filter(item => visiblePost(item,siteId,locale))
   // The historical home and full centre stay chronological. Only a v1
   // contentList projection in queries.ts consumes published display rules.
-  return limit > 0 ? visible.slice(0,limit) : visible
+  const selected = limit > 0 ? visible.slice(0,limit) : visible
+  const file = await bulletinFiles(payload,siteId,selected.flatMap(post => post.bulletin ? post.attachments ?? [] : []))
+  return selected.map(post => post.bulletin ? {...post,attachments:post.attachments?.filter(row => file(row))} : post)
 }
 
 export async function getNewsCovers(siteId:number,lang:LocaleCode,rows:Parameters<typeof newsCovers>[3]) {
@@ -462,10 +463,14 @@ export const getPostBySlug = cache(async function getPostBySlug(
     },
     draft: false, limit: 2,
     depth: 2,
-    overrideAccess: false, context:{publicSiteScope:siteId},
+    overrideAccess: false, context:{publicSiteScope:siteId,...bulletinProjection},
   })
   const post = res.docs[0]
   if (res.docs.length !== 1 || !post || post.slug !== postSlug || !visiblePost(post,siteId,locale)) return null
+  if (post.bulletin && post.attachments?.length) {
+    const file = await bulletinFiles(payload,siteId,post.attachments)
+    post.attachments = post.attachments.filter(row => row.id && file(row))
+  }
   return post as any
 })
 
@@ -563,14 +568,14 @@ export async function getSiteIrReports(siteId: string | number, locale: LocaleCo
   const payload = await getPayload({ config })
   const res = await payload.find({
     collection: 'ir-reports',
-    ...policy,
+    ...policy, fallbackLocale:false,
     where: { site: { equals: siteId } },
-    sort: '-publishedAt',
+    sort: ['-publishedAt','-id'],
     pagination: false, limit: 0,
-    depth: 1,
-    overrideAccess: false, context:{publicSiteScope:siteId},
+    depth: 0,
+    overrideAccess: false, context:{publicSiteScope:siteId,...bulletinProjection},
   })
-  const docs = policy.fallbackLocale === false
-    ? res.docs.filter(doc => completeModuleLocale('ir-reports', doc)) : res.docs
-  return docs as any[]
+  const reports = res.docs.filter(doc => completeModuleLocale('ir-reports', doc))
+  const file = await bulletinFiles(payload,siteId,reports.filter(row => row.bulletin))
+  return reports.map(row => row.bulletin && !file(row) ? {...row,file:null,originalApproval:null} : row)
 }

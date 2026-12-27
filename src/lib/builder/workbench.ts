@@ -12,6 +12,7 @@ import { directoryVisible, isLegacySite } from './legacy'
 import { studioContext } from './reader'
 import type { NewsSummary } from './news-contract'
 import { newsSummary } from './news-reader'
+import { marketFlags } from './market-records'
 import { database } from './store'
 import { themeLabel, type IntakeAccess, type WorkbenchPage, type WorkbenchQuery, type WorkbenchSite } from './workbench-contract'
 import { publicDestinations, workbenchCovers, workbenchThumbnail } from './workbench-cover'
@@ -151,7 +152,7 @@ async function addDrafts(req: PayloadRequest, collection: Resource, allowed: Cov
     const result = await req.payload.find({ ...scoped(req, locale), collection,
       draft: true, select: { site: true, _status: true }, limit: 0, pagination: false,
       where: { and: [where, { _status: { equals: 'draft' } },
-        ...(procurement ? [{ category: { in: procurementCategories } }] : [])] } })
+        ...(procurement ? [{ category: { in: procurementCategories } },{bulletin:{exists:false}}] : [])] } })
     for (const doc of result.docs) {
       if (typeof doc.site !== 'number' || !remaining.has(doc.site) || doc._status !== 'draft') continue
       const group = allowed.get(doc.site)
@@ -272,6 +273,9 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
       libraries && libraries.tour ? '基地与导览 点位 文字路线' : '',
       libraries && libraries.delivery ? '物质、形态与包装 CAS 交付形态' : '',
       libraries && libraries.technical && moduleEnabled(site,'products') ? '用途、牌号与技术指标 样品 加工 粒度 批次 检测方法与条件 导表核差' : '',
+      libraries && libraries.prices && moduleEnabled(site,'prices') ? '价格与有效期 报价 续报 停报' : '',
+      libraries && libraries.procurement && moduleEnabled(site,'procurement') ? '招采公告与结果 公示与披露' : '',
+      moduleEnabled(site,'investorRelations') && can(req.user,'read',id,'ir-reports') ? '公示与披露 投资者报告' : '',
       libraries && libraries.application ? '应用与选型指南 应用专题' : '',
       libraries && libraries.supply ? '生产与供应状态 生产记录 供应核实 可供 供货' : '',
       intake.routes ? '渠道、表单与隐私 收件去向 停收 保留规则 到期清理' : '',
@@ -293,7 +297,15 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
   // A public-state filter needs eligibility before paging. Otherwise resolve
   // landing pages and originals only for the rows that will leave the server.
   let destinations = query.state ? await publicDestinations(req, candidates.map(row => row.live)) : new Set<number>()
+  const markets = new Map<number,Awaited<ReturnType<typeof marketFlags>>>()
   async function includeContentDrafts(ids: Set<number>) {
+    for (const id of ids) {
+      const entry = entries.get(id)
+      if (!entry || entry.site.designVersion!=='v1') continue
+      const market = await marketFlags(req,String(id),entry.site,entry.live)
+      markets.set(id,market)
+      if (market.pending) drafts.add(id)
+    }
     await addDrafts(req, 'pages', pages, ids, drafts)
     await addDrafts(req, 'products', products, ids, drafts)
     await addDrafts(req, 'posts', legacyPosts, ids, drafts)
@@ -334,7 +346,8 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
         pageCount !== undefined || can(req.user, 'upload', id, 'media') || can(req.user, 'configure', id, 'sites') ||
         can(req.user, 'publish', id, 'sites') || siteHistoryAccess(req.user,id).history ||
         can(req.user,'releaseAudit',id,'sites'))
-    const context = studio ? await studioContext(req, { ...site }, { ...live }, channels.get(id),{ news:news.get(id) }) : undefined
+    const context = studio ? await studioContext(req, { ...site }, { ...live }, channels.get(id),
+      { news:news.get(id),market:markets.get(id) }) : undefined
     const published = destinations.has(id)
     const preferred = query.locale || position?.locale
     const previewLocale = preferred && scopes(req.user,'preview','pages').some(grant =>

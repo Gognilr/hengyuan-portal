@@ -25,6 +25,7 @@ import { SiteHeader } from '@/components/SiteHeader'
 import { MaterialHome } from '@/components/pilot/MaterialHome'
 import { BlockRenderer } from '@/components/BlockRenderer'
 import { PriceTrendChart } from '@/components/IndustrialCharts'
+import { priceTerms, quotedAmount } from '@/lib/trust/quotes'
 import { homepageContactBlocks } from '@/lib/homepage-contact'
 import { SiteFooter } from '@/components/SiteFooter'
 import { LivePreviewListener } from '@/components/LivePreviewListener'
@@ -228,22 +229,20 @@ export default async function SiteHomePage({
                         </span>
                         <span className="font-bold">{pr.currency}</span>
                       </div>
-                      <h3 className="mt-3 text-[16px] font-bold leading-snug">{pr.gradeName}</h3>
+                      <h3 className="mt-3 text-[16px] font-bold leading-snug">{[pr.gradeName,pr.formKey,pr.gradeCode].filter(Boolean).join(' · ')}</h3>
                       <div
                         className="mt-5 font-mono text-[30px] font-bold leading-none tabular-nums"
                         style={{ color: isDark ? tokens.accent : tokens.primary }}
                       >
                         {pr.currency === 'USD' ? '$' : '¥'}
-                        {Number(pr.price).toLocaleString()}
+                        {quotedAmount(pr.price,lang)}
                         <span className="ml-1 text-[13px] font-normal" style={{ color: mutedText }}>
-                          /{pr.unit}
+                          /{pr.unitCode}
                         </span>
                       </div>
-                      {pr.tradeTerm && (
-                        <div className="mt-3 text-[12px]" style={{ color: mutedText }}>
-                          {pr.tradeTerm}
-                        </div>
-                      )}
+                      <div className="mt-3 text-[12px]" style={{ color: mutedText }}>
+                        {priceTerms(pr)} · {pr.sourceRef}
+                      </div>
                     </div>
 
                     <div

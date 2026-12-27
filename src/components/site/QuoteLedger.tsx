@@ -1,54 +1,46 @@
 import React from 'react'
 import { ProductGradeInquiryButton } from '../ProductGradeInquiryButton'
 import type { Locale } from '../../lib/design/public-model'
-import { words } from '../../lib/design/text'
-import { quoteHistories, relId } from '../../lib/trust/records'
-
-type Quote = Parameters<typeof quoteHistories>[0][number] & {
-  validUntil?: string; unit?: string; note?: string; archived?: boolean; isExpired?: boolean
-}
+import { quoteHistories } from '../../lib/trust/records'
+import { priceTerms, quotedAmount, quoteLedger, type PublicQuote as Quote } from '../../lib/trust/quotes'
+import { QuoteTrend } from './QuoteTrend'
+import { RuilaiQuotes, type PriceDirectory } from './RuilaiQuotes'
 
 function displayPrice(row: Quote, lang: Locale) {
-  return row.currency + ' ' + row.price.toLocaleString(lang === 'en' ? 'en' : 'zh-CN',
-    { maximumFractionDigits: 12 }) + ' / ' + (row.unit || row.unitCode)
+  return row.currency + ' ' + quotedAmount(row.price,lang) + ' / ' + row.unitCode
 }
 
 /** Only render approved amounts. Histories use the domain comparator, not a visual grouping by name. */
-export function QuoteLedger({ prices, siteId, lang, primary, canInquire, standalone }: {
+export function QuoteLedger({ prices, siteId, lang, primary, canInquire, standalone, ruilai }: {
   prices: { active: Quote[]; archived: Quote[] }; siteId: string | number; lang: Locale
-  primary: string; canInquire: boolean; standalone: boolean
+  primary: string; canInquire: boolean; standalone: boolean; ruilai?:PriceDirectory
 }) {
   const en = lang === 'en'
-  function eligible(row: Quote) {
-    return String(relId(row.site)) === String(siteId) && row.publicationState === 'approved' &&
-      words(row.sourceRef) && words(row.gradeCode) && words(row.unitCode) && row.currency &&
-      Number.isFinite(row.price) && row.price > 0 && Date.parse(row.quotedAt) <= Date.now() &&
-      Date.parse(row.validUntil || '') >= Date.parse(row.quotedAt)
-  }
-  const active = prices.active.filter(eligible)
-  const archived = prices.archived.filter(eligible)
-  const history = quoteHistories([...active, ...archived])
+  const now = Date.now()
+  const {active,archived} = quoteLedger([...prices.active,...prices.archived],Number(siteId),now)
+  if (ruilai) return <RuilaiQuotes active={active} archived={archived} lang={lang} directory={ruilai} now={now}/>
+  const history = quoteHistories([...active, ...archived],now)
   function rows(list: Quote[], current: boolean) {
     return <ul className="hyp-quotes">
       {list.map(row => <li key={row.id}>
         <div>
-          <h3>{[row.gradeName, row.gradeCode].filter(Boolean).join(' · ')}</h3>
+          <h3>{[row.gradeName,row.formKey,row.gradeCode].filter(Boolean).join(' · ')}</h3>
           <p>{displayPrice(row, lang)}</p>
-          {row.isExpired && <p>{en ? 'Expired' : '已过期'}</p>}
+          {!current && <p>{Date.parse(row.validUntil) <= now ? (en ? 'Expired' : '已过期') : (en ? 'Archived' : '已归档')}</p>}
         </div>
         <div>
           <dl className="hyp-product-specs">
             <div><dt>{en ? 'Validity' : '有效期'}</dt><dd>
-              <time dateTime={row.quotedAt}>{row.quotedAt.slice(0, 10)}</time>
+              <time dateTime={row.quotedAt}>{row.quotedAt.slice(0,16).replace('T',' ')}</time>
               {en ? ' to ' : ' 至 '}
-              <time dateTime={row.validUntil}>{row.validUntil?.slice(0, 10)}</time>
+              <time dateTime={row.validUntil}>{row.validUntil.slice(0,16).replace('T',' ')} UTC</time>
             </dd></div>
-            {row.tradeTerm && <div><dt>{en ? 'Terms' : '报价条件'}</dt><dd>{row.tradeTerm}</dd></div>}
+            <div><dt>{en ? 'Terms' : '报价条件'}</dt><dd>{priceTerms(row)}</dd></div>
             <div><dt>{en ? 'Source' : '来源单号'}</dt><dd>{row.sourceRef}</dd></div>
             {row.note && <div><dt>{en ? 'Note' : '备注'}</dt><dd>{row.note}</dd></div>}
           </dl>
           {canInquire && current && <ProductGradeInquiryButton
-            productInterest={row.gradeName || row.gradeCode || ''} primaryColor={primary}
+            productInterest={[row.gradeName,row.formKey,row.gradeCode].filter(Boolean).join(' · ')} primaryColor={primary}
             label={en ? 'Enquire' : '询价'} />}
         </div>
       </li>)}
@@ -66,10 +58,11 @@ export function QuoteLedger({ prices, siteId, lang, primary, canInquire, standal
     </details>}
     {history.length > 0 ? history.map(group => {
       const first = group[0]
-      const name = [first.gradeName, first.gradeCode, first.currency + '/' + first.unitCode, first.tradeTerm]
+      const name = [first.gradeName,first.formKey,first.gradeCode, first.currency + '/' + first.unitCode, priceTerms(first)]
         .filter(Boolean).join(' · ')
       return <details key={first.id}>
         <summary>{name} · {en ? 'Approved quote history' : '核准报价历史'}</summary>
+        <QuoteTrend rows={group} lang={lang} color={primary}/>
         <div className="hyp-history" role="region" aria-label={name} tabIndex={0}>
           <table>
             <caption>{name}</caption>
@@ -79,7 +72,7 @@ export function QuoteLedger({ prices, siteId, lang, primary, canInquire, standal
               <th scope="col">{en ? 'Source' : '来源单号'}</th>
             </tr></thead>
             <tbody>{group.map(row => <tr key={row.id}>
-              <th scope="row">{row.quotedAt.slice(0, 10)}</th><td>{row.price}</td><td>{row.sourceRef}</td>
+              <th scope="row">{row.quotedAt.slice(0, 10)}</th><td>{quotedAmount(row.price,lang)}</td><td>{row.sourceRef}</td>
             </tr>)}</tbody>
           </table>
         </div>

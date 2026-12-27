@@ -17,6 +17,7 @@ import { gradeOptions, publishedGradeTable } from './materials/grade-matrix'
 import { technicalProjection } from './materials/technical-access'
 import { publishedTechnical } from './materials/technical-read'
 import { projectNotice } from './materials/procurement-notice'
+import { bulletinProjection, noticeFields } from './bulletins'
 import { memberTargets } from './operation-lists'
 import { publicImages } from '../builder/footage-public'
 import { outgoingSites } from '../builder/sharing-records'
@@ -234,14 +235,11 @@ export async function readIndustryNotice(site:Site, post:Post, locale:LocaleCode
       (post.category!=='procurement' && post.category!=='disclosure') ||
       Number(relId(post.site))!==site.id || post._status!=='published') return null
   const payload=await getPayload({config})
-  const relatedId = Number(relId(post.relatedPost))
-  const requested = ids([post.id,relatedId])
-  const {docs}=await payload.find({...scope(site,locale),collection:'posts',limit:2,
-    where:{and:[published(site),{id:{in:requested}},{category:{in:['procurement','disclosure']}}]},
-    select:{site:true,slug:true,title:true,_status:true,category:true,relatedPost:true,
-      noticeCode:true,deadline:true,procurementStage:true,updatedAt:true}})
+  const {docs}=await payload.find({...scope(site,locale),collection:'posts',limit:0,pagination:false,
+    context:{publicSiteScope:site.id,...bulletinProjection},sort:['-publishedAt','-id'],
+    where:{and:[published(site),{category:{equals:post.category}}]},select:{...noticeFields,deadline:true}})
   const current=docs.find(row=>row.id===post.id && row.updatedAt===post.updatedAt)
   const notice=projectNotice({siteId:site.id,siteSlug:site.slug,locale,procurementEnabled:true},
-    current,docs.find(row=>row.id===relatedId))
+    current,docs)
   return notice.state==='unavailable' ? null : notice
 }

@@ -5,6 +5,7 @@ import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { industryImage, readIndustryNotice } from '@/lib/site/industry-read'
 import { listHref } from '@/lib/site/routes'
 import { newsCategory, newsDate } from '@/lib/site/news'
+import { bulletinPolicy, bulletinWindow } from '@/lib/site/bulletins'
 import { field } from '@/components/site/operation-paths'
 import { words } from '@/lib/design/text'
 import { portalPublicOrigin } from '@/lib/server/publicOrigin'
@@ -66,6 +67,9 @@ export async function generateMetadata({
       type:'article',title:post.title,description,url,images,publishedTime:post.publishedAt,
     }}
   }
+  const window = bulletinWindow(post,lang)
+  if (!window) return unavailable
+  if (window.archived) return {title:`${post.title} | ${site.shortName}`,description:null}
   return {
     title: post.seo?.metaTitle || `${post.title} | ${site.shortName}`,
     description: post.seo?.metaDescription || post.summary || '',
@@ -89,6 +93,11 @@ export default async function PostDetailPage({
   const {post,cover:newsCover} = await publicArticle(site.id,postSlug,lang)
   if (!post || !postEnabled(site, post.category)) notFound()
   const isNews = newsCategory(post.category)
+  const policy = bulletinPolicy(post.bulletin)
+  const notice = isNews ? null : await readIndustryNotice(site,post,lang)
+  const window = bulletinWindow(post,lang)
+  if (!window || (policy && (!notice || !!notice.archived !== window.archived))) notFound()
+  const summary = window.archived ? undefined : post.summary
   const tab = isNews ? 'news' : post.category
   const year = field(sp.year)
   const filters = !sp.tab || sp.tab === tab ? {tab:sp.tab,page:sp.page,
@@ -103,19 +112,20 @@ export default async function PostDetailPage({
 
   const legacyCover = site.designVersion !== 'v1' && !post.coverImage && post.coverRevision == null &&
     isImagePath(post.coverImageUrl) && post.coverImageUrl.startsWith('/images/') ? post.coverImageUrl : undefined
-  const coverImg = isNews ? newsCover?.src ?? legacyCover :
+  const coverImg = window.archived ? undefined : isNews ? newsCover?.src ?? legacyCover :
     site.designVersion === 'v1' ? industryImage(site,post.coverImage) : resolveMediaUrl(post.coverImage,post.coverImageUrl || site.coverImageUrl)
-  const paragraphs = String(post.content || '')
+  const paragraphs = String(window.archived ? '' : post.content || '')
     .split(/\n+/)
     .filter(p => p.trim())
-  const attachments: any[] = site.enabledModules.downloads && Array.isArray(post.attachments) ? post.attachments : []
+  const attachments: any[] = site.enabledModules.downloads && window.files &&
+    Array.isArray(post.attachments) ? post.attachments : []
   const downloads = attachments.length > 0 && <div className="hyp-news-downloads">
     <div className="text-base font-bold uppercase tracking-wider">
       {lang === 'en' ? 'Official Attachments (PDF)' : '正式文件附件下载'}
     </div>
     {attachments.map(att => (
       <OriginalDownload key={att.id} row={att} endpoint={`/api/notice-pdf/${encodeURIComponent(post.slug)}`}
-        siteSlug={site.slug} lang={lang} attachment={att.id} label={att.title} />
+        siteSlug={site.slug} lang={lang} attachment={att.id} label={att.title} version={policy?.revision} />
     ))}
   </div>
   const detail = {id:post.id,revision:post.updatedAt,filters}
@@ -125,8 +135,6 @@ export default async function PostDetailPage({
         lang={lang} post={post} backHref={backHref} cover={newsCover}>{downloads}</NewsStory>
     </PublicModuleFrame>
   }
-  const notice = await readIndustryNotice(site,post,lang)
-
   const cover = post.coverImage
   const approvedFigure = isNews ? newsCover : site.designVersion === 'v1' && coverImg && typeof cover?.alt === 'string' && cover.alt.trim()
     ? { src: coverImg, alt: cover.alt, width: cover.width, height: cover.height } : undefined
@@ -134,7 +142,7 @@ export default async function PostDetailPage({
   return (
     <PublicModuleFrame site={site} lang={lang} path={'/news/' + post.slug} detail={detail}
       publicHeading={{
-        title: post.title, summary: post.summary, image: approvedFigure,
+        title: post.title, summary, image: approvedFigure,
         eyebrow: isNews ? articleMeta : [post.noticeCode, formatDateStr(post.publishedAt, lang)].filter(Boolean).join(' · '),
         crumbs: [{
           label: lang === 'en' ? 'News & Tenders' : '资讯与招采',
@@ -143,7 +151,7 @@ export default async function PostDetailPage({
       }}
       legacyHero={
         <SubpageHero
-          site={isNews ? {...site,coverImageUrl:undefined} : site}
+          site={isNews || window.archived ? {...site,coverImageUrl:undefined} : site}
           lang={lang}
           eyebrow={
             isNews ? articleMeta : post.noticeCode
@@ -151,7 +159,7 @@ export default async function PostDetailPage({
               : formatDateStr(post.publishedAt, lang)
           }
           title={post.title}
-          summary={post.summary}
+          summary={summary}
           imageUrl={coverImg}
           breadcrumbs={[
             {

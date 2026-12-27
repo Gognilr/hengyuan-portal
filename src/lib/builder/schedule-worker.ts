@@ -7,6 +7,8 @@ import { withScheduledExecution } from '../../access/scheduled'
 import { withStudioAction } from '../../access/tenantAccess'
 import { CommandError, fail, id, record } from './command-utils'
 import { writeNews } from './news-command'
+import { writeMarket } from './market-command'
+import { closeMarketWindow } from './market-schedule'
 import { publish } from './publication'
 import { grantStamp, responsible } from './publication-access'
 import { withVersionAuthors } from './publication-authors'
@@ -25,6 +27,7 @@ async function pending(req:PayloadRequest,task:Due) {
 // it even if this process was down, the actor left or the site was paused.
 // A new publication may have renewed the term. Never modify a newer draft.
 async function closeWindow(req:PayloadRequest,row:ScheduleRow) {
+  if (row.scope==='market') return closeMarketWindow(req,row)
   if (!row.expires_at || !(Date.parse(row.expires_at)<=Date.now()) || row.scope!=='news') return
   const post = await firstRow<{public_until:string|null}>(await database(req),sql`
     SELECT public_until FROM posts WHERE site_id=${+row.site_id} AND id=${+row.object_id}
@@ -45,7 +48,8 @@ async function execute(req:PayloadRequest,row:ScheduleRow) {
   const actor = await responsible(req,actorId)
   function entitled(user:unknown) {
     if (process.env.PORTAL_BUILDER_V1!=='1' || grantStamp(user,siteId)!==source.grant ||
-        !canSchedule(user,siteId,scope,objectId) || expiresAt && !can(user,'withdraw',siteId,'posts',objectId))
+        scope!=='market' && (!canSchedule(user,siteId,scope,objectId) ||
+          expiresAt && !can(user,'withdraw',siteId,'posts',objectId)))
       fail('DENIED')
   }
   if (!actor || String(actor.id)!==actorId) fail('DENIED')
@@ -64,7 +68,10 @@ async function execute(req:PayloadRequest,row:ScheduleRow) {
     // receipt is inconsistent and must never be dispatched a second time.
     if (await readRequest(req,{actorId,requestId})) fail('STALE')
     const body = {...target,requestId}
-    const result = 'scope' in target
+    const result = 'market' in target
+      ? await writeMarket(req,siteId,{id:target.id,siteRevision:target.siteRevision,baseRevision:target.baseRevision,
+          action:target.action,revisionSet:target.revisionSet,requestId})
+      : 'scope' in target
       ? await withVersionAuthors(req,()=>write(req,'sites/'+siteId+'/publish',body,{
         siteId,kind:target.scope==='page'?'page':'site',objectId,action:'publish',first:target.scope==='first',
         ...((target.scope==='navigation'||target.scope==='footer') && {settings:true as const}),

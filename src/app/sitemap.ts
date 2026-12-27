@@ -7,6 +7,7 @@ import { hasAsciiControl } from '../lib/ascii-controls'
 import { dedicated, pageRouteEnabled, routeEnabled } from '../lib/site/routes'
 import { addressableProducts, productPath } from '../lib/site/product-routes'
 import { postIdentity, visiblePost } from '../lib/site/news'
+import { bulletinProjection } from '../lib/site/bulletins'
 import type {Site} from '@/payload-types'
 export const dynamic='force-dynamic'
 
@@ -18,7 +19,7 @@ async function* rows(p:Payload,collection:Collection,where:Where,siteId?:number)
   for(;;){
     const result=await p.find({collection,where:{and:[where,{id:{greater_than:cursor}}]},sort:'id',limit:pageSize,depth:0,
       ...(collection==='posts' && {locale:'zh' as const,fallbackLocale:false as const,draft:false}),
-      overrideAccess:false,context:siteId===undefined?{}:{publicSiteScope:siteId},
+      overrideAccess:false,context:siteId===undefined?{}:{publicSiteScope:siteId,...(collection==='posts' && bulletinProjection)},
       select:{slug:true,updatedAt:true,...(collection==='sites'?{enabledModules:true,designVersion:true}:{site:true}),
         ...(collection==='products'?{name:true,_status:true}:{}),
         ...(collection==='pages'?{isHome:true}:{}),...(collection==='posts'?postIdentity:{})}})

@@ -199,11 +199,13 @@ export function BuilderDashboard(props: DashboardProps) {
     directory: session.platform?.directory ? () => window.open('/', '_blank', 'noopener,noreferrer') : undefined,
     primary: site => {
       const item = /公众号|抖音|视频号|企业微信|二维码|社交账号|官方账号/.test(query.search) ? 'accounts'
+        : /招采|采购|招投标|招标|中标|撤结果/.test(query.search) ? (!site.studio && site.native.posts ? 'posts' : 'procurement')
+        : /公示|披露|投资者关系/.test(query.search) ? (site.studio ? 'disclosures' : site.native.posts ? 'posts' : 'procurement')
+        : /价格|报价|续报|停报/.test(query.search) ? 'prices'
         : /写新闻/.test(query.search) ? 'posts'
         : /翻译|校对|译校|补英文/.test(query.search) ? 'translations'
         : /待办|待核/.test(query.search) ? 'newsTasks'
         : /资讯|展示|调整新闻区/.test(query.search) ? 'newsDisplay'
-        : /招采|公示|采购|招投标|招标/.test(query.search) ? (site.native.posts ? 'posts' : 'procurement')
         : /新闻|公告|稿件|推荐/.test(query.search) ? (site.native.posts ? 'posts' : 'news')
         : /分类|筛选|整理目录/.test(query.search) ? 'productCategories'
         : /产品|服务档案|增加服务/.test(query.search) ? 'products'

@@ -80,6 +80,9 @@ export type SiteRow = {
     application?: boolean
     delivery?: boolean
     technical?: boolean
+    prices?: boolean
+    procurement?: boolean
+    disclosures?: boolean
     supply?: boolean
     edit: boolean
     createPage?: boolean

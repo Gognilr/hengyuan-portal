@@ -42,6 +42,7 @@ export function studioPlatform(user: unknown) {
     create: hasPlatform(user, 'site.create'), lifecycle: hasPlatform(user, 'site.lifecycle'),
     directory: hasPlatform(user, 'directory'),
     editions: hasPlatform(user, 'editions'), fleet: hasPlatform(user, 'fleet'),
+    recovery: hasPlatform(user, 'recovery'), environment: hasPlatform(user, 'environment'),
     assistant: !!user && typeof user === 'object' && 'role' in user &&
       user.role === 'super_admin' && hasPlatform(user, 'assistant'),
   }

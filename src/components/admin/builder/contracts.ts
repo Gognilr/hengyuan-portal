@@ -41,7 +41,7 @@ export type Session = {
   role: Role
   platform?: {
     create: boolean; directory: boolean; assistant: boolean; lifecycle?: boolean
-    editions?: boolean; fleet?: boolean
+    editions?: boolean; fleet?: boolean; recovery?: boolean; environment?: boolean
   }
   management?: LifecycleData
   onAccessLost: () => void

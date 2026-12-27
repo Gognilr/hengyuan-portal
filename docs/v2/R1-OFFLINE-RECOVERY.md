@@ -37,6 +37,47 @@ python scripts/r1/quarantine_media.py --db CANDIDATE_NEW.sqlite --private-media 
 2. 新版本尚未接受写入才可按审批切回验证过的旧版本和相配数据；若新版本已产生询价/处理记录，先停写、同步备份新旧两边，业务逐项对账/受控补录。**禁止**无条件回切旧快照丢掉新单或重放通知。
 3. 为每次演练保存时间线、应用 SHA、数据库版本、计数和校验、负责人、异常和放行决定。原始文件/证书/用户数据只保留在内部受限证据库。CI 只输出合成计数与结果。
 
+## 5. 千屿三站的单站恢复（QY-49，仅隔离样本）
+
+| 问题 | 入口与停点 |
+|---|---|
+| 编辑误改 | 在 A18 对照历史，先生成新草稿，复核依赖和授权后走正常发布。 |
+| 程序异常 | 在平台管理 X13 核对程序、配置、依赖锁和数据版本。按第 4 节保留旧入口，另行核对服务、受影响地址与缓存。工作室不切换版本、刷新缓存或外发。 |
+| 单站误改需要跨快照找回 | 用 X11 对照恢复点、申请和异人审批，再由 X13 安排停写核对。只产出供核对的本站候选包。 |
+| 整库损坏或旧版数据 | 走第 2 节全套异目录还原。升级只能在另一份新副本上执行。当前单站入口拒绝版本差异和未知历史，不能把整库副本接回共享服务。 |
+
+### 隔离准备
+
+仅在无外部流量的本机合成实例使用。由运维明确确认数据来源，关闭外发、入口流量和后台作业。使用工程和静态目录之外、无链接的本地私有加密目录 `SPACE`，内设 `demo` 与隔离保管的 `vault`。应用只使用 `demo/hengyuan-demo.sqlite` 和 `demo/private-media`。旧上传另存 `demo/public-media`，无旧件时保留独立空目录，禁止挂成静态目录。备份盘不授予工作室读取权限。密钥与证书仍独立保管。
+
+- 工作室及离线入口显式指定 `PORTAL_PROFILE=demo`、`PORTAL_RECOVERY_MODE=isolated-sample`、非生产运行模式、指向本机环回的 `NEXT_PUBLIC_APP_URL`，`PORTAL_DEMO_DIR` 和 `PORTAL_MEDIA_DIR` 分别为上述 demo 和私有媒体绝对路径。工作室沿用原有开关与登录，数据库指向这一演示库。隔离标识只说明本机路径和配置核对，网络隔离另由运维保障。
+- 对同一隔离样本固定 `PORTAL_RECOVERY_INSTANCE`（独立小写 UUID v4）、`PORTAL_RELEASE_SHA`（受信发布清单的 40 位小写提交号）和 `PORTAL_CONFIG_SHA256`（无秘密配置版本的 64 位小写摘要）。从对应工程根使用同一依赖锁和已登记迁移。声明不能替代对发布包来源的核验。
+
+### 取得恢复点和安排核对
+
+1. 在备份前、提取前分别真正停止应用、定时任务、上传和所有其他写者，确认关闭后保持到该次命令结束。`--offline-confirmed` 仅记录运维声明。未知写者、时钟异常、空间不足或缺少独立保管条件时停下。
+2. 第一次停写期间按下列格式建立恢复点。大写参数为现场绑定值。责任人用岗位代号。可选 `--loss-target-ms`、`--duration-target-ms` 分别登记目标，未指定保持未知。`--offsite recorded` 只登记已有异地副本，不执行传输或宣称可取回。
+
+   ```sh
+   python scripts/r1/backup_portal.py checkpoint --space SPACE --owner OWNER --retention-days DAYS --offline-confirmed
+   ```
+
+3. 将返回的 `id`、`point_sha256` 和 `manifest_sha256` 独立保管。核对 `vault/ID/point.json` 与 `bundle/manifest.json`。前者登记时间、版本、负责人、保留期与目标，后者列出 SQLite、私有和旧公开上传的逐文件大小与摘要。点与结果摘要均按原始 UTF-8 单行、不含末尾换行计算，R1 清单仍按原文件全部字节计算。
+4. 仅把点记录单行和受信摘要分别提供给服务端 `PORTAL_RECOVERY_POINT`、`PORTAL_RECOVERY_POINT_SHA256`，恢复合成实例。D 工作台平台管理或 A20 的 X11 需本站设置权和备份运维专岗，申请人与审批人分开。X13 需本站设置权和环境与发布运维专岗。记录 X13 安排编号。审批自申请起一小时有效，可取消。安排不会关停服务。
+
+### 单站提取及退出
+
+再次停写后使用同一空间、点编号、独立摘要、本站数字 ID 和本次安排编号。仅限当前审批。不得通过改名、移动或删除已用目录重放。
+
+```sh
+python scripts/r1/backup_portal.py extract-site --space SPACE --point-id ID --expected-point-sha256 POINT_SHA256 --site SITE_ID --window EVENT_ID --offline-confirmed
+```
+
+- `vault/run-实例-站号-安排号/` 新建一次。先保存最新停写基线 `current.json` 和 `bundle/`，再分别还原到 `current/` 和 `point/`。按当前策略代次、有效岗位、三步事件及回执、站点修订和转属代次复查。整库副本严禁对外提供，禁止恢复旧账号、通知或来件。期间新来件和销毁记录以当前库为准，保持原位另行对账。
+- 仅退出码 0 且受信 `result.json` 标为 `extracted` 才可核对 `site/candidate.json` 和 `site/private-media/`。范围为两点都允许的中文站点、普通页面、产品和新闻指定字段，明确公开的英文新闻，核准资料与产品级或独立 PDF。比对分类、产品和文件关系。排除撤回、过期、已删除、形态级许可、图片、正文和历史块。候选不自动导入，使用前再次核当前权限、有效期和撤回记录，按对象另建草稿。
+- 将结果原单行与独立保管的 `result_sha256` 分别提供给服务端 `PORTAL_RECOVERY_RESULT`、`PORTAL_RECOVERY_RESULT_SHA256`，由 X11 重新读取。核对 `before` 与 `after`，两者涵盖当前隔离整库和两个媒体根，包含其他站。`lossMs` 是两个实取停写点之间的风险窗口，`elapsedMs` 是本机本次操作的单调时钟耗时。另记逐笔对账、实际业务中断及复验时间，不将提取耗时当作线上恢复时间。
+- 非零、无回执、摘要不符或进程中断时，封存整个本轮目录（包括可能存在的 `incomplete/`），不得使用其中的候选。按副本号、失败阶段和原因查缺件、摘要、版本、撤权及写者变化。未能绑定到本站安排的失败只留在离线侧。排除原因后重新申请，使用全新目录。原实例与恢复点保持原样。按保留策略受控保管，无自动清理。
+
 ## 隔离复跑
 
 `python tests/r1/test_backup_portal.py`、`python tests/r1/restore_drill.py`；后者需固定旧提交 `a758c31a` 可由 Git 读取、Node/依赖按仓库锁定、Python 3.12+ 及 ReportLab。原库由旧版本实际 Payload 开发 push 生成，不是用新库伪装成旧库。完整门还需 G0 生产构建/真实 HTTP、S1 双站角色、T1 原件/报价、X1 浏览器路径与最终逐页图册。

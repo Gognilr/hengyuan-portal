@@ -5,6 +5,7 @@ import { deskQueues, deskTitles, type IntakeView, type WorkPosition } from '../.
 import { canOpenReleases, canPublish, type Locale } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
 import type { ProtectedQueue } from '../../../lib/intake/protected-contract'
+import type { ContinuitySection } from './continuity-view'
 
 type StudioLanding = 'edit' | 'newPage' | 'appearance' | 'settings' | 'news'
 export type LandingAction = StudioLanding | ProtectedQueue
@@ -13,7 +14,7 @@ export type WorkAction = StudioLanding | 'preview' | 'history' | 'navigation' | 
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'technical' | 'supply' |
   'prices' | 'procurement' | 'disclosures' | 'project' | 'proof' | 'redesign' |
   'releases' | 'releaseRules' | 'releaseAudit' | NewsView | { kind: 'newsTasks'; focusId: string } |
-  {kind:'discovery';site:WorkbenchSite}
+  {kind:'discovery';site:WorkbenchSite} | {kind:'continuity';section:ContinuitySection}
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
 

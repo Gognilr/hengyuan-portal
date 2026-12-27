@@ -615,6 +615,7 @@ function Restore(props: RestoreProps) {
       <h2>{writable ? '从版本 ' + version.versionId + ' 恢复' : '版本 ' + version.versionId + ' · 仅可查看'} · {version.title}</h2>
       <p>{site.name} · {site.locales.map(language).join('、')} · 当前 v{version.baseRevision}</p>
       <p>历史版本 {version.versionId} · {version.createdAt} · {version.author}</p>
+      <small>这里仅将所选内容恢复为新草稿，公开版不变。程序版本回退和灾备还原由平台运维另行处理。</small>
       {writable && grouped && <fieldset disabled={locked || !!result || !!version.unavailable.length}>
         <legend>恢复范围 · 已选 {selected.length} 组</legend>
         {[...groups].map(([key,fields]) => {

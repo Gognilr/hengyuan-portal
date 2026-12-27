@@ -7,6 +7,8 @@ Use a private encrypted volume; SHA-256 detects corruption, not malicious replac
 retain the printed manifest digest in a separate trusted location. Both commands require
 a new output path on a trusted local filesystem. A hard kill may leave a hidden staging
 directory for an operator to remove after inspection; it will not become the destination.
+The checkpoint and extract-site commands are confined to a separate synthetic demo
+space. They never install a candidate or start, stop or migrate an application.
 """
 import argparse
 import ctypes
@@ -258,7 +260,25 @@ def main():
     r=commands.add_parser('restore')
     for arg in ('backup','out'): r.add_argument('--'+arg,required=True)
     r.add_argument('--expected-manifest-sha256')
+    point=commands.add_parser('checkpoint',help='seal an offline synthetic recovery point')
+    site=commands.add_parser('extract-site',help='extract one approved site to a fresh private directory')
+    for cmd in (point,site):
+        cmd.add_argument('--space',required=True)
+        cmd.add_argument('--offline-confirmed',action='store_true')
+    point.add_argument('--owner',required=True)
+    point.add_argument('--retention-days',type=int,required=True)
+    point.add_argument('--offsite',choices=['unknown','recorded'],default='unknown')
+    point.add_argument('--loss-target-ms',type=int)
+    point.add_argument('--duration-target-ms',type=int)
+    site.add_argument('--point-id',required=True)
+    site.add_argument('--expected-point-sha256',required=True)
+    site.add_argument('--site',required=True)
+    site.add_argument('--window',required=True)
     args=p.parse_args();start=time.monotonic()
+    if args.command in ('checkpoint','extract-site'):
+        if __package__: from .continuity import run
+        else: from continuity import run
+        return run(args)
     try: result=(backup if args.command=='backup' else restore)(args)
     except (OSError,ValueError,sqlite3.Error,RecursionError) as exc:
         print('Refused: '+str(exc),file=sys.stderr);return 2

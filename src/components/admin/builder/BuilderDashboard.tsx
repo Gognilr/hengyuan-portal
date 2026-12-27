@@ -3,6 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { deskQueues, taskKeys, type TaskKey } from '../../../lib/builder/workbench-contract'
 import type { BuilderAccess } from './contracts'
+import { continuitySections, continuityTitles } from './continuity-view'
 import { DirectorySettings } from './DirectorySettings'
 import { DomainSummary } from './DomainSummary'
 import { AccessChanged } from './reader'
@@ -190,13 +191,20 @@ export function BuilderDashboard(props: DashboardProps) {
   const showRecords = session.canRecord ? () => setModal('records') : undefined
   const visible = !loading && !error ? data.sites : []
   const active = visible[0]
-  const domains = session.platform?.lifecycle && visible.filter(site => site.studio && site.permissions.configure)
-  const platformDomains = domains && domains.length > 0 && <fieldset className={s.panel}>
-    <legend>平台管理 · 域名接入与解析、证书托管与巡检</legend>
-    <div className={s.row}>{domains.map(site => <button type="button" key={site.id}
-      onClick={() => onOpen(site.id, 'domainOps')}>{site.name}</button>)}</div>
-    {data.total > visible.length && <small>其他网站请先在多站中心查找。</small>}
-  </fieldset>
+  const configurable = visible.filter(site => site.studio && site.permissions.configure)
+  const operations = continuitySections.filter(section => session.platform?.[section])
+  function siteChoices(title: string, open: (siteId: string) => void) {
+    return <fieldset className={s.panel} key={title}>
+      <legend>平台管理 · {title}</legend>
+      <div className={s.row}>{configurable.map(site => <button type="button" key={site.id}
+        onClick={() => open(site.id)}>{site.name}</button>)}</div>
+      {data.total > visible.length && <small>其他网站请先在多站中心查找。</small>}
+    </fieldset>
+  }
+  const platformSites = configurable.length > 0 && !!(session.platform?.lifecycle || operations.length) && <>
+    {session.platform?.lifecycle && siteChoices('域名接入与解析、证书托管与巡检', id => onOpen(id, 'domainOps'))}
+    {operations.map(section => siteChoices(continuityTitles[section], id => onOpen(id, {kind:'continuity', section})))}
+  </>
   const summary = active?.studio && active.permissions.configure
     ? <DomainSummary key={active.id + '/' + active.revision} session={session} request={request} site={active}
         open={() => onOpen(active.id, 'domains')} /> : undefined
@@ -205,7 +213,7 @@ export function BuilderDashboard(props: DashboardProps) {
     update, retry, reset: () => update({ ...initial, size: query.size }),
     home: () => switchView(3), center: () => switchView(5),
     manage: onManage, create: onCreate, resumeCreation: resume, example: onExample,
-    platform: platformDomains || (props.tools && (session.platform?.editions || session.platform?.fleet))
+    platform: platformSites || (props.tools && (session.platform?.editions || session.platform?.fleet))
       ? () => setModal('platform') : undefined,
     profile: () => setModal('profile'), records: showRecords, panels: { W05:summary, ...props.panels },
     taskSiteId: current ? current.id : undefined,
@@ -268,7 +276,7 @@ export function BuilderDashboard(props: DashboardProps) {
           {onManage && <button type="button" onClick={() => onManage()}>企业与站点管理</button>}
           {props.tools}
         </div>
-        {platformDomains}
+        {platformSites}
       </Dialog> : modal === 'profile' ? <Dialog title={session.account} close={close}>
         <p>{session.roleLabel}</p>
         {!loading && !error && <><strong>授权范围 · {data.total} 个网站</strong><Counts data={data} /></>}
@@ -279,7 +287,7 @@ export function BuilderDashboard(props: DashboardProps) {
           {onCreate && <button type="button" onClick={onCreate}>{resume ? '继续上次建站' : '新建网站'}</button>}
           {props.tools}
         </div>
-        {platformDomains}
+        {platformSites}
         <div className={s.row} onClick={event => {
           const link = event.target
           if (!onNative || !(link instanceof HTMLAnchorElement) || !link.search.includes('native=1') ||

@@ -14,6 +14,7 @@ import { editionCommand, editionDraft, editionRead, EditionAttemptError, replayE
 import { isProjectKind, projectCommand, replayProjectCommand } from './project-command'
 import { domainCommand, domainOverview, replayDomain } from './domain-command'
 import { replayTls, tlsCommand } from './tls-command'
+import { continuityCommand, replayContinuity } from './continuity-command'
 import { writeImage } from './image-command'
 import { readFootage, writeFootage } from './footage-command'
 import { readEnterprise, writeEnterprise } from './enterprise-command'
@@ -196,6 +197,9 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     return uploadDocument(req,id(objectId),input)
   }
   if (resource === 'sites' && parts.length === 3) {
+    if (action === 'continuity' && (method === 'GET' || post)) {
+      return continuityCommand(req,id(objectId),method,input)
+    }
     if (action === 'tls' && method === 'GET') return domainOverview(req,id(objectId))
     if (action === 'tls' && post) return tlsCommand(req,id(objectId),input)
     if (action === 'domains' && (method === 'GET' || post)) {
@@ -266,6 +270,11 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   if (method === 'GET' && parts.length === 2 && resource === 'requests') {
     const row = await readRequest(req, { actorId: req.user!.id, requestId: key(objectId) })
     if (!row) return preparedStatus(req, objectId)
+    if (/^sites\/[1-9]\d*\/continuity$/.test(row.operation)) {
+      if (row.state !== 'ready') fail('NOT_FOUND')
+      const receipt = await replayContinuity(req,row.operation,row.siteId,objectId,row.result)
+      return {status:200,body:{...receipt,state:'ready',step:'complete',retryable:false}}
+    }
     if (/^sites\/[1-9]\d*\/tls$/.test(row.operation)) {
       if (row.state !== 'ready') fail('NOT_FOUND')
       const receipt = await replayTls(req,row.operation,row.siteId,row.result)

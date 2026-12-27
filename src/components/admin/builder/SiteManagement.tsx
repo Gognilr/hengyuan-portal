@@ -9,6 +9,7 @@ import { editableKeys, profileFields, settingDifferences, validReview,
 import { filingInputs } from '../../../lib/builder/filing-contract'
 import { FilingEditor } from './FilingEditor'
 import { EditionPolicy } from './EditionPolicy'
+import { continuitySections, continuityTitles, type ContinuitySection } from './continuity-view'
 import { language, type BuilderAccess, type BuilderRequest, type Issue, type Locale, type SiteContext } from './contracts'
 import { same } from './merge'
 import { api, failure, isObject, issuesOf, numericId, requestKey, savedRevision } from './transport'
@@ -27,6 +28,7 @@ type Props = BuilderAccess & {
   onRestoreFooter?: () => void
   onProject?: () => void
   onDomains?: () => void
+  onContinuity?: (section: ContinuitySection) => void
   startContact?: boolean
   returnLabel?: string
   onBack: () => void
@@ -298,6 +300,9 @@ export function SiteManagement(props: Props) {
               <small>{states[base.state]} · /sites/{site.slug}</small></div>
             {panel === 'profile' && site.permissions.project && props.onProject &&
               <button type="button" disabled={disabled} onClick={props.onProject}>项目概览与交付</button>}
+            {panel === 'profile' && props.onContinuity && continuitySections.map(section => props.session.platform?.[section] &&
+              <button type="button" key={section} disabled={disabled} onClick={() => props.onContinuity?.(section)}>
+                {continuityTitles[section]}</button>)}
             {panel === 'modules' && <>
               <h3>{moduleCatalog[selected][0]}</h3>
               <small>公开版　{!base.current ? '未首发' : base.current.modules[selected] ? '开启' : '关闭'}</small>

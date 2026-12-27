@@ -83,10 +83,23 @@ export function productStamp(owner:ChannelOwner,product:Obj,live:Obj,version:num
   return signature('product/delivery',JSON.parse(JSON.stringify({owner:owner.owner,product,live,version})))
 }
 
+// Payload may omit an unset localized gradeTag on the live row and
+// materialize nulls in a version. Keep populated tags and every other field exact.
+function archiveGrade(row:unknown) {
+  if (!row || typeof row !== 'object' || Array.isArray(row) || !Object.hasOwn(row,'gradeTag')) return row
+  const {gradeTag,...grade} = row as Obj
+  if (gradeTag == null || typeof gradeTag === 'object' && Object.getPrototypeOf(gradeTag) === Object.prototype &&
+      Object.entries(gradeTag).every(([locale,value]) => (locale === 'zh' || locale === 'en') && value == null)) {
+    return grade
+  }
+  return row
+}
+
 // The delivery panel can release a delivery-only change. Other pending
 // product edits need full review in the existing product editor.
 function rest(product:Obj) {
   const {forms:_forms,substanceId:_identity,updatedAt:_time,createdAt:_created,_status,_version,...content} = product
+  if (Array.isArray(content.grades)) content.grades = content.grades.map(archiveGrade)
   return content
 }
 export function sameArchive(a:Obj,b:Obj) {

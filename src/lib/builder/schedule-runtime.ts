@@ -24,7 +24,8 @@ export function startScheduleWorker() {
     let payload:Payload|undefined
     try {
       if (process.env.PORTAL_BUILDER_V1==='1') {
-        payload = await getPayload({config})
+        // Keep this bundle's hooks with its transaction registry, separate from request handlers.
+        payload = await getPayload({config,key:'portal-schedule-worker'})
         await processDueSchedules(payload)
       }
     } catch {

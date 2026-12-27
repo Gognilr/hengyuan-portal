@@ -1,0 +1,114 @@
+/* R14 CD41 / 62 / 63 / 84 · Carbon-Complete-Studio/corp.css */
+.carbon-d .cd-careers {
+  --csp:102px;
+  :is(h1,h2,h3){line-height:1.45;text-wrap:pretty}
+  .c-sec{padding-block:var(--csp)}
+  .c-col,.c-intro{display:grid;grid-template-columns:38% 56%;justify-content:space-between}
+  .c-col>div,.c-intro>article{min-width:0}
+  .c-intro{align-items:center}
+  .c-career{padding-block:68px 76px}
+  .c-career h1,.c-jobdetail h1{margin:17px 0 0}
+  .c-career .c-intro p{align-self:end;margin-bottom:10px;text-align:right;max-width:34em}
+  .c-faces{display:grid;grid-template-columns:62% 36%;justify-content:space-between;margin-top:40px}
+  .c-faces .shot{height:30vw;filter:saturate(.72)}
+  .c-faces figure:nth-child(2) .shot{object-position:13% 50%}
+  .c-image figcaption{margin-top:14px;font-size:14px;color:#655f56}
+  .c-jobs{background:#ebe8df}
+  .c-jobs>.flex{padding-bottom:25px;border-bottom:var(--rule)}
+  .c-filter{gap:32px;font-size:17px;align-self:end;margin-bottom:9px}
+  .c-filter>a{padding-bottom:10px;position:relative}
+  .c-jobrow{display:grid;grid-template-columns:34% 1fr auto;gap:18px;align-items:center;padding-block:46px}
+  .c-jobrow small{font-size:15px;color:var(--brass)}
+  .c-jobrow h3{margin-top:9px;font-size:31px}
+  .c-jobnone{padding-top:52px}
+  .c-jobnone p{margin:15px 0 24px}
+  .c-track,.c-jobrow{scroll-margin-top:150px}
+  /* The track, old ID and old code anchors all work without a script. */
+  @supports selector(:has(:target)){
+    .c-jobs:not([data-social]):not(:has(#social:target,#social :target)) #social,
+    .c-jobs[data-social]:has(#campus:target,#campus :target) #social,
+    .c-jobs[data-social]:not(:has(#campus:target,#campus :target)) #campus,
+    .c-jobs:not([data-social]):has(#social:target,#social :target) #campus,
+    .c-jobrow[data-open=false]:not(:target):not(:has(:target)){display:none}
+    .c-jobs:not([data-social]):not(:has(#social:target,#social :target)) .c-filter a:first-child,
+    .c-jobs[data-social]:has(#campus:target,#campus :target) .c-filter a:first-child,
+    .c-jobs[data-social]:not(:has(#campus:target,#campus :target)) .c-filter a:last-child,
+    .c-jobs:not([data-social]):has(#social:target,#social :target) .c-filter a:last-child{
+      color:var(--brass);font-weight:600;box-shadow:inset 0 -2px currentColor
+    }
+  }
+  .c-list{border-bottom:var(--rule)}
+  .c-list article{border-top:var(--rule);padding-block:31px;display:grid;grid-template-columns:8% 1fr auto;gap:14px;align-items:center}
+  .c-list small{font:italic 19px Georgia;color:var(--brass)}
+  .c-list h3{font-size:25px}
+  .c-list p{font-size:16px;line-height:1.6;margin-top:8px}
+  .c-list .ic{color:var(--brass)}
+  .c-list a:after{content:'';position:absolute;inset:0}
+  .c-jobdetail{display:grid;grid-template-columns:54% 40%;justify-content:space-between;align-items:center;padding-block:55px}
+  .c-meta{display:flex;align-items:center;flex-wrap:wrap;gap:18px;font-size:15px;margin-top:26px;color:#efede3}
+  .c-meta em{height:1px;width:32px;background:#918771}
+  .c-jobdetail .shot{height:20vw;filter:saturate(.5)}
+  .c-job-note{padding-top:40px}
+  .c-note{display:flex;align-items:flex-start;gap:13px;color:#645842;font-size:15px;padding:22px 24px;background:#eae6da;line-height:1.82}
+  .c-note .ic{margin-top:3px}
+  .c-job-main{padding-top:65px}
+  .c-job-main h2{margin-bottom:27px}
+  .c-paras>div+div{border-top:var(--rule);padding-top:33px;margin-top:33px}
+  .c-paras h3{margin-bottom:12px}
+  .c-paras p{white-space:pre-line}
+  .c-apply{border-top:var(--rule);margin-top:40px;padding-top:32px;flex-wrap:wrap;gap:18px}
+  .c-apply>span:first-child{background:#dedcd4;color:#5b5854;display:inline-block;padding:15px 32px;border-radius:45px}
+  @media(max-width:1070px){
+    &{--csp:68px}
+    .c-intro,.c-col{grid-template-columns:41% 54%}
+    .c-list h3{font-size:21px}
+    .c-list p{font-size:14px}
+    .c-list article{padding:23px 0;gap:10px}
+    .c-filter{font-size:15px;gap:24px}
+    .c-meta{font-size:14px;gap:13px}
+    .c-career{padding-block:47px 52px}
+    .c-faces .shot{height:39vw}
+    .c-career .c-intro p{max-width:17em;justify-self:end}
+    .c-jobdetail h1{font-size:48px}
+    .c-jobdetail .shot{height:30vw}
+    .c-jobrow{grid-template-columns:31% 1fr auto}
+    .c-jobrow h3{font-size:24px}
+  }
+  @media(max-width:700px){
+    &{--csp:51px}
+    .c-col,.c-intro{grid-template-columns:100%;gap:24px}
+    .c-image figcaption{font-size:12px;margin-top:10px}
+    .c-note{font-size:13px;padding:16px 17px;gap:9px}
+    .c-list article{padding:21px 0;gap:8px}
+    .c-list h3{font-size:20px}
+    .c-list small{font-size:16px}
+    .c-list .ic{width:17px}
+    .c-paras>div+div{margin-top:24px;padding-top:24px}
+    .c-jobs>.flex{display:block;padding-bottom:7px}
+    .c-filter{margin:21px 0 0;font-size:14px;gap:25px}
+    .c-jobrow small,.c-meta{font-size:12px}
+    .c-meta{gap:9px}
+    .c-meta em{width:17px}
+    .c-career{padding-block:38px}
+    .c-career .c-intro p{max-width:none;text-align:left;justify-self:start}
+    .c-career h1{margin-top:10px}
+    .c-career .c-intro{gap:12px}
+    .c-faces{grid-template-columns:58% 39%;margin-top:19px}
+    .c-faces .shot{height:50vw}
+    .c-faces figure:first-child .shot{object-position:36% center}
+    .c-faces figcaption{font-size:11px}
+    .c-faces figure:nth-child(2) .shot{object-position:14% center}
+    .c-jobrow,.c-jobdetail{grid-template-columns:100%;gap:13px;padding-block:26px;justify-items:start}
+    .c-jobrow .link{margin-top:8px}
+    .c-jobnone{padding-top:26px}
+    .c-jobdetail .c-image{width:100%;margin-top:16px}
+    .c-jobdetail .shot{height:52vw}
+    .c-jobdetail h1{font-size:11vw}
+    .c-jobdetail .c-meta{margin-top:14px}
+    .c-jobdetail{padding-block:41px 27px}
+    .c-job-note{padding-top:30px}
+    .c-job-main{padding-top:38px}
+    .c-job-main h2{margin-bottom:18px}
+    .c-apply>span:first-child{font-size:13px;padding:12px 20px}
+  }
+}

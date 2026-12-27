@@ -11,6 +11,8 @@ import { words } from '@/lib/design/text'
 import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { NewsStory } from '@/components/site/NewsStory'
 import { GroupNewsArticle } from '@/components/site/group-d/NewsArticle'
+import { CarbonNewsArticle } from '@/components/site/carbon-d/NewsArticle'
+import { carbonStoryCover } from '@/lib/site/carbon-stories'
 import { groupStoryCover } from '@/lib/site/group-news'
 import { groupTab, groupTabMatches } from '@/lib/site/group-news-read'
 import { isImagePath } from '@/components/site/links'
@@ -59,7 +61,9 @@ export async function generateMetadata({
   const path = '/news/' + encodeURIComponent(post.slug)
   const source = {id:post.id,updatedAt:post.updatedAt}
   if (newsCategory(post.category)) {
-    const image = site.designVersion === 'v1' && site.identity?.key === 'group' ? groupStoryCover(post,lang,cover) : cover
+    const brand = site.designVersion === 'v1' ? site.identity?.key : undefined
+    const image = brand === 'group' ? groupStoryCover(post,lang,cover) :
+      brand === 'carbon' && post.category === 'company_news' ? carbonStoryCover(post,lang,cover) : cover
     return siteMetadata(site,sp,path,{...source,description:words(post.summary),
       article:{title:post.title,publishedAt:post.publishedAt,cover:image}})
   }
@@ -74,7 +78,7 @@ export default async function PostDetailPage({
   searchParams,
 }: {
   params: Promise<{ slug: string; postSlug: string }>
-  searchParams: Promise<{ lang?: string; tab?:string; page?:string; year?:string; q?:string }>
+  searchParams: Promise<{ lang?: string; tab?:string; page?:string; year?:string; q?:string; kind?:string }>
 }) {
   const { slug, postSlug } = await params
   const sp = await searchParams
@@ -90,6 +94,9 @@ export default async function PostDetailPage({
   const notice = isNews ? null : await readIndustryNotice(site,post,lang)
   const window = bulletinWindow(post,lang)
   if (!window || (policy && (!notice || !!notice.archived !== window.archived))) notFound()
+  if (site.designVersion === 'v1' && site.identity?.key === 'carbon') {
+    return <CarbonNewsArticle site={site} lang={lang} post={post} sp={sp} cover={newsCover} notice={notice}/>
+  }
   const summary = window.archived ? undefined : post.summary
   const tab = isNews ? 'news' : post.category
   const year = field(sp.year)

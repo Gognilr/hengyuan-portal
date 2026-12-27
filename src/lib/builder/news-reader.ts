@@ -10,6 +10,7 @@ import { newsContext, newsEntry, taskOf, type NewsContext } from './news-state'
 import { database, firstRow } from './store'
 import { assignedDesignPack } from './brand-identity'
 import { groupStoryCover } from '../site/group-news'
+import { carbonStoryCover } from '../site/carbon-stories'
 
 function queue(req:PayloadRequest,ctx:NewsContext):NewsQueue {
   const {siteId,siteRevision,stories,bilingual} = ctx
@@ -62,29 +63,31 @@ export async function readNews(req:PayloadRequest,siteId:string):Promise<NewsLib
     for (const row of available.docs) if (row.site === +siteId) ids.add(row.id)
   }
   const images = await readSiteImageMap(req,siteId,'zh',ids)
-  const group = await assignedDesignPack(req,ctx.site) === 'group'
+  const pack = await assignedDesignPack(req,ctx.site)
+  const artwork = pack==='group' ? groupStoryCover : pack==='carbon' ? carbonStoryCover : undefined
   const covers = [...images.values()].map(({id,revision,src,label})=>({id,revision,label,url:src}))
   for (const [index,entry] of entries.entries()) {
     const {live,liveEn,draft,post} = stories[index]
     if (draft.cover) {
       const choice = images.get(draft.cover.id)
       if (choice && choice.revision === draft.cover.revision) entry.coverUrl = choice.src
-    } else if (group) entry.coverUrl = groupStoryCover(post,'zh')?.src
+    } else if (artwork) entry.coverUrl = artwork(post,'zh')?.src
     if (entry.live && typeof live?.coverImage === 'number') {
       const choice = images.get(live.coverImage)
       if (choice && (live.coverRevision == null || choice.revision === live.coverRevision)) entry.live.coverUrl = choice.src
-    } else if (group && entry.live && live) entry.live.coverUrl = groupStoryCover(live,'zh')?.src
-    if (group && liveEn && entry.liveTranslation) {
+    } else if (artwork && entry.live && live) entry.live.coverUrl = artwork(live,'zh')?.src
+    if (artwork && liveEn && entry.liveTranslation) {
       if (typeof liveEn.coverImage === 'number') {
         const choice = images.get(liveEn.coverImage)
         if (choice && (liveEn.coverRevision == null || choice.revision === liveEn.coverRevision)) {
           entry.liveEnglishCoverUrl = choice.src
         }
-      } else entry.liveEnglishCoverUrl = groupStoryCover(liveEn,'en')?.src
+      } else entry.liveEnglishCoverUrl = artwork(liveEn,'en')?.src
     }
   }
   const display = design || publishRules ? await newsDisplay(req,siteId) : undefined
-  return {siteId,siteRevision,bilingual,create,design,publishRules,entries,covers,...(group && {groupDesign:true as const}),
+  return {siteId,siteRevision,bilingual,create,design,publishRules,entries,covers,
+    ...(pack==='group' && {groupDesign:true as const}),...(pack==='carbon' && {carbonDesign:true as const}),
     glossary:await glossary(req,ctx),
     rules:display?.draft ?? defaultNewsRules,rulesRevision:display?.revision ?? 0,activeRules:display?.live}
 }

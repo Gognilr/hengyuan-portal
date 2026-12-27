@@ -21,6 +21,19 @@ export type CarbonLinks = {
   about?:string
   tour?:string
   research?:string
+  microstructure?:string
+  greenCoke?:string
+  responsibility?:string
+  greenStory?:string
+  feedback?:string
+  disclosure?:string
+  careers?:string
+  privacy?:string
+  procurement?:string
+  procurementBranches?:readonly ('raw'|'supplies'|'cooperation')[]
+  tenders?:string
+  suppliers?:string
+  sales?:string
   news?:string
   contact?:string
   search?:string

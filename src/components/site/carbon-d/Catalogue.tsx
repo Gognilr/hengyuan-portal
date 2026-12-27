@@ -67,7 +67,7 @@ function ChooseByUse({ view }: { view: CatalogueView }) {
     <section className="nextact pad"><Paths items={[
       { href, label: en ? 'Compare both applications' : '对照两种用途的技术指标' },
       { href: downloads ? links.methods ?? links.downloads : undefined, label: en ? 'Inspection tables and methods' : '查阅检验表与方法' },
-      { href: links.contact, label: en ? 'Discuss requirements with sales' : '带着需求咨询业务人员' },
+      { href: links.sales ?? links.contact, label: en ? 'Discuss requirements with sales' : '带着需求咨询业务人员' },
     ]} /></section>
   </>
 }
@@ -124,10 +124,10 @@ function CategoryPage({ view, category }: { view: CatalogueView; category: Categ
       </div>
       <article><div className="route">{design.title}</div><h1>{label}</h1><p>{design.intro}</p>
         <div className="buttons">
-          <Action primary href={carbon ? '#samples' : links.contact} icon={carbon ? 'down' : 'ne'}>
+          <Action primary href={carbon ? '#samples' : links.sales ?? links.contact} icon={carbon ? 'down' : 'ne'}>
             {carbon ? (en ? 'View samples' : '查阅样品') : (en ? 'Enquire' : '咨询产品')}
           </Action>
-          <Action href={links.contact}>{carbon ? (en ? 'Enquire' : '产品咨询') : (en ? 'Contact sales' : '业务联系')}</Action>
+          <Action href={carbon ? links.sales ?? links.contact : links.contact}>{carbon ? (en ? 'Enquire' : '产品咨询') : (en ? 'Contact sales' : '业务联系')}</Action>
         </div>
       </article>
       <figure><Art id={value === 'zzj2' ? 'C-M04' : design.image} lead /><figcaption>{caption}</figcaption></figure>
@@ -135,7 +135,7 @@ function CategoryPage({ view, category }: { view: CatalogueView; category: Categ
     {carbon && <CategorySamples view={view} category={category} />}
     <section className="requirements pad"><article>
       <div className="route">Enquiries</div><h2>{carbon ? (en ? 'Before selection' : '选材时先确认') : (en ? 'Before you enquire' : '咨询前准备')}</h2>
-      <Action href={links.contact}>{value === 'zzj3' ? (en ? 'Contact market service' : '联系市场服务部') : (en ? 'Enquiry checklist' : '填写咨询清单')}</Action>
+      <Action href={value==='zzj3' ? links.contact : links.sales ?? links.contact}>{value === 'zzj3' ? (en ? 'Contact market service' : '联系市场服务部') : (en ? 'Enquiry checklist' : '填写咨询清单')}</Action>
     </article><div>{requirements.map(([title, text], i) => <section key={title}>
       <em>{String(i + 1).padStart(2, '0')}</em><h3>{title}</h3><p>{text}</p>
     </section>)}</div></section>

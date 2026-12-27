@@ -8,8 +8,8 @@ import type { BlockBinding, PlacedImage } from '../../../lib/design/public-model
 import { imageSources, resolveImage, type ImageSlot } from '../../../lib/builder/image-slots'
 import { PortalBlock } from '../../blocks/PortalBlocks'
 import { groupBinding, groupLayout } from '../../../lib/design/group-layout'
-import { carbonLayout } from '../../../lib/design/carbon-layout'
-import { CarbonHome } from '../../site/carbon-d/Home'
+import { carbonLayout, selectedCarbonView } from '../../../lib/design/carbon-layout'
+import { CarbonContent } from '../../site/carbon-d/Content'
 import { groupContent } from '../../site/group-d/GroupContent'
 import { SiteFrame } from '../../site/builder-primitives'
 import { isImagePath } from '../../site/links'
@@ -46,7 +46,7 @@ function siteStyles() {
     for (const rule of Array.from(source.cssRules)) {
       if (rule instanceof CSSImportRule) {
         if (rule.styleSheet) collect(rule.styleSheet)
-      } else if (/\.hy[bpn]-|--hy-|\.gd-|\.carbon-d|\.cd-home|font-family:\s*["']?(?:ns|song)\b/.test(rule.cssText)) rules.push(rule.cssText)
+      } else if (/\.hy[bpn]-|--hy-|\.gd-|\.carbon-d|\.cd-|font-family:\s*["']?(?:ns|song)\b/.test(rule.cssText)) rules.push(rule.cssText)
     }
   }
   for (const source of Array.from(document.styleSheets)) {
@@ -165,8 +165,8 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
   const mode = fields.leadMode
   const template = data.groupDesign && leadKey && mode !== 'finder'
     ? groupLayout(blocks,data.role === 'home',locale) : undefined
-  const carbon = data.carbonDesign && data.role === 'home' && leadKey && mode !== 'finder'
-    ? carbonLayout(blocks,locale) : undefined
+  const carbon = data.carbonDesign && leadKey && mode !== 'finder'
+    ? carbonLayout(blocks,locale,{slug:fields.slug,role:data.role}) : undefined
   const group = template && groupContent({
     lang:locale,
     site:{theme:site.theme,designVersion:'v1',themeVersion:1,identity:{key:'group'},name:site.name,home:''},
@@ -183,9 +183,11 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
             <h1 data-page-field="title">{fields.title || '填写页面标题'}</h1>
             {fields.pageHero?.summary && <p data-page-field="pageHero.summary">{fields.pageHero.summary}</p>}
           </header>}
-          {carbon && <div className="carbon-d"><CarbonHome lang={locale} blocks={blocks} scene={carbon.scene}
+          {carbon && <div className="carbon-d"><CarbonContent lang={locale} blocks={blocks} scene={carbon.scene}
+            view={selectedCarbonView(controls.selection)}
             site={{theme:site.theme,designVersion:'v1',themeVersion:1,identity:{key:'carbon'},name:site.name,home:''}}
-            page={{...fields,pageRole:data.role}} preview links={{home:''}}
+            page={{...fields,pageRole:data.role,eyebrow:fields.pageHero?.eyebrow,description:fields.pageHero?.summary}}
+            preview links={{home:''}}
             bindings={Object.fromEntries(blocks.map(b=>[b.key,groupBinding(carbon,b,bind(data,layout[b.index],width),width)]))}/>
           </div>}
           {group?.content}

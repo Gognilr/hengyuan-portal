@@ -13,7 +13,7 @@ export function CarbonSearch(p:Props) {
   const browse = [
     [p.links.methods,en?'Test methods':'检验方法',en?'Find a test, standard or condition':'按检验项目、方法编号和试验条件查找'],
     [p.links.products,en?'Product catalogue':'产品目录',en?'Browse by category or application':'按产品类别和用途查找'],
-    [p.links.contact,en?'Contact us':'业务咨询',en?'Batch reports and supply specifications':'了解批次报告与供货规格'],
+    [p.links.sales ?? p.links.contact,en?'Contact us':'业务咨询',en?'Batch reports and supply specifications':'了解批次报告与供货规格'],
   ]
   const labels = en ? {product:'Products',post:'News',page:'Pages'} : {product:'产品与服务',post:'资讯与公告',page:'页面与栏目'}
   return <div className="cd-resources"><div className="tech">

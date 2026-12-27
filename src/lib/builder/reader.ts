@@ -211,7 +211,7 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
         page.layout.some(block => block?.blockType === 'embeddedForm' && block.hidden !== true) && { embeddedIntake: true }),
       canArrange: arrange, featureChoices: feature.featureChoices,
       ...(designPack === 'group' && {groupDesign:true}),
-      ...(designPack === 'carbon' && page.isHome && {carbonDesign:true}),
+      ...(designPack === 'carbon' && {carbonDesign:true}),
       ...(catalogueAccess && {canReadCatalogue:true}),
       ...(!layout && Array.isArray(page.layout) && { lockedBlocks: page.layout.slice(0,24).map(row => ({
         type: registeredType(row?.blockType) ? row.blockType : null,

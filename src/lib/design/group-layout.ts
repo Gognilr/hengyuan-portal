@@ -1,6 +1,6 @@
 import { imageSources, validImageBlock, type ImageSlot } from '../builder/image-slots'
 import { carbonAsset } from './carbon-assets'
-import { carbonTemplates } from './carbon-home'
+import { carbonTemplates } from './carbon-layout'
 import { corporateTemplates } from './group-corporate'
 import { homeTemplates } from './group-home'
 import { industryTemplates } from './group-industries'

@@ -68,6 +68,13 @@ export function validOrdinarySlug(value: unknown): value is string {
   return validPageSlug(value,false)
 }
 
+// The carbon D landing page can occupy an ordinary page name. Keep other
+// uses of the same slug independent of the procurement switch.
+export function carbonProcurementPage(page:{slug?:unknown;layout?:unknown}) {
+  return page.slug==='cooperation' && Array.isArray(page.layout) &&
+    page.layout.some(block=>block?.blockType==='intro' && block.blockKey==='cd32-lead')
+}
+
 // An industry record can keep using its own native creation path. A title,
 // generic feature role or disabled module does not reserve a business URL.
 export function industryPagePath(value: unknown, page: { featureKind?: unknown; tourStops?: unknown; pageRole?:unknown }) {

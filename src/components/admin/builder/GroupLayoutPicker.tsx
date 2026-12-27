@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { groupPageMatches, groupTemplates } from '../../../lib/design/group-layout'
-import { carbonTemplates } from '../../../lib/design/carbon-home'
+import { carbonPageMatches, carbonTemplates } from '../../../lib/design/carbon-layout'
 import type { GroupSection, GroupTemplate } from '../../../lib/design/group-template'
 import type { EditableBlock, Locale, PageFields, PageSummary } from './contracts'
 import s from './studio.module.css'
@@ -14,6 +14,7 @@ type Options = {
   pages:PageSummary[]
   locale:Locale
   news:boolean
+  procurement?:boolean
   carbon?:boolean
   disabled:boolean
   apply:(fields:PageFields,key:string)=>boolean
@@ -28,7 +29,8 @@ function draft(template:GroupTemplate,options:Options,targets:Map<string,number>
   const lookup = (slug?:string) => {
     if (!slug) return
     if (template.slug === 'home' && (slug === 'news' || slug === 'careers' || slug.startsWith('contact/'))) return
-    const id = targets.get(slug)
+    const alternate = slug==='research' ? 'institute' : slug==='institute' ? 'research' : undefined
+    const id = targets.get(slug) ?? (options.carbon && alternate ? targets.get(alternate) : undefined)
     if (!id) missing.add(slug)
     return id
   }
@@ -73,6 +75,9 @@ function draft(template:GroupTemplate,options:Options,targets:Map<string,number>
   // Language changes never recreate shared arrays or overwrite the other
   // locale's placements, even when a translation has fewer sections.
   const layout = locale === 'en' ? fields.layout.map(translate) : template.sections.flatMap(block)
+  if (locale==='zh' && options.carbon && template.scene==='CD71') {
+    layout.push(...fields.layout.filter(row=>row.blockType==='embeddedForm'))
+  }
   const next:PageFields = {...fields,layout,title:template.title,leadMode:locale === 'en' ? fields.leadMode : 'auto',
     ...(options.page.role !== 'home' && {pageHero:{eyebrow:template.eyebrow ?? '',summary:template.description ?? ''}})}
   return {next,missing:[...missing]}
@@ -80,7 +85,9 @@ function draft(template:GroupTemplate,options:Options,targets:Map<string,number>
 
 export function GroupLayoutPicker(options:Options) {
   const {fields,locale,page,pages,disabled,apply} = options
-  const choices = (options.carbon ? carbonTemplates : groupTemplates).filter(item => item.lang === locale && groupPageMatches(item,page.slug,page.role) &&
+  const matches = options.carbon ? carbonPageMatches : groupPageMatches
+  const choices = (options.carbon ? carbonTemplates : groupTemplates).filter(item => item.lang === locale &&
+    matches(item,page.slug,page.role) && (item.scene!=='CD32' || options.procurement) &&
     (locale === 'zh' || item.sections[0]?.key === fields.layout[0]?.blockKey))
   const [selected,select] = useState('')
   const [confirmed,confirm] = useState(false)
@@ -112,7 +119,9 @@ export function GroupLayoutPicker(options:Options) {
     </label>
     {choice && result && <>
       <small>R14 · {result.next.layout.length} 个区段。保留当前页面地址。素材可在对应区段的图片位置替换。</small>
-      {options.carbon && <small>分类、样品和指标取自本站已发布的产品与技术表。请在产品与服务中维护。</small>}
+      {options.carbon && choice.slug==='home' && <small>分类、样品和指标取自本站已发布的产品与技术表。请在产品与服务中维护。</small>}
+      {options.carbon && ['CD32','CD71','CD68'].includes(choice.scene) &&
+        <small>请在渠道、表单与隐私中维护本站受理方式。咨询清单仅供本机整理。</small>}
       {choice.slug === 'home' && !options.carbon && <small>新闻、招聘和联络入口随本站已发布的栏目与服务渠道更新。</small>}
       {locale === 'zh' && choice.sections[0].locations?.map((city,index) => {
         const existing = fields.layout.find(b => b.blockKey === choice.sections[0].key)?.locations

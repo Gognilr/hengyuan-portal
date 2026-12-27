@@ -113,7 +113,7 @@ function Table({view,entry}:{view:HomeView;entry:HomePart}) {
     </> : <p role="status">{t('暂无可直接比较的指标。','No directly comparable specifications.')}</p>}
     <div className="flex data">
       <Action link={to(t('查看完整检验表','Full test tables'),full)} icon="doc"/>
-      <Action link={to(t('选型咨询','Ask an expert'),links.contact)} button/>
+      <Action link={to(t('选型咨询','Ask an expert'),links.sales ?? links.contact)} button/>
     </div>
   </article>
 }

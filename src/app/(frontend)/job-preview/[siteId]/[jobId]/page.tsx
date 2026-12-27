@@ -6,6 +6,9 @@ import { currentAccount } from '@/access/current'
 import { can, positiveId } from '@/access/policy'
 import { moduleEnabled } from '@/access/publicSite'
 import { CareersClient } from '@/components/CareersClient'
+import { CarbonCareers } from '@/components/site/carbon-d/Careers'
+import { assignedDesignPack } from '@/lib/builder/brand-identity'
+import '@/components/site/portal.css'
 import { withPreviewRead } from '@/lib/builder/store'
 import { modulePresentation } from '@/lib/design/module-presentation'
 import { jobWindow } from '@/lib/site/job-window'
@@ -37,15 +40,19 @@ export default async function JobPreview({params,searchParams}:{
     if (!owner || !moduleEnabled(owner,'careers') || (lang === 'en' && !moduleEnabled(owner,'bilingual'))) return
     const job = await payload.findByID({...options,collection:'jobs',id})
     if (!job || job.site !== site || !can(actor,'preview',site,'jobs',id)) return
-    return {job,owner}
+    const carbon = owner.designVersion==='v1' && await assignedDesignPack(tx,{...owner})==='carbon'
+    return {job,owner,carbon}
   })
   if (!view) notFound()
-  const {owner,job} = view
+  const {owner,job,carbon} = view
+  const position = {...job,...jobWindow(job)}
   return <main>
     <h1 className="px-6 py-4 text-white">岗位预览 · 仅显示已保存内容，不接收投递</h1>
     {completeModuleLocale('jobs',job)
-      ? <CareersClient site={{id:site,slug:owner.slug,theme:owner.theme}} lang={lang}
-          presentation={modulePresentation(owner)} jobs={[{...job,...jobWindow(job)}]} splitRecruitment={false} intake={null} />
+      ? carbon ? <div className="carbon-d"><CarbonCareers preview site={{id:site,slug:owner.slug}}
+          lang={lang} jobs={[position]} selected={position} intake={null}/></div> :
+        <CareersClient site={{id:site,slug:owner.slug,theme:owner.theme}} lang={lang}
+          presentation={modulePresentation(owner)} jobs={[position]} splitRecruitment={false} intake={null} />
       : <p className="px-6 text-white">当前语言的岗位信息不完整，请回到原稿补齐。</p>}
   </main>
 }

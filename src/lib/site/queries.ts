@@ -25,6 +25,7 @@ import { newsCategory, newsDate, newsLabel, postIdentity, visiblePost } from './
 import { bulletinProjection, bulletinWindow, eligibleBulletins, noticeFields } from './bulletins'
 import { newsCovers } from './news-covers'
 import { groupNewsDate, groupNewsLabel, groupStoryCover } from './group-news'
+import { carbonStoryCover } from './carbon-stories'
 import { publicGroupLinks } from './group-links'
 import { projectApplications } from './applications'
 import { catalogueFacets, catalogueTerms, catalogueView, selectCatalogue, type CatalogueCategory, type CatalogueView } from './catalogue-contract'
@@ -241,8 +242,9 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     leadMode:page.leadMode ?? 'auto', enabledModules })
   const chosenLayout = site.identity?.key === 'group' && plan.leadKey && !plan.finder
     ? groupLayout(plan.blocks,!!page.isHome,lang) : undefined
-  const carbonTemplate = site.identity?.key === 'carbon' && page.isHome && plan.leadKey && !plan.finder
-    ? carbonLayout(plan.blocks,lang) : undefined
+  const carbonTemplate = site.identity?.key === 'carbon' && plan.leadKey && !plan.finder
+    ? carbonLayout(plan.blocks,lang,{slug:page.slug,role:page.pageRole}) : undefined
+  if (carbonTemplate?.scene==='CD32' && !enabledModules.procurement) return null
   const template = chosenLayout && groupPageMatches(chosenLayout,page.slug,page.pageRole) ? chosenLayout : undefined
   // Check the original rows once. The visitor DTO intentionally omits IDs,
   // manual targets and media placement records needed for this preflight.
@@ -496,8 +498,10 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       : layout === 'lead' ? selected.slice(0,1) : selected
     const covers = await newsCovers(payload,site.id,lang,illustrated,req ? {req,media} : undefined)
     const groupNews = topic === 'news' && site.identity?.key === 'group'
-    if (groupNews) for (const post of illustrated) {
-      const cover = groupStoryCover(post,lang,covers.get(post.id))
+    const artwork = groupNews ? groupStoryCover :
+      topic==='news' && site.identity?.key==='carbon' ? carbonStoryCover : undefined
+    if (artwork) for (const post of illustrated) {
+      const cover = artwork(post,lang,covers.get(post.id))
       if (cover) covers.set(post.id,cover)
     }
     lists[topic] = selected.map(post => {
@@ -630,12 +634,12 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     ? await publicGroupLinks(payload,site,lang,path,template?.scene) : undefined
   const carbonSite = site.identity?.key === 'carbon'
   const directory = carbonSite && visitor && enabledModules.products && visitor.enabledModules?.products === true &&
-    (!req || carbonTemplate) ? await carbonDirectory({...visitor,identity:site.identity},lang,req) : {records:[],categories:[]}
+    (!req || carbonTemplate?.slug==='home') ? await carbonDirectory({...visitor,identity:site.identity},lang,req) : {records:[],categories:[]}
   const links = carbonSite && !req && !overlay
-    ? carbonLinks(site,lang,chrome.home,menu,directory,!!shell.searchScope)
+    ? await carbonLinks(payload,site,lang,chrome.home,menu,directory,!!shell.searchScope,path,carbonTemplate?.scene)
     : carbonTemplate ? {home:'',categories:directory.categories.map(c=>({...c,href:''}))} : undefined
-  const feature = carbonTemplate ? carbonFeature(directory.records) : undefined
-  if (req && carbonTemplate) {
+  const feature = carbonTemplate?.slug==='home' ? carbonFeature(directory.records) : undefined
+  if (req && carbonTemplate?.slug==='home') {
     referencesUsed.push(['carbon-categories',directory.categories.map(({slug,label})=>[slug,label])])
     for (const row of directory.records) referencesUsed.push(['product','cd-compare',row.id,row.revision])
   }

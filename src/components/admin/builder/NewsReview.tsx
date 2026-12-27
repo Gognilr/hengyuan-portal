@@ -8,6 +8,7 @@ import {
 } from '../../../lib/builder/news-contract'
 import type { ScheduleTarget } from '../../../lib/builder/schedule-contract'
 import { groupStoryCover } from '../../../lib/site/group-news'
+import { carbonStoryCover } from '../../../lib/site/carbon-stories'
 import { NewsArticle, NewsPreviewDialog } from './NewsEditor'
 import { newsRows, NewsShelf } from './NewsDisplay'
 import { ScheduleDialog, scheduleTime, type ScheduleTime } from './ReleaseSchedule'
@@ -78,10 +79,11 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
   const next = withdraw ? undefined : locale === 'en' ? entry?.translation : entry?.draft
   function cover(live:boolean) {
     const url = live ? entry?.live?.coverUrl : entry?.coverUrl
-    if (!entry || !library.groupDesign || locale !== 'en') return url
+    if (!entry || (!library.groupDesign && !library.carbonDesign) || locale !== 'en') return url
     if (live) return entry.liveEnglishCoverUrl
     if (entry.draft.cover) return url
-    return next && groupStoryCover({slug:entry.draft.slug,newsSource:next.source},locale)?.src
+    const artwork = library.carbonDesign ? carbonStoryCover : groupStoryCover
+    return next && artwork({slug:entry.draft.slug,newsSource:next.source},locale)?.src
   }
   const liveDate = entry?.live?.eventDate ?? fields.find(field => field.path === '/eventDate')?.before
   const active = library.activeRules ?? defaultNewsRules

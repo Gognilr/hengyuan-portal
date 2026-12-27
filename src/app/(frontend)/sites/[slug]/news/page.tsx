@@ -6,6 +6,7 @@ import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { Directory } from '@/components/site/Directory'
 import { NewsCentre } from '@/components/site/NewsCentre'
 import { GroupNewsIndex } from '@/components/site/group-d/NewsIndex'
+import { CarbonNewsIndex } from '@/components/site/carbon-d/NewsIndex'
 import { PortalFrame } from '@/components/site/PortalPage'
 import { operationSite, OperationFrame } from '@/components/site/OperationFrame'
 import { detailPath, field, listingHref, pagination, type SiteRequest } from '@/components/site/operation-paths'
@@ -13,6 +14,7 @@ import type { Locale, PortalItem } from '@/lib/design/public-model'
 import { words, records } from '@/lib/design/text'
 import { getNewsCovers, getSitePosts, parseLocale, formatDateStr } from '@/lib/portal-data'
 import { newsCategory, newsDate } from '@/lib/site/news'
+import { carbonHeading, carbonNewsTab } from '@/lib/site/carbon-news'
 import { bulletinWindow } from '@/lib/site/bulletins'
 import { getPublicSiteShell } from '@/lib/site/queries'
 import { newsPage } from '@/lib/site/operation-lists'
@@ -36,7 +38,9 @@ export async function generateMetadata({ params, searchParams }: SiteRequest): P
       ((sp.tab === 'procurement' || sp.tab === 'disclosure') && !moduleEnabled(site,'procurement'))) return hiddenMetadata(lang)
   const group = site.designVersion === 'v1' && site.identity?.key === 'group' && moduleEnabled(site,'news')
   if (group && sp.tab === 'notices' && !moduleEnabled(site,'procurement')) return hiddenMetadata(lang)
-  const title = group ? lang === 'en' ? 'News & notices' : '新闻中心' : heading(site,lang === 'en')
+  const carbon = site.designVersion === 'v1' && site.identity?.key === 'carbon'
+  const title = carbon ? carbonHeading(carbonNewsTab(field(sp.tab),moduleEnabled(site,'news')),lang)
+    : group ? lang === 'en' ? 'News & notices' : '新闻中心' : heading(site,lang === 'en')
   return siteMetadata(site,sp,'/news',{title:[title,site.shortName || site.name].filter(Boolean).join(' | ')})
 }
 
@@ -71,6 +75,12 @@ export default async function SiteNewsPage({ params, searchParams }: SiteRequest
     q:brand === 'ruilai' && moduleEnabled(site,'search') ? field(sp.q) : '' }
   const posts = await getSitePosts(site.id, lang)
   const available = posts.filter(row => words(row.title) && detailPath(path,row.slug))
+  if (site.designVersion === 'v1' && site.identity?.key === 'carbon') {
+    const shell = await getPublicSiteShell(site.slug,lang,'/news')
+    const selected = carbonNewsTab(requested,news)
+    if (shell?.identity?.key !== 'carbon' || shell.enabledModules?.[selected === 'news' ? 'news' : 'procurement'] !== true) notFound()
+    return <CarbonNewsIndex site={site} lang={lang} shell={shell} path={path} rows={available} tab={selected} sp={sp}/>
+  }
   if (brand === 'group') {
     if (requested === 'notices' && !notices) notFound()
     const shell = await getPublicSiteShell(site.slug,lang,'/news')

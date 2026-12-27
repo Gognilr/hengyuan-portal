@@ -1,6 +1,7 @@
 import { APIError, type Access, type AccessResult, type CollectionBeforeOperationHook, type FieldAccess, type PayloadRequest, type Where } from 'payload'
 import { isBuilderTransaction } from '../lib/builder/store'
 import { marketCreation } from '../lib/builder/market-guard'
+import { carbonProcurementPage } from '../lib/site/routes'
 import { liveSite, moduleEnabled, type Module } from './publicSite'
 import { currentAccount } from './current'
 import { accountPolicy, active, can, hasAction, hasPlatform, scopes, type Action } from './policy'
@@ -177,6 +178,17 @@ export function tenantScopedRead(options?: {
       ] }]
       if (allowed.length) or.push({ site: { in: allowed } })
       clauses.push({ or })
+      // Suppress the same CD32 landing document for page links, search,
+      // sitemap and direct reads. Never resolve a disabled tenant's contacts.
+      const off = visible.filter(site=>site.designVersion==='v1' && !allowed.includes(site.id)).map(site=>site.id)
+      if (off.length) {
+        const landings = await req.payload.db.find<{id:number;slug:string;layout:unknown}>({
+          req,collection:'pages',locale,limit:0,pagination:false,select:{id:true,slug:true,layout:true},
+          where:{and:[{site:{in:off}},{slug:{equals:'cooperation'}},{_status:{equals:'published'}}]},
+        })
+        const hidden = landings.docs.filter(carbonProcurementPage).map(row=>row.id)
+        if (hidden.length) clauses.push({id:{not_in:hidden}})
+      }
     }
     if (slug === 'posts') {
       const news = ids('news'),

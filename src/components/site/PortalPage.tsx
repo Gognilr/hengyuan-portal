@@ -13,7 +13,8 @@ import { isImagePath, RouteLink, validLink, visibleLink } from './links'
 import { SiteSearch } from './SiteSearch'
 import { validSearchScope } from './search-model'
 import { CarbonFrame } from './carbon-d/Navigation'
-import { CarbonHome } from './carbon-d/Home'
+import { CarbonContent } from './carbon-d/Content'
+import type { CarbonServiceData } from './carbon-d/Services'
 import { carbonLayout } from '../../lib/design/carbon-layout'
 import { groupContent } from './group-d/GroupContent'
 import type { GroupServiceData } from './group-d/Services'
@@ -58,12 +59,14 @@ export function PortalFrame({ lang, site, children, imageLead = false }: {
 /** Import portal.css once at the host route. Call only for explicit v1. No fetching or client-side CMS queries.
  * The host handles redirects/404 status, unsupported versions and the legacy branch. */
 export function PortalPage({ lang, site, page, bindings = {}, formFor, children, policy, contactPanels,
-  services, groupBody, carbonBody }: PortalPageProps & {
+  services, groupBody, carbonBody, carbonServices, carbonView }: PortalPageProps & {
   children?: ReactNode
   contactPanels?: ReactNode
   services?: GroupServiceData
   groupBody?: ReactNode
   carbonBody?: ReactNode
+  carbonServices?: CarbonServiceData
+  carbonView?: unknown
   policy?: ReactNode
   formFor?: (blockKey: string) => ReactNode
 }) {
@@ -124,16 +127,25 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
       form={block.type === 'embeddedForm' && page.pageRole === 'contact' ? formFor?.(block.key) : null} />
   }
   const crumbs = page.breadcrumbs?.filter(validLink)
-  const carbon = site.identity?.key === 'carbon' && page.carbon && hasLead && !finder && page.pageRole==='home'
+  const carbon = site.identity?.key === 'carbon' && page.carbon && hasLead && !finder
     ? carbonLayout(plan.blocks,lang) : undefined
   if (site.identity?.key === 'carbon' && (carbonBody || (carbon && carbon.scene===page.carbon?.scene))) {
     const keys = new Set(carbon?.sections.map(row=>row.key))
-    return <PortalFrame lang={lang} site={site}>
-      {page.notice && <p role="status" className="hyb-wrap hyp-notice">{page.notice}</p>}
-      {carbonBody ?? (page.carbon && <CarbonHome {...page.carbon} site={site} lang={lang} page={page}
-        blocks={plan.blocks.filter(block=>keys.has(block.key))} links={site.carbonLinks ?? {home:''}} bindings={bindings}/>)}
+    const contact = carbon?.scene==='CD71' && page.pageRole==='contact'
+    const rest = <>
       {plan.blocks.filter(block=>!keys.has(block.key)).map(block=>renderBlock(block,-1))}
       {children}
+    </>
+    return <PortalFrame lang={lang} site={site}>
+      {page.notice && <p role="status" className="hyb-wrap hyp-notice">{page.notice}</p>}
+      {carbonBody ?? (page.carbon && <CarbonContent {...page.carbon} site={site} lang={lang} page={page}
+        view={carbonView} services={carbonServices}
+        blocks={plan.blocks.filter(block=>keys.has(block.key))} links={site.carbonLinks ?? {home:''}} bindings={bindings}/>)}
+      {contact ? <div className="cd-contact-extra">
+        {contactPanels}
+        {rest}
+        {!!site.channels?.contact?.length && <OfficialAccounts lang={lang} placement="contact" accounts={site.channels.contact}/>}
+      </div> : rest}
       {!!site.channels?.sidebar?.length && <OfficialAccounts lang={lang} placement="sidebar" accounts={site.channels.sidebar}/>}
       {validLink(page.back) && <div className="hyb-wrap hyp-return"><RouteLink link={page.back} back/></div>}
     </PortalFrame>

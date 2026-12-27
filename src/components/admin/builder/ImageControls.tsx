@@ -7,7 +7,7 @@ import {
 } from '../../../lib/builder/image-slots'
 import { Notice } from './ui'
 import { ImageLibrary } from './ImageLibrary'
-import { carbonTemplates } from '../../../lib/design/carbon-home'
+import { carbonTemplates } from '../../../lib/design/carbon-layout'
 import { carbonAsset } from '../../../lib/design/carbon-assets'
 import { groupAsset, groupTemplates } from '../../../lib/design/group-layout'
 import s from './studio.module.css'

@@ -1,0 +1,173 @@
+/* Carbon-Complete-Studio/tech.css. The common tech headings, tabs, hero,
+   rows and reveal layout already live under .cd-resources in resources.css. */
+.carbon-d .cd-services {
+  .cd-service-tab{display:none}
+  .cd-service-tab:is(:target,:has(#checklist:target)),
+  .cd-service-pages:not(:has(>.cd-service-tab:target,#checklist:target)) > .cd-service-tab[data-selected]{display:block}
+  .cd-service-tab:is(:target,[data-selected],:has(#checklist:target)) ~ .cd-service-root{display:none}
+  .photo,.photo>.hyb-figure,.photo picture{display:block;width:100%;height:100%}
+  .photo>.hyb-figure{position:static;margin:0}
+  .photo img{width:100%;height:100%;object-fit:cover;object-position:var(--cd-crop,center)}
+  .xt-hero>.photo{position:absolute;inset:0;z-index:-2}
+  .xt-hero p,.xt-privacy article p,.xt-receipt aside p{white-space:pre-line}
+  .xt-hero:not(:has(.photo img)){min-height:auto;padding-block:var(--xt-gap)}
+  .xt-reveal:not(:has(.photo img))>.photo{display:none}
+  .xt-reveal:not(:has(.photo img))>article{grid-column:1/-1}
+  .xt-reveal>.photo{--cd-crop:37% 50%;height:425px}
+  .xt-reveal>.photo img{object-position:var(--cd-crop)}
+  .xt-demo{display:flex;align-items:center;gap:30px;font:550 16px ns;background:#ecd49f;color:#372715;padding-block:19px}
+  .xt-demo span{font-size:14px;font-weight:445}
+  .xt-contact{display:grid;grid-template-columns:43% 50%;justify-content:space-between}
+  .xt-contact h1{margin:21px 0}
+  .xt-contactmain>p{max-width:480px}
+  .xt-contactlist{border-bottom:var(--rule);margin-bottom:31px}
+  .xt-contactmain .xt-contactlist{margin-top:39px}
+  .xt-contactlist article{display:flex;justify-content:space-between;align-items:center;border-top:var(--rule);padding:27px 0;gap:12px}
+  .xt-contactlist h3,.xt-address h3{font:540 21px ns}
+  .xt-contactlist p{font-size:15px;margin-top:5px}
+  .cd-contact-data{display:grid;justify-items:end;max-width:62%;gap:5px}
+  .xt-call{display:flex;font:400 26px Georgia;gap:13px;white-space:normal;max-width:100%}
+  .xt-call .ic{width:19px;height:19px;color:var(--brass)}
+  .xt-form{background:#ece9e0;padding:8% 9%;align-self:start;min-width:0}
+  .xt-formhd h2{font-size:37px}
+  .xt-formhd .ic{font-size:19px;color:var(--brass)}
+  .xt-form p{font-size:15px;margin:15px 0 31px}
+  .xt-form label{display:block;font-size:16px;font-weight:530;margin-bottom:22px}
+  .xt-form label :is(select,textarea){
+    display:block;width:100%;min-width:0;font:420 16px/1.75 ns;padding:15px 17px;
+    background:#fffdf9;color:var(--ink);border:1px solid #dad5ca;border-radius:0;margin-top:9px
+  }
+  .xt-form select{appearance:auto}
+  .xt-form textarea{min-height:136px;resize:vertical}
+  .xt-form textarea::placeholder{color:#736e64;opacity:1}
+  .xt-form .ic{height:17px}
+  .xt-formhd .ic{height:25px}
+  button:disabled{cursor:default}
+  .xt-receipt,.xt-direct{display:grid;grid-template-columns:45% 50%;justify-content:space-between;align-items:center}
+  .xt-receipt{background:#273130}
+  .xt-receipt p,.xt-direct p{margin-top:16px}
+  .xt-receipt .btn{margin-top:27px}
+  .xt-receipt aside{padding:10px 0 10px 11%;border-left:var(--rule)}
+  .xt-address{display:grid;grid-template-columns:31% 31% 38%}
+  .xt-address>div{padding-inline:11%;border-left:var(--rule)}
+  .xt-address .xt-call,.xt-address p{margin-top:16px}
+  .xt-address .link{margin-top:19px}
+  .xt-address small{display:block}
+  .xt-gate .photo{--cd-crop:50% 65%}
+  .xt-gate:after{background:linear-gradient(90deg,#080f15c9,#13151c4a 61%,#11121311),linear-gradient(transparent 56%,#09131b62)}
+  .xt-supgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:27px}
+  .xt-supgrid .photo{height:246px}
+  .xt-supgrid article:has(a[href]) a:after{content:'';position:absolute;inset:0}
+  .xt-supgrid .cd-offer-cooperation .photo{--cd-crop:19% center}
+  .xt-supgrid em{font:italic 23px Georgia;color:var(--brass)}
+  .xt-supgrid .flex{margin:22px 0 16px}
+  .xt-supgrid h3{font-size:32px}
+  .xt-supgrid p{margin-top:12px;font-size:16px}
+  .xt-direct{padding-block:65px;grid-template-columns:56% 39%}
+  .xt-direct article+article{padding-left:13%;border-left:var(--rule);display:grid;align-items:center;justify-items:start;gap:22px}
+  .xt-direct article+article:empty{display:none}
+  .xt-direct .xt-call{font-size:39px;color:var(--gold)}
+  .xt-direct .xt-call .ic{color:inherit;width:26px;height:26px}
+  .xt-direct h2{font-size:39px}
+  .xt-direct p{font-size:16px}
+  .xt-privacy em{font:italic 19px Georgia;color:var(--brass);margin-right:21px}
+  .xt-privacy{display:grid;grid-template-columns:27% 64%;justify-content:space-between}
+  .xt-privacy aside>div:first-child{margin-bottom:29px}
+  .xt-privacy aside>div:not(:first-child){border-top:var(--rule);padding:21px 0}
+  .xt-privacy article section+section,.xt-privacy .xt-note+section{margin-top:44px}
+  .xt-privacy h2{font-size:33px;margin-bottom:16px}
+  .xt-privacy article .xt-act{border-top:var(--rule);padding-top:36px}
+  @media(min-width:701px){
+    .xt-p2{justify-content:flex-end}
+    .xt-p2 article{width:46%}
+    .xt-p2:after{background:linear-gradient(-90deg,#0a0d11ed,#131514cc 35%,#1112130e 77%)}
+    .xt-p2 .photo{--cd-crop:22% 43%}
+  }
+  @media(max-width:1070px){
+    .xt-reveal>.photo{height:355px}
+    .xt-contact{grid-template-columns:1fr;gap:42px}
+    .xt-contactmain>p{max-width:100%}
+    .xt-contactmain .xt-contactlist{margin-top:26px}
+    .xt-contactlist article{padding:21px 0}
+    .xt-form{padding:39px}
+    .xt-formhd h2{font-size:33px}
+    .xt-address{grid-template-columns:44% 56%;gap:30px 0}
+    .xt-address .xt-title{grid-column:1/-1}
+    .xt-address>div{padding:0 0 0 7%}
+    .xt-address>div:first-of-type{padding:0;border:none}
+    .xt-address .xt-call{font-size:24px}
+    .xt-supgrid{gap:16px}
+    .xt-supgrid h3{font-size:24px}
+    .xt-supgrid .photo{height:157px}
+    .xt-supgrid p{font-size:14px}
+    .xt-supgrid .flex{margin:17px 0 11px}
+    .xt-direct{grid-template-columns:53% 44%;padding-block:45px}
+    .xt-direct article+article{padding-left:9%}
+    .xt-direct .xt-call{font-size:29px}
+    .xt-direct .xt-call .ic{height:21px;width:21px}
+    .xt-direct h2{font-size:33px}
+    .xt-direct p{font-size:15px}
+    .xt-privacy h2{font-size:27px}
+    .xt-privacy{grid-template-columns:29% 65%}
+    .xt-privacy aside>div{font-size:15px}
+    .xt-privacy em{margin-right:11px;font-size:16px}
+  }
+  @media(max-width:700px){
+    .xt-reveal>.photo{height:250px}
+    .xt-demo{display:block;padding-block:16px;font-size:14px}
+    .xt-demo span{display:block;font-size:13px;margin-top:4px}
+    .xt-contact{gap:35px}
+    .xt-contact h1{margin:15px 0}
+    .xt-contactlist h3,.xt-address h3{font-size:17px}
+    .xt-contactlist p{font-size:12px}
+    .xt-call{font-size:19px;gap:7px}
+    .xt-call .ic{width:15px;height:15px}
+    .xt-contactlist article{padding-block:18px}
+    .xt-form{padding:29px 19px}
+    .xt-formhd h2{font-size:28px}
+    .xt-form p{font-size:14px;margin:13px 0 27px}
+    .xt-form label :is(select,textarea){font-size:14px;padding:13px}
+    .xt-form label{font-size:14px;margin-bottom:18px}
+    .xt-form .btn{gap:16px;padding-inline:16px}
+    .xt-form textarea{min-height:117px}
+    .xt-receipt,.xt-address,.xt-direct,.xt-supgrid{grid-template-columns:1fr;gap:27px}
+    .xt-receipt aside,.xt-address>div,.xt-direct article+article{border:none;border-top:var(--rule);padding:25px 0 0}
+    .xt-receipt h3{font-size:20px}
+    .xt-address .xt-call,.xt-address p{margin-top:10px}
+    .xt-p2 .photo{--cd-crop:20% center}
+    .xt-p2:after{background:linear-gradient(#10141b00 0%,#10121522 28%,#101216e9 79%)}
+    .xt-p2{min-height:395px}
+    .xt-supgrid{gap:33px}
+    .xt-supgrid .photo{height:202px}
+    .xt-supgrid .cd-offer-cooperation .photo{--cd-crop:0 center}
+    .xt-supgrid em{font-size:19px}
+    .xt-supgrid p{margin-top:7px}
+    .xt-direct h2{font-size:29px}
+    .xt-direct p{font-size:14px}
+    .xt-direct article+article{gap:17px}
+    .xt-privacy{grid-template-columns:1fr;gap:14px;padding-block:29px 43px}
+    .xt-privacy h2{font-size:24px}
+    .xt-privacy aside{display:none}
+    .xt-privacy article section+section,.xt-privacy .xt-note+section{margin-top:28px}
+    .xt-privacy article .xt-act{padding-top:22px}
+  }
+  @media(width < 768px){
+    .photo picture[data-no-phone],.photo:has(picture[data-no-phone]){display:none}
+    .photo[data-phone] img{object-position:var(--hy-phone-position)}
+    .xt-hero:has(picture[data-no-phone]) figcaption{display:none}
+  }
+  @media(768px <= width < 1200px){
+    .photo picture[data-no-tablet],.photo:has(picture[data-no-tablet]){display:none}
+    .photo[data-tablet] img{object-position:var(--hy-tablet-position,var(--hy-position))}
+    .xt-hero:has(picture[data-no-tablet]) figcaption{display:none}
+  }
+  @media(width >= 1200px){
+    .photo picture[data-no-desk],.photo:has(picture[data-no-desk]){display:none}
+    .photo[data-desk] img{object-position:var(--hy-position)}
+    .xt-hero:has(picture[data-no-desk]) figcaption{display:none}
+  }
+}
+
+/* A fragment never reaches SSR. Keep the real, separate contact form out
+   of the local-only checklist even for an old /contact#sales bookmark. */
+.carbon-d .cd-services:has(#sales:target,#sales[data-selected],#checklist:target) ~ .cd-contact-extra{display:none}

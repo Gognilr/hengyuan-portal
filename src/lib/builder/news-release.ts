@@ -8,6 +8,7 @@ import { moduleEnabled } from '../../access/publicSite'
 import { planLayout } from '../design/registry'
 import { postIdentity, visiblePost } from '../site/news'
 import { groupStoryCover } from '../site/group-news'
+import { carbonStoryCover } from '../site/carbon-stories'
 import { assignedDesignPack } from './brand-identity'
 import { routeCollisionKey } from '../site/routes'
 import { readOriginalBytes } from '../trust/original-response'
@@ -101,7 +102,9 @@ function displayFields(old:NewsRules|undefined,next:NewsRules):Field[] {
     label:labels[key],before:before?.[key] ?? '跟随页面',after:after[key]}))
 }
 
-function postFields(row:Story,locales:NewsLocale[],withdraw:boolean,keepEnglish:boolean,group:boolean) {
+function postFields(row:Story,locales:NewsLocale[],withdraw:boolean,keepEnglish:boolean,
+  pack:Awaited<ReturnType<typeof assignedDesignPack>>) {
+  const artwork = pack==='group' ? groupStoryCover : pack==='carbon' ? carbonStoryCover : undefined
   const fields:Field[] = []
   const {live,liveEn,draft,work,post} = row
   const field = (path:string,label:string,before:string,after:string,locale:Field['locale']='shared') =>
@@ -111,15 +114,15 @@ function postFields(row:Story,locales:NewsLocale[],withdraw:boolean,keepEnglish:
   const labels = {title:'标题',summary:'摘要',content:'正文',source:'来源'}
   function cover(p:typeof post|undefined,locale:NewsLocale,newsSource = p?.newsSource) {
     if (p?.coverImage) return '#'+p.coverImage+' · '+(p.coverRevision ?? '原版')
-    const image = group && p && groupStoryCover({...p,newsSource},locale)
-    return image ? '股份 D · '+image.src.split('/').pop() : '无图'
+    const image = p && artwork?.({...p,newsSource},locale)
+    return image ? (pack==='carbon'?'碳材':'股份')+' D · '+image.src.split('/').pop() : '无图'
   }
   for (const locale of locales) {
     const before = textOf(locale==='zh' ? live : liveEn)
     const after = locale==='zh' ? draft : work.translation
     for (const key of Object.keys(labels) as (keyof NewsText)[])
       field('/'+locale+'/'+key,labels[key],before[key],withdraw ? '' : after[key],locale)
-    if (group && locale === 'en') field('/cover','英文封面',cover(liveEn,locale),
+    if (artwork && locale === 'en') field('/cover','英文封面',cover(liveEn,locale),
       withdraw ? '' : cover(post,locale,after.source),locale)
   }
   if (!withdraw && liveEn && !keepEnglish && !locales.includes('en'))
@@ -199,7 +202,7 @@ export async function reviewNews(req:PayloadRequest,ctx:NewsContext,cmd:ReleaseI
       expiry = checked.expiry
       refs = checked.refs
     }
-    fields = postFields(row,locales,withdraw,keepEnglish,await assignedDesignPack(req,ctx.site) === 'group')
+    fields = postFields(row,locales,withdraw,keepEnglish,await assignedDesignPack(req,ctx.site))
     path = withdraw ? '/sites/'+ctx.publicSite.slug+'/news' : visitorPath(ctx,row,locales[0]==='en')
   } else {
     if (op!=='publishRules' || !ctx.publishRules || !display.revision || display.revision!==baseRevision) fail('STALE')

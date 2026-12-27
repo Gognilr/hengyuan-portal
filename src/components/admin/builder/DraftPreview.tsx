@@ -9,17 +9,30 @@ import {
 } from 'lucide-react'
 import { language, type BuilderAccess, type Issue, type Locale, type PageSummary, type SiteContext } from './contracts'
 import { encodeRouteSlug, pageRouteEnabled, readableSegment } from '../../../lib/site/routes'
+import { selectedCarbonView } from '../../../lib/design/carbon-layout'
 import { accessLost, api, isObject, isRevision, issuesOf, numericId } from './transport'
 import s from './draft-preview.module.css'
 
 export type PreviewGrant = {
   path: string
+  carbonView?: string
   expiresAt: number
   candidateId: string
   revisionSet: Record<string, number>
   publicPath?: string
   publicVersion?: string
   issues: Issue[]
+}
+
+// Add only a local section selector to an already validated grant. The
+// receiving page still resolves it against its own visible draft sections.
+export function carbonPreviewGrant(grant:PreviewGrant,blockKey?:string):PreviewGrant {
+  const view = selectedCarbonView(blockKey)
+  if (!view) return grant
+  const tabs:Record<string,string> = {CD17:'sales',CD18:'sales',CD59:'raw',CD60:'supplies',CD61:'cooperation'}
+  const publicQuery = tabs[view] ? '&tab='+tabs[view] : '&view='+view
+  return {...grant,carbonView:view,path:grant.path+'&view='+view,
+    ...(grant.publicPath && {publicPath:grant.publicPath+publicQuery})}
 }
 type Expected = Pick<PreviewGrant, 'candidateId' | 'revisionSet'>
 type PreviewState = PreviewGrant | 'waiting' | 'expired' | 'error' | 'denied'
@@ -32,6 +45,7 @@ export type PreviewProps = BuilderAccess & {
   navigation?: boolean
   onReviewNavigation?: (candidateId:string)=>void
   blockKey?: string
+  carbonDesign?: boolean
   returnLabel?: string
   onClose: () => void
   onLocate?: (locale: Locale, path: string) => void
@@ -238,7 +252,7 @@ type DeviceProps = {
 export function PreviewDevice(props: DeviceProps) {
   const { grant, width, publicVersion } = props
   if (publicVersion && !grant.publicPath) return <span>暂无公开版</span>
-  return <Device key={[grant.candidateId, grant.expiresAt, width, publicVersion].join('/')} {...props} />
+  return <Device key={[grant.candidateId, grant.expiresAt, width, publicVersion, grant.carbonView].join('/')} {...props} />
 }
 
 /** 外层承接滚动，内层保留真实视口宽高及媒体查询。页面不可点击、聚焦或执行脚本。 */
@@ -388,7 +402,10 @@ function Frame(props: PreviewProps) {
   const [failed, setFailed] = useState(false)
   const fail = useCallback(() => { setFailed(true); setOutline(undefined) }, [])
   const { preview, reload, stale } = usePagePreview(props, locale, true, initialLocale === locale ? expected : undefined)
-  const grant = !failed && typeof preview === 'object' ? preview : undefined
+  const grant = useMemo(() => {
+    if (failed || typeof preview !== 'object') return
+    return props.carbonDesign ? carbonPreviewGrant(preview,target) : preview
+  },[failed,preview,props.carbonDesign,target])
   const lastCandidate = useRef<string>('')
   const staleReported = useRef(false)
   const { onCandidate, onStale } = props

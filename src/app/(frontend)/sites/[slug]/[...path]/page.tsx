@@ -7,6 +7,7 @@ import { Resources } from '@/components/site/carbon-d/Resources'
 import { SiteIndex } from '@/components/site/carbon-d/Navigation'
 import { catalogue } from '@/components/site/Catalogue'
 import { carbonDirectory } from '@/lib/site/carbon-read'
+import { readCarbonServices } from '@/lib/site/carbon-services'
 import { usesComparison } from '@/lib/builder/legacy'
 import { readIndustryCatalogue, readIndustryPage } from '@/lib/site/industry-read'
 import { PortalPage } from '@/components/site/PortalPage'
@@ -41,6 +42,8 @@ import { ContactDetails, contactScope, type ContactQuery } from '@/components/si
 import { ProtectedPanels } from '@/components/site/ProtectedChannels'
 import { contactLayout, contactSummary } from '@/lib/site/legacy-intake-copy'
 import { modulePresentation } from '@/lib/design/module-presentation'
+import { carbonLayout, carbonScene as resolveCarbonScene } from '@/lib/design/carbon-layout'
+import { planLayout } from '@/lib/design/registry'
 import { records, words } from '@/lib/design/text'
 import { publicIntake } from '@/lib/intake/public'
 import { inquirySite, visitorIntake } from '@/lib/site/intake'
@@ -84,7 +87,7 @@ export default async function CustomSiteSubpage({
 }: {
   params: Promise<{ slug: string; path: string[] }>
   searchParams: Promise<ContactQuery & { lang?: string; preview?: string; year?: string | string[]; total?:string | string[]
-    view?:string|string[]; film?:string|string[]; issue?:string|string[] }>
+    view?:string|string[]; film?:string|string[]; issue?:string|string[]; tab?:string|string[]; grade?:string|string[] }>
 }) {
   const { slug, path } = await params
   const sp = await searchParams
@@ -102,7 +105,7 @@ export default async function CustomSiteSubpage({
       const archive = props.site.identity?.key === 'group' && /^journal(?:\/[^/]+)?$/.test(pageSlug) &&
         !!props.page.special?.length
       return <div data-preview-candidate={signed.value.candidateId} style={{display:'contents'}}>
-        <LivePreviewListener enabled /><PortalPage {...props} groupBody={archive ?
+        <LivePreviewListener enabled /><PortalPage {...props} carbonView={sp.view} groupBody={archive ?
           <JournalArchivePreview page={props.page} lang={props.lang} bindings={props.bindings}
             archive={pageSlug === 'journal'}/> : undefined} />
       </div>
@@ -136,10 +139,16 @@ export default async function CustomSiteSubpage({
     const group = !props.page.state && props.site.identity?.key === 'group'
     const servicePage = group && ['GD14','GD38','GD60','GD70','GD90'].includes(props.page.group?.scene ?? '')
     const serviceData = servicePage ? await readGroupServices(site,lang,pageSlug,scope,sp,props.page.group?.enterprise) : undefined
+    const carbonScene = !props.page.state && props.site.identity?.key==='carbon' ? props.page.carbon?.scene : undefined
+    const carbonContact = contact && carbonScene==='CD71'
+    const checklist = carbonContact && (sp.tab==='sales' || sp.product!==undefined || sp.grade!==undefined ||
+      sp.form!==undefined || sp.compare!==undefined)
+    const carbonServices = carbonScene && ['CD71','CD32','CD68'].includes(carbonScene)
+      ? await readCarbonServices(site,lang,pageSlug,scope,sp) : undefined
     const journal = group && entry?.kind === 'journal' ? entry : undefined
     const page = contact ? { ...props.page, layout:contactLayout(props.page.layout),
       description:contactSummary(props.page.description) } : props.page
-    const channel = contact && canReceive ? await publicIntake(site.id, lang, 'page:' + props.publicPageId) : null
+    const channel = contact && !checklist && canReceive ? await publicIntake(site.id, lang, 'page:' + props.publicPageId) : null
     const intake = channel && visitorIntake(channel)
     const embedded = records(props.page.layout).find(block => block.blockType === 'embeddedForm')
     const presentation = modulePresentation(site)
@@ -152,6 +161,23 @@ export default async function CustomSiteSubpage({
       : undefined
     const alternate = props.site.alternate
     const params = new URLSearchParams()
+    if (alternate && carbonScene && ['CD20','CD22','CD24'].includes(carbonScene) && typeof sp.view==='string') {
+      const enabledModules = props.site.enabledModules
+      const current = planLayout({...page,locale:lang,enabledModules})
+      const view = resolveCarbonScene(carbonScene,current.blocks,sp.view)
+      if (view!==carbonScene) {
+        const locale = lang==='zh' ? 'en' : 'zh'
+        const other = await getSitePage(site.id,pageSlug,locale,undefined,slug,true)
+        if (other?.id===props.publicPageId && other.pageRole===page.pageRole) {
+          const plan = planLayout({layout:other.layout ?? [],pageRole:page.pageRole,locale,enabledModules,
+            leadMode:other.leadMode ?? 'auto'})
+          const template = plan.leadKey && !plan.finder && carbonLayout(plan.blocks,locale,{slug:pageSlug,role:page.pageRole})
+          if (template && template.scene===carbonScene && resolveCarbonScene(carbonScene,plan.blocks,view)===view) {
+            params.set('view',view)
+          }
+        }
+      }
+    }
     if (scope?.alternate) params.set('dept',scope.alternate.key)
     if (year) params.set('year',String(year))
     if (journal && !activeIssue && year && typeof sp.issue === 'string' && journal.data.entries.some(
@@ -190,8 +216,9 @@ export default async function CustomSiteSubpage({
     return <div data-public-page={props.publicPageId} data-public-language={lang}
       data-public-version={props.publicVersion} style={{display:'contents'}}>
       <PortalPage {...props} site={shell} page={page} services={serviceData} groupBody={journalBody} carbonBody={carbonBody}
-        contactPanels={contact && scope && <ProtectedPanels siteId={site.id} siteSlug={slug} lang={lang}
-          brand={props.site.identity?.key} channels={scope.channels} privacyHref={serviceData?.links.privacy} />}
+        carbonServices={carbonServices} carbonView={sp.view}
+        contactPanels={contact && !checklist && scope && <ProtectedPanels siteId={site.id} siteSlug={slug} lang={lang}
+          brand={props.site.identity?.key} channels={scope.channels} privacyHref={serviceData?.links.privacy ?? shell.carbonLinks?.privacy} />}
         formFor={key =>
         intake?.kind === 'form' && embedded && key === embedded.blockKey
           ? <EmbeddedCustomForm intake={intake} siteSlug={slug} theme={site.theme} lang={lang}
@@ -200,7 +227,7 @@ export default async function CustomSiteSubpage({
         {!journal && !carbonBody && roleContent}
         {enterprise?.content}
         {!journal && <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />}
-        {!servicePage && scope && <ContactDetails site={site} lang={lang} brand={props.site.identity?.key} query={sp} scope={scope} />}
+        {!servicePage && !carbonContact && scope && <ContactDetails site={site} lang={lang} brand={props.site.identity?.key} query={sp} scope={scope} />}
         {!embedded && intake?.kind === 'inquiry' && <InquirySection intake={intake} site={inquirySite(site)}
           lang={lang} presentation={presentation} sourcePage={sourcePage} />}
       </PortalPage>

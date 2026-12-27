@@ -418,7 +418,7 @@ export async function getSitePosts(
     sort: ['-publishedAt','-id'],
     limit:0, pagination:false, depth:0,
     select:{...postIdentity,summary:true,publishedAt:true,recommended:true,coverImage:true,coverRevision:true,newsSource:true,
-      noticeCode:true,deadline:true,attachments:true},
+      noticeCode:true,deadline:true,attachments:true,procurementStage:true,relatedPost:true,updatedAt:true,eventDate:true},
     overrideAccess: false, context:{publicSiteScope:siteId,...(category !== 'news' && bulletinProjection)},
   })
   const visible = res.docs.filter(item => visiblePost(item,siteId,locale))

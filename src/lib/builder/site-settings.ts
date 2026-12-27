@@ -2,6 +2,7 @@ import type { PayloadRequest } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
 import { businessKeys, completeModules, type Switches } from '../site/module-catalog'
 import { readCatalogueTerms } from '../site/catalogue-contract'
+import { carbonProcurementPage } from '../site/routes'
 import { records } from '../design/text'
 import { moduleKeys as navigationModules } from './navigation-destinations'
 import { appearanceKeys } from './operation-scope'
@@ -162,7 +163,7 @@ async function dependencies(req: PayloadRequest, siteId: string, openingEnglish:
     if (openingEnglish && firstPageLanguageIssues(record(page),'en').length) missing++
     if (page.leadMode === 'finder') add('products')
     if (page.intakePlacement === 'contact') add('inquiries')
-    if (page.slug?.split('/')[0] === 'procurement') add('procurement')
+    if (page.slug?.split('/')[0] === 'procurement' || carbonProcurementPage(page)) add('procurement')
     for (const raw of page.layout ?? []) {
       const block = record(raw)
       if (block.hidden === true) continue

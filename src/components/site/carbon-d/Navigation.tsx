@@ -9,6 +9,7 @@ import { PartnerLinks, OfficialAccounts } from '../FooterChannels'
 import { SiteSearch } from '../SiteSearch'
 import { validSearchScope } from '../search-model'
 import { carbonAsset } from './assets'
+import { branchHref } from './ServiceParts'
 import type { CarbonLinks } from './model'
 
 import { Icon } from './Icon'
@@ -50,8 +51,10 @@ function groupLinks(en:boolean,links:CarbonLinks,nav:readonly PortalMenu[]) {
       [links.quality,t('质量与检测','Quality and testing')],[links.downloads,t('资料与资质','Resources')],
       [links.methods,t('检验方法','Test methods')])},
     {label:t('走进恒源','About'),items:items([links.about,t('公司简介','Profile')],[links.plant,t('生产基地','Production base')],
-      [links.certificates,t('资质与荣誉','Credentials')])},
-    {label:t('新闻中心','News'),items:items([links.news,t('企业新闻','Company news')])},
+      [links.certificates,t('资质与荣誉','Credentials')],[links.responsibility,t('安全环保与责任','Responsibility')],
+      [links.careers,t('人才招聘','Careers')],[links.procurement,t('采购与合作','Procurement and cooperation')])},
+    {label:t('新闻中心','News'),items:items([links.news,t('企业新闻','Company news')],
+      [links.disclosure,t('环境公示','Environmental notices')],[links.tenders,t('采购公告','Tender notices')])},
   ]
   const result:{label:string;items:PortalMenu[];active?:boolean}[] = []
   const seen = new Set<string>()
@@ -135,7 +138,9 @@ export function SiteIndex({site,lang}:Props) {
   const en = lang==='en'
   const links:CarbonLinks = site.carbonLinks ?? {home:''}
   const groups = groupLinks(en,links,site.navigation ?? [])
-  if (links.contact) groups.push({label:en?'Contact':'联系与服务',items:[{href:links.contact,label:en?'Contact us':'企业联系'}]})
+  const contact = [[links.contact,en?'Contact us':'企业联系'],[links.sales,en?'Business enquiries':'业务咨询'],
+    [links.privacy,en?'Privacy notice':'隐私说明']].flatMap(([href,label])=>href && label ? [{href,label}] : [])
+  if (contact.length) groups.push({label:en?'Contact':'联系与服务',items:contact})
   return <div className="cd-resources"><div className="tech">
     <section className="pad xt-sec xt-top xt-maphead xt-tint">
       <article><div className="route">Site Index</div><h1>{en?'Site map':'网站地图'}</h1></article>
@@ -178,14 +183,19 @@ function Footer({site,lang}:Props) {
   const links:CarbonLinks = site.carbonLinks ?? {home:''}
   const nav = (site.footerLinks ?? []).flatMap(row=>[row,...(row.children ?? [])])
   const contact = contactLines(site.contact)
-  const entries = nav.filter(row=>row.contact || /\/(?:procurement|suppliers)(?:[/?#]|$)/.test(row.href))
-  const utility = nav.filter(row=>row.href===links.about || row.href===links.downloads ||
-    /\/(?:careers|news)(?:[?#]|$)/.test(row.href))
-  const privacy = nav.find(row=>/\/privacy(?:[?#]|$)/.test(row.href))
+  const items = (...list:[string|undefined,string][]):PortalMenu[] => list.flatMap(([href,label])=>
+    href ? [nav.find(row=>row.href===href) ?? {href,label}] : [])
+  const entries = items([links.sales,en?'Products':'产品咨询'],
+    [branchHref({site,links},'raw'),en?'Raw materials':'原料采购'],
+    [branchHref({site,links},'supplies'),en?'Supplies':'物资采购'])
+  const utility = items([links.about,en?'About us':'企业介绍'],[links.downloads,en?'Documents':'技术资料'],
+    [links.careers,en?'Careers':'人才招聘'],[links.disclosure,en?'Notices':'公示公告'])
+  const privacy = nav.find(row=>/\/privacy(?:[?#]|$)/.test(row.href)) ??
+    (links.privacy ? {href:links.privacy,label:en?'Privacy notice':'隐私说明'} : undefined)
   const channels = site.channels
   return <footer className="ftx pad" id="site-footer" tabIndex={-1}>
     {(!!entries.length || (contact.hasActions && !site.contact?.address && !site.contact?.hours)) && <div className="white flex fc">
-      <h2>{en?'Contact Hengyuan':'与恒源联系'}</h2>
+      <h2>{en?'Get in touch':'与恒源联系'}</h2>
       <div className="row">{entries.length ? entries.map((item,i)=><MenuLink item={item} key={i} className="link">
         {item.label}<Icon name="go"/></MenuLink>) : contact.actions}</div></div>}
     <div className="fx flex"><Mark site={site} footer/>

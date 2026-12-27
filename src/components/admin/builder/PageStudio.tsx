@@ -18,7 +18,7 @@ import { PageFeatureFields } from './PageFeatureFields'
 import { featureKinds, isFeatureKind } from '../../../lib/builder/feature-contract'
 import { blockRegistry, planLayout } from '../../../lib/design/registry'
 import { DraftQueue } from './draft-queue'
-import { DraftPreview, usePagePreview, type PreviewProps } from './DraftPreview'
+import { carbonPreviewGrant, DraftPreview, usePagePreview, type PreviewProps } from './DraftPreview'
 import { CanvasFrame, type CanvasPosition } from './CanvasFrame'
 import { chosenImage, type ImageControlsProps } from './ImageControls'
 import { addressKey, placementsOf, slotsOf } from '../../../lib/builder/image-slots'
@@ -168,8 +168,10 @@ function Editor(props: StudioProps) {
     return candidate?.revisionSet['page/' + page.id] === revision &&
       candidate.revisionSet['site/' + site.id] === site.revision ? candidate : undefined
   }
-  const { preview: grant, reload, stale } = usePagePreview({ session, request, site, page:live },
+  const { preview: savedGrant, reload, stale } = usePagePreview({ session, request, site, page:live },
     page.locale, showSaved, forVersion(returnCandidate, base.revision))
+  const grant = React.useMemo(() => base.carbonDesign && typeof savedGrant === 'object'
+    ? carbonPreviewGrant(savedGrant,selection) : savedGrant,[base.carbonDesign,savedGrant,selection])
   const canDesignMotion = canArrange && canPreview && site.state !== 'paused' && !locked
   const motionGrant = canDesignMotion && showSaved && typeof grant === 'object' &&
     forVersion(grant,base.revision) ? grant : undefined
@@ -518,7 +520,7 @@ function Editor(props: StudioProps) {
     </details>
     {canArrange && (base.groupDesign || base.carbonDesign) &&
       <GroupLayoutPicker carbon={base.carbonDesign} fields={fields} page={live} pages={canvasData.pages} locale={page.locale}
-        news={site.modules.includes('news')} disabled={locked} apply={edit} />}
+        news={site.modules.includes('news')} procurement={site.modules.includes('procurement')} disabled={locked} apply={edit} />}
     <div className={s.split}><h2>{live.role === 'home' ? '首页楼层' : '页面章节'}</h2>
       {canArrange && <button type="button" aria-label="添加区块" className={s.icon} disabled={locked || fields.layout.length >= 24}
         onClick={() => setPicker('after')}><Plus size={18} /></button>}</div>
@@ -721,7 +723,7 @@ function Editor(props: StudioProps) {
           <small>{preview ? '设备预览' : showSaved ? '草稿画布' : pending ? '编辑画布 · 未保存' : '编辑画布'} · {viewport} px</small>
         </div>
         {preview ? <div aria-hidden="true" /> : showSaved ? (
-          typeof grant === 'object' ? <CanvasFrame key={grant.candidateId + ':' + grant.expiresAt} grant={grant} width={viewport}
+          typeof grant === 'object' ? <CanvasFrame key={[grant.candidateId,grant.expiresAt,grant.carbonView].join(':')} grant={grant} width={viewport}
             {...{ actual, outlines, selection, bookmark, locate, reload }} layout={allowLayout ? fields.layout : []} locale={page.locale} /> :
           grant === 'waiting' ? <p role="status">正在读取已保存的页面…</p> :
           stale ? <Notice tone="warning">页面或关联内容已更新，请重新读取后再核对。
@@ -752,7 +754,7 @@ function Editor(props: StudioProps) {
       basis={basis} index={current} start={picker} allowImage={!!props.imagePickerEnabled}
       apply={insert} close={() => setPicker(undefined)} />}
     {preview && canPreview && <DraftPreview request={request} session={session} site={site} page={live}
-      initialLocale={page.locale} initialWidth={viewport} blockKey={selection} expected={preview.expected}
+      initialLocale={page.locale} initialWidth={viewport} blockKey={selection} expected={preview.expected} carbonDesign={base.carbonDesign}
       onCandidate={rememberCandidate} onLocate={locatePreviewIssue} onClose={closePreview} />}
     {leaving && <Dialog title="有尚未保存的更改" close={stay}>
       <p>{site.name} / {fields.title} · {language(page.locale)} · v{base.revision}</p>

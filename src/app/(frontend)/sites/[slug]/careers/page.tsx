@@ -15,6 +15,7 @@ import { SubpageHero } from '@/components/SubpageHero'
 import { CareersClient } from '@/components/CareersClient'
 import { PortalFrame } from '@/components/site/PortalPage'
 import { GroupCareers } from '@/components/site/group-d/Careers'
+import { CarbonCareers } from '@/components/site/carbon-d/Careers'
 import { getPublicSiteShell } from '@/lib/site/queries'
 
 export const dynamic = 'force-dynamic'
@@ -24,13 +25,16 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lang?: string }>
+  searchParams: Promise<{ lang?: string; job?:string|string[]; preview?:string|string[] }>
 }): Promise<Metadata> {
   const { slug } = await params
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const site = await getSiteBySlug(slug, lang)
   if (!site || site.enabledModules?.careers === false) return hiddenMetadata(lang)
+  if (site.designVersion==='v1' && site.identity?.key==='carbon' &&
+      (!discoveryLanguage(sp.lang) || sp.preview!==undefined || sp.job!==undefined &&
+        !(await getSiteJobs(site.id,lang)).some(row=>String(row.id)===sp.job))) return hiddenMetadata(lang)
   return siteMetadata(site,sp,'/careers',{
     title: lang === 'en' ? `Careers | ${site.shortName}` : `人才招聘 | ${site.shortName}`,
   })
@@ -51,10 +55,10 @@ export default async function SiteCareersPage({
   if (!site || (site.enabledModules?.careers === false)) notFound()
   const presentation = modulePresentation(site)
 
-  if (site.designVersion === 'v1' && site.identity?.key === 'group') {
+  if (site.designVersion === 'v1' && (site.identity?.key === 'group' || site.identity?.key === 'carbon')) {
     if (site.slug !== slug || !discoveryLanguage(sp.lang) || sp.preview !== undefined) notFound()
     const [shell,jobs] = await Promise.all([getPublicSiteShell(slug,lang,'/careers'),getSiteJobs(site.id,lang)])
-    if (shell?.identity?.key !== 'group' || !shell.enabledModules?.careers) notFound()
+    if (!shell?.identity || shell.identity.key !== site.identity.key || !shell.enabledModules?.careers) notFound()
     const selected = jobs.find(row => String(row.id) === sp.job)
     if (sp.job !== undefined && !selected) notFound()
     let alternate = shell.alternate
@@ -65,8 +69,9 @@ export default async function SiteCareersPage({
         : undefined
     }
     const channel = selected?.canApply ? await publicIntake(site.id,lang,'career') : null
+    const Careers = shell.identity.key==='carbon' ? CarbonCareers : GroupCareers
     return <PortalFrame lang={lang} site={{...shell,alternate}}>
-      <GroupCareers site={{id:site.id,slug,theme:site.theme}} shell={shell} lang={lang}
+      <Careers site={{id:site.id,slug,theme:site.theme}} shell={shell} lang={lang}
         jobs={jobs} selected={selected} presentation={presentation} intake={channel && visitorIntake(channel)}/>
     </PortalFrame>
   }

@@ -78,6 +78,7 @@ function entry(value:unknown):value is NewsEntry {
 export function readNews(body:unknown,siteId:string):body is NewsLibrary {
   if (!isObject(body) || body.siteId !== siteId || !isRevision(body.siteRevision) ||
       body.groupDesign !== undefined && body.groupDesign !== true ||
+      body.carbonDesign !== undefined && (body.carbonDesign !== true || body.groupDesign === true) ||
       ![body.bilingual,body.create,body.design,body.publishRules].every(bool) ||
       !Array.isArray(body.glossary) || !body.glossary.every(term => isObject(term) && string(term.zh) && string(term.en)) ||
       !revision(body.rulesRevision) || !rules(body.rules) || body.activeRules !== undefined && !rules(body.activeRules) ||

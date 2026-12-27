@@ -185,10 +185,22 @@ export default async function ProductDetailPage({
   }
   if (carbon) {
     const {records} = await carbonDirectory(site,lang)
+    function checklist(sales?:string) {
+      if (!sales || technical?.issue) return
+      const [path,query] = sales.split('#')[0].split('?')
+      const params = new URLSearchParams(query)
+      params.set('product',product.slug)
+      if (formKey) params.set('form',formKey)
+      else {
+        for (const code of selected) params.append('grade',code)
+        if (technical?.columns.length===2 && technical.columns.every(c=>c.kind==='application')) params.set('compare','1')
+      }
+      return path+'?'+params+'#sales'
+    }
     return <PublicModuleFrame site={site} lang={lang} path={path} detail={detail}
       carbonContent={shell=><CarbonDetail product={product} industry={industry} lang={lang} sp={sp}
         cover={cover} technical={technical} backHref={backHref} links={shell.carbonLinks ?? {home:''}}
-        records={records} inquiryHref={shell.carbonLinks?.contact}>
+        records={records} inquiryHref={checklist(shell.carbonLinks?.sales) ?? shell.carbonLinks?.contact}>
         {site.enabledModules.downloads && <OriginalDownload row={product}
           endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}
         {approvedPrices}

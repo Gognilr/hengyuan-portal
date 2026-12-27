@@ -6,6 +6,87 @@ from urllib.parse import quote
 
 ROOT=Path(__file__).resolve().parents[2]
 G0='20261209_101516_g0_initial'
+
+# SQLite's table_xinfo and index_xinfo omit CHECK expressions and partial
+# predicates. Pin the complete reviewed statements independently of both the
+# backup and the worker. Do not fold case or whitespace inside SQL literals.
+REVIEWED_DDL={
+    '20261227_003500_qy35_protected_intake':{
+        ('table','protected_rules'):"""CREATE TABLE protected_rules (
+    site_id integer NOT NULL, owner text NOT NULL, queue text NOT NULL CHECK(queue IN ('complaint','report')),
+    version integer NOT NULL, content text NOT NULL, PRIMARY KEY(site_id,owner,queue)
+  )""",
+        ('table','protected_cases'):"""CREATE TABLE protected_cases (
+    id integer PRIMARY KEY, site_id integer NOT NULL, owner text NOT NULL,
+    queue text NOT NULL CHECK(queue IN ('complaint','report')), locale text CHECK(locale IN ('zh','en')),
+    receipt text UNIQUE, request_key text, input_hash text, snapshot text NOT NULL, recipient_id integer,
+    anonymous integer NOT NULL, contact_name text, phone text, message text,
+    expires_at text, created_at text NOT NULL, updated_at text NOT NULL, cleared_at text,
+    state text NOT NULL DEFAULT 'new' CHECK(state IN ('new','working','resolved','sealed')),
+    version integer NOT NULL DEFAULT 1, owner_id integer, first_by integer, internal text,
+    proposed text, proposed_by integer, reply text, legacy_id integer UNIQUE,
+    UNIQUE(site_id,queue,request_key), UNIQUE(site_id,queue,id),
+    CHECK(queue='complaint' OR (proposed IS NULL AND proposed_by IS NULL AND reply IS NULL)),
+    CHECK(legacy_id IS NOT NULL OR (expires_at IS NOT NULL AND locale IS NOT NULL AND request_key IS NOT NULL))
+  )""",
+        ('index','protected_scope'):"CREATE INDEX protected_scope ON protected_cases(site_id,owner,queue,cleared_at,state,created_at)",
+        ('table','protected_files'):"""CREATE TABLE protected_files (
+    case_id integer PRIMARY KEY REFERENCES protected_cases(id), digest text NOT NULL, content text NOT NULL
+  )""",
+        ('table','protected_audit'):"""CREATE TABLE protected_audit (
+    id integer PRIMARY KEY, site_id integer NOT NULL, queue text NOT NULL CHECK(queue IN ('complaint','report')),
+    case_id integer, actor integer, action text NOT NULL, target integer, at text NOT NULL,
+    FOREIGN KEY(site_id,queue,case_id) REFERENCES protected_cases(site_id,queue,id)
+  )""",
+        ('index','protected_timeline'):"CREATE INDEX protected_timeline ON protected_audit(site_id,queue,case_id,id)",
+    },
+    '20261227_003600_qy36_discovery':{
+        ('table','discovery_settings'):"""CREATE TABLE discovery_settings (
+    site_id integer NOT NULL, owner text NOT NULL, locale text NOT NULL CHECK(locale IN ('zh','en')),
+    revision integer NOT NULL, content text NOT NULL CHECK(json_valid(content)),
+    PRIMARY KEY(site_id,owner,locale)
+  )""",
+        ('table','discovery_reviews'):"""CREATE TABLE discovery_reviews (
+    site_id integer NOT NULL, owner text NOT NULL, locale text NOT NULL, item text NOT NULL,
+    assignee integer, review_at text, rationale text, exception text, evidence text,
+    PRIMARY KEY(site_id,owner,locale,item)
+  )""",
+        ('table','discovery_events'):"""CREATE TABLE discovery_events (
+    id integer PRIMARY KEY, site_id integer NOT NULL, owner text NOT NULL, locale text NOT NULL,
+    scope text NOT NULL, actor integer NOT NULL, action text NOT NULL, at text NOT NULL,
+    version text NOT NULL, indexed_count integer NOT NULL, open_keys text NOT NULL, closed_keys text NOT NULL, subject text
+  )""",
+        ('index','discovery_history'):"CREATE INDEX discovery_history ON discovery_events(site_id,owner,locale,scope,id)",
+        ('table','discovery_daily'):"""CREATE TABLE discovery_daily (
+    site_id integer NOT NULL, owner text NOT NULL, locale text NOT NULL CHECK(locale IN ('zh','en')),
+    day text NOT NULL, approved integer NOT NULL DEFAULT 0 CHECK(approved IN (0,1)),
+    views integer CHECK(views>=0), searches integer CHECK(searches>=0), downloads integer CHECK(downloads>=0),
+    gaps text CHECK(gaps IS NULL OR (json_valid(gaps) AND json_type(gaps)='array')),
+    PRIMARY KEY(site_id,owner,locale,day)
+  )""",
+    },
+    '20261227_003700_qy37_assist_config':{
+        ('table','assist_config_versions'):"""CREATE TABLE assist_config_versions (
+    revision integer PRIMARY KEY CHECK(revision > 0),
+    state text NOT NULL CHECK(state IN ('draft','active')),
+    content text NOT NULL CHECK(json_valid(content) AND json_type(content)='object')
+  )""",
+        ('index','assist_config_history'):"CREATE INDEX assist_config_history ON assist_config_versions(state,revision)",
+        ('table','assist_config_events'):"""CREATE TABLE assist_config_events (
+    id integer PRIMARY KEY, revision integer NOT NULL REFERENCES assist_config_versions(revision),
+    actor_id integer NOT NULL CHECK(actor_id > 0), created_at text NOT NULL,
+    action text NOT NULL CHECK(action IN ('save','restore','activate','disable','simulate')),
+    result text NOT NULL CHECK(result IN ('ok','timeout','limit','disabled','invalid')),
+    fields text NOT NULL CHECK(json_valid(fields) AND json_type(fields)='array'),
+    digest text NOT NULL CHECK(length(digest)=64)
+  )""",
+        ('index','assist_config_simulations'):"""CREATE INDEX assist_config_simulations ON assist_config_events(revision,id)
+    WHERE action='simulate'""",
+        ('index','assist_page_history'):"""CREATE INDEX assist_page_history ON builder_events(site_id,object_id,to_rev,id)
+    WHERE object_kind='page' AND outcome='success'""",
+    },
+}
+
 def ro(path):
     return closing(sqlite3.connect('file:'+quote(str(path),safe='/')+'?mode=ro&immutable=1',uri=True))
 def q(name): return '"'+name.replace('"','""')+'"'
@@ -23,6 +104,15 @@ def known_history(markers,expected):
     return True
 def schema(c):
     objects=c.execute("SELECT type,name,sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name").fetchall()
+    definitions={(kind,name):stmt for kind,name,stmt in objects}
+    reviewed=set()
+    for statements in REVIEWED_DDL.values():
+        for key,expected in statements.items():
+            if key not in definitions:continue
+            # Match even if a CHECK or WHERE clause was removed entirely.
+            if definitions[key]!=expected:
+                raise ValueError('R1_UNSUPPORTED_INDEX' if key[0]=='index' else 'R1_UNREVIEWED_TABLE_CONSTRAINT')
+            reviewed.add(key)
     result={}
     for kind,name,stmt in objects:
         if kind!='table':
@@ -40,11 +130,22 @@ def schema(c):
         # view definitions, virtual/generated tables, new CHECKs or partial/expression indexes.
         import re
         extras=sorted(re.findall(r'\b(?:CHECK|COLLATE|GENERATED|VIRTUAL|STRICT|WITHOUT\s+ROWID|AUTOINCREMENT)\b',stmt or '',re.I))
-        if any(token.upper()!='AUTOINCREMENT' for token in extras):
+        if (kind,name) not in reviewed and any(token.upper()!='AUTOINCREMENT' for token in extras):
             raise ValueError('R1_UNREVIEWED_TABLE_CONSTRAINT')
-        if any(z[2] or any(x[0] is None and x[3] for x in z[3]) for z in ix.values()):
-            raise ValueError('R1_UNSUPPORTED_INDEX')
+        for idx,(_,_,partial,spec) in ix.items():
+            if any(col is None and is_key for col,_,_,is_key in spec):
+                raise ValueError('R1_UNSUPPORTED_INDEX')
+            if partial and (('index',idx) not in reviewed or (name,idx) not in (
+                ('assist_config_events','assist_config_simulations'),('builder_events','assist_page_history')
+            )):
+                raise ValueError('R1_UNSUPPORTED_INDEX')
         result[(kind,name)]=(columns,tuple(sorted(tuple(sorted(v)) for v in fk.values())),ix,extras)
+    # Require the entire set for each registered boundary. This does not
+    # replace history, trigger/view or schema comparison with the clean worker.
+    if ('table','payload_migrations') in result:
+        markers={marker for marker,_ in manifest_rows(c)}
+        expected={key for marker,group in REVIEWED_DDL.items() if marker in markers for key in group}
+        if reviewed!=expected:raise ValueError('R1_UNKNOWN_SCHEMA_OR_MIGRATION_HISTORY')
     return result
 def row_hash(row):
     h=hashlib.sha256()

@@ -1,10 +1,11 @@
 """Real synthetic previous-release backup/restore/upgrade and rollback; loopback/cloud only."""
 import hashlib,io,json,os,secrets,shutil,sqlite3,subprocess,sys,tarfile,tempfile,time
+from contextlib import closing
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 G0='a758c31a80fba4b0ed85766bf29db1068b06bb8c'
 sys.path.insert(0,str(ROOT/'scripts/r1'))
-from upgrade_offline import upgrade,ro,worker
+from upgrade_offline import upgrade,ro,schema,worker
 from quarantine_media import stage
 
 def run(args,cwd=ROOT,env=None):
@@ -19,6 +20,45 @@ def must_refuse(fn,fragment):
     try:fn()
     except (ValueError,OSError) as e:assert fragment.lower() in str(e).lower(),str(e)
     else:raise AssertionError('negative case was accepted: '+fragment)
+
+def reviewed_schema_cases(fresh):
+    # Use the actual migration output as the positive fixture. Mutate only a
+    # disposable in-memory copy, keeping the registered history unchanged.
+    with ro(fresh) as source, closing(sqlite3.connect(':memory:')) as db:
+        expected=schema(source)
+        source.backup(db)
+        assert schema(db)==expected
+        assert expected['table','assist_config_events'][2]['assist_config_simulations'][2]==1
+        assert expected['table','builder_events'][2]['assist_page_history'][2]==1
+        for kind,name,old,new in (
+            ('table','protected_rules'," CHECK(queue IN ('complaint','report'))",""),
+            ('table','discovery_daily','CHECK(views>=0)','CHECK(views>=1)'),
+            ('table','discovery_reviews','assignee integer','assignee integer CHECK(assignee>0)'),
+            ('table','assist_config_events','length(digest)=64','length(digest)=63'),
+            ('index','protected_scope','cleared_at,state','state,cleared_at'),
+            ('index','discovery_history','scope,id','scope,id DESC'),
+            ('index','assist_config_simulations',"action='simulate'","action='save'"),
+            ('index','assist_page_history',"outcome='success'","outcome='failure'"),
+        ):
+            stmt=db.execute('SELECT sql FROM sqlite_schema WHERE type=? AND name=?',(kind,name)).fetchone()[0]
+            assert stmt.count(old)==1
+            db.execute('SAVEPOINT drift')
+            db.execute('DROP '+kind+' '+name)
+            db.execute(stmt.replace(old,new))
+            must_refuse(lambda:schema(db),'R1_UNSUPPORTED_INDEX' if kind=='index' else 'R1_UNREVIEWED_TABLE_CONSTRAINT')
+            db.execute('ROLLBACK TO drift');db.execute('RELEASE drift')
+        for stmt,reason in (
+            ('DROP INDEX assist_config_simulations','R1_UNKNOWN_SCHEMA_OR_MIGRATION_HISTORY'),
+            ('CREATE TABLE unknown_rule(x integer CHECK(x>0))','R1_UNREVIEWED_TABLE_CONSTRAINT'),
+            ('CREATE INDEX extra_filter ON assist_config_events(id) WHERE id>0','R1_UNSUPPORTED_INDEX'),
+            ('CREATE INDEX extra_expr ON assist_config_events(length(digest))','R1_UNSUPPORTED_INDEX'),
+        ):
+            db.execute('SAVEPOINT drift')
+            db.execute(stmt)
+            must_refuse(lambda:schema(db),reason)
+            db.execute('ROLLBACK TO drift');db.execute('RELEASE drift')
+        assert schema(db)==expected
+
 def drill(base):
     prior=base/'previous';prior.mkdir()
     archive=subprocess.check_output(['git','archive',G0,'src','package.json','tsconfig.json'],cwd=ROOT)
@@ -70,8 +110,18 @@ def drill(base):
     modern=base/'fresh.sqlite'
     init_log=run(['node','--import','tsx','scripts/init-production.ts'],ROOT,{**newenv,'DATABASE_URI':modern.as_uri()})
     assert 'PORTAL_INIT_COMPLETE' in init_log
-    stable=upgrade(modern,base/'current-copy.sqlite');assert stable['mode']=='already-current' and stable['rows_checked']==0
-    with ro(modern) as c:assert c.execute('SELECT COUNT(*) FROM users').fetchone()[0]==0
+    reviewed_schema_cases(modern)
+    current=base/'current-copy.sqlite'
+    stable=upgrade(modern,current);assert stable['mode']=='already-current'
+    # The sole non-ledger row must be exactly the disabled QY-37 default.
+    initial_config=json.dumps(dict(enabled=False,provider='local-rules',model='portal-fixed-v1',
+        capabilities=['text','layout-description'],credentialRef=None,timeoutMs=5000,
+        maxCalls=0,maxRetries=0,budget=0,perRequest=0),separators=(',',':'))
+    assert stable['rows_checked']==1
+    for path in (modern,current):
+        with ro(path) as c:
+            assert c.execute('SELECT COUNT(*) FROM users').fetchone()[0]==0
+            assert c.execute('SELECT revision,state,content FROM assist_config_versions').fetchall()==[(1,'active',initial_config)]
     with ro(modern) as c: marker_count=c.execute('SELECT count(*) FROM payload_migrations').fetchone()[0]
     if marker_count>2:
         inter=base/'s1-t1.sqlite';inter.touch(mode=0o600);worker(inter,'prefix:2')

@@ -720,14 +720,26 @@ try {
   assert.equal(legacyDetail.receipt, publicReceipt(p.secret, a.id, legacy.receiptNo))
   yes(await fixedProgress(legacyDetail.receipt, 1) === progress, 'only customer-facing progress')
   yes((await read('suppliers', actor('hr'))).length === 0, 'supplier duty partition')
+  // Development schema push omits the discovery tables used by public search.
+  const { up: initDiscovery } = await import('../../src/migrations/20261227_003600_qy36_discovery')
+  await initDiscovery({ db: p.db.drizzle, payload: p, req: await createLocalReq({}, p) })
   const activeSearch = await search(
     new Request('https://fixture.invalid/api/search?site=fixture-a&q=fixture'),
   )
-  yes((await activeSearch.json()).results.length === 1, 'published search')
+  assert.equal(activeSearch.status, 200, 'active site search must succeed')
+  const activeResult = await activeSearch.json()
+  assert.equal(activeResult.total, 1)
+  yes(activeResult.results.length === 1, 'published search')
+  assert.equal(activeResult.results[0].type, 'page')
+  assert.equal(activeResult.results[0].title, pages[0].title)
+  assert.equal(activeResult.results[0].href, '/sites/' + a.slug + '/' + pages[0].slug)
   const pausedSearch = await search(
     new Request('https://fixture.invalid/api/search?site=fixture-b&q=fixture'),
   )
-  yes((await pausedSearch.json()).results.length === 0, 'paused search')
+  assert.equal(pausedSearch.status, 404, 'paused site must be unavailable to public search')
+  const pausedResult = await pausedSearch.json()
+  assert.equal(pausedResult.total, 0)
+  yes(pausedResult.results.length === 0, 'paused search')
   const { handleEndpoints } = await import('payload')
   const getBytes = (filename: string, token?: string) =>
     handleEndpoints({

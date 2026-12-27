@@ -74,6 +74,15 @@
 @container site-center (max-width: 680px) {
   .bar .surface header > button { gap: 6px; }
   .bar .surface header > div { gap: 8px; }
+  .bar .surface header details > nav {
+    inline-size: max-content;
+    max-inline-size: calc(100cqi - 2 * var(--gutter));
+  }
+  .bar .surface header details > nav > :is(button,strong) {
+    inline-size: 100%;
+    min-inline-size: 44px;
+    white-space: normal;
+  }
 }
 
 /* Only the existing #account-access deep link is a standalone A20 page.

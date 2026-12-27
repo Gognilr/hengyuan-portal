@@ -17,7 +17,7 @@ export async function readRedirects(ctx:DiscoveryScope) {
     for (const raw of [row.from,row.to]) {
       let path:string
       try { path = decodeURIComponent(raw).normalize('NFKC') } catch { return [] }
-      if (/(?:^|[\/?#=&])(?:protected|complaint|report)(?:[\/?#=&]|$)/i.test(path)) return []
+      if (/(?:^|[/?#=&])(?:protected|complaint|report)(?:[/?#=&]|$)/i.test(path)) return []
     }
     const from = redirectPath(row.from,true) ? row.from : ''
     const to = redirectPath(row.to,false) ? row.to : ''
@@ -70,7 +70,7 @@ export async function changeRedirect(ctx:DiscoveryScope,input:unknown,rows:Disco
   if (id && !previous) fail('NOT_FOUND')
   if (!active) {
     if (!previous?.active || !can(actor,'withdraw',site.id,'redirects',id)) fail('DENIED')
-    await req.payload.update({...scoped(req),collection:'redirects',id,data:{active:false},overrideLock:false})
+    await req.payload.update({...scoped(req),locale:ctx.locale,collection:'redirects',id,data:{active:false},overrideLock:false})
     return
   }
   if (from.length>512 || to.length>2048 || redirectPath(from,true)!==from || !redirectPath(to,false) ||
@@ -85,6 +85,6 @@ export async function changeRedirect(ctx:DiscoveryScope,input:unknown,rows:Disco
   }
   // Keep the existing route-claim hooks and publication ACL on every change.
   const data:Omit<DiscoveryRedirect,'id'> & {site:number} = {site:site.id,from,to,statusCode,active}
-  if (id) await req.payload.update({...scoped(req),collection:'redirects',id,data,overrideLock:false})
-  else await req.payload.create({...scoped(req),collection:'redirects',data})
+  if (id) await req.payload.update({...scoped(req),locale:ctx.locale,collection:'redirects',id,data,overrideLock:false})
+  else await req.payload.create({...scoped(req),locale:ctx.locale,collection:'redirects',data})
 }

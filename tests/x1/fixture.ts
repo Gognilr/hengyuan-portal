@@ -88,6 +88,13 @@ try {
  execFileSync('python',['tests/t1/make-pdf.py',dir])
  const media=await db.create({collection:'media',...opts,filePath:join(dir,'source.pdf'),data:{site:site.id,alt:'合成核准资料',purpose:'editorial',visibility:'private'} as any})
  const hash=createHash('sha256').update(readFileSync(join(dir,'source.pdf'))).digest('hex')
+ const peer=await signIn('peer-x1@example.invalid')
+ assert.equal(peer.id,peerId)
+ const matrixValues=(rows:Product['specMatrix'])=>rows?.map(row=>({
+   indicator:row.indicator,unit:row.unit??null,method:row.method??null,valueMode:row.valueMode??null,
+   gradeValues:(row.gradeValues??[]).map(cell=>cell.value),
+   gradeEntries:(row.gradeEntries??[]).map(({gradeCode,value})=>({gradeCode,value})),
+ }))
  let storageApplicationId:string|undefined
  for(const [i,slug] of ['pilot-coke','pilot-graphite'].entries()) {
    // Keep the historical rows as recorded, without assuming a grade order.
@@ -106,15 +113,77 @@ try {
      )
      indicators.push('Particle size by grade','Undisclosed grade parameter')
    }
-   const product=await db.create({collection:'products',...opts,locale:'zh',data:{site:site.id,slug,name:i?'石墨样品（合成）':'针状焦（合成）',seriesCode:i?'GX':'CX',summary:'隔离测试样品，无商业效力。',_status:'published',
-    applications:[{label:i?'储能':'石墨电极'}],grades:i?[{gradeCode:'G-X'}]:[{gradeCode:'C-A'},{gradeCode:'C-B'},{gradeCode:'C-C'}],
-    specMatrix,
+   const name={zh:i?'石墨样品（合成）':'针状焦（合成）',en:i?'Graphite (fixture)':'Needle coke (fixture)'}
+   const summary={zh:'隔离测试样品，无商业效力。',en:'Synthetic specimen; not for commercial use.'}
+   const application={zh:i?'储能':'石墨电极',en:i?'Energy storage':'Graphite electrodes'}
+   const grades=i?[{gradeCode:'G-X'}]:[{gradeCode:'C-A'},{gradeCode:'C-B'},{gradeCode:'C-C'}]
+   assert.equal(indicators.length,specMatrix.length)
+   // A fresh local demo create is the only point at which these historical
+   // indicators can be supplied. Both titles belong to the same saved row.
+   const req=await createLocalReq({user:opts.user,locale:'all',fallbackLocale:false},db)
+   const product=await db.create({collection:'products',...opts,req,depth:0,fallbackLocale:false,data:{
+    site:site.id,slug,name:{zh:name.zh},seriesCode:i?'GX':'CX',summary:{zh:summary.zh},_status:'published',
+    applications:[{label:{zh:application.zh}}],grades,
+    specMatrix:specMatrix.map((row,k)=>({...row,indicator:{zh:row.indicator,en:indicators[k]}})),
     ...(!i?{tdsFile:media.id,originalApproval:{mediaId:media.id,issuedAt:'2025-01-01',revision:'SYN-R1',sha256:hash}}:{})
    } as any})
-   if(slug==='pilot-graphite')storageApplicationId=product.applications?.[0]?.id ?? undefined
-   await db.update({collection:'products',id:product.id,...opts,locale:'en',data:{name:i?'Graphite (fixture)':'Needle coke (fixture)',summary:'Synthetic specimen; not for commercial use.',_status:'published',
-    // Only labels are localized. Retain the saved row IDs and both sets of values.
-    applications:product.applications!.map(a=>({...a,label:i?'Energy storage':'Graphite electrodes'})),specMatrix:product.specMatrix!.map((r,k)=>({...r,indicator:indicators[k]}))}})
+   assert.equal(product._status,'published')
+   assert.equal(product.applications?.length,1)
+   const useId=product.applications?.[0]?.id
+   assert.ok(useId)
+   if(slug==='pilot-graphite')storageApplicationId=useId
+   const rowIds=product.specMatrix?.map(row=>row.id)
+   assert.ok(rowIds?.every(id=>!!id))
+   assert.equal(new Set(rowIds).size,specMatrix.length)
+   // Normal English publication updates the product and the original use ID only.
+   const translated=await db.update({collection:'products',id:product.id,...opts,locale:'en',fallbackLocale:false,depth:0,
+     data:{name:name.en,summary:summary.en,_status:'published',applications:[{id:useId,label:application.en}]}})
+   assert.equal(translated._status,'published')
+   assert.ok(translated.specMatrix?.length)
+   const versions=async()=>{
+     const result=await db.findVersions({collection:'products',...opts,depth:0,locale:'en',fallbackLocale:false,
+       where:{parent:{equals:product.id}},sort:'-id',limit:1})
+     const head=result.docs[0]
+     assert.ok(head?.latest)
+     assert.equal(head.version._status,'published')
+     assert.equal(head.version.updatedAt,translated.updatedAt)
+     return {count:result.totalDocs,id:head.id}
+   }
+   const before=await versions()
+   const altered=translated.specMatrix.map((row,k)=>k===0?{...row,indicator:'Changed historical title'}:row)
+   await assert.rejects(db.update({collection:'products',id:product.id,...opts,locale:'en',fallbackLocale:false,
+     data:{_status:'published',specMatrix:altered}}),
+     {status:422,message:'旧指标的名称、顺序、原值、单位和方法只读。新指标请选择按牌号编码。'})
+   await assert.rejects(db.update({collection:'products',id:product.id,user:peer,overrideAccess:false,locale:'en',
+     data:{_status:'published',specMatrix:altered}}),{status:403})
+   assert.deepEqual(await versions(),before)
+   for(const locale of ['zh','en'] as const){
+     const live=await db.findByID({collection:'products',id:product.id,locale,fallbackLocale:false,depth:0,draft:false,
+       context:{publicSiteScope:site.id},overrideAccess:false})
+     assert.equal(live.site,site.id)
+     assert.equal(live.slug,slug)
+     assert.equal(live._status,'published')
+     assert.equal(live.updatedAt,translated.updatedAt)
+     assert.equal(live.name,name[locale])
+     assert.equal(live.summary,summary[locale])
+     assert.deepEqual(live.applications?.map(({id,label})=>({id,label})),[{id:useId,label:application[locale]}])
+     assert.deepEqual(live.grades?.map(g=>g.gradeCode),grades.map(g=>g.gradeCode))
+     assert.deepEqual(live.specMatrix?.map(row=>row.id),rowIds)
+     const expected=locale==='zh'?specMatrix:specMatrix.map((row,k)=>({...row,indicator:indicators[k]}))
+     assert.deepEqual(matrixValues(live.specMatrix),matrixValues(expected))
+     assert.equal(live.image??null,product.image??null)
+     assert.equal(live.imageUrl??null,product.imageUrl??null)
+     if(slug==='pilot-coke'){
+       assert.equal(live.tdsFile,media.id)
+       assert.equal(live.originalApproval?.mediaId,media.id)
+       assert.equal(live.originalApproval?.revision,'SYN-R1')
+       assert.equal(live.originalApproval?.issuedAt?.slice(0,10),'2025-01-01')
+       assert.equal(live.originalApproval?.sha256,hash)
+     }else{
+       assert.equal(live.tdsFile??null,null)
+       assert.equal(live.originalApproval?.sha256??null,null)
+     }
+   }
  }
  const products=await db.find({collection:'products',locale:'en',fallbackLocale:false,draft:false,
    context:{publicSiteScope:site.id},overrideAccess:false,depth:0,

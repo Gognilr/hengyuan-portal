@@ -169,7 +169,7 @@ function ProductText({props,view,lead}: {props:DetailProps;view:View;lead:boolea
 }
 
 export function CarbonDetail(props: DetailProps) {
-  const {lang,industry,links,sp,children,product,technical} = props
+  const {lang,industry,links,sp,children,technical} = props
   const view = detailView(props)
   const {en,stale,href,back,base,title,archive,contact,category,column,columns,sheet,sample,sheets,use} = view
   const explicit = sp.sheet !== undefined || sp.column !== undefined

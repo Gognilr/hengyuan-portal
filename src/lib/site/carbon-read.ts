@@ -26,6 +26,7 @@ import { publicProtected } from '../intake/protected-public'
 
 type Owner = Pick<Site,'id'|'slug'|'siteStatus'|'_status'|'designVersion'|'enabledModules'> & Pick<PortalSite,'identity'>
 export type CarbonDirectory = {records:CarbonRecord[]; categories:NonNullable<CarbonLinks['categories']>}
+type CarbonCategory = CarbonDirectory['categories'][number]
 const empty = ():CarbonDirectory => ({records:[],categories:[]})
 
 // Request-local sharing only. Never read from the studio queue, populate raw
@@ -50,7 +51,7 @@ const catalogue = cache(async (site:number,slug:string,lang:Locale,withDocuments
   const categoryHref = (key:string) => root+'/products?'+(lang==='en'?'lang=en&':'')+'category='+encodeURIComponent(key)
   const labels = new Map<string,string|null>()
   for (const group of ordered) labels.set(group.slug,labels.has(group.slug) ? null : group.name)
-  const categories = categoryDesigns(lang).map(item=>({
+  const categories:CarbonCategory[] = categoryDesigns(lang).map(item=>({
     slug:item.slug,label:labels.get(item.slug) ?? item.label,href:categoryHref(item.slug),
   }))
   for (const [key,label] of labels) {

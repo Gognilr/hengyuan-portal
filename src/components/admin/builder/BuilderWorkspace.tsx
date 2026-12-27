@@ -638,6 +638,12 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         if (action === 'prices' || action === 'procurement' || action === 'disclosures') {
           return launch(siteId, { kind: action }, undefined, locale)
         }
+        if (action === 'project' || action === 'proof' || action === 'redesign') {
+          return launch(siteId, { kind: action }, undefined, locale)
+        }
+        if (action === 'domains' || action === 'domainOps') {
+          return launch(siteId, { kind: action }, undefined, locale)
+        }
         launch(siteId, { kind: action }, undefined, locale)
       }} />
     if (screen.kind === 'example') {

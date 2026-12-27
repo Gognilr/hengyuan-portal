@@ -23,7 +23,13 @@ export function ResearchTools({lang,href}:{lang:Locale;href?:string}) {
   const [copied,setCopied] = useState(false)
   async function copy() {
     if (!isPublicPath(href)) return
-    const url = new URL(href,window.location.origin).href
+    const target = new URL(href,window.location.origin)
+    const link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')
+    const canonical = link?.href ? new URL(link.href) : null
+    // Keep the approved RD92 view on the canonical address of this page.
+    const origin = canonical?.pathname === target.pathname && canonical.protocol === 'https:'
+      ? canonical.origin : window.location.origin
+    const url = new URL(href,origin).href
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)

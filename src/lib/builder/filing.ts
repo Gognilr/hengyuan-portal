@@ -5,7 +5,7 @@ import type { Payload, PayloadRequest } from 'payload'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { positiveId } from '../../access/policy'
 import { sampleICP, samplePolice } from '../../seed-data/filing-examples'
-import { fail, fields, requireGrant, type Issue, type Obj } from './command-utils'
+import { fail, fields, requireGrant, signature, type Issue, type Obj } from './command-utils'
 import { isoExpiry, permittedPhotos, photoProjection } from './editorial-image'
 import { emptyFiling, filingInputs, filingKeys, miitQuery, validFiling, type Filing, type FilingContext } from './filing-contract'
 import { availableSiteImage, readSiteImage, siteImageCandidate, siteImageSelect, type SiteImageChoice } from './media-picker'
@@ -72,6 +72,19 @@ export function filingProjection(value: unknown): Filing {
   const entry = stored(value)
   if (!entry) return { ...emptyFiling }
   return omitFields(entry, 'siteId', 'enterpriseId', 'siteName', 'transfer', 'reviewer')
+}
+
+// Rechecking an unchanged registration for another host need not invalidate
+// the other aliases. A change to either registration, its icon, the owner or
+// the review state does. Keep only this comparison key beside the new review.
+export function domainFilingSource(value: unknown) {
+  const entry = stored(value)
+  const original = entry ? omitFields(entry,'domain','reviewer','reviewedAt','basis') : value ?? null
+  return signature('domain-filing',{ original })
+}
+
+export function matchesDomainFiling(candidate: Obj, liveFiling: unknown): boolean {
+  return stored(candidate.filing)?.state === 'reviewed' && candidate.source === domainFilingSource(liveFiling)
 }
 
 // A later rename back to the original Chinese name must not revive a review
@@ -188,21 +201,35 @@ async function inspect(payload: Payload, db: DB, at: Binding, value: unknown, re
   return { reasons, icon, visible:visible.icp || visible.police ? visible : undefined }
 }
 
-export async function publicFiling(payload: Payload, site: {
-  id:number; domain?:string | null; filing?:unknown; updatedAt?:unknown; slug?:unknown
-}, preview?: { req:PayloadRequest; media:Map<number,SiteImageChoice> }): Promise<PublicFiling | undefined> {
-  if (!positiveId(site.id) || typeof site.updatedAt !== 'string' || !domain(site.domain)) return
+async function publishedStatus(payload: Payload, siteId: number, host: string,
+  expected?: { updatedAt:string; slug?:unknown }, preview?: { req:PayloadRequest; media:Map<number,SiteImageChoice> }) {
+  if (!positiveId(siteId) || !domain(host)) return
   const db = preview ? await database(preview.req) : payload.db.drizzle
   const live = await firstRow<{ id:number; domain:string; name:string; filing:string; slug:string; updatedAt:string }>(db,sql`
     SELECT s.id,s.domain,l.name,s.filing,s.slug,s.updated_at AS updatedAt FROM sites s
       JOIN sites_locales l ON l._parent_id=s.id AND l._locale='zh'
-      WHERE s.id=${site.id} AND s.site_status='active' AND s._status='published' AND s.filing IS NOT NULL`)
-  if (!live || live.id !== site.id || live.domain !== site.domain || live.updatedAt !== site.updatedAt ||
-      (site.slug !== undefined && site.slug !== live.slug)) return
+      WHERE s.id=${siteId} AND s.site_status='active' AND s._status='published' AND s.filing IS NOT NULL
+      ${expected ? sql`` : sql`AND s.design_version='v1'`}`)
+  if (!live || live.id !== siteId || live.domain !== host || (expected && (live.updatedAt !== expected.updatedAt ||
+      (expected.slug !== undefined && expected.slug !== live.slug)))) return
   let entry: unknown
   try { entry = JSON.parse(live.filing) } catch { return }
   const at = await binding(db,live)
-  return (await inspect(payload,db,at,entry,preview?.req,preview?.media)).visible
+  return inspect(payload,db,at,entry,preview?.req,preview?.media)
+}
+
+// An exempt site has no public numbers. Its explicit review must still pass
+// the same ownership, applicability and asset checks as the public footer.
+export async function publicDomainFiling(payload: Payload, siteId: number, host: string): Promise<boolean> {
+  return (await publishedStatus(payload,siteId,host))?.reasons.length === 0
+}
+
+export async function publicFiling(payload: Payload, site: {
+  id:number; domain?:string | null; filing?:unknown; updatedAt?:unknown; slug?:unknown
+}, preview?: { req:PayloadRequest; media:Map<number,SiteImageChoice> }): Promise<PublicFiling | undefined> {
+  if (typeof site.updatedAt !== 'string' || !site.domain) return
+  const { updatedAt, slug } = site
+  return (await publishedStatus(payload,site.id,site.domain,{ updatedAt,slug },preview))?.visible
 }
 
 // Called only after the page's signed preview and membership checks. Show only

@@ -19,12 +19,12 @@ export function NewsTools({lang,site,article,id,version}:{
     setManual('')
     setStatus('checking')
     const query = new URLSearchParams({site,article,id:String(id),version,lang})
+    let href:string|null
     try {
       const response = await fetch('/api/news-share?' + query,{method:'HEAD',cache:'no-store',redirect:'error'})
-      if (response.status !== 204) {setStatus('unavailable');return}
+      href = response.headers.get('Content-Location')
+      if (response.status !== 204 || !href) {setStatus('unavailable');return}
     } catch {setStatus('unavailable');return}
-    const href = window.location.origin + '/sites/' + encodeURIComponent(site) + '/news/' +
-      encodeURIComponent(article) + (en ? '?lang=en' : '')
     try {
       await navigator.clipboard.writeText(href)
       setStatus('copied')

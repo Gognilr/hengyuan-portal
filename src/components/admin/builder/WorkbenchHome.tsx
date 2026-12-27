@@ -425,12 +425,13 @@ export function WorkbenchHome(view: WorkbenchView) {
                 下一页<ChevronRight size={16} /></button>
             </nav>}
             <CommonTasks view={view} site={current} actions={actions} />
+            {panels?.W05}
             <div className={s.lower}>
               {personal || <RecentWork view={view} />}
               {publication && <Release site={current} action={publication} view={view} />}
             </div>
             {personal && <RecentWork view={view} />}
-            {panels?.W05}{panels?.W06}{panels?.W07}
+            {panels?.W06}{panels?.W07}
           </>}
         {ready && view.receipts}
       </div>

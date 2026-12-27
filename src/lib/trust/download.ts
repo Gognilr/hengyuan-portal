@@ -7,6 +7,7 @@ import {hasOriginal,relId} from './records'
 import {serveOriginal,unavailable} from './original-response'
 import {downloadDocument} from './document-download'
 import {productPath} from '../site/product-routes'
+import {domainAllows} from '../site/domain-request'
 import {visiblePost} from '../site/news'
 import {bulletinPolicy,bulletinProjection,bulletinWindow} from '../site/bulletins'
 import {bulletinFiles} from './bulletin-files'
@@ -17,6 +18,7 @@ export async function downloadOriginal(req:Request, collection:'products'|'docum
   if(!siteSlug || !key || (collection==='products' && !productPath(key))) return unavailable()
   const module={products:'products', documents:'downloads', 'ir-reports':'investorRelations', posts:undefined} as const
   const payload=await getPayload({config})
+  if(!await domainAllows(payload,req,{siteSlug})) return unavailable()
   if(collection==='documents') return downloadDocument(payload,query,key)
   const site=await resolvePublicSite(payload,{siteSlug},module[collection])
   if(!site || !moduleEnabled(site,'downloads') ||

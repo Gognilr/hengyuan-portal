@@ -1,18 +1,58 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { decodeRoutePath, encodeRouteSlug, readablePageSlug } from './lib/site/routes'
 import { errorRoute, errorRouteHeader } from './lib/site/error-route'
+import { domainEntrance, domainPageHeader } from './lib/site/domain-mode'
+
+const publicRead = /^\/api\/(?:search|news-share|(?:media\/file|tds|notice-pdf|ir-pdf)\/[^/]+|(?:shared-)?documents\/\d+\/download|footage\/\d+\/(?:en|zh)\/\d+\/\d+\/\d+\/(?:video|captions))$/
+const publicPost = /^\/api\/(?:search|inquiries|receipt-status|suppliers(?:\/withdraw)?|custom-forms\/[^/]+\/submit|protected\/(?:complaint|report))$/
+const hidden = () => new NextResponse(null,{status:404,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
+
 // Legacy uploads must never be accessible as static files, including on upgraded hosts.
 export function middleware(req: NextRequest) {
-  if (req.nextUrl.pathname === '/media' || req.nextUrl.pathname.startsWith('/media/'))
-    return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+  const path = req.nextUrl.pathname
+  const entry = domainEntrance(req.headers.get('host'))
+  if (!entry || path === '/media' || path.startsWith('/media/')) return hidden()
+  const page = path === '/' || path.startsWith('/sites/')
+  const trial = path === '/theme-trial' || path.startsWith('/theme-trial/')
+  if (entry.kind === 'platform' && !page && !trial) return NextResponse.next()
   // Derived only from an allowlisted query value, never from a caller-provided marker.
   const requestHeaders = new Headers(req.headers)
+  requestHeaders.delete(domainPageHeader)
+  if (entry.kind === 'domain') {
+    const read = req.method === 'GET' || req.method === 'HEAD'
+    if (req.nextUrl.searchParams.has('preview') || !decodeRoutePath(path)) return hidden()
+    if (read && /^\/(?:_next\/static|images|qianyu)\//.test(path)) return NextResponse.next()
+    if (read ? !(page || path === '/sitemap.xml' || publicRead.test(path)) :
+        req.method !== 'POST' || !publicPost.test(path)) return hidden()
+    requestHeaders.delete('authorization')
+    requestHeaders.delete('cookie')
+    if (path.startsWith('/api/media/file/')) {
+      // Only the simulator needs the additional owner check. Keep the
+      // platform's existing Payload file route completely unchanged.
+      const local = req.nextUrl.clone()
+      local.pathname = path.replace('/api/media/file/','/api/domain-media/')
+      return NextResponse.rewrite(local,{request:{headers:requestHeaders}})
+    }
+    if (page) {
+      // Never forward arbitrary query strings, preview tokens or intake
+      // fields when following an old domain to the approved primary.
+      const query = new URLSearchParams()
+      for (const key of ['lang','tab','view','form','page','year']) {
+        const values = req.nextUrl.searchParams.getAll(key)
+        if (values.length === 1 && /^[a-z0-9_-]{1,64}$/i.test(values[0])) query.set(key,values[0])
+      }
+      requestHeaders.set(domainPageHeader,path + (query.size ? '?' + query : ''))
+    }
+  }
   requestHeaders.set('x-hy-page-language',req.nextUrl.searchParams.get('lang')==='en'?'en':'zh-CN')
   requestHeaders.delete(errorRouteHeader)
   const directory = errorRoute(req.nextUrl.pathname,req.nextUrl.searchParams)
   if (directory) requestHeaders.set(errorRouteHeader,directory)
   const response = NextResponse.next({request:{headers:requestHeaders}})
-  const trial = req.nextUrl.pathname === '/theme-trial' || req.nextUrl.pathname.startsWith('/theme-trial/')
+  if (entry.kind === 'domain') {
+    response.headers.set('Cache-Control','private, no-store')
+    response.headers.set('Referrer-Policy','no-referrer')
+  }
   if (trial || req.nextUrl.searchParams.has('preview')) {
     const query = req.nextUrl.searchParams
     const lang = query.get('lang')
@@ -33,4 +73,4 @@ export function middleware(req: NextRequest) {
   }
   return response
 }
-export const config = { matcher: ['/', '/media/:path*', '/sites/:path*', '/theme-trial/:path*'] }
+export const config = { matcher: ['/:path*'] }

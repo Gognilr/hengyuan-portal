@@ -2,6 +2,7 @@ import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
 import { hasPlatform } from '../../access/policy'
 import { assignedBrand, isBrandKey } from '../design/brand-contract'
+import { retireDomainClaims } from './domain-store'
 import { fail, fields, id, positive, type Obj } from './command-utils'
 import { appendEvent, database, expectRevision, firstRow, getRevision, isNewBuilderSite, recordWrite } from './store'
 
@@ -123,6 +124,7 @@ export async function changeLifecycle(req: PayloadRequest, siteId: string, input
     pack = 'none'
     owner = await existingCompany(req, enterpriseId)
     if (owner === previous.enterprise_key) fail('STALE', '/enterpriseId', '该网站已归属所选企业。')
+    await retireDomainClaims(req,siteId)
   } else {
     if (action === 'pause') {
       if ((state != null && state !== 'active' && state !== 'staging') || resume != null) fail('STALE')

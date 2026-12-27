@@ -26,15 +26,16 @@ type Props = BuilderAccess & {
   onReleaseFooter?: () => void
   onRestoreFooter?: () => void
   onProject?: () => void
+  onDomains?: () => void
   startContact?: boolean
   returnLabel?: string
   onBack: () => void
   onReload: () => void
   onTranslate: () => void
 }
-type Panel = 'profile' | 'modules' | 'language' | 'terms' | 'domain' | 'filing' | 'copyright'
+type Panel = 'profile' | 'modules' | 'language' | 'terms' | 'filing' | 'copyright'
 const titles = { profile: '网站基本信息', modules: '站点模块', language: '语言与术语', terms: '本站术语',
-  domain: '域名申请', filing: '备案与版权', copyright: '版权主体与声明' }
+  filing: '备案与版权', copyright: '版权主体与声明' }
 const states = { staging: '筹备中', active: '已启用', paused: '暂停访问' }
 type Confirm = 'save' | 'publish' | 'leave' | 'reload'
 type Attempt = { command: BuilderRequest; publish: boolean }
@@ -52,7 +53,6 @@ export function SiteManagement(props: Props) {
   const [base,setBase] = useState(initial)
   const [draft,setDraft] = useState(initial.draft)
   const [terms,setTerms] = useState(initial.preferences.terms)
-  const [domain,setDomain] = useState(initial.preferences.requestedDomain ?? '')
   const [panel,setPanel] = useState<Panel>(props.startCopyright ? 'copyright' : props.startFiling ? 'filing' :
     props.focusPath === '/site/enabledModules' || props.focusPath?.startsWith('/site/enabledModules/') ||
       props.focusPath?.startsWith('/site/catalogTerms/') ||
@@ -67,11 +67,11 @@ export function SiteManagement(props: Props) {
   const [receipt,setReceipt] = useState('')
   const [waiting,setWaiting] = useState(false)
   const root = api + '/sites/' + site.id + '/settings'
-  const preferences = panel === 'terms' || panel === 'domain'
+  const preferences = panel === 'terms'
   const local = settingDifferences(base.draft,draft)
   const changingCopy = local.some(row => row.path.startsWith('catalogTerms.'))
   const pending = base.current ? settingDifferences(base.current,base.draft) : []
-  const dirty = !!local.length || !same(terms,base.preferences.terms) || domain !== (base.preferences.requestedDomain ?? '')
+  const dirty = !!local.length || !same(terms,base.preferences.terms)
   const locked = busy || waiting || !!attempt || stale
   const invalid = panel === 'modules' && !draft.modules.products && (draft.catalogMode === 'compare' || changingCopy)
   const disabled = locked || dirty
@@ -81,8 +81,7 @@ export function SiteManagement(props: Props) {
   const impacts = moduleImpacts(base.draft.modules,draft.modules)
   const savedImpacts = base.current ? moduleImpacts(base.current.modules,base.draft.modules) : []
   const filingChange = pending.some(item => item.path.startsWith('filing.'))
-  const title = panel === 'terms' ? '保存术语' : panel === 'domain' ?
-    (domain.trim() ? '记录域名申请' : '撤销域名申请') :
+  const title = panel === 'terms' ? '保存术语' :
     panel === 'filing' && dirty && draft.filing.state === 'reviewed' ? '复核并保存草稿' :
     panel === 'filing' && dirty && draft.filing.state === 'withdrawn' ? '保存撤回草稿' : '保存草稿'
   useLeaveWarning(!denied && (dirty || !!attempt))
@@ -92,7 +91,6 @@ export function SiteManagement(props: Props) {
     setBase(next)
     setDraft(next.draft)
     setTerms(next.preferences.terms)
-    setDomain(next.preferences.requestedDomain ?? '')
     setMessage('')
     setIssues([])
     if (!next.draft.modules.bilingual) setLocale('zh')
@@ -112,8 +110,7 @@ export function SiteManagement(props: Props) {
     setDraft({ ...draft,modules:{ ...draft.modules,[key]:!draft.modules[key] } })
   }
   function payload() {
-    if (preferences) return { section: 'preferences', changes: panel === 'terms' ?
-      { terms } : { requestedDomain:domain.trim() || null } }
+    if (preferences) return { section: 'preferences', changes: { terms } }
     if (panel === 'filing') {
       if (draft.filing.state === 'withdrawn') return { section:'filing',changes:{ action:'withdraw' } }
       const data = Object.fromEntries(filingInputs.map(key => [key,draft.filing[key]]))
@@ -171,7 +168,7 @@ export function SiteManagement(props: Props) {
     }
   }
 
-  const primaryPanel = panel === 'terms' ? 'language' : panel === 'domain' ? 'profile' :
+  const primaryPanel = panel === 'terms' ? 'language' :
     panel === 'copyright' ? 'filing' : panel
   return <section className={s.studio + ' ' + a.shell} aria-label="站点设置">
     <div className={a.inner}>
@@ -206,11 +203,12 @@ export function SiteManagement(props: Props) {
             {(panel === 'profile' || panel === 'copyright') && <div className={s.row}>
               {base.draft.modules.bilingual && (['zh','en'] as const).map(lang => <button type="button" key={lang}
                 aria-pressed={locale === lang} disabled={disabled} onClick={() => setLocale(lang)}>{language(lang)}</button>)}
-              {panel === 'profile' && <button type="button" disabled={disabled} onClick={() => choose('domain')}>域名申请</button>}
+              {panel === 'profile' && props.onDomains && <button type="button" disabled={disabled}
+                onClick={props.onDomains}>本站域名与证书</button>}
             </div>}
             {panel === 'filing' && <button type="button" disabled={disabled}
               onClick={() => choose('copyright')}>维护版权</button>}
-            {(panel === 'domain' || panel === 'terms' || panel === 'copyright') && <button type="button" disabled={disabled}
+            {(panel === 'terms' || panel === 'copyright') && <button type="button" disabled={disabled}
               onClick={() => choose(primaryPanel)}>返回{titles[primaryPanel]}</button>}
           </header>
           <fieldset disabled={locked && !stale}>
@@ -240,12 +238,6 @@ export function SiteManagement(props: Props) {
             {panel === 'filing' && <FilingEditor key={base.revision} site={site} request={props.request} session={props.session}
               value={draft.filing} saved={base.draft.filing} context={base.filingContext} locked={locked}
               change={filing => setDraft({ ...draft,filing })} />}
-            {panel === 'domain' && <div className={a.body}>
-              <p>当前域名　{base.domain ?? '未绑定'}</p>
-              <small>正式更换域名后，原备案停止展示，须按新域名重新核对。</small>
-              <label>申请域名<input readOnly={stale} value={domain} maxLength={253} onChange={e => setDomain(e.target.value)} /></label>
-              <small>只保存本站申请。域名需另行核准，保存不会更改解析、证书或访问地址。清空并保存可撤销申请。</small>
-            </div>}
             {panel === 'modules' && <>
               <div className={a.labels}><span>模块</span><span>启用前核对</span><span>草稿状态</span></div>
               {moduleKeys.map(key => <div key={key} className={a.module} data-selected={selected === key}>

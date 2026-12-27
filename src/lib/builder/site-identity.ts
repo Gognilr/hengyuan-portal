@@ -41,11 +41,12 @@ export async function claimSitePath(req: PayloadRequest, siteId: number, slug: s
 // older content version must not be able to lift it or activate a new draft.
 export async function guardSiteStatus(req: PayloadRequest, siteId: number, publishing: boolean) {
   const db = await database(req)
-  const row = await firstRow<{ site_status: string | null; resume_state: string | null }>(db, sql`
-    SELECT s.site_status,o.resume_state FROM sites s
+  const row = await firstRow<{ site_status: string | null; resume_state: string | null; domain: string | null }>(db, sql`
+    SELECT s.site_status,o.resume_state,s.domain FROM sites s
     LEFT JOIN site_ownerships o ON o.site_key=CAST(s.id AS TEXT) WHERE s.id=${siteId}`)
   if (!row) fail('NOT_FOUND')
   if (publishing && (row.site_status === 'paused' || row.resume_state != null)) {
     fail('STALE', '/siteStatus', '网站已暂停访问，请先由站点运维恢复。')
   }
+  return row.domain
 }

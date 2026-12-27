@@ -1,11 +1,16 @@
 import React from 'react'
 import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
+import { getPayload } from 'payload'
+import config from '@payload-config'
 import { Directory } from '@/components/site/Directory'
 import { listingHref, pagination, type SearchParams } from '@/components/site/operation-paths'
 import { palette } from '@/components/site/surface'
 import { resolveDesign } from '@/lib/design/resolve'
 import { getAllSites, parseLocale } from '@/lib/portal-data'
 import { directoryPage } from '@/lib/site/operation-lists'
+import { localDomainMode } from '@/lib/site/domain-mode'
+import { pageDomain } from '@/lib/site/domain-request'
 import '@/components/site/portal.css'
 
 export const dynamic = 'force-dynamic'
@@ -20,6 +25,7 @@ export async function generateMetadata({ searchParams }: Request): Promise<Metad
 }
 
 export default async function SiteDirectory({ searchParams }: Request) {
+  if (localDomainMode() && await pageDomain(await getPayload({config})) !== 'platform') notFound()
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const en = lang === 'en'

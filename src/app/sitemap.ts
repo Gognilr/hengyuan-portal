@@ -1,9 +1,11 @@
 import type { MetadataRoute } from 'next'
+import { notFound, redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { liveSite, moduleEnabled } from '@/access/publicSite'
 import { indexable, languageLinks } from '@/lib/discovery/seo-index'
 import { portalPublicOrigin } from '@/lib/server/publicOrigin'
+import { requestDomain, visitorOrigin } from '@/lib/site/domain-request'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,14 +15,18 @@ const xmlURL = (url: string) => url.replaceAll('&','&amp;')
 const priority = { home:0.95, section:0.8, product:0.85, page:0.8, post:0.8 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const origin = portalPublicOrigin()
   const payload = await getPayload({ config })
-  const out: MetadataRoute.Sitemap = [{url:origin + '/',priority:1}]
+  const entry = await requestDomain(payload)
+  if (!entry) notFound()
+  const scope = entry === 'platform' ? null : entry
+  if (scope?.alias) redirect('https://' + scope.primary + '/sitemap.xml')
+  const out: MetadataRoute.Sitemap = scope ? [] : [{url:portalPublicOrigin() + '/',priority:1}]
   const seen = new Set<string>()
   let cursor = 0
   for (;;) {
     const { docs } = await payload.find({
-      collection:'sites', where:{ and:[liveSite,{id:{greater_than:cursor}}] },
+      collection:'sites', where:{ and:[liveSite,{id:{greater_than:cursor}},
+        ...(scope ? [{id:{equals:scope.siteId},slug:{equals:scope.slug}}] : [])] },
       locale:'zh', fallbackLocale:false, draft:false, overrideAccess:false, depth:0, sort:'id', limit:50,
       select:{ slug:true, updatedAt:true, siteStatus:true, _status:true, designVersion:true, enabledModules:true },
     })
@@ -28,6 +34,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const site of docs) {
       if (!Number.isSafeInteger(site.id) || site.id <= cursor) throw Error('PORTAL_SITEMAP_SCOPE_OR_CURSOR_MISMATCH')
       cursor = site.id
+      if (scope && (site.id !== scope.siteId || site.slug !== scope.slug)) notFound()
+      const origin = scope ? 'https://' + scope.primary : await visitorOrigin(payload,site.id)
       const zh = (await indexable(payload,site,'zh')).entries
       const en = moduleEnabled(site,'bilingual') ? (await indexable(payload,site,'en')).entries : new Map<string,never>()
       for (const entries of [zh,en]) for (const entry of entries.values()) {

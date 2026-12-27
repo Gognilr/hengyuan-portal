@@ -1,5 +1,9 @@
 import { moduleEnabled } from '@/access/publicSite'
+import { getPayload } from 'payload'
+import config from '@payload-config'
 import { getPostBySlug, getSiteBySlug } from '@/lib/portal-data'
+import { entryHref } from '@/lib/discovery/seo-index'
+import { visitorOrigin } from '@/lib/site/domain-request'
 import { newsCategory } from '@/lib/site/news'
 import { bulletinWindow } from '@/lib/site/bulletins'
 import { readIndustryNotice } from '@/lib/site/industry-read'
@@ -22,8 +26,15 @@ export async function HEAD(req:Request) {
   const post = await getPostBySlug(site.id,article,lang)
   if (!post || String(post.id) !== query.get('id') ||
       post.updatedAt !== query.get('version')) return status(404)
-  if (news && newsCategory(post.category)) return status(204)
-  if (!disclosure || post.category!=='disclosure' || !(Date.parse(post.publishedAt)<=Date.now())) return status(404)
-  const notice = await readIndustryNotice(site,post,lang)
-  return status(notice && !notice.archived && bulletinWindow(post,lang)?.archived===false ? 204 : 404)
+  if (!news || !newsCategory(post.category)) {
+    if (!disclosure || post.category!=='disclosure' || !(Date.parse(post.publishedAt)<=Date.now())) return status(404)
+    const notice = await readIndustryNotice(site,post,lang)
+    if (!notice || notice.archived || bulletinWindow(post,lang)?.archived!==false) return status(404)
+  }
+  try {
+    const origin = await visitorOrigin(await getPayload({config}),site.id)
+    const result = status(204)
+    result.headers.set('Content-Location',origin + entryHref(slug,'/news/' + encodeURIComponent(article),lang))
+    return result
+  } catch { return status(503) }
 }

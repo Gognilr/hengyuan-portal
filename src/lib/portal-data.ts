@@ -19,6 +19,7 @@ import { completeModuleLocale } from './site/module-locale'
 import { serviceMenuCopy } from './site/legacy-intake-copy'
 import { jobWindow } from './site/job-window'
 import { expandModules } from './site/context'
+import { pageDomain } from './site/domain-request'
 import { publicDocuments } from './trust/document-read'
 import { bulletinFiles } from './trust/bulletin-files'
 import { publicQuote, quoteLedger, quoteProjection, type PublicQuote } from './trust/quotes'
@@ -135,10 +136,13 @@ export async function legacyActions(site: any, locale: LocaleCode, rows: any[]) 
 
 export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, locale: LocaleCode = 'zh', preview?: string, page='home'): Promise<any> {
   const payload = await getPayload({ config })
+  const entry = await pageDomain(payload,slug)
+  if (!entry || (entry !== 'platform' && preview)) return null
   // A preview is a short-lived capability AND a live authenticated site membership.
   const user = preview ? await previewAccount(payload) : null
   if(preview && !user)return null
   const where: any = { slug: { equals: slug } }
+  if (entry !== 'platform') where.id = { equals:entry.siteId }
   if (!preview) {
     where._status = { equals: 'published' }
     where.siteStatus = { equals: 'active' }
@@ -154,7 +158,8 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
     overrideAccess: false, user, depth:0,
   })
   const initial = (await readSite(Boolean(preview) || locale === 'en')).docs[0]
-  if (!initial || (locale === 'en' && !moduleEnabled(initial,'bilingual'))) return null
+  if (!initial || (entry !== 'platform' && initial.id !== entry.siteId) ||
+      (locale === 'en' && !moduleEnabled(initial,'bilingual'))) return null
   // Only an already eligible historical site may use its original fallback.
   const legacyFallback = !preview && locale === 'en' && isLegacySite(initial)
   const site = legacyFallback ? (await readSite(false)).docs[0] : initial

@@ -1,7 +1,7 @@
 import {acceptSubmission} from '@/lib/intake/receive'
 import {withinBudget,slowDown} from '@/access/traffic'
 import {readJson,validTextFields,invalid} from '@/access/intake'
-import {resolvePublicSite} from '@/access/publicSite'
+import {resolveVisitorSite} from '@/lib/site/domain-request'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
 
     const payload = await getPayload({ config })
 
-    const site=await resolvePublicSite(payload,{siteSlug,siteId})
+    const site=await resolveVisitorSite(req,payload,{siteSlug,siteId})
     const resolvedSiteId=site?.id
     if (!resolvedSiteId) {
       return NextResponse.json({ error: '未找到对应的公司站点，请刷新页面后重试。' }, { status: 404 })

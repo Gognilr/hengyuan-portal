@@ -100,7 +100,7 @@ export const Sites: CollectionConfig = {
                   name: 'domain',
                   type: 'text',
                   label: '独立绑定域名',
-                  admin: { width: '40%', placeholder: 'www.hytcl.com' },
+                  admin: { width: '40%', readOnly: true, description: '在千屿工作室的“本站域名与证书”中申请变更。' },
                 },
                 {
                   name: 'industrySector',

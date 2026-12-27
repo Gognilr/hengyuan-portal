@@ -8,7 +8,7 @@ import type { ProtectedQueue } from '../../../lib/intake/protected-contract'
 
 type StudioLanding = 'edit' | 'newPage' | 'appearance' | 'settings' | 'news'
 export type LandingAction = StudioLanding | ProtectedQueue
-export type WorkAction = StudioLanding | 'preview' | 'history' | 'navigation' | 'images' |
+export type WorkAction = StudioLanding | 'preview' | 'history' | 'navigation' | 'images' | 'domains' | 'domainOps' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'technical' | 'supply' |
   'prices' | 'procurement' | 'disclosures' | 'project' | 'proof' | 'redesign' |
@@ -47,6 +47,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (studio && p.proof) add('proof','反馈与协作',() => open(id,'proof'))
   if (studio && p.configure) {
     add('settings', '站点设置', () => open(id, 'settings'))
+    add('domains', '本站域名与证书', () => open(id, 'domains'))
     add('appearance', '品牌与页眉页脚', () => open(id, 'appearance'))
     add('navigation', '页面与导航', () => open(id, 'navigation'))
   }

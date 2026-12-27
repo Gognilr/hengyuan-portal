@@ -6,6 +6,8 @@ import { can, hasPlatform } from '../../access/policy'
 import { isDirectoryAction, isRestoreAction, isWithdrawAction } from '../../access/tenantAccess'
 import { addressKey, placementsOf, slotsOf, validImageBlock } from './image-slots'
 import { checkSitePath, claimSitePath, guardSiteStatus } from './site-identity'
+import { domainWriteAllowed } from './domain-release'
+import { simulatedHost } from './domain-store'
 import { filingOpeningIssues } from './filing'
 import { moduleKeys } from '../site/context'
 import { decodeRoutePath, industryPagePath, readableAliasSlug, readablePageSlug, specialPage, validOrdinarySlug, validSlug } from '../site/routes'
@@ -81,14 +83,19 @@ async function checkRefs(req: PayloadRequest, siteId: number | undefined, input:
 
 export const guardSite: CollectionBeforeChangeHook = async ({ req, data, originalDoc, operation }) => {
   const site = { ...originalDoc, ...data }
+  const fixture = req.payloadAPI === 'local' && process.env.NODE_ENV !== 'production' &&
+    (process.env.PORTAL_PROFILE === 'demo' || process.env.NODE_ENV === 'test')
   // Old records keep their exact serialized version. Only isolated test/demo
   // fixtures may explicitly seed a legacy site through the Local API.
-  if (operation === 'create' && site.designVersion !== 'v1' &&
-      !(req.payloadAPI === 'local' && process.env.NODE_ENV !== 'production' &&
-        (process.env.PORTAL_PROFILE === 'demo' || process.env.NODE_ENV === 'test'))) refuse()
+  if (operation === 'create' && site.designVersion !== 'v1' && !fixture) refuse()
+  if (operation === 'create' && site.domain && !(fixture && (!req.user || simulatedHost(site.domain)))) refuse()
   if (operation === 'update' && (site.designVersion ?? 'legacy') !== (originalDoc?.designVersion ?? 'legacy')) refuse()
   if (operation === 'update') {
-    await guardSiteStatus(req, originalDoc.id, site._status === 'published')
+    // Payload's originalDoc can itself be a pending version. Compare to the
+    // persisted row too, so publishing an old draft cannot change the host.
+    const liveDomain = await guardSiteStatus(req, originalDoc.id, site._status === 'published')
+    if (((site.domain || null) !== (originalDoc.domain || null) || (site.domain || null) !== (liveDomain || null)) &&
+        !(fixture && !req.user) && !domainWriteAllowed(req,site,liveDomain)) refuse()
     if (site.slug !== originalDoc.slug) await checkSitePath(req, site.slug, originalDoc.id)
   }
   if (site.designVersion === 'v1') {

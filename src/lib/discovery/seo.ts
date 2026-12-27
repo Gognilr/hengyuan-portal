@@ -7,7 +7,7 @@ import { publicImages } from '../builder/footage-public'
 import { validPhotoText } from '../builder/editorial-image'
 import type { Locale, PortalImage } from '../design/public-model'
 import { words } from '../design/text'
-import { portalPublicOrigin } from '../server/publicOrigin'
+import { visitorOrigin } from '../site/domain-request'
 import { contactSummary } from '../site/legacy-intake-copy'
 import { relId } from '../trust/records'
 import { entryHref, indexable, languageLinks } from './seo-index'
@@ -64,7 +64,7 @@ export async function siteMetadata(site: Site, query: {lang?: unknown; preview?:
     (home && words(defaults?.metaDescription)) || words(source.description) || entry.subtitle || current.description || undefined
   const keywords = words(seo?.metaKeywords) || (home && words(defaults?.metaKeywords)) || undefined
   let origin: string
-  try { origin = portalPublicOrigin() } catch { return hiddenMetadata(lang,title) }
+  try { origin = await visitorOrigin(payload,site.id) } catch { return hiddenMetadata(lang,title) }
   const canonical = origin + entry.href
   const other = moduleEnabled(site,'bilingual')
     ? await indexable(payload,site,lang === 'zh' ? 'en' : 'zh',path).catch(() => null) : null

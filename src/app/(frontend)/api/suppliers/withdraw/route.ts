@@ -2,7 +2,7 @@ import { createLocalReq, getPayload, type PayloadRequest } from 'payload'
 import { sql } from '@payloadcms/db-sqlite'
 import config from '@payload-config'
 import { readJson } from '@/access/intake'
-import { resolvePublicSite } from '@/access/publicSite'
+import { resolveVisitorSite } from '@/lib/site/domain-request'
 import { hiddenReceipt, privateHeaders, verifyReceipt } from '@/access/receipt'
 import { withinBudget, slowDown } from '@/access/traffic'
 import { database, firstRow, withBuilderTransaction } from '@/lib/builder/store'
@@ -51,7 +51,7 @@ export async function POST(request:Request) {
     const phone = body.phone.replace(/\D/g,'')
     if (phone.length<4) return hiddenReceipt()
     const payload = await getPayload({config})
-    const site = await resolvePublicSite(payload,{siteSlug:body.siteSlug})
+    const site = await resolveVisitorSite(request,payload,{siteSlug:body.siteSlug})
     if (!site) return hiddenReceipt()
     if (!withinBudget(site.id,'lookup')) return slowDown()
     const receipt = verifyReceipt(payload.secret,site.id,body.receiptNo)

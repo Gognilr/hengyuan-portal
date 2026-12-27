@@ -5,6 +5,7 @@ import { privateHeaders } from '@/access/receipt'
 import { id, language } from '@/lib/builder/command-utils'
 import { clipBlock, openClip } from '@/lib/builder/footage-files'
 import { publicClip } from '@/lib/builder/footage-public'
+import { domainAllows } from '@/lib/site/domain-request'
 
 export const dynamic = 'force-dynamic'
 const headers = { ...privateHeaders,'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin',
@@ -29,6 +30,7 @@ async function handle(req:Request,{params}:{params:Promise<{segments:string[]}>}
         new URL(req.url).search || req.headers.get('sec-fetch-site') === 'cross-site') return unavailable()
     const args = [+id(site),language(lang),+id(page),+id(entry),+id(version),kind] as const
     const payload = await getPayload({config})
+    if (!await domainAllows(payload,req,{siteId:args[0]})) return unavailable()
     const asset = await publicClip(payload,...args)
     if (!asset) return unavailable()
     const file = opened = await openClip(asset.token,asset.data)

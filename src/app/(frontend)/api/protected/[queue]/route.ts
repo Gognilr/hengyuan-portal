@@ -1,7 +1,7 @@
 import { createLocalReq, getPayload } from 'payload'
 import config from '@payload-config'
 import { readJson } from '@/access/intake'
-import { resolvePublicSite } from '@/access/publicSite'
+import { resolveVisitorSite } from '@/lib/site/domain-request'
 import { hiddenReceipt, privateHeaders } from '@/access/receipt'
 import { slowDown, withinBudget } from '@/access/traffic'
 import { CommandError, language, positive } from '@/lib/builder/command-utils'
@@ -22,7 +22,7 @@ export async function POST(request:Request, {params}:{params:Promise<{queue:stri
     const locale = language(body.locale)
     const siteId = positive(body.siteId)
     const payload = await getPayload({config})
-    const site = await resolvePublicSite(payload,{siteSlug:body.siteSlug,siteId},'inquiries')
+    const site = await resolveVisitorSite(request,payload,{siteSlug:body.siteSlug,siteId},'inquiries')
     if (!site) return lookup ? hiddenReceipt() : closed()
     if (!withinBudget(site.id + '/' + queue,lookup ? 'lookup' : 'intake')) return slowDown()
     const req = await createLocalReq({locale,fallbackLocale:false},payload)

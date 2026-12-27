@@ -1,7 +1,7 @@
 import {withinBudget,slowDown} from '@/access/traffic'
 import {readJson} from '@/access/intake'
 import {verifyReceipt,privateHeaders,hiddenReceipt} from '@/access/receipt'
-import {resolvePublicSite} from '@/access/publicSite'
+import {resolveVisitorSite} from '@/lib/site/domain-request'
 import {receiptProgress,supplierProgress} from '@/lib/intake/progress'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     const body=await readJson(req,2048)
     if(!body)return hiddenReceipt()
     const payload=await getPayload({config})
-    const site=await resolvePublicSite(payload,{siteSlug:body.siteSlug},'selfService')
+    const site=await resolveVisitorSite(req,payload,{siteSlug:body.siteSlug},'selfService')
     if(!site)return hiddenReceipt()
     if(!withinBudget(site.id,'lookup'))return slowDown()
     const receiptNo=verifyReceipt(payload.secret,site.id,body.receiptNo)

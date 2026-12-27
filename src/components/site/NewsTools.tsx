@@ -20,26 +20,29 @@ export function NewsShare({lang,site,article,version,id,title,company}:{
   const dialog = useRef<HTMLDialogElement>(null)
   const generation = useRef(0)
   const [state,setState] = useState<'ready'|'checking'|'unavailable'|'manual'|'copied'>('checking')
-  const href = '/sites/' + encodeURIComponent(site) + '/news/' + encodeURIComponent(article) + (en ? '?lang=en' : '')
+  const [manual,setManual] = useState('')
   const label = en ? 'Share this story' : '分享这篇报道'
   async function check(copy:boolean) {
     const current = ++generation.current
     const active = () => generation.current === current && dialog.current?.open
     setState('checking')
+    setManual('')
     const query = new URLSearchParams({site,article,id:String(id),version,lang})
+    let href:string|null
     try {
       const response = await fetch('/api/news-share?' + query,{method:'HEAD',cache:'no-store',redirect:'error'})
       if (!active()) return
-      if (response.status !== 204) {setState('unavailable');return}
+      href = response.headers.get('Content-Location')
+      if (response.status !== 204 || !href) {setState('unavailable');return}
     } catch {
       if (active()) setState('unavailable')
       return
     }
     if (!copy) {setState('ready');return}
     try {
-      await navigator.clipboard.writeText(new URL(href,window.location.origin).href)
+      await navigator.clipboard.writeText(href)
       if (active()) setState('copied')
-    } catch { if (active()) setState('manual') }
+    } catch { if (active()) {setManual(href);setState('manual')} }
   }
   return <div className="hyn-share">
     <button type="button" onClick={() => window.print()}><Printer size={17} aria-hidden />{en ? 'Print' : '打印'}</button>
@@ -62,7 +65,7 @@ export function NewsShare({lang,site,article,version,id,title,company}:{
       {state !== 'checking' && state !== 'unavailable' &&
         <div className="hyn-share-title"><FileText size={19} aria-hidden />{title}</div>}
       {state === 'manual' && <input readOnly aria-label={en ? 'Link' : '链接'}
-        value={new URL(href,window.location.origin).href} onFocus={event => event.target.select()} />}
+        value={manual} onFocus={event => event.target.select()} />}
       <div>
         <button type="button" onClick={() => void check(true)} disabled={state === 'checking' || state === 'unavailable'}>
           {en ? 'Copy link' : '复制链接'}<Copy size={16} aria-hidden />

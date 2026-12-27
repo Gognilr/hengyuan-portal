@@ -12,6 +12,7 @@ import { readStudio } from './reader'
 import { workbenchCommand } from './workbench-command'
 import { editionCommand, editionDraft, editionRead, EditionAttemptError, replayEdition } from './edition-command'
 import { isProjectKind, projectCommand, replayProjectCommand } from './project-command'
+import { domainCommand, replayDomain } from './domain-command'
 import { writeImage } from './image-command'
 import { readFootage, writeFootage } from './footage-command'
 import { readEnterprise, writeEnterprise } from './enterprise-command'
@@ -194,6 +195,9 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     return uploadDocument(req,id(objectId),input)
   }
   if (resource === 'sites' && parts.length === 3) {
+    if (action === 'domains' && (method === 'GET' || post)) {
+      return domainCommand(req,id(objectId),method,input)
+    }
     if (action === 'schedules') {
       if (method === 'GET') return {status:200,body:await readSchedules(req,id(objectId))}
       if (post) return writeSchedule(req,id(objectId),record(input))
@@ -259,6 +263,11 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   if (method === 'GET' && parts.length === 2 && resource === 'requests') {
     const row = await readRequest(req, { actorId: req.user!.id, requestId: key(objectId) })
     if (!row) return preparedStatus(req, objectId)
+    if (/^sites\/[1-9]\d*\/domains$/.test(row.operation)) {
+      if (row.state !== 'ready') fail('NOT_FOUND')
+      const receipt = await replayDomain(req,row.operation,row.siteId,row.result)
+      return {status:200,body:{...receipt,state:'ready',step:'complete',retryable:false}}
+    }
     if (/^sites\/[1-9]\d*\/(project|proof|redesign)\/write$/.test(row.operation)) {
       if (row.state !== 'ready') fail('NOT_FOUND')
       const receipt = await replayProjectCommand(req,row.operation,row.siteId,row.result)
@@ -450,7 +459,7 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
       (editions && !failure && editionDraft(parts[1])) ||
       (parts[0] === 'sites' && parts[2] === 'redesign' && parts[3] === 'write') ||
       (parts[0] === 'sites' && (parts.length === 1 || ['pages','draft','publish','restore','directory-publish',
-        'directory','settings','settings-publish','lifecycle','journal','tour','application'].includes(parts[2]))) ||
+        'directory','settings','settings-publish','lifecycle','domains','journal','tour','application'].includes(parts[2]))) ||
       (parts[0] === 'pages' && ['draft','unpublish'].includes(parts[2])) ||
       (parts[0] === 'assist' && parts[1] === 'apply'))
     const { status, body } = await (writesVersion ? withVersionAuthors(tx,run) : run())

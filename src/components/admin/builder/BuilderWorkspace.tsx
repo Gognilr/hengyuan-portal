@@ -43,6 +43,9 @@ import type { ReleaseDesk, ReleaseField } from '../../../lib/builder/publication
 import { SiteSettings } from './SiteSettings'
 import { ThemeTrial } from './ThemeTrial'
 import { SiteManagement } from './SiteManagement'
+import { DomainDesk } from './DomainDesk'
+import { domainPath, validDomainView, type DomainReceipt } from './domain-view'
+import type { DomainView } from '../../../lib/builder/domain-contract'
 import { ChannelManagement } from './ChannelManagement'
 import { FootageManagement } from './FootageManagement'
 import { EnterpriseManagement } from './EnterpriseManagement'
@@ -80,6 +83,7 @@ type Route =
   | { kind: 'edit'; focusPath?: string; position?: WorkPosition; expected?:PreviewProps['expected']; newPage?: boolean }
   | { kind: 'assist'; blockKey?: string; undoRequestId?: string }
   | { kind: 'appearance' | 'navigation' | 'translation' | 'settings'; focusPath?: string }
+  | { kind: 'domains' | 'domainOps'; receipt?: DomainReceipt; host?: string }
   | { kind: 'navigationPreview' }
   | { kind: 'trial'; blockKey?: string }
   | { kind: 'preview'; expected?:PreviewProps['expected']; blockKey?:string; editionJobId?:string }
@@ -133,7 +137,7 @@ type Scene =
   | { kind: 'example'; access: BuilderAccess }
   | { kind: 'assistConfig'; access: BuilderAccess }
   | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
-      snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview
+      snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview; domains?: DomainView
       channels?: ChannelReview; desk?: ReleaseDesk; project?: ProjectView; resumeNotice?: string; writer?: ReturnType<typeof workPosition> }
 
 /** Only the server-projected identity is passed through the RSC boundary. The
@@ -364,6 +368,8 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
             route.kind === 'delivery' || route.kind === 'technical' || route.kind === 'supply' ||
             route.kind === 'prices' || route.kind === 'procurement' || route.kind === 'disclosures') && !grant[route.kind]) ||
           ((route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'settings' || route.kind === 'translation') && !grant.configure) ||
+          ((route.kind === 'domains' || route.kind === 'domainOps') && !grant.configure) ||
+          (route.kind === 'domainOps' && !access.session.platform?.lifecycle) ||
           (route.kind === 'navigationPreview' && !canPreviewNavigation(book)) ||
           (route.kind === 'publish' && !canCheckRelease(site,route.scope,pages,current?.id))) return deny()
       const scene: Scene = { kind: 'site', access, location, current, book }
@@ -433,6 +439,15 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         if (accessLost(reply.status)) return deny()
         if (reply.status !== 200 || !validProject(reply.body,siteId)) throw new Error('Invalid project')
         scene.project = reply.body
+      } else if (route.kind === 'domains' || route.kind === 'domainOps') {
+        const reply = await access.request({ method: 'GET', path: domainPath(siteId) }, signal)
+        if (signal.aborted) return
+        if (accessLost(reply.status)) return deny()
+        if (reply.status !== 200 || !validDomainView(reply.body, siteId) ||
+            reply.body.revision !== site.revision) throw new Error('Invalid domain view')
+        if (route.kind === 'domainOps' && !reply.body.operate) return deny()
+        scene.domains = reply.body
+        scene.settings = await readSettings(access.request, site, signal)
       } else if (route.kind === 'settings') {
         scene.settings = await readSettings(access.request, site, signal)
       } else if (route.kind === 'translation' && site.locales.includes('en')) {
@@ -646,7 +661,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     const enter = (next: Route, pageId = current?.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
     const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
     const back = () => current?.permissions?.readable ? edit() : dashboard()
-    const linked = (kind:'project'|'proof'|'redesign'|'settings'|'releases'|'edit') => () => {
+    const linked = (kind:'project'|'proof'|'redesign'|'settings'|'releases'|'edit'|'domains') => () => {
       if (from?.route.kind === kind) return dashboard()
       void open(access, {siteId:site.id,route:{kind},locale:site.readLocale ?? 'zh',from:screen.location})
     }
@@ -894,7 +909,14 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
           route.scope === 'navigation' ? () => navigation() :
           route.scope === 'appearance' && site.permissions.configure ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />
     }
+    if ((route.kind === 'domains' || route.kind === 'domainOps') && screen.domains && screen.settings) {
+      return <DomainDesk {...access} site={site} settings={screen.settings} view={screen.domains}
+        platform={route.kind === 'domainOps'} receipt={route.receipt} host={route.host}
+        onBack={dashboard} backLabel={backLabel}
+        reload={(host,receipt) => void open(access, { ...screen.location, route:{ kind:route.kind, host, receipt } })} />
+    }
     if (route.kind === 'settings' && screen.settings) return <SiteManagement {...access} site={site} initial={screen.settings}
+      onDomains={linked('domains')}
       onProject={site.permissions.project && !from ? linked('project') : undefined}
       startContact={route.focusPath === '/site/contact'} returnLabel={originLabel}
       focusPath={route.focusPath} initialLocale={locale}

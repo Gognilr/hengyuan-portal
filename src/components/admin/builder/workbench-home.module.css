@@ -238,6 +238,8 @@
 .releaseEnd span { font-size: 13px; color: #465e63; gap: 6px; }
 .primary { padding: 0 15px; min-height: 37px; }
 .notice { padding: 12px 16px; margin-block: 12px; }
+.running { flex-wrap: wrap; gap: 4px 16px; padding-block: 6px; }
+.running .action { margin-inline-start: auto; }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 20px; text-align: center; }
 .empty p { color: var(--muted); }
 

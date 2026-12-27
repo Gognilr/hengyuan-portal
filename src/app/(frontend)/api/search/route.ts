@@ -2,7 +2,8 @@ import config from '@payload-config'
 import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import { readJson } from '@/access/intake'
-import { moduleEnabled, resolvePublicSite } from '@/access/publicSite'
+import { moduleEnabled } from '@/access/publicSite'
+import { resolveVisitorSite } from '@/lib/site/domain-request'
 import { materialGroups, type MaterialGroup, searchInput, searchPageSize, searchTypes, type SearchHit, type SearchPage } from '@/components/site/search-model'
 import { matchIndex, publicIndex, type IndexEntry } from '@/lib/discovery/projection'
 import { discoverySettings, includedEntries } from '@/lib/discovery/settings'
@@ -20,7 +21,7 @@ function updated(row:IndexEntry) {
   return Number.isFinite(date) ? date : Number.MIN_SAFE_INTEGER
 }
 
-async function search(params:Record<string,unknown> | null) {
+async function search(request:Request, params:Record<string,unknown> | null) {
   if (!params) return response(empty,400)
   const input = searchInput(params.site,params.lang,params.q)
   const filter = params.type === undefined ? 'all' : params.type
@@ -34,7 +35,7 @@ async function search(params:Record<string,unknown> | null) {
       (params.order !== undefined && params.order !== 'date') || requested !== String(number)) return response(empty,400)
   try {
     const payload = await getPayload({config})
-    const site = await resolvePublicSite(payload,{siteSlug:input.site},'search')
+    const site = await resolveVisitorSite(request,payload,{siteSlug:input.site},'search')
     if (!site || (input.lang === 'en' && !moduleEnabled(site,'bilingual'))) return response(empty,404)
     const entries = await publicIndex(payload,site,input.lang)
     const settings = await discoverySettings(payload,site.id,input.lang)
@@ -74,7 +75,7 @@ async function search(params:Record<string,unknown> | null) {
 }
 
 export async function POST(request:Request) {
-  return search(await readJson(request,2048))
+  return search(request,await readJson(request,2048))
 }
 
 export async function GET(request:Request) {
@@ -85,5 +86,5 @@ export async function GET(request:Request) {
     if (all.length > 1) return response(empty,400)
     if (all.length) values[key] = all[0]
   }
-  return search(values)
+  return search(request,values)
 }

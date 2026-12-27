@@ -14,11 +14,12 @@ type Props = BuilderAccess & {
   value: Filing
   saved: Filing
   context: FilingContext
+  candidate?: boolean
   locked: boolean
   change: (value: Filing) => void
 }
 
-export function FilingEditor({ site, session, request, value, saved, context, locked, change }: Props) {
+export function FilingEditor({ site, session, request, value, saved, context, locked, change, candidate }: Props) {
   const [picking,setPicking] = useState(false)
   const [selected,setSelected] = useState<FilingContext['icon']>()
   const binding = { organizer:context.organizer, domain:context.domain }
@@ -35,9 +36,11 @@ export function FilingEditor({ site, session, request, value, saved, context, lo
     <div className={a.body}>
       <h3>核对备案资料</h3>
       <p>当前主办者　{context.organizer || '待核实'}<br />适用域名　{context.domain || '未绑定'}</p>
-      <small>以主办单位登记结果为准。域名申请不会变更当前绑定。未绑域名时可先建稿，正式开通前另行复核。</small>
-      <p>已保存　{filingStates[saved.state]}{saved.reviewedAt &&
-        ' · ' + new Date(saved.reviewedAt).toLocaleString('zh-CN')}</p>
+      {candidate ? <small>按拟接入域名重新核对主办者、编号、适用性和查询去向。复核后仍需另行切换主域名。</small> : <>
+        <small>以主办单位登记结果为准。域名申请不会变更当前绑定。未绑域名时可先建稿，正式开通前另行复核。</small>
+        <p>已保存　{filingStates[saved.state]}{saved.reviewedAt &&
+          ' · ' + new Date(saved.reviewedAt).toLocaleString('zh-CN')}</p>
+      </>}
       {!!context.reasons.length && <Notice tone="warning">{context.reasons.join(' ')}</Notice>}
       {different && <>
         <p>原记录　{value.organizer} · {value.domain || '未绑定'}</p>
@@ -78,7 +81,8 @@ export function FilingEditor({ site, session, request, value, saved, context, lo
               {icon && <><img width={32} height={32} src={icon.src} alt="公安备案图标" />
                 <span>{icon.label} · 版本 {icon.revision}</span></>}
             </div>
-            <small>只使用主办单位取得的官方图标。按编号填写时请先保存草稿，再核对本站授权原图。核准查询地址须包含相同的公安备案号。</small>
+            <small>只使用主办单位取得的官方图标。{candidate ? '请从本站素材选择核准图标。' :
+              '按编号填写时请先保存草稿，再核对本站授权原图。'}核准查询地址须包含相同的公安备案号。</small>
           </div>
         </>}
         <label className={a.full}>核对依据
@@ -91,11 +95,11 @@ export function FilingEditor({ site, session, request, value, saved, context, lo
               disabled={value.icp === 'unknown' || value.police === 'unknown' || !value.basis.trim() ||
                 value.police === 'required' && !icon}
               onChange={event => edit({ state:event.target.checked ? 'reviewed' : 'draft' })} />
-            已按主办者和绑定域名核实适用性、编号原文、官方去向及适用图标
+            已按主办者和{candidate ? '拟接入' : '绑定'}域名核实适用性、编号原文、官方去向及适用图标
           </label>}
       </div>
     </fieldset>
-    {saved.organizer && saved.state !== 'withdrawn' && !withdrawing && <div className={a.body}>
+    {!candidate && saved.organizer && saved.state !== 'withdrawn' && !withdrawing && <div className={a.body}>
       <div className={s.row}><button type="button" disabled={locked}
         onClick={() => change({ ...emptyFiling,...binding,state:'withdrawn' })}>撤回备案</button>
         <small>在下一次发布时停止展示两项备案，不影响版权。</small>

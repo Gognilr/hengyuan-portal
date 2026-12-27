@@ -71,12 +71,20 @@ function copyrightPatch(from: unknown, to: unknown) {
 }
 
 export function siteReleaseProjection(live: Snapshot, latest: Snapshot,
-  release: { scope:'navigation'; navigation:Snapshot[] } | { scope:'appearance' | 'footer' }) {
+  release: { scope:'navigation'; navigation:Snapshot[] } | { scope:'appearance' | 'footer' } |
+    { scope:'domain'; domain:string | null; filing:Snapshot | null }) {
   const published = { ...live }
   const retained = { ...latest }
   const conflicts = new Set<string>()
   const changes: Record<string,unknown> = {}
-  if (release.scope === 'navigation') {
+  if (release.scope === 'domain') {
+    // Both fields form one binding. Never overwrite a pending S10 edit or
+    // publish a host from a historical site draft.
+    for (const key of ['domain','filing'] as const) {
+      if (!isDeepStrictEqual(live[key],latest[key])) conflicts.add(key)
+      published[key] = retained[key] = changes[key] = release[key]
+    }
+  } else if (release.scope === 'navigation') {
     // Re-apply even unchanged URLs in every language, carrying the row IDs.
     published.navigation = retained.navigation = release.navigation
     changes.navigation = release.navigation
@@ -98,6 +106,7 @@ export function siteReleaseProjection(live: Snapshot, latest: Snapshot,
     }
   }
   for (const key of changedSiteFields(latest,published)) {
+    if (release.scope === 'domain' && (key === 'domain' || key === 'filing')) continue
     if (key === 'footer') {
       const patch = copyrightPatch(latest.footer,published.footer)
       if (!patch) conflicts.add(key)

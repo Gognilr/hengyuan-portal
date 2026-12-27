@@ -15,7 +15,7 @@ function page(x:unknown,site:SiteRow) {
   return isObject(x) && numericId(x.pageId) && isRevision(x.revision) && (x.locale==='zh' || x.locale==='en') &&
     (site.locales.includes(x.locale) || x.manager===true && x.canOpen===false)
 }
-function summary(x:unknown,site:SiteRow):x is ProofRow {
+function summary(x:unknown,site:SiteRow):x is ProofRow & Record<string,unknown> {
   return isObject(x) && proofId(x.recordId) && isRevision(x.version) && page(x,site) && date(x.expiresAt) &&
     typeof x.manager==='boolean' && typeof x.canOpen==='boolean' && (x.canOpen || x.manager) &&
     (x.status==='active' || !x.canOpen && (x.status==='revoked' || x.status==='expired')) &&

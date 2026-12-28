@@ -90,14 +90,21 @@ export async function groupRelated(site:Site,lang:Locale,post:Post,journal?:Port
 export async function groupArchive(site:Site,lang:Locale,post:Post,journal?:PortalLink) {
   if (!moduleEnabled(site,'news') || !journal?.href) return
   if (groupStory(post.slug)?.style === 'heritage') return journal
+  if (await publishedArchiveReport(site,lang,post)) return journal
+}
+
+// GD56 may use the heritage layout independently of any issue. GD93 requires
+// a real, public issue-to-report relationship, even for that same layout.
+export async function publishedArchiveReport(site:Site,lang:Locale,post:Post) {
+  if (!moduleEnabled(site,'news') || !newsCategory(post.category) || !visiblePost(post,site.id,lang)) return false
   const payload = await getPayload({config})
   const {docs} = await payload.find({collection:'pages',locale:lang,fallbackLocale:false,
     depth:0,draft:false,overrideAccess:false,context:{publicSiteScope:site.id},limit:0,pagination:false,
     where:{and:[{site:{equals:site.id}},{_status:{equals:'published'}},{featureKind:{equals:'journalIssue'}}]},
     select:{site:true,slug:true,_status:true,title:true,featureKind:true,journalKey:true,journalName:true,
       issueYear:true,issueNumber:true,issueTotal:true,archivePostIds:true}})
-  if (!visiblePost(post,site.id,lang)) return
+  if (!visiblePost(post,site.id,lang)) return false
   const data = projectJournal({id:site.id,slug:site.slug,_status:site._status ?? '',siteStatus:site.siteStatus ?? '',
     downloads:false,bilingual:moduleEnabled(site,'bilingual')},lang,{pages:docs.map(row => ({...row})),reports:[{...post}]})
-  if (data.entries.some(issue => issue.reports?.length)) return journal
+  return data.entries.some(issue => issue.reports?.length)
 }

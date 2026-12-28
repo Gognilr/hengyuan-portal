@@ -116,20 +116,41 @@ export function CorporateIndex({site,page,lang,blocks,preview}:GroupView) {
   </div>
 }
 
-export function GroupUnavailable({site,back}:{site:PortalSite;back?:PortalLink}) {
-  const links = (site.navigation ?? []).filter(validLink)
+type ArchiveEntry = {title:string;year:string;href:string}
+export function GroupUnavailable({site,back,entry}:{site:PortalSite;back?:PortalLink;entry?:ArchiveEntry}) {
+  const menu = site.navigation ?? []
+  const links = entry ? [
+    [target(menu,'about'),'About Hengyuan'],
+    [site.groupLinks?.news,'Newsroom'],
+    [site.groupLinks?.contact,'Contact us'],
+  ] as const : undefined
+  const extra = links ? links.flatMap(([link,label]) => validLink(link) &&
+    link.href.startsWith(site.home.split('?')[0]+'/') && link.href.endsWith('?lang=en')
+    ? [{...link,label}] : []) : menu.filter(validLink).slice(0,3)
+  const split = '恒源搬迁入园项目'
   return <div className="gd-site en">
     <section data-scene="GD93" className="ac-absent night pad">
       <article><Kicker>Language availability</Kicker>
         <h1>Available in<br/>Chinese only</h1>
-        <p>This page has not been translated into English.</p>
+        <p>{entry ? 'This archive entry has not been translated into English. You can read the original in Chinese or return to the English archive.'
+          : 'This page has not been translated into English.'}</p>
         <div className="ac-actions">
           {visibleLink(back) && <a className="btn" {...linkAttributes(back)}>Read in Chinese<Arrow/></a>}
-          {site.home && <a className="link" {...linkAttributes({label:'Home',href:site.home})}>Home<Arrow straight/></a>}
+          {entry ? <a className="link" {...linkAttributes({label:'English archive',href:entry.href})}>English archive<Arrow straight/></a>
+            : site.home && <a className="link" {...linkAttributes({label:'Home',href:site.home})}>Home<Arrow straight/></a>}
         </div>
       </article>
+      {entry && validLink(back) && <aside className="ac-sheet">
+        <div><Kicker>Journal archive</Kicker><em>{entry.year}</em></div>
+        <a {...linkAttributes(back)} lang="zh-CN">
+          <small>《恒源期刊》　 / 　中文原文</small>
+          <h3>{entry.title.startsWith(split) && entry.title.length > split.length
+            ? <>{split}<br/>{entry.title.slice(split.length)}</> : entry.title}</h3>
+          <Arrow/>
+        </a>
+      </aside>}
     </section>
-    <section className="ac-extra pad">{links.slice(0,3).map((link,i) =>
+    <section className="ac-extra pad">{extra.map((link,i) =>
       <a key={i} {...linkAttributes(link)} className="ac-row flex">{link.label}<Arrow/></a>)}</section>
   </div>
 }

@@ -10,7 +10,7 @@ import { field } from '@/components/site/operation-paths'
 import { words } from '@/lib/design/text'
 import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { NewsStory } from '@/components/site/NewsStory'
-import { GroupNewsArticle } from '@/components/site/group-d/NewsArticle'
+import { groupArchiveUnavailable, GroupNewsArticle } from '@/components/site/group-d/NewsArticle'
 import { CarbonNewsArticle } from '@/components/site/carbon-d/NewsArticle'
 import { RuilaiNewsArticle } from '@/components/site/ruilai-d/NewsArticle'
 import { ruilaiStoryCover } from '@/lib/site/ruilai-news'
@@ -89,7 +89,12 @@ export default async function PostDetailPage({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
 
-  if (await missingResponse()) return <MissingArticle/>
+  if (await missingResponse()) {
+    // Retain the middleware's 404, no-store and noindex response. An English
+    // translation is never inferred from the existence of a Chinese post.
+    const archive = sp.lang === 'en' && await groupArchiveUnavailable(slug,postSlug)
+    return archive || <MissingArticle/>
+  }
   const site = await getSiteBySlug(slug, lang)
   if (!site) notFound()
 

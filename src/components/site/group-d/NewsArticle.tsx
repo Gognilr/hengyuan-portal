@@ -1,19 +1,21 @@
 import React, { type ReactNode } from 'react'
 import { notFound } from 'next/navigation'
 import type { Post, Site } from '../../../payload-types'
-import type { Locale, PortalImage, PortalItem } from '../../../lib/design/public-model'
+import type { Locale, PortalImage, PortalItem, PortalSite } from '../../../lib/design/public-model'
 import { records, words } from '../../../lib/design/text'
-import { getPostBySlug } from '../../../lib/portal-data'
+import { getPostBySlug, getSiteBySlug, getSiteRedirect } from '../../../lib/portal-data'
 import { groupNewsDate, groupNewsLabel, groupStory, groupStoryOrigin } from '../../../lib/site/group-news'
-import { groupArchive, groupRelated } from '../../../lib/site/group-news-read'
+import { groupArchive, groupRelated, publishedArchiveReport } from '../../../lib/site/group-news-read'
 import { publicModuleDetailHref, publicModulePath } from '../../../lib/site/module-path'
 import { newsCategory, newsDate, visiblePost } from '../../../lib/site/news'
 import { getPublicSitePage, getPublicSiteShell } from '../../../lib/site/queries'
 import { listHref } from '../../../lib/site/routes'
 import { PublicFigure } from '../builder-primitives'
+import { validLink } from '../links'
 import { PortalFrame } from '../PortalPage'
 import { Action, Eyebrow, Heading, Icon } from './HomeParts'
 import { archiveHref } from './JournalIssues'
+import { GroupUnavailable } from './Navigation'
 import { NewsFurther, NewsLines, NewsMeta, NewsSurface } from './NewsParts'
 import { NewsTools } from './NewsTools'
 
@@ -140,6 +142,51 @@ function paragraphs(post:Post) {
   return words(post.content).split(/\r?\n+/).map(words).filter(Boolean)
 }
 
+// Both the switch on GD56 and a direct English request must resolve the same
+// public Chinese report. Neither a known slug nor a missing translation grants
+// permission to show a title. Keep the full record on the server.
+async function archiveLanguage(site:Site,post:Post,zh:PortalSite) {
+  const origin = groupStoryOrigin(post)
+  const year = newsDate(post.publishedAt)?.slice(0,4)
+  if (origin?.style !== 'heritage' || !year || post.englishReady !== false || post.bulletin != null ||
+      !newsCategory(post.category) || !visiblePost(post,site.id,'zh') || zh.identity?.key !== 'group' ||
+      !zh.enabledModules?.news || !zh.enabledModules.bilingual || !validLink(zh.alternate)) return
+  const path = '/news/' + post.slug
+  const root = '/sites/' + site.slug
+  const journal = root + '/journal'
+  const zhJournal = zh.groupLinks?.journal
+  if (zh.alternate.href !== root+path+'?lang=en' || !validLink(zhJournal) || zhJournal.href !== journal ||
+      !await publishedArchiveReport(site,'zh',post)) return
+  const [other,en,redirect] = await Promise.all([
+    getSiteBySlug(site.slug,'en',undefined,path.slice(1)),
+    getPublicSiteShell(site.slug,'en',path),
+    getSiteRedirect(site.id,path,site,'zh'),
+  ])
+  const enJournal = en?.groupLinks?.journal
+  if (redirect || other?.id !== site.id || other.updatedAt !== site.updatedAt ||
+      en?.identity?.key !== 'group' || !en.enabledModules?.news || !en.enabledModules.bilingual ||
+      !validLink(en.alternate) || en.alternate.href !== root+path ||
+      !validLink(enJournal) || enJournal.href !== archiveHref(journal,true) ||
+      !visiblePost(post,site.id,'zh')) return
+  return {en,back:en.alternate,alternate:zh.alternate,entry:{year,title:post.title,
+    href:archiveHref(journal,true,{view:'reports'})}}
+}
+
+export async function groupArchiveUnavailable(slug:string,key:string) {
+  if (groupStory(key)?.style !== 'heritage') return
+  const site = await getSiteBySlug(slug,'zh')
+  if (site?.designVersion !== 'v1' || site.identity?.key !== 'group' ||
+      !site.enabledModules?.news || !site.enabledModules.bilingual) return
+  const post:Post|null = await getPostBySlug(site.id,key,'zh')
+  if (!post || post.slug !== key || post.englishReady !== false) return
+  const zh = await getPublicSiteShell(slug,'zh','/news/'+key)
+  const service = zh && await archiveLanguage(site,post,zh)
+  if (!service) return
+  return <PortalFrame lang="en" site={service.en}>
+    <GroupUnavailable site={service.en} back={service.back} entry={service.entry}/>
+  </PortalFrame>
+}
+
 export async function GroupNewsArticle(props:ArticleProps) {
   const {site,post,lang,filters} = props
   const en = lang === 'en'
@@ -157,10 +204,12 @@ export async function GroupNewsArticle(props:ArticleProps) {
     !story || story.style === 'heritage' ? groupArchive(site,lang,post,shell.groupLinks?.journal) : undefined,
     shell.alternate && getPostBySlug(site.id,post.slug,otherLang),
   ])
-  const alternate = shell.alternate && other && other.id === post.id && other.slug === post.slug &&
+  const translation = shell.alternate && other && other.id === post.id && other.slug === post.slug &&
     other.category === post.category && post.updatedAt && other.updatedAt === post.updatedAt &&
     visiblePost(other,site.id,otherLang)
     ? {label:shell.alternate.label,href:publicModuleDetailHref(site.slug,route,otherLang,filters)} : undefined
+  const alternate = !en && !other && archive && story?.style === 'heritage'
+    ? (await archiveLanguage(site,post,shell))?.alternate : translation
   const registered = groupStoryOrigin(post)
   const external = registered && shell.navigation?.flatMap(item => [item,...(item.children ?? [])])
     .find(item => item.approvedExternal && !item.disabledReason && item.href === registered.source)

@@ -104,7 +104,9 @@ function IssueSearch({root,en,data,query,first}:JournalContext & {first?:Issue})
       <input type="text" inputMode="numeric" pattern="[1-9][0-9]*" name="total" maxLength={16}
         defaultValue={data.selectedTotal ?? (query.total === undefined && !year ? first?.total ?? '' : '')}
         placeholder={en ? 'Serial number' : '总期号'} aria-label={byTotal} required/>
-      <button type="submit" className="circle" aria-label={byTotal}><Icon type="arrow"/></button>
+      <button type="submit" className="md-round" aria-label={byTotal}>
+        <span className="circle"><Icon type="arrow"/></span>
+      </button>
     </form>
     {!!data.years.length && <details className="md-year" open={year != null || !!number}>
       <summary>{en ? 'Browse by year and issue' : '按年份和当年期号查找'}</summary>

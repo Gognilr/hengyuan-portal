@@ -20,9 +20,9 @@ export async function publicGroupLinks(payload:Payload,site:Site,lang:Locale,pat
   const home = path === 'home'
   const careers = path === 'careers'
   const compact = home || ['GD14','GD60','GD90'].includes(scene ?? '')
-  if (home && !scene) return
-  if (!compact && !careers && !['GD38','GD59','GD70'].includes(scene ?? '') &&
-      !/^(?:journal|news)(?:\/|$)/.test(path)) return
+  // A selected D layout, the anonymous error shell (empty path) and the
+  // dedicated D routes all use the same published footer destinations.
+  if (!scene && path !== '' && !careers && !/^(?:journal|news)(?:\/|$)/.test(path)) return
   const targets = ['sitemap','privacy','contact','services','journal','gallery',...(careers ? stories : [])]
   const base = {overrideAccess:false,draft:false,locale:lang,fallbackLocale:false,depth:0,
     pagination:false,limit:0,context:{publicSiteScope:site.id}} as const

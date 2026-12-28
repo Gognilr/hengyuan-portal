@@ -642,7 +642,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const enterprise = template && page.id ? await publishedEnterprise(payload,site.id,page.id,lang,req) : undefined
   const group = template && {scene:template.scene,preview:!!(preview || overlay),
     enterprise:overlay && enterprise ? enterprisePreview(enterprise) : enterprise}
-  const groupLinks = site.identity?.key === 'group' && !req && !overlay && !errorShell
+  const groupLinks = site.identity?.key === 'group' && !req && !overlay
     ? await publicGroupLinks(payload,site,lang,path,template?.scene) : undefined
   const ruilai = ruilaiTemplate && {scene:ruilaiTemplate.scene,preview:!!(preview || overlay)}
   const carbonSite = site.identity?.key === 'carbon'

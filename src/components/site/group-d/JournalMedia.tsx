@@ -26,6 +26,9 @@ export function JournalAlbum({photos,title,en,standalone = false,preview = false
   const dialog = useRef<HTMLDialogElement>(null)
   const open = selected != null && !!photos[selected]
   const item = selected != null ? photos[selected] : undefined
+  const image = item?.image
+  const phoneFocus = image?.phone?.focalX != null || image?.phone?.focalY != null ||
+    (image && !('tablet' in image) && (image.focalX != null || image.focalY != null))
   useEffect(() => {
     const changed = () => expand(!!stage.current && document.fullscreenElement === stage.current)
     enhance(true)
@@ -53,10 +56,10 @@ export function JournalAlbum({photos,title,en,standalone = false,preview = false
       else await stage.current?.requestFullscreen()
     } catch { enable(false) }
   }
-  const step = (delta:number) => photos.length > 1 && <button className="circle" type="button"
+  const step = (delta:number) => photos.length > 1 && <button className="md-round" type="button"
     onClick={() => select((selected ?? 0)+delta)}
     aria-label={delta < 0 ? en ? 'Previous photo' : '上一张' : en ? 'Next photo' : '下一张'}>
-    <Icon type="arrow" left={delta < 0}/>
+    <span className="circle"><Icon type="arrow" left={delta < 0}/></span>
   </button>
   const close = en ? 'Close' : '关闭'
   const album = item && selected != null && <section className="ac-album night pad" ref={stage} data-group-state="GD59"
@@ -67,7 +70,7 @@ export function JournalAlbum({photos,title,en,standalone = false,preview = false
     }}>
     <div className="ac-alhead flex">
       <div className="row"><Eyebrow>FIELD NOTES</Eyebrow><b>{title}</b></div>
-      {active && <div className="row">
+      {active && <div className="row md-tools">
         <button type="button" onClick={() => zoom(!zoomed)} aria-pressed={zoomed}
           aria-label={zoomed ? en ? 'Zoom out' : '缩小' : en ? 'Zoom in' : '放大'}>
           {zoomed ? <ZoomOut/> : <ZoomIn/>}
@@ -76,11 +79,14 @@ export function JournalAlbum({photos,title,en,standalone = false,preview = false
           aria-label={full ? en ? 'Exit fullscreen' : '退出全屏' : en ? 'Fullscreen' : '全屏'}>
           {full ? <Minimize/> : <Maximize/>}
         </button>}
-        <button type="button" className="circle" onClick={() => select(null)} aria-label={close}><Icon type="close"/></button>
+        <button type="button" onClick={() => select(null)} aria-label={close}>
+          <span className="circle"><Icon type="close"/></span>
+        </button>
       </div>}
     </div>
     <article className="ac-alphoto">{active && step(-1)}
-      <div className="md-zoom" data-zoom={zoomed || undefined} tabIndex={zoomed ? 0 : undefined} data-block-key={item.key}>
+      <div className="md-zoom" data-zoom={zoomed || undefined} data-phone-focus={phoneFocus || undefined}
+        tabIndex={zoomed ? 0 : undefined} data-block-key={item.key}>
         <PublicFigure image={item.image} lead slot="media"/>
       </div>
       {active && step(1)}

@@ -44,6 +44,9 @@
 .gd-journal .md-search { border-bottom:1px solid #777365; gap:18px; font-size:20px; margin-top:25px; padding-block:13px }
 .gd-journal .md-search input { flex:1; width:100%; font:inherit; border:none; color:inherit; background:transparent }
 .gd-journal :is(.md-search,.ac-album) button { padding:0; color:inherit; background:transparent; cursor:pointer; min-inline-size:0; min-block-size:0 }
+/* Keep the R14 circles inside square buttons. Only the painted circle shrinks. */
+.gd-journal .md-round,.gd-journal .md-tools button { display:grid; place-items:center; flex:none; border:0; border-radius:0; width:44px; height:44px }
+.gd-journal .md-round { width:48px; height:48px }
 .gd-journal .md-search .circle { border-color:var(--hair) }
 .gd-journal .md-year { margin-top:14px }
 .gd-journal .md-year summary { color:var(--copper); font-size:15px }
@@ -90,7 +93,8 @@
 .gd-journal .ac-alhead .row { gap:26px }
 .gd-journal .ac-alhead .eyebrow { margin:0; font-size:12px }
 .gd-journal .ac-alhead b { border-left:1px solid #ffffff42; padding-left:24px; font-weight:500 }
-.gd-journal .ac-alhead button:not(.circle) { border:0 }
+.gd-journal .ac-alhead .md-tools { flex:none; height:38px; gap:3px; margin-inline-end:-3px }
+.gd-journal .md-tools button:last-child { margin-inline-start:8.5px }
 .gd-journal .ac-alhead button svg { width:21px; height:21px; stroke-width:1.6 }
 .gd-journal .ac-album .circle { border-color:#ffffff73 }
 .gd-journal .ac-alhead .circle { width:38px; height:38px }
@@ -104,7 +108,7 @@
 .gd-journal .ac-details small { font-size:13px; gap:8px; color:var(--gold); margin-bottom:9px }
 .gd-journal .ac-details small .ic { width:15px }
 .gd-journal .ac-details aside { grid-column:3; grid-row:1; display:flex; align-items:center; gap:34px; justify-content:flex-end }
-.gd-journal .ac-control .circle { display:none }
+.gd-journal .ac-control .md-round { display:none }
 .gd-journal .ac-control span { font-size:13px; white-space:nowrap }
 .gd-journal .ac-control em { font:italic 25px Georgia,serif; color:var(--gold) }
 .gd-journal .ac-deck { grid-column:2; grid-row:1; display:flex; flex-wrap:wrap; justify-content:center; gap:14px }
@@ -145,11 +149,12 @@
   .gd-journal .ac-album { padding-block:36px; min-height:calc(100vh - 83px) }
   .gd-journal .ac-alhead { padding-bottom:36px }
   .gd-journal .md-zoom { height:auto; aspect-ratio:1.5 }
-  .gd-journal .ac-alphoto>.circle { display:none }
+  .gd-journal .md-round { width:44px; height:44px; margin:-1px }
+  .gd-journal .ac-alphoto>.md-round { display:none }
   .gd-journal .ac-details { grid-template-columns:1fr auto; margin-top:32px; padding-top:32px }
   .gd-journal .ac-details aside { grid-column:2; gap:21px }
   .gd-journal .ac-control { gap:12px }
-  .gd-journal .ac-control .circle { display:grid }
+  .gd-journal .ac-control .md-round { display:grid }
   .gd-journal .ac-deck { grid-column:1/-1; grid-row:2; margin-top:33px; gap:20px }
   .gd-journal .ac-deck button { width:22%; height:auto; aspect-ratio:1.65 }
   .gd-journal .ac-details :is(h1,h2) { font-size:28px }
@@ -189,6 +194,7 @@
   .gd-journal .md-stills time { display:inline; border-right:var(--mdline) }
   .gd-journal .md-search { font-size:16px; margin-top:17px }
   .gd-journal .md-search .ic { width:17px }
+  .gd-journal .md-round { margin:-4px }
   .gd-journal .md-facts { margin-block:23px }
   .gd-journal .md-facts>div { font-size:14px; padding-block:17px; grid-template-columns:32% 68% }
   .gd-journal .md-film h1 { font-size:28px }
@@ -203,12 +209,19 @@
   .gd-site.en .gd-journal .md-issuebase .btn { font-size:13px }
   .gd-journal .ac-album { padding-block:24px; min-height:calc(100vh - 72px) }
   .gd-journal .ac-alhead .row { gap:15px }
+  /* The original icon centres are 36px and 42.5px apart. Keep their positions
+     while packing adjacent 44px targets from the close control inward. */
+  .gd-journal .ac-alhead .md-tools { height:34px; gap:0; margin-inline-end:-5px }
+  .gd-journal .md-tools button:last-child { margin-inline-start:0 }
+  .gd-journal .md-tools button:nth-last-child(2) svg { transform:translateX(1.5px) }
+  .gd-journal .md-tools button:nth-last-child(3) svg { transform:translateX(9.5px) }
   .gd-journal .ac-alhead b { font-size:15px; padding-left:0; border:none }
   .gd-journal .ac-alhead .eyebrow { font-size:0; gap:0 }
   .gd-journal .ac-alhead .circle { width:34px; height:34px }
   .gd-journal .ac-alhead { padding-bottom:22px }
-  .gd-journal .md-zoom { height:385px; aspect-ratio:auto }
+  .gd-journal .md-zoom { height:406px; aspect-ratio:auto }
   .gd-journal .md-zoom:not([data-zoom]) .hyb-figure img { object-fit:cover }
+  .gd-journal .md-zoom:not([data-zoom],[data-phone-focus]) .hyb-figure img { object-position:52% 50% }
   .gd-journal .ac-details { margin-top:24px; padding-top:20px; display:block }
   .gd-journal .ac-details small { font-size:12px }
   .gd-journal .ac-details :is(h1,h2) { font-size:25px }

@@ -1,7 +1,8 @@
 'use client'
 
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import type { Locale, PortalMenu } from '../../lib/design/public-model'
 import { RuilaiSearch } from './ruilai-d/Search'
 import { Icon as RuilaiIcon } from './ruilai-d/Icon'
@@ -13,34 +14,48 @@ import { searchInput, searchPage, searchPageSize, type MaterialGroup, type Searc
 
 type ResponseState = { key:string; kind:'loading'|'error' } | { key:string; kind:'ready'; value:SearchPage }
 type Selection = {scope:string;lang:Locale;query:string;type:SearchFilter;page:number
-  materialGroup?:MaterialGroup;dateOrder?:boolean;position?:number;target?:string}
+  materialGroup?:MaterialGroup;dateOrder?:boolean;position?:number;target?:string;groupOrigin?:string}
 
 // Only the next Back within this document may reopen the search. Keep the
 // pending selection in memory, never the results, URL parameters or history
 // state. A new search, full navigation or different return discards it.
 let returning:Selection | undefined
 let clearReturn:(() => void) | undefined
+const groupHeaders = new Set<() => void>()
 function remember(selection:Selection) {
   clearReturn?.()
-  const from = window.location.pathname
+  const capture = !!selection.groupOrigin
+  const from = selection.groupOrigin ?? window.location.pathname
   const clear = () => {
-    window.removeEventListener('popstate',back)
+    window.removeEventListener('popstate',back,capture)
     window.removeEventListener('pagehide',clear)
     clearReturn = undefined
     returning = undefined
   }
   function back() {
-    if (window.location.pathname !== from || returning) return clear()
+    const here = selection.groupOrigin ? window.location.href : window.location.pathname
+    if (here !== from || returning) return clear()
     returning = selection
+    // A router may mount the new header during this very event. A listener
+    // added then would miss it. Later mounts consume the same pending return.
+    if (capture) groupHeaders.forEach(reopen => reopen())
   }
   clearReturn = clear
-  window.addEventListener('popstate',back)
+  // The router may commit the returning page in its own popstate handler.
+  window.addEventListener('popstate',back,capture)
   window.addEventListener('pagehide',clear)
 }
 
 type SearchProps = {scope:string;lang:Locale;group?:readonly PortalMenu[];carbon?:CarbonLinks;ruilai?:RuilaiLinks;inline?:boolean;carbonMissing?:boolean}
 export function SiteSearch(props:SearchProps) {
-  return <Search key={props.scope + ':' + props.lang} {...props} />
+  const Control = props.group && !props.inline ? GroupRouteSearch : Search
+  return <Control key={props.scope + ':' + props.lang} {...props} />
+}
+
+function GroupRouteSearch(props:SearchProps) {
+  // The public shell can survive client navigation between two pages.
+  const path = usePathname()
+  return <Search key={path} {...props} />
 }
 
 function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:SearchProps) {
@@ -71,11 +86,39 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
   const term = query.trim()
   const params = searchInput(scope,lang,query)
   const body = params && JSON.stringify({...params,type,page,...(ruilai && {materialGroup}),...(group && dateOrder && {order:'date'})})
+  const groupHeader = !!group && !inline
+
+  useLayoutEffect(() => {
+    const button = trigger.current
+    const panel = dialog.current
+    if (!groupHeader || !open || !button || !panel) return
+    // Keep the working close button inside the modal, over the real trigger
+    // even when a language switch or a resized header shifts that trigger.
+    const align = () => {
+      const box = button.getBoundingClientRect()
+      panel.style.setProperty('--gd-search-x',box.left+'px')
+      panel.style.setProperty('--gd-search-y',box.top+'px')
+    }
+    align()
+    const observer = new ResizeObserver(align)
+    observer.observe(button.parentElement ?? button)
+    window.addEventListener('resize',align)
+    window.addEventListener('scroll',align)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize',align)
+      window.removeEventListener('scroll',align)
+    }
+  },[groupHeader,open,ready])
 
   useEffect(() => {
     if (!dialog.current || typeof dialog.current.showModal !== 'function') return
     setReady(true)
-    if (!inline && returning && returning.scope === scope && returning.lang === lang) {
+    const mountedAt = groupHeader ? window.location.href : undefined
+    function reopen() {
+      if (inline || !returning || returning.scope !== scope || returning.lang !== lang ||
+          !dialog.current?.isConnected || dialog.current.open) return
+      if (returning.groupOrigin && (!groupHeader || returning.groupOrigin !== mountedAt || mountedAt !== window.location.href)) return
       setQuery(returning.query)
       setType(returning.type)
       setMaterialGroup(returning.materialGroup ?? 'all')
@@ -87,6 +130,8 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
       setOpen(true)
       input.current?.focus({preventScroll:true})
     }
+    reopen()
+    if (groupHeader) groupHeaders.add(reopen)
     function hide() {
       request.current?.abort()
       setReply(undefined)
@@ -101,10 +146,11 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
     window.addEventListener('pagehide',hide)
     window.addEventListener('pageshow',restore)
     return () => {
+      if (groupHeader) groupHeaders.delete(reopen)
       window.removeEventListener('pagehide',hide)
       window.removeEventListener('pageshow',restore)
     }
-  },[scope,lang,inline])
+  },[scope,lang,inline,groupHeader])
   useEffect(() => {
     if (!body || !open || composing) return
     const controller = new AbortController()
@@ -184,7 +230,7 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
     dialog.current.close()
     // Native close restores focus now. The queued close event may run
     // after the visitor has already pressed Tab to reach the next link.
-    if (ruilai || carbonMissing) restoreTrigger()
+    if (ruilai || carbonMissing || groupHeader) restoreTrigger()
   }
   function restoreTrigger() {
     const origin = returnLink.current
@@ -201,7 +247,7 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
     trigger.current?.focus({ preventScroll: true })
   }
   function closed() {
-    if ((ruilai || carbonMissing) && dialog.current?.open) return
+    if ((ruilai || carbonMissing || groupHeader) && dialog.current?.open) return
     request.current?.abort()
     ime.current = false
     setComposing(false)
@@ -215,7 +261,7 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
     setTypes([])
     setReply(undefined)
     returnLink.current = null
-    if (!ruilai && !carbonMissing) trigger.current?.focus({ preventScroll: true })
+    if (!ruilai && !carbonMissing && !groupHeader) trigger.current?.focus({ preventScroll: true })
   }
 
   function changePage(next:number) {
@@ -260,6 +306,7 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
       <span className="hyp-search-label">{missingPrompt ?? (inline ? (en ? 'Search this site' : carbon?'搜索品名、栏目或资料':'搜索站内内容') : title)}</span></>}
     </button>}
     <dialog ref={dialog} id={id} className={ruilai ? 'rd-search-dialog' : carbon ? 'cd-search-dialog' : group ? 'gd-search-dialog' : 'hyp-search-dialog'} aria-labelledby={id + '-title'}
+      data-search-header={groupHeader ? 'group' : undefined}
       onCancel={event => {
         event.preventDefault()
         if (!ime.current) dismiss()
@@ -267,7 +314,12 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
       onClose={closed}
       onClick={event => { if (event.target === event.currentTarget) dismiss() }}
       onKeyDown={event => {
-        if (event.key === 'Escape' && (ime.current || event.nativeEvent.isComposing)) event.preventDefault()
+        if (event.key !== 'Escape') return
+        if (ime.current || event.nativeEvent.isComposing) event.preventDefault()
+        else if (groupHeader) {
+          event.preventDefault()
+          dismiss()
+        }
       }}>
       {ruilai ? <RuilaiSearch {...{lang,input,query,term,data,status,totalPages,dismiss,changePage,materialGroup}}
         links={ruilai} titleId={id+'-title'} submitEnabled={!!body && !composing} submit={()=>setAttempt(n=>n+1)}
@@ -291,6 +343,7 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
             scope,lang,query:term,type,page:data?.page ?? page,target:href,position:dialog.current?.scrollTop})
           dismiss()
         }}/> : group ? <GroupSearch {...{lang,input,query,term,types,type,data,status,totalPages,dismiss,changePage}}
+        header={groupHeader}
         dateOrder={dateOrder} changeOrder={next => {request.current?.abort();setDateOrder(next);setPage(1)}}
         titleId={id+'-title'} menu={group} submitEnabled={!!body && !composing}
         submit={() => setAttempt(n => n+1)}
@@ -299,7 +352,8 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
         filter={value => {if (type !== value || page !== 1) {request.current?.abort();setType(value);setPage(1)}}}
         navigate={href => {
           if (href !== window.location.pathname+window.location.search) remember({
-            scope,lang,query:term,type,page:data?.page ?? page,dateOrder,target:href,position:dialog.current?.scrollTop})
+            scope,lang,query:term,type,page:data?.page ?? page,dateOrder,target:href,position:dialog.current?.scrollTop,
+            groupOrigin:window.location.href})
           dismiss()
         }}/> : <div>
         <header>

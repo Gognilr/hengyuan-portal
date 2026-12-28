@@ -5,7 +5,7 @@ import { validLink } from '../links'
 import type { SearchFilter, SearchPage } from '../search-model'
 
 type Props = {
-  titleId:string; menu:readonly PortalMenu[]; lang:Locale; input:RefObject<HTMLInputElement|null>
+  titleId:string; header?:boolean; menu:readonly PortalMenu[]; lang:Locale; input:RefObject<HTMLInputElement|null>
   query:string; term:string; type:SearchFilter; types:SearchPage['types']; data?:SearchPage; status:string
   totalPages:number; submitEnabled:boolean; changePage:(page:number)=>void; submit:()=>void; dismiss:()=>void
   composition:(value:boolean)=>void; update:(value:string)=>void; filter:(type:SearchFilter)=>void
@@ -52,12 +52,18 @@ export function GroupSearch(p:Props) {
     p.update(value)
     input.current?.focus()
   }
-  return <div className={'gd-site main' + (en ? ' en' : '')} data-scene={hasResults ? 'GD71' : empty ? 'GD72' : en ? 'GD92' : 'GD16'}>
+  const close = <button className={p.header ? 'gd-search-close' : 'gd-close'} type="button"
+    onClick={p.dismiss} aria-label={en ? 'Close search' : '关闭搜索'}>
+    <Glyph icon={p.header && term ? 'find' : 'close'}/>
+  </button>
+  return <>
+  {p.header && close}
+  <div className={'gd-site main' + (en ? ' en' : '')} data-scene={hasResults ? 'GD71' : empty ? 'GD72' : en ? 'GD92' : 'GD16'}>
     <section className="ac-search pad">
       <div className="ac-query">
         <Label text={hasResults ? 'Search results' : en ? 'Site directory' : 'Site search'}/>
         <h2 className="ac-display" id={p.titleId}>{hasResults ? en ? 'Search results' : '搜索结果' : en ? 'Search' : '站内搜索'}</h2>
-        <button className="gd-close" type="button" onClick={p.dismiss} aria-label={en ? 'Close' : '关闭'}><Glyph icon="close"/></button>
+        {!p.header && close}
         <form role="search" className="row ac-input" onSubmit={event => {
           event.preventDefault()
           if (p.submitEnabled) p.submit()
@@ -68,6 +74,8 @@ export function GroupSearch(p:Props) {
             maxLength={120} value={p.query} onChange={event => p.update(event.target.value)}
             onCompositionStart={() => p.composition(true)}
             onCompositionEnd={event => {p.update(event.currentTarget.value);p.composition(false)}}/>
+          {p.header && p.query && <button type="button" className="gd-search-clear"
+            aria-label={en ? 'Clear search' : '清空搜索'} onClick={() => choose('')}><Glyph icon="close"/></button>}
           <button type="submit" aria-label={en ? 'Search' : '搜索'} disabled={!p.submitEnabled}><Glyph icon="arrow"/></button>
         </form>
         {!term && <div className="ac-quick"><small>{en ? 'Explore' : '常用检索'}</small>
@@ -124,4 +132,5 @@ export function GroupSearch(p:Props) {
       </div>}
     </section>}
   </div>
+  </>
 }

@@ -14,6 +14,11 @@
 .gd-site :where(img,svg) {display:block}
 .gd-site a {padding:0;min-height:0;min-width:0;min-inline-size:0;min-block-size:0;color:inherit;line-height:inherit;text-decoration:none}
 .gd-site a:focus-visible,.gd-site summary:focus-visible {outline:3px solid #c69960;outline-offset:3px}
+/* Keep the R14 circle and chapter text in place while extending the hit area. */
+.gd-site :is(.gd-home .hero a.discover,.gd-corporate .c-chapter>a.link)[href] {position:relative}
+.gd-site :is(.gd-home .hero a.discover,.gd-corporate .c-chapter>a.link)[href]::after {
+  content:"";position:absolute;inset-inline:0;top:50%;height:44px;transform:translateY(-50%)
+}
 .gd-site :is(.flex,.row,.buttons) {display:flex;align-items:center}
 .gd-site .flex {justify-content:space-between}
 .gd-site .shot {width:100%;height:100%;object-fit:cover}

@@ -1,4 +1,5 @@
 import type { GroupSection, GroupTemplate } from './group-template'
+import type { PortalItem } from './public-model'
 
 // R14 / group-d / Group-Complete-Studio/industry.cjs. These are studio
 // starting values only. The visitor reads published blocks and relationships.
@@ -26,6 +27,17 @@ const info = 'product-info'
 const gallery = 'gallery'
 const history = 'about/history'
 const jetty = 'about/jetty'
+export const industryEntryRoutes = {directory,members} as const
+
+// D02 changes the two directory labels only. Match the published destination
+// and original copy, not the row number or the refinery's "Products" label.
+export function localIndustryItems(items:readonly PortalItem[],key:'gd05-tabs'|'gd05-hops',href:string,en:boolean) {
+  const tab = key === 'gd05-tabs'
+  const from = tab ? en ? 'Products' : '产品与服务' : en ? 'Products & services' : '产品与服务索引'
+  const title = tab ? en ? 'Local products' : '本站产品与服务' : en ? 'Local product index' : '本站产品与服务索引'
+  return items.map(item => item.href === href && !item.disabledReason && item.title === from
+    ? {...item,title} : item)
+}
 
 function block(key:string,title:string,body?:string,to?:string,label?:string,photo?:[number,string]):GroupSection {
   return { key,title,body,to,label,...(photo && {asset:'G-M'+String(photo[0]).padStart(2,'0'),alt:photo[1]}) }

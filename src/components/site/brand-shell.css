@@ -179,6 +179,35 @@
     border-radius: 50%;
   }
   & .hyb-head > nav > details[data-drawer] > summary::after { color: #fff; }
+  & .hyb-head > nav > details[data-drawer][open] > summary::after {
+    inline-size: 21px;
+    block-size: 21px;
+    border: 0;
+    background: linear-gradient(currentColor 0 0) center / 100% 1.5px no-repeat,
+      linear-gradient(currentColor 0 0) center / 1.5px 100% no-repeat;
+    transform: rotate(45deg);
+  }
+  & .hyb-head .gd-directory .ac-map > article > details { display: none; }
+  & .hyb-head:has([data-search-header="group"][open]) .hyp-search-open { opacity: 0; }
+  & [data-search-header="group"][open] > .gd-search-close {
+    position: fixed;
+    top: var(--gd-search-y, calc((var(--brand-head) - 44px) / 2));
+    left: var(--gd-search-x, calc(100% - var(--brand-inset) - var(--brand-drawer) - 44px));
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+  }
+  & [data-search-header="group"] > .gd-search-close svg { inline-size: 22px; block-size: 22px; }
+  & [data-search-header="group"] .ac-input .gd-search-clear {
+    flex: none;
+    inline-size: 44px;
+    block-size: 44px;
+    margin-inline: -10.5px;
+    background: transparent;
+    color: var(--ink);
+  }
+  & [data-search-header="group"] .ac-input input::-webkit-search-cancel-button { display: none; }
   & .hyb-language { font: 600 .875rem/1.5 Arial, var(--hy-sans); }
   & .hyb-language svg { display: block; inline-size: 19px; block-size: 19px; }
 }
@@ -218,7 +247,51 @@
     & .hyb-head.hyb-wrap > nav > .hyb-menu, & .hyb-head .hyb-contact-link { display: none; }
     & .hyb-head > nav > details[data-drawer] { display: block; }
   }
-  .hyb-frame[data-brand="group"] { --brand-head: 84px; --brand-inset: 42px; --brand-foot-inset: 42px; }
+  .hyb-frame[data-brand="group"] {
+    --brand-head: 84px;
+    --brand-inset: 42px;
+    --brand-foot-inset: 42px;
+    /* GD15/91 的产业标题是窄屏 GD78 的入口。无可用子项时仍是原链接。 */
+    & .hyb-head .gd-directory .ac-map > article > h2:has(+ details) { display: none; }
+    & .hyb-head .gd-directory .ac-map > article > details { display: block; }
+    & .hyb-head .gd-directory .ac-map > article > details > summary {
+      padding: 0;
+      list-style: none;
+      font: 655 27px/1.34 var(--gd-serif);
+      letter-spacing: -.025em;
+    }
+    & .hyb-head .gd-directory:where(.en) .ac-map > article > details > summary {
+      font: 400 24px/1.18 Georgia, serif;
+    }
+    & .hyb-head .gd-directory .ac-map > article > details > summary::after { content: none; }
+    /* 内层展开沿用页眉的关闭位置。Esc 回到产业标题，再次 Esc 关闭全栏目。 */
+    & .hyb-head .gd-directory:has(.ac-map > article > details[open]) {
+      & .ac-menu, & .ac-index, & .ac-map, & .ac-map > article:has(> details[open]) { display: contents; }
+      & .ac-menu > aside, & .ac-heading, & .ac-end,
+      & .ac-map > article:not(:has(> details[open])), & .ac-map > article > :not(details) { display: none; }
+      & .ac-map > article > details[open] > summary {
+        position: absolute;
+        z-index: 2;
+        inset-block-start: calc((var(--brand-head) - 44px) / 2);
+        inset-inline-end: calc(var(--brand-inset) - var(--brand-hit-inset, 0px));
+        inline-size: 44px;
+        block-size: 44px;
+        font-size: 0;
+      }
+      & .gd-industry-menu {
+        position: absolute;
+        z-index: 3;
+        inset: 100% 0 auto;
+        max-height: calc(100dvh - var(--brand-head));
+        overflow: auto;
+        box-shadow: 0 60vh 0 60vh #04112299;
+      }
+      & .ac-groups article { display: block; min-height: 0; padding: 0; border: 0; }
+      & .ac-mhead .ac-display { font-size: var(--gd-industry-title, 39px); }
+      & .ac-mhead .link { display: inline-flex; margin: 0; color: var(--ink); }
+      & .ac-mhead .eyebrow, & .ac-mhead .link .ic { color: var(--copper); }
+    }
+  }
   .hyb-frame:is([data-brand="carbon"], [data-brand="ruilai"]) {
     --brand-drawer: 33px;
     --brand-hit-inset: 11px;
@@ -247,7 +320,10 @@
     --brand-hit-inset: 5px;
     --brand-drawer: 40px;
     & .hyb-brand { font-size: 1.1875rem; letter-spacing: .03em; }
-    & .hyp-search-open svg { inline-size: 21px; block-size: 21px; }
+    & .hyp-search-open svg, & [data-search-header="group"] > .gd-search-close svg { inline-size: 21px; block-size: 21px; }
+    & [data-search-header="group"] .ac-input .gd-search-clear { margin-inline: -12px; }
+    & .hyb-head .gd-directory { --gd-industry-title: 29px; }
+    & .hyb-head .gd-directory .ac-map > article > details > summary { font-size: 21px; }
   }
   .hyb-frame[data-brand="carbon"] {
     --brand-head: 80px;
@@ -275,6 +351,10 @@
   }
 }
 @media (forced-colors: active) {
+  .hyb-frame[data-brand="group"] .hyb-head > nav > details[data-drawer][open] > summary::after {
+    forced-color-adjust: none;
+    color: ButtonText;
+  }
   .hyb-frame:is([data-brand="group"], [data-brand="carbon"], [data-brand="ruilai"]) {
     & .hyb-brand[data-background="light"] > .hyp-logo { forced-color-adjust: none; background: #fff; }
     & .hyb-brand[data-background="dark"] > .hyp-logo { forced-color-adjust: none; background: #12161b; }

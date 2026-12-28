@@ -21,6 +21,7 @@ import { Footage } from '@/components/site/Footage'
 import { PageFootage } from '@/components/site/PageFootage'
 import { GroupJournal, JournalArchivePreview } from '@/components/site/group-d/Journal'
 import { groupJournalFootage } from '@/lib/site/group-journal-read'
+import { groupIndustryLinks } from '@/lib/site/group-industries'
 import { readGroupServices } from '@/lib/site/group-services'
 import { enterpriseContent } from '@/components/site/Enterprise'
 import { getPublicSitePage } from '@/lib/site/queries'
@@ -128,8 +129,10 @@ export default async function CustomSiteSubpage({
   const canReceive = !preview && (site.enabledModules.inquiries || site.enabledModules.customForms)
   if (site.designVersion === 'v1') {
     if (preview) notFound()
-    const props = await getPublicSitePage(slug, pageSlug, lang)
-    if (!props) notFound()
+    const published = await getPublicSitePage(slug, pageSlug, lang)
+    if (!published) notFound()
+    const props = published.site.identity?.key === 'group' && ['GD05','GD81'].includes(published.page.group?.scene ?? '')
+      ? await groupIndustryLinks(site,published) : published
     const contact = !props.page.state && props.page.pageRole === 'contact'
     const services = !props.page.state && pageSlug === 'services' && props.site.identity?.key === 'group'
     const scope = contact || services ? await contactScope(site, lang, sp, services) : null

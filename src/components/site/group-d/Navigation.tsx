@@ -27,7 +27,9 @@ export function Kicker({children}:{children:ReactNode}) {
   </div>
 }
 
-export function GroupDirectory({items,lang,render,name,language}:NavProps & {name:string;language:ReactNode}) {
+export function GroupDirectory({items,lang,render,name,language,industryMenu}:NavProps & {
+  name:string;language:ReactNode;industryMenu?:(item:PortalMenu)=>ReactNode
+}) {
   const en = lang === 'en'
   const map = target(items,'sitemap')
   const industry = target(items,'industries')
@@ -37,7 +39,7 @@ export function GroupDirectory({items,lang,render,name,language}:NavProps & {nam
       <div className="ac-index">
         <div className="ac-heading flex"><Kicker>Explore Hengyuan</Kicker>{language}</div>
         <div className="ac-map">{items.map((item,i) => <article key={i}>
-          <em>{number(i)}</em><h2>{render(item)}</h2>
+          <em>{number(i)}</em><h2>{render(item)}</h2>{industryMenu?.(item)}
           <div className="ac-list">{item.children?.map((sub,j) => <React.Fragment key={j}>{render(sub)}</React.Fragment>)}</div>
           <Arrow/>
         </article>)}</div>

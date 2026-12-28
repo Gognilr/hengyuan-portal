@@ -6,7 +6,7 @@ import { brandAssets } from '../../../lib/design/brand-assets'
 import { contactLines, FilingArea } from '../FooterDetails'
 import { OfficialAccounts, PartnerLinks } from '../FooterChannels'
 import { Disclosure, Logo, PlacedStill, Still } from './enhancements'
-import { isImagePath, isPublicPath, linkAttributes, visibleLink as usable } from '../links'
+import { isImagePath, isPublicPath, linkAttributes, validLink, visibleLink as usable } from '../links'
 import { palette as colors } from '../surface'
 import { GroupDirectory, IndustryMenu, pathOf } from '../group-d/Navigation'
 
@@ -63,6 +63,15 @@ function Menu({ items, top = false, groupLang }: { items: readonly MenuItem[]; t
       })}
     </ul>
   )
+}
+
+function drawerIndustry(item: MenuItem, lang: 'zh'|'en') {
+  if (item.approvedExternal || !validLink(item) || !pathOf(item).endsWith('/industries')) return null
+  const children = item.children?.filter(child => validLink(child) || external(child))
+  if (!children?.length) return null
+  return <Disclosure label={item.label}>
+    <IndustryMenu parent={item} lang={lang} items={children} render={link => <LinkText item={link}/>}/>
+  </Disclosure>
 }
 
 export function SiteFrame({ design, lang, name, shortName, home, homeDisabledReason, navigation = [], footerLinks = [],
@@ -133,7 +142,7 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
             <Disclosure label={menuLabel} drawer group={identity?.key === 'group' ? 'hyb-primary-menu' : undefined}>
               {identity?.key === 'group' ?
                 <GroupDirectory items={links} lang={lang} render={item => <LinkText item={item}/>}
-                  name={name} language={languageLinks}/> : <>
+                  name={name} language={languageLinks} industryMenu={portal ? item => drawerIndustry(item,lang) : undefined}/> : <>
                 <Menu items={links} />
                 {pack && utilities.length > 0 && <div className="hyb-drawer-tools">{languageLinks}</div>}
               </>}

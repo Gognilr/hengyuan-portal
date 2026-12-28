@@ -3,7 +3,7 @@ import type { PortalLink } from '../../../lib/design/public-model'
 import { visibleLink } from '../links'
 import { Action, Eyebrow, Go, Heading, homeParts, Icon, itemLink, Photo, type Part } from './HomeParts'
 import { Dial, Wood } from './IndustriesArt'
-import { IndustryContacts, IndustryDirectory } from './IndustriesDirectory'
+import { activeSite, Destination, IndustryContacts, IndustryDirectory } from './IndustriesDirectory'
 import type { GroupView } from './model'
 
 function Picture({part,kind='',caption,lead=false,keepSlot=false}:{
@@ -35,6 +35,14 @@ export function GroupIndustries(view:GroupView) {
   const summary = lead?.body || page.description
   const location = get('location')
   const cross = get('cross')
+  // The company heading can open GD39 only for one explicitly linked C04
+  // unit. Leave the two city links and the domestic product actions intact.
+  const city = get('linyi')?.binding.action
+  const business = get('carbon')?.binding.action
+  const units = n === 5 && !preview && city?.href && !city.disabledReason && business?.href && !business.disabledReason
+    ? view.enterprise?.units.filter(unit => unit.detail === city.href &&
+      unit.businesses.some(line => line.detail === business.href)) : undefined
+  const member = units?.length === 1 && activeSite(units[0]) ? units[0] : undefined
   function link(action?:PortalLink) {
     if (preview && action?.label.trim())
       return {...action,href:'',disabledReason:action.disabledReason || (en ? 'Preview' : '预览')}
@@ -93,7 +101,11 @@ export function GroupIndustries(view:GroupView) {
         <Picture part={row} kind={kind} caption={get(key+'-caption')}/>
         <article>
           {date ? <div className="title"><div {...date.props}><Eyebrow>{date.title}</Eyebrow></div><h2>{row.title}</h2></div>
-            : <Heading name={kicker} title={row.title}/>}
+            : key === 'carbon' && member ? <div className="title">
+              <Eyebrow>{kicker}</Eyebrow>
+              <h2><button type="button" className="gd-member" aria-haspopup="dialog"
+                popoverTarget={'gd39-site-'+member.id}>{row.title}</button></h2>
+            </div> : <Heading name={kicker} title={row.title}/>}
           <p data-field="body">{row.body}</p>
           {other ? <div className="buttons"><Action to={action}/>
             <span {...other.props}><Action to={link(other.binding.action)} text={other.title} diagonal/></span>
@@ -238,6 +250,7 @@ export function GroupIndustries(view:GroupView) {
         })}
       </section> : <>
         {spread('carbon','01　/　LINYI','ivory','','park')}
+        {member && <Destination unit={member} en={en}/>}
         {spread('refining','02　/　PORT DICKSON','rev night','','refinery')}
       </>}
       {catalog('business','TRADE & SERVICES',['trade','bags','valves','gaskets'],plain)}

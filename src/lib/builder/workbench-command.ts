@@ -7,7 +7,7 @@ import { studioContext } from './reader'
 import { assistAvailable } from './offline/config'
 import { platformSites } from './site-lifecycle'
 import { readWorkbench } from './workbench'
-import { saveMark, taskPreferences, workRecords } from './workbench-marks'
+import { positionReceipt, saveMark, taskPreferences, workRecords } from './workbench-marks'
 import type { WorkbenchQuery } from './workbench-contract'
 
 function query(input: unknown): WorkbenchQuery {
@@ -38,6 +38,7 @@ export async function workbenchCommand(req: PayloadRequest, method: string, part
   if (parts.length !== 2) fail('NOT_FOUND')
   if (method === 'GET' && action === 'management') return platformSites(req)
   const body = record(input)
+  if (method === 'POST' && action === 'position-receipt') return positionReceipt(req, body)
   if (method === 'POST' && action === 'search') {
     return readWorkbench(req, query(body), body.anchor === undefined ? undefined : id(body.anchor))
   }

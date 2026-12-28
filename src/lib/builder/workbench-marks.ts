@@ -54,6 +54,12 @@ async function put(req: PayloadRequest, suffix: string, site: string, body: Obj,
   return { version: saved.version }
 }
 
+function markSite(req: PayloadRequest, body: Obj) {
+  const siteId = id(body.siteId)
+  if (!siteIds(req.user).includes(+siteId)) fail('DENIED')
+  return siteId
+}
+
 // Only stable identifiers are stored. Titles, permissions, draft status and
 // enabled languages are projected afresh in the caller's authenticated transaction.
 export async function saveMark(req: PayloadRequest, kind: string, body: Obj) {
@@ -61,8 +67,7 @@ export async function saveMark(req: PayloadRequest, kind: string, body: Obj) {
     fields(body, ['requestId', 'version', 'hidden'])
     return put(req, 'tasks', 'personal', body, JSON.stringify(taskList(body.hidden)))
   }
-  const siteId = id(body.siteId)
-  if (!siteIds(req.user).includes(+siteId)) fail('DENIED')
+  const siteId = markSite(req, body)
   if (kind === 'favorite') {
     fields(body, ['siteId', 'requestId', 'version', 'favorite'])
     if (typeof body.favorite !== 'boolean') fail('FORMAT')
@@ -72,6 +77,15 @@ export async function saveMark(req: PayloadRequest, kind: string, body: Obj) {
     return put(req, siteId + '/favorite', siteId, body, body.favorite ? '1' : '0')
   }
   if (kind !== 'position') fail('NOT_FOUND')
+  const { suffix, cursor, page, current } = await positionTarget(req, siteId, body)
+  if (current !== cursor.revision) fail('STALE')
+  const block = cursor.blockKey
+  if (block !== undefined && (!Array.isArray(page.layout) ||
+      !page.layout.some(b => b.blockKey === block))) fail('STALE')
+  return put(req, suffix, siteId, body, JSON.stringify(cursor))
+}
+
+async function positionTarget(req: PayloadRequest, siteId: string, body: Obj) {
   fields(body, ['siteId', 'requestId', 'version', 'pageId', 'revision', 'locale', 'blockKey'])
   const pageId = id(body.pageId)
   const locale = language(body.locale)
@@ -81,14 +95,31 @@ export async function saveMark(req: PayloadRequest, kind: string, body: Obj) {
   if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('DENIED')
   const page = await documentById(req, 'page', pageId, locale)
   if (String(page.site) !== siteId) fail('NOT_FOUND')
-  if (await getRevision(req, 'page', pageId) !== revision) fail('STALE')
   const cursor: Cursor = { pageId, locale, revision }
   if (body.blockKey !== undefined) {
-    if (!validSlug(body.blockKey) || !Array.isArray(page.layout) ||
-        !page.layout.some(b => b.blockKey === body.blockKey)) fail('STALE')
+    if (!validSlug(body.blockKey)) fail('STALE')
     cursor.blockKey = body.blockKey
   }
-  return put(req, target(siteId, pageId, locale), siteId, body, JSON.stringify(cursor))
+  const current = await getRevision(req, 'page', pageId)
+  return { suffix: target(siteId, pageId, locale), cursor, page, current }
+}
+
+// The draft can advance while a response is lost. Only an exact stored cursor
+// proves that earlier write. Never disclose or adopt a different writer's mark.
+export async function positionReceipt(req: PayloadRequest, body: Obj) {
+  const siteId = markSite(req, body)
+  const { suffix, cursor, current } = await positionTarget(req, siteId, body)
+  const requestId = key(body.requestId)
+  const base = body.version === 0 ? 0 : positive(body.version)
+  if (cursor.revision > current) fail('STALE')
+  const previous = await mark(req, suffix)
+  if (previous && previous.site_id !== siteId) fail('NOT_FOUND')
+  if (previous?.request_id === requestId) {
+    if (previous.version !== base + 1 || previous.value !== JSON.stringify(cursor)) fail('KEY_REUSED')
+    return { requestId, committed: true, version: previous.version }
+  }
+  if ((previous?.version ?? 0) !== base) fail('STALE')
+  return { requestId, committed: false, version: base }
 }
 
 function cursorOf(row: Mark): Cursor | undefined {

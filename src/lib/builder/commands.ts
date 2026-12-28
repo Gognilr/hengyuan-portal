@@ -497,7 +497,8 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
   // before a later position write, just like the editor's page projections.
   const pageRead = (method === 'GET' && parts[0] === 'sites' && parts[2] === 'pages' &&
     (parts.length === 4 || parts.length === 5)) ||
-    (method === 'POST' && parts.length === 3 && parts[0] === 'pages' && parts[2] === 'preview')
+    (method === 'POST' && parts.length === 3 && parts[0] === 'pages' && parts[2] === 'preview') ||
+    (method === 'POST' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'position-receipt')
   // Keep actor, grants and list projections in one read snapshot. Match the
   // exact requests so site creation and workbench mutations retain the writer.
   const siteListRead = (method === 'GET' && parts.length === 1 && parts[0] === 'sites') ||

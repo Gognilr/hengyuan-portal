@@ -54,7 +54,7 @@ export type StudioProps = BuilderAccess & {
   focusPath?: string
   resumeNotice?: string
   expected?: PreviewProps['expected']
-  rememberPosition?: (revision: number, blockKey?: string) => Promise<boolean>
+  rememberPosition?: (revision: number, blockKey?: string, onConfirmed?: () => void) => Promise<boolean>
 }
 const statuses = {
   clean: '已保存', dirty: '待保存', saving: '保存中…', retry: '待重试', rejected: '保存未完成',
@@ -218,7 +218,9 @@ function Editor(props: StudioProps) {
     if (!rememberPosition || !editable || phase !== 'clean') return
     let current = true
     const timer = setTimeout(() => {
-      void rememberPosition(base.revision, selection).then(saved => { if (current) setPositionWarning(!saved) })
+      void rememberPosition(base.revision, selection, () => {
+        if (current) setPositionWarning(false)
+      }).then(saved => { if (current) setPositionWarning(!saved) })
     }, 450)
     return () => { current = false; clearTimeout(timer) }
   }, [rememberPosition, editable, phase, base.revision, selection])

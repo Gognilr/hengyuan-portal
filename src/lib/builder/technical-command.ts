@@ -147,7 +147,7 @@ export async function writeTechnical(req:PayloadRequest,siteId:string,body:Obj):
   if (!req.user) fail('LOGIN')
   const product = positive(body.id)
   const action = authorize(req,siteId,product,body.action)
-  fields(body,['requestId','siteRevision','id','revision',action==='save' ? 'draft' : action==='restore' ? 'versionId' : 'confirmed'])
+  fields(body,['requestId','siteRevision','id','revision','action',action==='save' ? 'draft' : action==='restore' ? 'versionId' : 'confirmed'])
   if (action==='save' && !technicalDraft(body.draft)) fail('INVALID_PLAN','/technicalData','请核对原文、单位与表格结构。')
   const actorId = req.user.id, requestId = key(body.requestId)
   const scope = await technicalScope(req,siteId)

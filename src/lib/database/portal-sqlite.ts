@@ -27,7 +27,7 @@ function coordinateProductPreferences(db: SQLiteAdapter) {
 
     const user = req.user
     const owner = data.user
-    if (!user || user.collection !== 'users' || req.payload?.db !== db ||
+    if (!user || user.collection !== 'users' || !req.payload || !Object.is(req.payload.db, db) ||
         !owner || typeof owner !== 'object' || !('relationTo' in owner) || owner.relationTo !== 'users' ||
         !('value' in owner) || owner.value !== user.id) throw new APIError('列表偏好仅限本人使用。', 403)
 

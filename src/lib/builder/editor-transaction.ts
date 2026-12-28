@@ -2,18 +2,18 @@ import type { PayloadRequest } from 'payload'
 import { fail } from './command-utils'
 import { withBuilderTransaction, withPreviewRead } from './store'
 
-type Activity = { readers: Set<Promise<void>>; positions: Set<Promise<void>> }
+type Activity = { readers: Set<Promise<void>>; writers: Set<Promise<void>> }
 type Adapter = PayloadRequest['payload']['db']
 
 // Next can load separate copies of this module for the two API routes.
 // Share only completion signals, keyed by the actual Payload adapter.
-const key = Symbol.for('hengyuan-portal.editor-transactions.v1')
+const key = Symbol.for('hengyuan-portal.editor-transactions.v2')
 const registry = globalThis as typeof globalThis & { [key]?: WeakMap<Adapter, Activity> }
 const editorActivity = registry[key] ??= new WeakMap<Adapter, Activity>()
 
-// Page and signed image snapshots can block a position COMMIT in rollback
-// journal mode. Wait before BEGIN for earlier operations of the other kind.
-// Readers still run in parallel, each with its own authenticated snapshot.
+// A draft save and a position update can both arrive during the same preview.
+// They must not race for BEGIN when that snapshot finishes. Each editor writer
+// waits for all earlier tickets. Concurrent readers wait only for prior writers.
 export function editorTransaction(read: boolean): typeof withBuilderTransaction {
   const begin = read ? withPreviewRead : withBuilderTransaction
   return async (req, run) => {
@@ -21,15 +21,16 @@ export function editorTransaction(read: boolean): typeof withBuilderTransaction 
     const adapter = req.payload.db
     let active = editorActivity.get(adapter)
     if (!active) {
-      active = { readers: new Set(), positions: new Set() }
+      active = { readers: new Set(), writers: new Set() }
       editorActivity.set(adapter, active)
     }
-    const own = read ? active.readers : active.positions
-    const earlier = read ? active.positions : active.readers
+    const own = read ? active.readers : active.writers
+    // Snapshot the dependencies before publishing our own ticket.
+    const earlier = read ? [...active.writers] : [...active.readers, ...active.writers]
     const ticket = Promise.withResolvers<void>()
     own.add(ticket.promise)
     try {
-      if (earlier.size) await Promise.all(earlier)
+      if (earlier.length) await Promise.all(earlier)
       if (req.payload.db !== adapter) fail('RETRY_LATER')
       return await begin(req, run)
     } finally {

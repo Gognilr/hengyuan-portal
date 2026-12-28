@@ -38,16 +38,20 @@ function remember(selection:Selection) {
   window.addEventListener('pagehide',clear)
 }
 
-type SearchProps = {scope:string;lang:Locale;group?:readonly PortalMenu[];carbon?:CarbonLinks;ruilai?:RuilaiLinks;inline?:boolean}
+type SearchProps = {scope:string;lang:Locale;group?:readonly PortalMenu[];carbon?:CarbonLinks;ruilai?:RuilaiLinks;inline?:boolean;carbonMissing?:boolean}
 export function SiteSearch(props:SearchProps) {
   return <Search key={props.scope + ':' + props.lang} {...props} />
 }
 
-function Search({ scope, lang, group, carbon, ruilai, inline }:SearchProps) {
+function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:SearchProps) {
   const en = lang === 'en'
   const title = en ? 'Search this site' : '站内搜索'
+  const missingPrompt = carbon && inline && carbonMissing ? carbon.products
+    ? (en ? 'Search products, applications or technical data' : '搜索产品、用途或技术资料')
+    : (en ? 'Search this site' : '搜索站内内容') : undefined
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
+  const returnLink = useRef<{link:HTMLAnchorElement;menu?:HTMLElement;scrollTop:number} | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const request = useRef<AbortController | undefined>(undefined)
@@ -154,18 +158,50 @@ function Search({ scope, lang, group, carbon, ruilai, inline }:SearchProps) {
     }
     setQuery(value)
   }
-  function show() {
+  function show(event:React.MouseEvent<HTMLButtonElement>) {
     if (!ready || !dialog.current || dialog.current.open) return
     clearReturn?.()
+    returnLink.current = null
+    // MenuSearch forwards a click synchronously. Capture the link before
+    // hiding the popover, which itself restores focus to the menu button.
+    if (ruilai && !event.nativeEvent.isTrusted) {
+      const button = event.currentTarget
+      const link = button.ownerDocument.activeElement
+      if (link instanceof HTMLAnchorElement && link.getAttribute('href')==='#'+button.id &&
+          button.closest('.rd-site')?.contains(link)) {
+        const menu = link.closest<HTMLElement>('#rd-navigation') ?? undefined
+        returnLink.current = {link,menu,scrollTop:menu?.scrollTop ?? 0}
+        menu?.hidePopover()
+      }
+    }
     dialog.current.showModal()
     setOpen(true)
     input.current?.focus({ preventScroll: true })
   }
   function dismiss() {
     request.current?.abort()
-    dialog.current?.close()
+    if (!dialog.current?.open) return
+    dialog.current.close()
+    // Native close restores focus now. The queued close event may run
+    // after the visitor has already pressed Tab to reach the next link.
+    if (ruilai || carbonMissing) restoreTrigger()
+  }
+  function restoreTrigger() {
+    const origin = returnLink.current
+    returnLink.current = null
+    if (origin?.link.isConnected && trigger.current?.closest('.rd-site')?.contains(origin.link)) {
+      const {link,menu,scrollTop} = origin
+      if (menu?.isConnected && !menu.matches(':popover-open')) {
+        menu.showPopover()
+        menu.scrollTop = scrollTop
+      }
+      link.focus({preventScroll:true})
+      if (link.ownerDocument.activeElement===link) return
+    }
+    trigger.current?.focus({ preventScroll: true })
   }
   function closed() {
+    if ((ruilai || carbonMissing) && dialog.current?.open) return
     request.current?.abort()
     ime.current = false
     setComposing(false)
@@ -178,7 +214,8 @@ function Search({ scope, lang, group, carbon, ruilai, inline }:SearchProps) {
     setPage(1)
     setTypes([])
     setReply(undefined)
-    trigger.current?.focus({ preventScroll: true })
+    returnLink.current = null
+    if (!ruilai && !carbonMissing) trigger.current?.focus({ preventScroll: true })
   }
 
   function changePage(next:number) {
@@ -215,12 +252,12 @@ function Search({ scope, lang, group, carbon, ruilai, inline }:SearchProps) {
   return <>
     {ready && <button id={ruilai ? 'ruilai-search' : carbon && !inline ? 'carbon-search' : undefined}
       className={ruilai ? 'rd-search-open' : carbon && inline ? 'cd-search-inline xt-search flex' : 'hyp-search-open'} type="button" ref={trigger}
-      aria-label={title} aria-haspopup="dialog" aria-controls={id} onClick={show}>
+      aria-label={missingPrompt ?? title} aria-haspopup="dialog" aria-controls={id} onClick={show}>
       {ruilai ? <RuilaiIcon name="search"/> : <><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="10" cy="10" r="7.2" /><path d="M15.2 15.2L21.5 21.5" />
       </svg>
-      <span className="hyp-search-label">{inline ? (en ? 'Search this site' : carbon?'搜索品名、栏目或资料':'搜索站内内容') : title}</span></>}
+      <span className="hyp-search-label">{missingPrompt ?? (inline ? (en ? 'Search this site' : carbon?'搜索品名、栏目或资料':'搜索站内内容') : title)}</span></>}
     </button>}
     <dialog ref={dialog} id={id} className={ruilai ? 'rd-search-dialog' : carbon ? 'cd-search-dialog' : group ? 'gd-search-dialog' : 'hyp-search-dialog'} aria-labelledby={id + '-title'}
       onCancel={event => {
@@ -240,6 +277,7 @@ function Search({ scope, lang, group, carbon, ruilai, inline }:SearchProps) {
           request.current?.abort();setMaterialGroup(value);setPage(1)
         }}}
         navigate={href=>{
+          returnLink.current = null
           if (href!==window.location.pathname+window.location.search) remember({
             scope,lang,query:term,type,materialGroup,page:data?.page ?? page,target:href,position:dialog.current?.scrollTop})
           dismiss()

@@ -23,8 +23,12 @@ export function MenuPanel({title,close,peek,children}:{title:string;close:string
   const trigger = useRef<HTMLElement | null>(null)
   return <div className="rd-navigation" id="rd-navigation" role="dialog" aria-label={title} popover="auto"
     onBeforeToggle={event=>{
-      const node = event.currentTarget.ownerDocument.activeElement
-      if (event.newState==='open' && node instanceof HTMLElement) trigger.current = node
+      if (event.newState!=='open') return
+      const source = 'source' in event.nativeEvent ? event.nativeEvent.source : null
+      const node = source instanceof HTMLElement ? source : event.currentTarget.ownerDocument.activeElement
+      // Returning from search reopens the same menu without a new invoker.
+      if (node instanceof HTMLElement && node.getAttribute('popovertarget')===event.currentTarget.id &&
+          !event.currentTarget.contains(node)) trigger.current = node
     }}
     onKeyDown={event=>{
       if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
@@ -53,9 +57,9 @@ export function MenuSearch({label,inline=false}:{label:string;inline?:boolean}) 
     const target = event.currentTarget.ownerDocument.getElementById('ruilai-search')
     if (!target) return
     event.preventDefault()
-    const panel = event.currentTarget.closest<HTMLElement>('[popover]')
-    if (panel?.hidePopover) panel.hidePopover()
-    target.focus({preventScroll:true})
+    // Keep the actual link focused until SiteSearch captures it, including
+    // browsers which do not focus links on a pointer click.
+    event.currentTarget.focus({preventScroll:true})
     target.click()
   }}>{inline ? <>{label}<Icon name="search"/></> : <><Icon name="search"/>{label}</>}</a>
 }

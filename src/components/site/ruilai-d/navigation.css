@@ -27,6 +27,11 @@
     }
   }
   .rd-tools>.rd-search-open,.rd-burger,.rd-map-fallback{display:grid;place-items:center;width:22px;height:44px}
+  /* Keep the original 22px artwork and spacing inside independent targets. */
+  .rd-tools>.rd-search-open,.rd-tools>.rd-burger{width:44px;margin-inline:-11px}
+  .sv-menu-b a[href="#ruilai-search"],.sv-code a[href="#ruilai-search"]{position:relative}
+  .sv-menu-b a[href="#ruilai-search"]::before,.sv-code a[href="#ruilai-search"]::before{
+    content:"";position:absolute;inset:50% 0 auto;transform:translateY(-50%);height:46px}
   .rd-tools>.rd-search-open .ic,.rd-burger .ic,.rd-map-fallback .ic{width:22px}
   .rd-hd .ask{padding:12px 18px;background:#15181b;color:#fff;font-size:15px;font-weight:520}
   .rd-hd .ask .ic{width:15px;margin-left:25px}
@@ -109,6 +114,10 @@
     &,&:has(.rd-home){--rd-header:70px}
     .rd-hd .logo,&:has(.rd-home) .rd-hd .logo{width:145px;margin-left:-4px}
     .rd-tools{gap:21px}
+    /* Icon centres are 43px apart. Shift each hit box out by one pixel
+       without moving either icon, leaving a gap even at fractional zoom. */
+    .rd-tools>.rd-search-open:has(~.rd-burger){margin-inline:-12px -10px;padding-left:2px}
+    .rd-tools>.rd-search-open~.rd-burger{margin-inline:-10px -12px;padding-right:2px}
     .rd-lockup{font-size:15px}
     .sv-mapgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
     .sv-mapgrid h3{font-size:17px;padding:14px 0}

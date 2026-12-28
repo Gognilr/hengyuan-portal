@@ -527,9 +527,13 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
     (method === 'GET' && parts.length === 5))
   const pageRead = method === 'GET' && parts[0] === 'sites' && parts[2] === 'pages' &&
     (parts.length === 4 || parts.length === 5)
+  // Keep actor, grants and list projections in one read snapshot. Match the
+  // exact requests so site creation and workbench mutations retain the writer.
+  const siteListRead = (method === 'GET' && parts.length === 1 && parts[0] === 'sites') ||
+    (method === 'POST' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'search')
   const position = method === 'PATCH' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'position'
   const transaction = pageRead || position ? editorTransaction(pageRead)
-    : galleryRead || (editions && editionRead(parts[1])) ? withPreviewRead : withBuilderTransaction
+    : siteListRead || galleryRead || (editions && editionRead(parts[1])) ? withPreviewRead : withBuilderTransaction
   const perform = (failure?:EditionAttemptError) => transaction(req, async tx => {
     // Intake-only duties have no implied page, site-draft or library access.
     const workbench = parts[0] === 'workbench' ||

@@ -6,12 +6,14 @@ import { canCheckRelease, canOpenReleases, canPublish, language, type BuilderAcc
 import { changeStates, fieldName, reviewReceipt, scopeLabels, validReleaseDesk } from './release-view'
 import { useReleaseRequest } from './ReleaseRequest'
 import { ScheduleDesk } from './ReleaseSchedule'
+import { useStudioLeave } from './StudioHeader'
 import { api, isRevision, numericId } from './transport'
 import { Dialog, NoAccess, Notice, useOperation } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
 
 const sections = {releases:'送审与待核',releaseRules:'审核和发布规则',releaseAudit:'本站操作记录'}
+const leaveDesk = (go: () => void) => go()
 export type ReleaseSection = keyof typeof sections
 type Props = BuilderAccess & {
   site:SiteContext; pages:PageSummary[]; desk:ReleaseDesk; section:ReleaseSection
@@ -54,12 +56,15 @@ export function ReleaseDeskPanel(props:Props) {
   const rules = desk.rules ?? []
   const rule = rules[index]
   const allowed = (key:ReleaseSection) => key === 'releases' ? canOpenReleases(site) : site.permissions[key] === true
+  const queue = section === 'releases'
+  const canPlan = !!(site.permissions.first || site.permissions.publish || site.permissions.singlePage)
+  useStudioLeave(queue && allowed(section) && !operation.denied && !operation.locked && !pending && !(canPlan && plans)
+    ? leaveDesk : false)
   if (!allowed(section) || operation.denied) return <NoAccess />
   const choices = pages.filter(p => canCheckRelease(site,'page',pages,p.id))
   const other = (['first','appearance','navigation','footer'] as const).filter(key =>
     (key !== 'first' || pages.length > 0) && canCheckRelease(site,key,pages))
   const visible = desk.changes.filter(change => changeId ? change.changeId === changeId : !filter || change.state === filter)
-  const canPlan = !!(site.permissions.first || site.permissions.publish || site.permissions.singlePage)
   const locked = operation.locked || !!receipt
   async function withdraw(change:ReleaseChange) {
     if (locked || !change.canWithdraw) return
@@ -108,22 +113,28 @@ export function ReleaseDeskPanel(props:Props) {
       </div>
     </article>
   }
-  return <section className={s.studio + ' ' + a.shell} aria-label="审核发布">
+  const heading = <div className={queue ? a.heading : s.split}>
+    <div>
+      {queue ? <small className={a.crumb}><span>工作台　/　</span><b>{site.name}</b>　/　审核发布</small>
+        : <small>工作台　/　{site.name}　/　管理设置</small>}
+      <h1>{sections[section]}</h1>
+    </div>
+    <div className={queue ? a.actions : s.row}>
+      <button type="button" disabled={operation.busy} onClick={back}>返回{props.backLabel ?? '工作台'}</button>
+      <button type="button" disabled={operation.locked} onClick={() => reload(section)}>重新读取</button>
+    </div>
+  </div>
+  const tabs = <div className={s.split}>
+    <nav className={a.tabs} aria-label="核对与记录">
+      {(Object.keys(sections) as ReleaseSection[]).filter(allowed).map(key =>
+        <button type="button" key={key} aria-pressed={section === key} disabled={operation.locked}
+          onClick={() => reload(key)}>{queue ? <span>{sections[key]}</span> : sections[key]}</button>)}
+    </nav>
+    <small>{props.session.account} · 仅当前网站</small>
+  </div>
+  return <section className={s.studio + ' ' + a.shell + (queue ? ' ' + a.settings : '')} aria-label="审核发布">
     <div className={a.inner}>
-      <div className={s.split}>
-        <div><small>工作台　/　{site.name}　/　{section === 'releases' ? '审核发布' : '管理设置'}</small>
-          <h1>{sections[section]}</h1></div>
-        <div className={s.row}><button type="button" disabled={operation.busy} onClick={back}>返回{props.backLabel ?? '工作台'}</button>
-          <button type="button" disabled={operation.locked} onClick={() => reload(section)}>重新读取</button></div>
-      </div>
-      <div className={s.split}>
-        <nav className={a.tabs} aria-label="核对与记录">
-          {(Object.keys(sections) as ReleaseSection[]).filter(allowed).map(key =>
-            <button type="button" key={key} aria-pressed={section === key} disabled={operation.locked}
-              onClick={() => reload(key)}>{sections[key]}</button>)}
-        </nav>
-        <small>{props.session.account} · 仅当前网站</small>
-      </div>
+      {queue ? <div>{heading}{tabs}</div> : <>{heading}{tabs}</>}
       {operation.status}
       {receipt && <Notice tone="success">{receipt} 请重新读取最新记录。</Notice>}
       {section === 'releases' && <div className={a.layout}>

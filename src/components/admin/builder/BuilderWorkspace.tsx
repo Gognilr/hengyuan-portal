@@ -739,14 +739,15 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
     const back = () => current?.permissions?.readable ? edit() : dashboard()
     const framed = (children: React.ReactNode) => {
-      const review = route.kind === 'publish' || route.kind === 'history'
+      const review = route.kind === 'publish' || route.kind === 'history' || route.kind === 'releases'
       if (!review && route.kind !== 'appearance' && route.kind !== 'navigation' && route.kind !== 'edit' &&
           route.kind !== 'images' && route.kind !== 'settings') return children
       const grant = site.permissions
       const lang = site.readLocale ?? locale
       const design = route.kind !== 'navigation' && grant.configure
         ? () => enter({ kind: 'navigation' }, current?.id, locale)
-        : route.kind !== 'edit' && pages.some(page => page.permissions?.readLocales.includes(lang))
+        : route.kind !== 'edit' && (route.kind !== 'releases' || grant.edit) &&
+          pages.some(page => page.permissions?.readLocales.includes(lang))
           ? () => launch(site.id, { kind: 'edit' }, undefined, lang) : undefined
       const content = route.kind !== 'images' && (grant.upload || grant.edit)
         ? () => launch(site.id, { kind: 'images' }, undefined, lang)
@@ -754,7 +755,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       return <StudioFrame inDialog={route.kind === 'navigation'} navigation={{
         account, roleLabel, overview, profile, design, content,
         area: review ? 'releases' : route.kind === 'images' ? 'content' : route.kind === 'settings' ? 'platform' : 'design',
-        releases: canOpenReleases(site) ? () => launch(site.id, { kind: 'releases' }, undefined, lang) : undefined,
+        releases: route.kind !== 'releases' && canOpenReleases(site) ? () => launch(site.id, { kind: 'releases' }, undefined, lang) : undefined,
         settings: grant.configure && route.kind !== 'settings' ? () => enter({ kind: 'settings' }) : undefined,
       }}>{children}</StudioFrame>
     }
@@ -847,13 +848,14 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       }
     }
     if (screen.desk && (route.kind === 'releases' || route.kind === 'releaseRules' || route.kind === 'releaseAudit')) {
-      return <ReleaseDeskPanel {...access} site={site} pages={pages} section={route.kind} desk={screen.desk} back={dashboard}
+      const desk = <ReleaseDeskPanel {...access} site={site} pages={pages} section={route.kind} desk={screen.desk} back={dashboard}
         backLabel={originLabel} openRedesign={site.permissions.redesign ? linked('redesign') : undefined}
         initialChangeId={route.changeId} initialScheduleId={route.scheduleId}
         openNews={(kind,focusId) => enter({kind,focusId})}
         open={(scope,pageId,changeId) => launch(site.id,{kind:'publish',scope,changeId,fromDesk:true},pageId,locale)}
         reload={kind => from ? void open(access,{...screen.location,route:kind === route.kind ? route : {kind}}) : releases(kind)}
         locate={locate} />
+      return route.kind === 'releases' ? framed(desk) : desk
     }
     function navigate(to: Destination) {
       if (to.kind === 'dashboard') dashboard()

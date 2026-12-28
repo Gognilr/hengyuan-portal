@@ -1,11 +1,11 @@
 'use client'
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { Send } from 'lucide-react'
 import { BlockPreview, SitePlanPreview } from '../../site/preview'
 import '../../site/portal.css'
 import { BuilderDashboard, initialWorkbench } from './BuilderDashboard'
-import { StudioFrame } from './StudioHeader'
+import { StudioFrame, useStudioLeave } from './StudioHeader'
 import { ProjectDesk } from './ProjectDesk'
 import { projectRead, validProject } from './project-view'
 import type { ProjectView } from '../../../lib/builder/project-contract'
@@ -37,7 +37,7 @@ import { PageStudio, type Destination } from './PageStudio'
 import { clearDraftRedo } from './draft-redo'
 import { clearPublicationJournal, type PublicationJournal } from './publication-journal'
 import { PublicationInbox } from './PublicationRecovery'
-import { PublishPanel, RestorePanel } from './PublishPanel'
+import { PublishPanel, ReleaseHeading, RestorePanel } from './PublishPanel'
 import { ReleaseDeskPanel, type ReleaseSection } from './ReleaseDesk'
 import { scopeLabels, validReleaseDesk } from './release-view'
 import type { ReleaseDesk, ReleaseField } from '../../../lib/builder/publication-contract'
@@ -618,7 +618,10 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         return <ProtectedDesk {...access} site={site} queue={view} onBack={dashboard} backLabel={backLabel} />
       }
       if (view !== 'routes' && view !== 'contacts') {
-        return <IntakeDesk {...access} site={site} queue={view} onBack={dashboard} backLabel={backLabel} />
+        return <StudioFrame navigation={{account:access.session.account,roleLabel:access.session.roleLabel,
+          overview:dashboard,area:'content'}}>
+          <IntakeDesk {...access} site={site} queue={view} onBack={dashboard} backLabel={backLabel} />
+        </StudioFrame>
       }
       return <IntakeManagement {...access} site={site} view={view} onBack={dashboard} backLabel={backLabel} focus={screen.focus}
         onProfile={() => launch(site.id, { kind: 'settings', focusPath: '/site/contact' })}
@@ -736,7 +739,9 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
     const back = () => current?.permissions?.readable ? edit() : dashboard()
     const framed = (children: React.ReactNode) => {
-      if (route.kind !== 'navigation' && route.kind !== 'edit' && route.kind !== 'images' && route.kind !== 'settings') return children
+      const review = route.kind === 'publish' || route.kind === 'history'
+      if (!review && route.kind !== 'appearance' && route.kind !== 'navigation' && route.kind !== 'edit' &&
+          route.kind !== 'images' && route.kind !== 'settings') return children
       const grant = site.permissions
       const lang = site.readLocale ?? locale
       const design = route.kind !== 'navigation' && grant.configure
@@ -748,7 +753,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         : site.news && site.modules.includes('news') ? () => launch(site.id, { kind: 'news' }, undefined, lang) : undefined
       return <StudioFrame inDialog={route.kind === 'navigation'} navigation={{
         account, roleLabel, overview, profile, design, content,
-        area: route.kind === 'images' ? 'content' : route.kind === 'settings' ? 'platform' : 'design',
+        area: review ? 'releases' : route.kind === 'images' ? 'content' : route.kind === 'settings' ? 'platform' : 'design',
         releases: canOpenReleases(site) ? () => launch(site.id, { kind: 'releases' }, undefined, lang) : undefined,
         settings: grant.configure && route.kind !== 'settings' ? () => enter({ kind: 'settings' }) : undefined,
       }}>{children}</StudioFrame>
@@ -896,13 +901,13 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
           } else if (current.permissions?.readLocales.includes(lang)) edit(current.id,lang,path)
         }} />
     </div>
-    if (route.kind === 'history' && versions && route.filter) return <HistoryList {...access} book={book}
+    if (route.kind === 'history' && versions && route.filter) return framed(<HistoryList {...access} book={book}
       versions={versions} filter={route.filter} change={history}
       done={filter => filter.scope === 'page' ? pages.find(p => p.id === filter.objectId)?.permissions?.readLocales.includes('zh')
         ? edit(filter.objectId,'zh') : dashboard() : filter.scope === 'footer' ? copyright() :
         filter.scope === 'navigation' ? navigation() : site.permissions.configure ? enter({ kind: 'appearance' }) : dashboard()}
       onReleases={canOpenReleases(site) ? () => releases() : undefined}
-      back={dashboard} />
+      back={dashboard} />)
     if (route.kind === 'publish') {
       const selected = route.scope === 'first' ? pages : route.scope === 'page' && current ? [current] : []
       const {fromLibrary} = route
@@ -993,14 +998,14 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         ? { ...site, locales: ['zh','en'] } : site
       const filter:HistoryTarget|undefined = route.scope === 'first' || !canReadHistory(site,route.scope,current)
         ? undefined : {scope:route.scope,objectId:route.scope === 'page' ? current!.id : site.id}
-      return <PublishPanel {...access} scope={route.scope} targets={targets} dirty={false} site={affected} describeIssue={describeIssue} onRefresh={dashboard}
+      return framed(<PublishPanel {...access} scope={route.scope} targets={targets} dirty={false} site={affected} describeIssue={describeIssue} onRefresh={dashboard}
         changeId={route.changeId} onReleases={() => releases()} onHistory={filter ? () => history(filter) : undefined}
         onField={locate}
         pages={selected} candidateId={route.candidateId} onEdit={(pageId,lang) => revise(pageId,lang)}
         onClose={route.fromDesk ? () => releases() : fromLibrary ? () => enter({kind:fromLibrary,focusId:current?.id},current?.id,locale) :
           route.scope === 'footer' ? () => copyright() :
           route.scope === 'navigation' ? () => navigation() :
-          route.scope === 'appearance' && site.permissions.configure ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />
+          route.scope === 'appearance' && site.permissions.configure ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />)
     }
     if ((route.kind === 'domains' || route.kind === 'domainOps') && screen.domains && screen.settings) {
       return <DomainDesk {...access} site={site} settings={screen.settings} view={screen.domains}
@@ -1072,6 +1077,11 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
   return <div ref={root} className={s.host} tabIndex={-1} aria-label="网站工作室" role="region">{content()}</div>
 }
 
+const leaveHistory = (go: () => void) => go()
+const versionTime = new Intl.DateTimeFormat('zh-CN',{
+  timeZone:'Asia/Shanghai',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false,
+})
+
 function HistoryList(props: BuilderAccess & {
   book: SiteBook; versions: HistoryVersion[]; filter: HistoryTarget; onReleases?: () => void
   change: (value: HistoryTarget) => void; back: () => void; done: (value: HistoryTarget) => void
@@ -1079,6 +1089,7 @@ function HistoryList(props: BuilderAccess & {
   const [selected,setSelected] = useState<string>()
   const [expanded,setExpanded] = useState(false)
   const [locked,setLocked] = useState(false)
+  useStudioLeave(locked ? false : leaveHistory)
   const { book: { site, pages }, versions, filter, back, change, done } = props
   const version = versions.find(item => item.versionId === selected) ?? versions[0]
   const page = filter.scope === 'page' ? pages.find(item => item.id === filter.objectId) :
@@ -1086,42 +1097,52 @@ function HistoryList(props: BuilderAccess & {
   const writable = !!version && canRestoreHistory(site,version,page)
   const affected:SiteContext = site.liveEnglish && !site.locales.includes('en') ? { ...site,locales:['zh','en'] } : site
   const menu = writable && filter.scope === 'navigation'
-  return <section className={s.studio} aria-label="历史与恢复">
-    <div className={s.topbar}>
-      <button type="button" disabled={locked} onClick={menu ? () => done(filter) : back}>
-        <ArrowLeft size={16} />{menu ? '页面与导航' : '工作台'}</button>
-      <strong className={s.grow}>{site.name} · 历史与恢复</strong>
-      <label className={s.row}>比较对象
-        <select disabled={locked} value={filter.scope === 'page' ? filter.objectId : filter.scope}
+  const title = filter.scope === 'page' && page?.role === 'home' ? '首页' : scopeLabels[filter.scope]
+  return <section className={s.studio + ' ' + n.page} aria-label="历史与恢复">
+    <div className={n.main}>
+    <ReleaseHeading site={site} title="历史与恢复">
+      {writable && props.onReleases && <button type="button" disabled={locked} onClick={props.onReleases}>
+        <Send size={16} aria-hidden />发布中心</button>}
+    </ReleaseHeading>
+    <div className={n.history}>
+      <section className={n.timeline}>
+        <header><h2>{title}版本</h2><small>最近更新</small></header>
+        <div className={n.trail} data-expanded={expanded}>
+          {versions.map(item => <button type="button" key={item.versionId} disabled={locked}
+            aria-current={item.versionId === version?.versionId ? 'true' : undefined}
+            onClick={() => setSelected(item.versionId)}>
+            <span className={n.versionRow}><b>版本 {item.versionId}</b>
+              <small>{item.unavailable.length || !canRestoreHistory(site,item,page) ? '仅可查看' : item.fields.length + ' 项差异'}</small>
+            </span>
+            <span>{item.title}</span>
+            <small title={item.author + '　' + item.createdAt}>{item.author}　{Number.isFinite(Date.parse(item.createdAt))
+              ? <time dateTime={item.createdAt}>{versionTime.format(Date.parse(item.createdAt))}</time> : item.createdAt}</small>
+          </button>)}
+        </div>
+        {versions.length > 2 && <button type="button" className={n.more} data-count={versions.length > 4 ? 'many' : 'few'}
+          aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '收起版本' : '更多版本'}</button>}
+      </section>
+      <div className={n.detail}>
+      <div className={n.selector}>
+        <label>比较对象
+          <select disabled={locked} value={filter.scope === 'page' ? filter.objectId : filter.scope}
           onChange={e => change(e.target.value === 'appearance' || e.target.value === 'navigation' || e.target.value === 'footer'
             ? {scope:e.target.value,objectId:site.id} : {scope:'page',objectId:e.target.value})}>
           {canReadHistory(site,'appearance') && <option value="appearance">站点外观</option>}
           {canReadHistory(site,'navigation') && <><option value="navigation">站点导航</option><option value="footer">页脚版权</option></>}
           {pages.filter(item => canReadHistory(site,'page',item)).map(page =>
             <option key={page.id} value={page.id}>{page.title || '/' + page.slug} · 页面</option>)}
-        </select>
-      </label>
-      {writable && props.onReleases && <button type="button" disabled={locked} onClick={props.onReleases}>发布中心</button>}
-      <span>{props.session.account}</span>
-    </div>
-    <div className={n.history}>
-      <section className={n.timeline}>
-        <header><h2>{scopeLabels[filter.scope]}版本</h2><small>最近更新</small></header>
-        <div className={n.trail} data-expanded={expanded}>
-          {versions.map(item => <button type="button" key={item.versionId} disabled={locked}
-            aria-current={item.versionId === version?.versionId ? 'true' : undefined}
-            onClick={() => setSelected(item.versionId)}>
-            <b>版本 {item.versionId}</b><span>{item.title}</span><small>{item.author}　{item.createdAt}</small>
-            <small>{item.unavailable.length || !canRestoreHistory(site,item,page) ? '仅可查看' : item.fields.length + ' 项差异'}</small>
-          </button>)}
-        </div>
-        {versions.length > 2 && <button type="button" className={n.more} data-count={versions.length > 4 ? 'many' : 'few'}
-          aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '收起版本' : '更多版本'}</button>}
-      </section>
+          </select>
+        </label>
+        <button type="button" className={s.action} disabled={locked} onClick={menu ? () => done(filter) : back}>
+          {menu ? '页面与导航' : '工作台'}</button>
+      </div>
       {version ? <RestorePanel session={props.session} request={props.request} site={affected} dirty={false}
         page={page} version={version} onLocked={setLocked} onClose={writable ? () => done(filter) : back}
         onRestored={() => done(filter)} /> :
         <div className={s.panel}>暂无可对比的{scopeLabels[filter.scope]}版本。</div>}
+      </div>
+    </div>
     </div>
   </section>
 }

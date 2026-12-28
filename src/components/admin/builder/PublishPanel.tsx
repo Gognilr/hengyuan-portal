@@ -1,7 +1,8 @@
 'use client'
 
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { ShieldCheck } from 'lucide-react'
+import { History, Pencil, ShieldCheck } from 'lucide-react'
+import { useStudioLeave } from './StudioHeader'
 import {
   canCheckRelease, canPublish, canReadHistory, canRestoreHistory, language, type BuilderAccess, type Issue, type PageTarget,
   type Locale, type PageSummary,
@@ -46,6 +47,19 @@ export type PublishProps = BuilderAccess & {
 }
 
 const names = { first: '首次发布', page: '发布此页', appearance: '仅发布外观', navigation: '仅发布导航',footer:'仅发布页脚版权' }
+const leaveReview = (go: () => void) => go()
+
+export function ReleaseHeading({site,title,children}:{
+  site:SiteContext; title:'发布中心'|'历史与恢复'; children?:React.ReactNode
+}) {
+  return <header className={n.heading}>
+    <div>
+      <small className={n.crumb}><span>工作台　/　</span><b>{site.name}</b>　/　审核发布</small>
+      <h1>{title}</h1>
+    </div>
+    {children && <div className={n.actions}>{children}</div>}
+  </header>
+}
 const actions = { submit:'提交核对', approve:'核对通过', return:'退回到字段', withdraw:'撤回送审' }
 function readCandidates(input:unknown,site:SiteContext,targets:SelectedTarget[],versions:Record<string,unknown>) {
   if (!Array.isArray(input)) return
@@ -148,6 +162,7 @@ function Publication(props: PublishProps) {
   const [affected,setAffected] = useState(site.locales)
   const [recovery, setRecovery] = useState<PublicationAttempt | undefined>(() => journal?.forSite(site.id))
   const [retry, setRetry] = useState<PublicationAttempt>()
+  useStudioLeave(busy || denied || operation.denied || dirty || action || dialog || recovery || retry ? false : leaveReview)
   useLayoutEffect(() => () => { lock.current?.abort() }, [])
   useLeaveWarning(sending || !!retry && (!journal || journal.volatile(retry)))
   const [receipt, setReceipt] = useState<PublicationReceipt>()
@@ -330,12 +345,15 @@ function Publication(props: PublishProps) {
   }
 
   if (denied || operation.denied) return <NoAccess />
-  if (recovery) return <section className={s.studio} aria-label="核对发布结果">
+  if (recovery) return <section className={s.studio + ' ' + n.page} aria-label="核对发布结果">
+    <div className={n.main}>
+    <ReleaseHeading site={site} title="发布中心" />
     <PublicationRecovery {...props} site={site} entry={recovery} refresh={props.onRefresh ?? onClose} back={onClose}
       retry={!dirty && sameRelease(recovery, site, scope, targets) ? () => {
         setRetry(recovery); setRecovery(undefined)
         setMessage(''); setIssues([]); setChecked(undefined); setConfirmed(false)
       } : undefined} />
+    </div>
   </section>
   function confirmLocale(lang:Locale,accepted:boolean) {
     setConfirmedLocales(list => [...list.filter(item => item !== lang),...(accepted ? [lang] : [])])
@@ -390,20 +408,13 @@ function Publication(props: PublishProps) {
     {!!impacts.length && <p>包含 {impacts.length} 处图位变更，其他位置保留当前版本。</p>}
     <ul>{targets.map(t => <li key={targetKey(t)}>{t.name} · v{t.revision}</li>)}</ul>
   </>
-  const panel = <div className={s.panel + (comparison ? ' ' + n.scope : '')}>
+  const scopeCard = <section className={s.panel + ' ' + n.scope} aria-label="发布范围">
+      <div className={s.split}><h2>发布范围</h2>
+        {props.onReleases && <button className={s.action} type="button" disabled={busy} onClick={props.onReleases}>送审与待核</button>}
+      </div>
       <div className={s.split}><h2>{names[scope]}</h2>
         <small>{site.name} · {(release || receipt || scheduled ? affected : site.locales).map(language).join('、')} · {props.session.account}</small></div>
-      {scheduled ? <Notice tone="success">{scheduled}</Notice> : receipt ? <>
-        <Notice tone="success">发布完成 · 变更单 {receipt.changeId} · 事件 {receipt.eventId}</Notice>
-        <ul>{receipt.objects.map(t => <li key={targetKey(t)}>
-          {targets.find(original => targetKey(original) === targetKey(t))?.name} · 已发布 v{t.revision}
-        </li>)}</ul>
-        <div className={s.row}>
-          {affected.map(lang => <a key={lang} href={receipt.visitorPath + (lang === 'en' ? '?lang=en' : '') +
-            (scope === 'footer' ? '#site-footer' : '')} target="_blank" rel="noreferrer">打开访客页面 · {language(lang)}</a>)}
-          <button type="button" className={s.primary} onClick={() => props.onPublished(receipt)}>返回并刷新</button>
-        </div>
-      </> : <>
+      {!scheduled && !receipt && <>
         <p>{scope === 'first' ? '完成全部页面与导航发布后，网站才会对访客开放。' : scope === 'navigation'
           ? '仅更新本站共用菜单和各语言文字。保留全站外观、联系方式、模块和页面草稿。'
           : scope === 'footer' ? '只发布页脚版权声明。备案、联系方式、链接、外观和页面草稿保持不变。'
@@ -416,6 +427,21 @@ function Publication(props: PublishProps) {
             <span>{t.changes.join('、') || '无额外差异说明'}</span>
           </li>)}
         </ul>
+      </>}
+    </section>
+  const panel = <div className={s.panel + ' ' + n.scope}>
+      {scheduled ? <Notice tone="success">{scheduled}</Notice> : receipt ? <>
+        <Notice tone="success">发布完成 · 变更单 {receipt.changeId} · 事件 {receipt.eventId}</Notice>
+        <ul>{receipt.objects.map(t => <li key={targetKey(t)}>
+          {targets.find(original => targetKey(original) === targetKey(t))?.name} · 已发布 v{t.revision}
+        </li>)}</ul>
+        <div className={s.row}>
+          {affected.map(lang => <a key={lang} href={receipt.visitorPath + (lang === 'en' ? '?lang=en' : '') +
+            (scope === 'footer' ? '#site-footer' : '')} target="_blank" rel="noreferrer">打开访客页面 · {language(lang)}</a>)}
+          <button type="button" className={s.primary} onClick={() => props.onPublished(receipt)}>返回并刷新</button>
+        </div>
+      </> : <>
+        <h2>发布前核对</h2>
         {dirty && <Notice tone="warning">还有未保存的输入。请先保存草稿。</Notice>}
         {scope === 'page' && checked && selectedPage?.publishedSlug && selectedPage.publishedSlug !== selectedPage.slug &&
           Object.keys(checked).some(key => key.startsWith('route/')) && <section aria-label="页面地址变化">
@@ -447,7 +473,6 @@ function Publication(props: PublishProps) {
         {review && <Notice tone="success">变更单 {review.changeId} · {changeStates[review.state]} · 事件 {review.eventId}。
           公开版保持不变。{review.state === 'approved' && '请重新检查后单独确认发布。'}</Notice>}
         {release && <>
-          <h3>发布前核对</h3>
           <small>访客地址　{release.visitorPath}</small>
           <small>核对方式　{release.mode === 'direct' ? '发布人直接确认' : '先提交核对'}
             {release.reviewerId && ' · 指定核对人 #' + release.reviewerId}</small>
@@ -524,14 +549,21 @@ function Publication(props: PublishProps) {
         </div>
       </Dialog>}
     </div>
-  return <section className={s.studio} aria-label="发布中心">
-    <div className={s.topbar}>
-      <strong className={s.grow}>发布中心 · {site.name}</strong>
-      <button type="button" disabled={sending || posting || operation.busy || operation.awaitingLookup} onClick={onClose}>返回编辑</button>
-      {props.onReleases && <button type="button" disabled={busy} onClick={props.onReleases}>送审与待核</button>}
-      {props.onHistory && <button type="button" disabled={busy} onClick={props.onHistory}>历史版本</button>}
+  const returnDisabled = sending || posting || operation.busy || operation.awaitingLookup
+  return <section className={s.studio + ' ' + n.page} aria-label="发布中心">
+    <div className={n.main}>
+      <ReleaseHeading site={site} title="发布中心">
+        <button type="button" className={props.onHistory ? n.wideBack : undefined} disabled={returnDisabled} onClick={onClose}>
+          <Pencil size={16} aria-hidden />返回编辑</button>
+        {props.onHistory && <button type="button" disabled={busy} onClick={props.onHistory}>
+          <History size={16} aria-hidden />历史版本</button>}
+      </ReleaseHeading>
+      <div className={n.release}>
+        {comparison ? <>{comparison}<div className={n.side}>{scopeCard}{panel}</div></> : <>{scopeCard}{panel}</>}
+      </div>
+      {props.onHistory && <button type="button" className={n.narrowBack} disabled={returnDisabled} onClick={onClose}>
+        <Pencil size={16} aria-hidden />返回编辑</button>}
     </div>
-    {comparison ? <div className={n.release}>{comparison}{panel}</div> : panel}
   </section>
 }
 
@@ -574,9 +606,9 @@ function Restore(props: RestoreProps) {
   }
   const [selected,setSelected] = useState(() => [...groups.keys()].filter(key => !groups.get(key)?.some(f => f.blocked)))
   useLayoutEffect(() => {
-    onLocked?.(locked || !!result)
+    onLocked?.(locked || dialog || !!result)
     return () => onLocked?.(false)
-  },[locked,result,onLocked])
+  },[locked,dialog,result,onLocked])
   const bilingualPage = version.scope === 'page' && site.locales.length > 1
   const chineseOnly = version.scope === 'page' && version.restoreLocale === 'zh'
   const pictures = version.scope === 'page' && version.restoreImages === true

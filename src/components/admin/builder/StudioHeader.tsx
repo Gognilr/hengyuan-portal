@@ -10,7 +10,7 @@ type Leave = false | ((go: Go) => void)
 type Header = {
   account: string
   roleLabel?: string
-  area: 'overview' | 'design' | 'content' | 'platform'
+  area: 'overview' | 'design' | 'content' | 'releases' | 'platform'
   overview: Go
   design?: Go
   content?: Go
@@ -93,7 +93,7 @@ export function StudioHeader({ leave }: { leave: Leave }) {
     {item('网站总览', overview, area === 'overview')}
     {item('页面设计', design, area === 'design')}
     {item('业务与内容', content, area === 'content')}
-    {item('审核发布', releases)}
+    {item('审核发布', releases, area === 'releases')}
     {item('网站设置', settings)}
     {item('平台管理', platform, area === 'platform')}
   </>

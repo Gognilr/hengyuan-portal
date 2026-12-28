@@ -12,6 +12,7 @@ import { encodeRouteSlug, pageRouteEnabled, readableSegment } from '../../../lib
 import { homeFrames, previewOnlyViews, selectedRuilaiView } from '../../../lib/design/ruilai-layout'
 import { selectedCarbonView } from '../../../lib/design/carbon-layout'
 import { accessLost, api, isObject, isRevision, issuesOf, numericId } from './transport'
+import { StudioFrame, StudioHeader } from './StudioHeader'
 import s from './draft-preview.module.css'
 
 export type PreviewGrant = {
@@ -389,8 +390,29 @@ export function DraftPreview(props: PreviewProps) {
   return host ? createPortal(<Frame key={scope} {...props} />, host) : null
 }
 
+function PreviewHeader({ source, ready }: { source: PreviewProps; ready: boolean }) {
+  const { session, site, page, initialLocale, navigation, onLocate, onClose, onCandidate } = source
+  // The portal inherits the editor's site-scoped destinations. PageStudio opens
+  // it only after a clean save and stays inert until the modal is dismissed.
+  if (onCandidate) return <StudioHeader leave={ready && (go => { onClose(); go() })} />
+  // A publication comparison must return through its own confirmation guard.
+  if (!navigation && !onLocate) return <StudioHeader leave={false} />
+
+  // Direct and navigation previews have no surrounding StudioFrame. Expose
+  // only destinations supplied by that entry, never infer actions from a role.
+  const locate = onLocate && page.permissions?.readLocales.includes(initialLocale) ? onLocate : undefined
+  return <StudioFrame inDialog navigation={{
+    account: session.account, roleLabel: session.roleLabel, area: 'design',
+    overview: source.returnLabel === '返回工作台' ? onClose : () => window.location.assign('/admin?overview=1'),
+    design: navigation ? onClose : locate && (() => locate(initialLocale, '/title')),
+    settings: locate && site.permissions.configure ? () => locate(initialLocale, '/site/name') : undefined,
+  }}>
+    <StudioHeader leave={ready && (go => go())} />
+  </StudioFrame>
+}
+
 function Frame(props: PreviewProps) {
-  const { session, site, page, initialWidth, initialLocale, expected, onClose, onLocate, returnLabel = '返回编辑' } = props
+  const { site, page, initialWidth, initialLocale, expected, onClose, onLocate, returnLabel = '返回编辑' } = props
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const details = useRef<HTMLDivElement>(null)
@@ -494,18 +516,7 @@ function Frame(props: PreviewProps) {
       if (event.key === 'Escape' && event.nativeEvent.isComposing) event.preventDefault()
     }}
     onCancel={event => { event.preventDefault(); if (full) toggleFull(); else onClose() }}>
-    {!full && <header className={s.header}>
-      <div className={s.brand}><img src="/qianyu/B-lockup-light.svg" alt="千屿" /><strong>工作室</strong></div>
-      <div className={s.sections}>
-        <span>网站总览</span><strong>页面设计</strong>
-        {site.permissions.edit && <span>业务与内容</span>}
-        {(site.permissions.publish || site.permissions.singlePage) && <span>审核发布</span>}
-        {site.permissions.configure && <span>网站设置</span>}
-      </div>
-      <div className={s.account}><b>{Array.from(session.account.trim())[0]}</b>
-        <div><strong>{session.account}</strong><small>{session.roleLabel}</small></div>
-      </div>
-    </header>}
+    {!full && <PreviewHeader source={props} ready={!!grant && !stale} />}
     <div className={s.main}>
       <div className={s.heading}>
         <div>

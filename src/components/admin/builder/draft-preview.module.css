@@ -12,37 +12,26 @@
 }
 .screen::backdrop { background:#f2f6f6; }
 .screen *, .screen *::before, .screen *::after { box-sizing:border-box; min-width:0; }
-.screen :is(h1,h2,p,header,section) { margin:0; padding:0; color:inherit; }
+.screen :is(h1,h2,p,section) { margin:0; padding:0; color:inherit; }
 .screen :is(h1,h2) { font:660 26px/1.34 Arial,"Noto Sans SC","Microsoft YaHei",sans-serif; letter-spacing:-.5px; }
 .screen h2 { font-size:17px; letter-spacing:normal; }
-.screen :where(b,strong) { font-weight:590; }
-.screen :is(img,svg) { display:block; flex:none; }
-.screen svg { stroke-width:1.75; }
-.screen :where(button,input,select) {
+.main :where(b,strong) { font-weight:590; }
+.main :is(img,svg) { display:block; flex:none; }
+.main svg { stroke-width:1.75; }
+.main :where(button,input,select) {
   margin:0; padding:0; border:0; border-radius:0; background:transparent; color:inherit; font:inherit;
   letter-spacing:inherit; text-align:inherit; box-shadow:none;
 }
-.screen :where(button,select) { cursor:pointer; touch-action:manipulation; }
-.screen button { display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; }
-.screen button:disabled { color:#697c80; cursor:not-allowed; }
-.screen button:hover:enabled { color:var(--accent); }
-.screen :is(button,input,select,[tabindex="0"]):focus-visible { outline:3px solid #095d9a; outline-offset:2px; }
-.screen :is(.header,.brand,.sections,.account,.heading,.crumb,.crumb span,.actions,.paneHead,.caption,
+.main :where(button,select) { cursor:pointer; touch-action:manipulation; }
+.main button { display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; }
+.main button:disabled { color:#697c80; cursor:not-allowed; }
+.main button:hover:enabled { color:var(--accent); }
+.main :is(button,input,select,[tabindex="0"]):focus-visible { outline:3px solid #095d9a; outline-offset:2px; }
+.screen :is(.heading,.crumb,.crumb span,.actions,.paneHead,.caption,
   .languages,.bar,.sizes,.tools,.meta,.meta span,.foot,.foot span,.checks span,.custom,.custom label,.details>div) {
   display:flex; align-items:center; gap:8px;
 }
-.header,.heading,.paneHead,.bar,.meta,.foot,.details>div { justify-content:space-between; }
-.screen .header { height:70px; gap:63px; padding-inline:var(--gutter); background:white; border-bottom:1px solid #dee7e6; }
-.screen .brand { gap:9px; white-space:nowrap; }
-.brand img { width:auto; height:35px; }
-.brand strong { font-size:17px; font-weight:635; }
-.screen .sections { gap:36px; font-size:15px; font-weight:490; color:#42555d; white-space:nowrap; align-self:stretch; }
-.sections strong { position:relative; display:flex; align-items:center; align-self:stretch; color:var(--accent); font-weight:645; }
-.sections strong::after { content:""; position:absolute; bottom:0; inset-inline:0; height:3px; background:var(--accent); border-radius:2px; }
-.screen .account { gap:10px; margin-left:auto; padding-left:23px; border-left:1px solid var(--line); line-height:1.35; }
-.account b { flex:none; display:grid; place-items:center; width:35px; height:35px; font-size:15px; border-radius:50%; color:#08664e; background:#daf1e8; }
-.account strong,.account small { display:block; max-width:20ch; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.account small { color:var(--muted); font-size:11px; margin-top:1px; }
+.heading,.paneHead,.bar,.meta,.foot,.details>div { justify-content:space-between; }
 .main { padding:0 var(--gutter) 24px; }
 .heading { min-height:95px; }
 .screen .crumb { margin-bottom:5px; font-size:13px; color:#5e7275; gap:7px; }
@@ -122,12 +111,6 @@
 .screen[data-full="true"] .viewport { height:max(400px,calc(100dvh - 300px)); }
 @media(max-width:1100px) {
   .screen { --gutter:20px; --gap:16px; --in:18px; }
-  .screen .header { height:63px; gap:26px; }
-  .brand img { height:28px; }
-  .brand strong { font-size:15px; }
-  .screen .sections { gap:18px; font-size:13px; }
-  .screen .account { padding-left:13px; }
-  .account>div { display:none; }
   .heading { min-height:88px; }
   .screen h1 { font-size:24px; }
   .screen :is(.button,.primary) { height:40px; }
@@ -145,13 +128,12 @@
 }
 @media(max-width:680px) {
   .screen { --gutter:16px; --in:16px; --gap:14px; --radius:12px; }
-  .screen .header { height:58px; gap:8px; }
-  .brand img { height:27px; }
-  .brand strong { font-size:14px; }
-  .screen .brand,.screen .actions { gap:6px; }
-  .screen .account { padding-left:0; border:0; }
-  .account b { width:31px; height:31px; font-size:14px; }
-  .screen :is(.sections,.crumb span,.button span) { display:none; }
+  /* The 44px menu target extends 12px to the left. Keep both glyphs in
+     place while moving the profile's hit area 4px out of that margin. */
+  .screen[data-full="false"] header > div:has(> details) { gap:12px; }
+  .screen[data-full="false"] header > div:has(> details) > :is(button,div) { padding-inline-start:8px; }
+  .screen .actions { gap:6px; }
+  .screen :is(.crumb span,.button span) { display:none; }
   .heading { min-height:84px; }
   .screen h1 { font-size:21px; }
   .screen .crumb { font-size:12px; gap:4px; }
@@ -183,6 +165,5 @@
   .checks button { padding:14px; }
 }
 @media(max-width:350px) {
-  .screen .header { padding-inline:12px; }
   .sizes button { padding-inline:3px; }
 }

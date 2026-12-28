@@ -103,6 +103,34 @@
     .hdx .hx {gap:9px}
   }
 }
+/* CD38. Keep the underline at its original height inside the larger hit area. */
+.carbon-d .cd-missing {
+  .xt-dark .cd-catalogue-link {display:inline-flex;align-items:center;min-height:44px}
+  .xt-dark .btn {min-height:44px}
+  .xt-try>article>.xt-rows>a {display:block;position:relative}
+  .xt-try>article>.xt-rows>a:after {content:none}
+  .xt-try>article>.xt-rows>a:hover {text-decoration:none}
+  .xt-try>article>.xt-rows>a:hover h3 {text-decoration:underline;text-underline-offset:.22em}
+  .cd-retry-search {position:relative;--diameter:43px;--end:13px;--gap:17px}
+  .cd-retry-search .cd-search-inline {
+    padding-inline-end:calc(var(--end) + var(--diameter) + var(--gap));
+    text-align:start;min-height:65px;height:auto;
+  }
+  .cd-retry-search .cd-search-inline>svg {width:20px;height:1.3em}
+  .cd-retry-search>.circle {
+    position:absolute;top:50%;right:calc(var(--end) + 1px);transform:translateY(-50%);
+    width:var(--diameter);height:var(--diameter);background:var(--ink);color:white;border:0;pointer-events:none;
+  }
+  .cd-retry-search>.circle .ic {width:20px}
+  /* SiteSearch exposes the action only once the dialog can actually open. */
+  &:not(:has(.cd-search-inline)) :is(.cd-search-advice,.cd-retry-search),
+  .xt-try:not(:has(.cd-search-inline,>article>.xt-rows)) {display:none}
+  @media (max-width:700px) {
+    .cd-retry-search {--diameter:36px;--end:8px;--gap:10px}
+    .cd-retry-search .cd-search-inline {min-height:53px}
+    .cd-retry-search .cd-search-inline>svg,.cd-retry-search>.circle .ic {width:17px}
+  }
+}
 @media print {
   .carbon-d .hdx,.carbon-d .ftx,.carbon-d .cd-navigation {display:none}
 }

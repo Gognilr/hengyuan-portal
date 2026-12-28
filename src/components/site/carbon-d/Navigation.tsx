@@ -159,22 +159,48 @@ export function SiteIndex({site,lang}:Props) {
 export function CarbonMissing({site,lang,back}:Props & {back?:PortalMenu}) {
   const en = lang==='en'
   const links:CarbonLinks = site.carbonLinks ?? {home:''}
-  const items = [back,links.sitemap && {href:links.sitemap,label:en?'Site map':'网站地图'},
-    links.contact && {href:links.contact,label:en?'Contact':'企业联系'}].filter((item):item is PortalMenu=>!!item && validLink(item))
-  return <div className="cd-resources"><div className="tech">
+  const home = {href:site.home,label:en?'Home':'返回首页',disabledReason:site.homeDisabledReason}
+  const products = {href:links.products ?? '',label:en?'Catalogue':'产品目录'}
+  const catalogue = site.enabledModules?.products===true && validLink(products)
+  const scope = site.searchScope
+  const search = site.enabledModules?.search===true && validSearchScope(scope) && !!links.search
+  const items:PortalMenu[] = []
+  if (validLink(back)) items.push(back)
+  if (links.sitemap && (validLink(home) || !links.sitemap.includes('tab=sitemap'))) {
+    items.push({href:links.sitemap,label:en?'Site map':'网站地图',description:en?'Browse all sections':'浏览各栏目入口'})
+  }
+  if (links.contact) items.push({href:links.contact,label:en?'Contact':'企业联系',
+    description:en?'Find the right department':'查找对应业务部门'})
+  const routes:PortalMenu[] = items.filter(validLink)
+  return <div className="cd-resources cd-missing"><div className="tech">
     <section className="pad xt-sec xt-top xt-dark white"><article>
       <div className="route">Page not found</div><h1>{en?'Page not found':'页面已失效'}</h1>
-      <p>{en?'This link may have changed or the content may have been withdrawn.':'当前链接可能已变更或内容已撤回。请返回产品目录，或尝试按品名、用途与检验方法重新搜索。'}</p>
-      <div className="xt-act">{site.home && <a className="btn" href={site.home}>{en?'Home':'返回首页'} <Icon name="go"/></a>}
-        {links.products && <a className="link" href={links.products}>{en?'Catalogue':'产品目录'} <Icon name="go"/></a>}</div>
+      <p>{en?'This link may have changed or the content may have been withdrawn.':'当前链接可能已变更或内容已撤回。'}
+        {catalogue && (en?' Return to the catalogue':'请返回产品目录')}
+        {search && <span className="cd-search-advice">{catalogue
+          ? en?' or search again by product, application or test method':'，或尝试按品名、用途与检验方法重新搜索'
+          : en?' Search this site.':'请尝试重新搜索。'}</span>}
+        {catalogue && (en?'.':'。')}
+      </p>
+      {(validLink(home) || catalogue) && <div className="xt-act">
+        {validLink(home) && <MenuLink item={home} className="btn">{home.label} <Icon name="go"/></MenuLink>}
+        {catalogue && <MenuLink item={products} className="cd-catalogue-link">
+          <span className="link">{products.label} <Icon name="go"/></span></MenuLink>}
+      </div>}
     </article><aside className="xt-error" aria-label="404">4<div className="plate">
       <img src={carbonAsset('C-M14')} alt=""/></div>4</aside></section>
-    <section className="pad xt-sec xt-split xt-try"><article className="xt-title"><div className="route">Find a page</div>
+    {(search || routes.length>0) && <section className="pad xt-sec xt-split xt-try"><article className="xt-title"><div className="route">Find a page</div>
       <h2>{en?'Find a page':'重新查找'}</h2></article><article>
-      <CarbonSearchControl site={site} lang={lang} inline/>
-      <div className="xt-rows">{items.map((item,i)=><article key={i}>
-        <em>{number(i)}</em><h3><MenuLink item={item}/></h3><Icon name="go"/></article>)}</div>
-    </article></section>
+      {search && <div className="cd-retry-search">
+        <SiteSearch scope={scope} lang={lang} carbon={catalogue ? links : {...links,products:undefined}} inline carbonMissing/>
+        <span className="circle" aria-hidden="true"><Icon name="next"/></span>
+      </div>}
+      {routes.length>0 && <div className="xt-rows">{routes.map((item,i)=>
+        <MenuLink key={i} item={item}><article>
+          <em>{number(i)}</em><div><h3>{item.label}</h3>{item.description && <p>{item.description}</p>}</div>
+          <Icon name="go"/>
+        </article></MenuLink>)}</div>}
+    </article></section>}
   </div></div>
 }
 

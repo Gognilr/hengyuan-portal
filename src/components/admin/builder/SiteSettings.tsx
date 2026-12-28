@@ -1,9 +1,11 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useCallback, useState } from 'react'
+import { Save } from 'lucide-react'
 import { resolveDesign } from '../../../lib/design/resolve'
 import type { BrandIdentity, BrandReview } from '../../../lib/design/brand-contract'
 import { BrandPanel, requiresMarkSelection } from './BrandPanel'
+import { useStudioLeave } from './StudioHeader'
 import { language, themeNames, type BuilderAccess, type Issue, type PageSummary, type SiteContext, type Theme } from './contracts'
 import { ThemeTrial } from './ThemeTrial'
 import { api, failure, issuesOf, requestKey, savedRevision } from './transport'
@@ -91,7 +93,7 @@ export function SiteSettings(props: SiteSettingsProps) {
 }
 
 function Settings(props: SiteSettingsProps) {
-  const { site, session, pages, onBack } = props
+  const { site, session, pages, onBack, onDashboard } = props
   const [theme, setTheme] = useState<Theme>(site.theme)
   const [trial, setTrial] = useState(!!props.focusPath?.startsWith('/site/theme') && site.permissions.preview)
   const [style, setStyle] = useState(props.appearance)
@@ -99,7 +101,7 @@ function Settings(props: SiteSettingsProps) {
   const [completed, setCompleted] = useState<number>()
   const [message, setMessage] = useState('')
   const [issues, setIssues] = useState<Issue[]>([])
-  const [confirm, setConfirm] = useState<'save' | 'leave'>()
+  const [confirm, setConfirm] = useState<'save' | { leave: () => void; caller: Element | null }>()
   const [stale, setStale] = useState(false)
   const { run, busy, denied } = useOperation(props)
   const changes: Record<string, unknown> = {}
@@ -117,9 +119,24 @@ function Settings(props: SiteSettingsProps) {
   const invalid = lookup.kind !== 'v1' || !!lookup.issues.length || !!style && requiresMarkSelection(style)
   function cancelConfirmation() {
     if (confirm === 'save' && theme !== site.theme && !pending) setTheme(site.theme)
+    if (confirm && confirm !== 'save') {
+      // The shared header is still disabled when the native dialog closes.
+      // Restore the caller after StudioFrame has re-enabled its controls.
+      const caller = confirm.caller
+      requestAnimationFrame(() => {
+        if (caller instanceof HTMLElement && caller.isConnected && document.activeElement === document.body) {
+          caller.focus({ preventScroll: true })
+        }
+      })
+    }
     setConfirm(undefined)
   }
-  useLeaveWarning(dirty && !denied)
+  const leave = useCallback((go: () => void) => {
+    if (dirty || pending) setConfirm({ leave: go, caller: document.activeElement })
+    else go()
+  }, [dirty, pending])
+  useStudioLeave(denied || busy || pending || confirm || trial ? false : leave)
+  useLeaveWarning((dirty || !!pending) && !denied)
   async function save() {
     if (busy || invalid || !dirty || stale || confirm !== 'save') return
     const id = pending ?? requestKey()
@@ -144,44 +161,48 @@ function Settings(props: SiteSettingsProps) {
         setConfirm('save')
       } : undefined} />
   }
-  return <section className={s.studio} aria-label="品牌与页眉页脚">
-    <div className={s.topbar}>
-      <button type="button" disabled={busy} onClick={() => dirty ? setConfirm('leave') : onBack()}>返回编辑</button>
-      <strong className={s.grow}>{site.name} · 品牌与页眉页脚</strong>
-      <span>{site.locales.map(language).join(' / ')} · v{completed ?? site.revision} · {session.account}</span>
-      {site.permissions.preview && <button type="button" disabled={dirty || busy || !!pending || !!completed || stale}
-        onClick={() => setTrial(true)}>主题管理 · {themeNames[theme]}</button>}
-    </div>
-    <div className={s.content}>
+  const locked = busy || !!pending || !!completed || stale
+  const shortName = style?.brandReview?.shortName || site.name
+  function reset() {
+    if (locked) return
+    setStyle(props.appearance)
+    setTheme(site.theme)
+    setIssues([])
+    setMessage('')
+  }
+  return <section className={s.studio + ' ' + b.appearance} aria-label="品牌与页眉页脚">
+    <div className={b.content}>
+      <div className={b.heading}>
+        <div>
+          <div className={b.crumb}>
+            {onDashboard && <button className={b.workspace} type="button" disabled={busy || !!pending}
+              onClick={() => leave(onDashboard)}>工作台</button>}
+            <strong title={site.name}>{shortName}</strong>
+            {site.permissions.preview ? <button type="button" disabled={dirty || locked}
+              aria-label={'主题管理 · ' + themeNames[theme]} onClick={() => setTrial(true)}>主题管理</button>
+              : <span>主题管理</span>}
+          </div>
+          <h1>品牌管理</h1>
+        </div>
+        <div className={b.actions}>
+          <button type="button" className={b.cancel} disabled={!dirty || locked} onClick={reset}>取消试调</button>
+          <button type="button" className={b.save} disabled={!dirty || busy || invalid || stale}
+            aria-label={pending ? '使用原编号重试' : '保存外观草稿'} onClick={() => setConfirm('save')}>
+            <Save size={17} strokeWidth={1.75} aria-hidden />{pending ? '使用原编号重试' : '保存草稿'}
+          </button>
+        </div>
+      </div>
       {completed && <Notice tone="success">已保存 v{completed} 草稿，公开内容尚未改变。</Notice>}
       {message && <Notice tone="danger">{message}{stale && ' 请核对下方改动，返回编辑后再载入最新版本。'}</Notice>}
       <IssueList issues={issues} />
-      <fieldset disabled={busy || !!pending || !!completed || stale} className={s.stack}>
+      <fieldset disabled={locked} className={s.stack}>
         {style && <>
           <BrandPanel style={style} design={lookup.kind === 'v1' ? lookup : undefined}
             name={site.name} title={pages.find(p => p.role === 'home')?.title}
             focusMark={!!props.focusPath?.startsWith('/site/brandIdentity')}
             select={brandIdentity => setStyle({ ...style, brandIdentity })}
-            reset={() => { setStyle(props.appearance); setTheme(site.theme) }}
             dirty={dirty} onProfile={props.onProfile} onFiling={props.onFiling} onImages={props.onImages} onChannels={props.onChannels}>
-          <section className={s.stack}>
-            <h3>网站配色</h3>
-            <div className={s.two}>
-              <Choice<Appearance['colorMode']> title="颜色策略" focus={props.focusPath === '/site/colorMode'}
-                options={{ inherit: '跟随主题', custom: '自定义' }} value={style.colorMode}
-                change={colorMode => setStyle({ ...style, colorMode })} />
-              {style.colorMode === 'custom' && (['brandPrimary', 'brandAccent'] as const).map(field =>
-                <label key={field}>{fieldNames[field]}
-                  <input value={style[field] ?? ''} autoFocus={props.focusPath === '/site/' + field} maxLength={7} placeholder="#123456"
-                    onChange={e => setStyle({ ...style, [field]: e.target.value })} />
-                </label>)}
-              <Choice<Appearance['shell']['header']> title="页头导航" focus={props.focusPath === '/site/shell/header'}
-                options={headers} value={style.shell.header} change={header => setStyle({ ...style, shell: { ...style.shell, header } })} />
-              <Choice<Appearance['shell']['footer']> title="页脚" focus={props.focusPath === '/site/shell/footer'}
-                options={footers} value={style.shell.footer} change={footer => setStyle({ ...style, shell: { ...style.shell, footer } })} />
-              <Choice<Appearance['shell']['density']> title="密度" focus={props.focusPath === '/site/shell/density'}
-                options={density} value={style.shell.density} change={value => setStyle({ ...style, shell: { ...style.shell, density: value } })} />
-            </div>
+          <section className={b.type}>
             <fieldset><legend>标题字体</legend>
               <div className={b.fonts}>
                 {(Object.keys(fonts) as (keyof typeof fonts)[]).map(fontPreset =>
@@ -194,6 +215,26 @@ function Settings(props: SiteSettingsProps) {
                   </button>)}
               </div>
             </fieldset>
+            <div className={b.pair}>
+              <Choice<Appearance['shell']['header']> title="页头导航" focus={props.focusPath === '/site/shell/header'}
+                options={headers} value={style.shell.header} change={header => setStyle({ ...style, shell: { ...style.shell, header } })} />
+              <Choice<Appearance['shell']['footer']> title="页脚" focus={props.focusPath === '/site/shell/footer'}
+                options={footers} value={style.shell.footer} change={footer => setStyle({ ...style, shell: { ...style.shell, footer } })} />
+            </div>
+          </section>
+          <section className={s.stack + ' ' + b.settings}>
+            <div className={b.pair}>
+              <Choice<Appearance['colorMode']> title="颜色策略" focus={props.focusPath === '/site/colorMode'}
+                options={{ inherit: '跟随主题', custom: '自定义' }} value={style.colorMode}
+                change={colorMode => setStyle({ ...style, colorMode })} />
+              <Choice<Appearance['shell']['density']> title="密度" focus={props.focusPath === '/site/shell/density'}
+                options={density} value={style.shell.density} change={value => setStyle({ ...style, shell: { ...style.shell, density: value } })} />
+              {style.colorMode === 'custom' && (['brandPrimary', 'brandAccent'] as const).map(field =>
+                <label key={field}>{fieldNames[field]}
+                  <input value={style[field] ?? ''} autoFocus={props.focusPath === '/site/' + field} maxLength={7} placeholder="#123456"
+                    onChange={e => setStyle({ ...style, [field]: e.target.value })} />
+                </label>)}
+            </div>
             {lookup.kind === 'v1' && lookup.issues.map((issue, i) => <Notice key={i} tone="danger">
               {issue.code === 'low-contrast' ? '主色 ' + style.brandPrimary + ' 与背景 ' + lookup.surfaces[lookup.tone].paper +
                 ' 对比不足。请调整主色或改为跟随主题。' : (fieldNames[issue.field] ?? issue.field) + ' 不符合规范，请核对输入。'}
@@ -208,11 +249,11 @@ function Settings(props: SiteSettingsProps) {
           </BrandPanel>
         </>}
       </fieldset>
-      <div className={s.row}>
-        {dirty && <button type="button" className={s.primary} disabled={busy || invalid || stale}
-          onClick={() => setConfirm('save')}>{pending ? '使用原编号重试' : '保存外观草稿'}</button>}
+      <div className={s.row + ' ' + b.secondary}>
+        <button type="button" disabled={busy} onClick={() => leave(onBack)}>返回编辑</button>
         {!dirty && props.onPublishAppearance && <button type="button" disabled={invalid} onClick={props.onPublishAppearance}>仅检查外观发布</button>}
         {!dirty && props.onRestoreAppearance && <button type="button" onClick={props.onRestoreAppearance}>查看外观历史</button>}
+        <small>{site.name} · {site.locales.map(language).join(' / ')} · v{completed ?? site.revision} · {session.account}</small>
       </div>
       {confirm && <Dialog title={confirm === 'save' ? '核对草稿改动' : '离开本页？'} busy={busy} close={cancelConfirmation}>
         <p>{site.name} · v{site.revision} · 仅外观</p>
@@ -225,7 +266,7 @@ function Settings(props: SiteSettingsProps) {
           <button type="button" disabled={busy} onClick={cancelConfirmation}>
             {confirm === 'save' && theme !== site.theme && !pending ? '取消采用' : '继续核对'}</button>
           <button type="button" className={confirm === 'save' ? s.primary : s.danger}
-            disabled={busy} onClick={() => { if (confirm === 'save') void save(); else onBack() }}>
+            disabled={busy} onClick={() => { if (confirm === 'save') void save(); else confirm.leave() }}>
             {confirm === 'save' ? '确认保存草稿' : '放弃本次输入并返回'}
           </button>
         </div>

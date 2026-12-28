@@ -4,6 +4,7 @@ import React, { useState } from 'react'
 import { textIdentity, type BrandIdentity, type BrandOption } from '../../../lib/design/brand-contract'
 import { contrast, type DesignV1 } from '../../../lib/design/resolve'
 import type { Appearance, SiteSettingsProps } from './SiteSettings'
+import { themeNames } from './contracts'
 import { Notice } from './ui'
 import s from './studio.module.css'
 import b from './brand.module.css'
@@ -30,10 +31,10 @@ function Mark({ option, text }: { option?: BrandOption; text: string }) {
 
 type Props = Pick<SiteSettingsProps,'onProfile'|'onFiling'|'onImages'|'onChannels'> & {
   style: Appearance; design?: DesignV1; children: React.ReactNode; name: string; title?: string
-  select: (value: BrandIdentity) => void; reset: () => void; dirty: boolean; focusMark: boolean
+  select: (value: BrandIdentity) => void; dirty: boolean; focusMark: boolean
 }
 
-export function BrandPanel({ style, design, children, name, title, select, reset, dirty, focusMark,
+export function BrandPanel({ style, design, children, name, title, select, dirty, focusMark,
   onProfile, onFiling, onImages, onChannels }: Props) {
   const { brandReview: review, brandIdentity } = style
   const invalid = requiresMarkSelection(style)
@@ -47,11 +48,10 @@ export function BrandPanel({ style, design, children, name, title, select, reset
   const base = design?.surfaces[design.tone]
   const waiting = dirty ? '请先保存草稿或取消试调，再进入其他设置。' : undefined
   return <div className={b.grid}>
-    <section className={s.panel}>
-      <div className={s.row}>
+    <section className={s.panel + ' ' + b.editor}>
+      <div className={b.tabs}>
         <button type="button" aria-pressed={!marks} onClick={() => showMarks(false)}>色彩与字体</button>
         {review && <button type="button" aria-pressed={marks} onClick={() => showMarks(true)}>标志与名称</button>}
-        <button type="button" disabled={!dirty} onClick={reset}>取消试调</button>
       </div>
       {invalid && <Notice tone="warning">旧标志缺少本站许可，或原件、版本和底色已变化。请重新指定标志或改用本站简称。</Notice>}
       {review && marks ? <div className={s.stack}>
@@ -80,17 +80,24 @@ export function BrandPanel({ style, design, children, name, title, select, reset
           {onProfile && <button type="button" disabled={dirty} onClick={onProfile}>网站基本信息</button>}
           {onImages && <button type="button" disabled={dirty} onClick={onImages}>管理标志原件</button>}
         </div>
-      </div> : <>
-        {base && <div className={b.palette}>
-          {([['品牌主色',base.action],['辅助色',base.accent],['页面背景',base.paper]] as const).map(([label,color]) =>
-            <div key={label}><i style={{ background:color }} />{label}<small>{color}</small></div>)}
-          <div><strong style={{ background:base.paper, color:base.ink }}>Aa</strong>正文与背景
-            <small>{contrast(base.ink,base.paper).toFixed(2)} ∶ 1</small></div>
-          <div><strong style={{ background:base.action, color:base.onAction }}>Aa</strong>主色与文字
-            <small>{contrast(base.action,base.onAction).toFixed(2)} ∶ 1</small></div>
-        </div>}
+      </div> : <div className={b.options}>
+        {base && design && <section className={b.paint}>
+          <div className={b.paintTitle}><h3>网站配色</h3><small>{themeNames[design.theme]}</small></div>
+          <div className={b.palette}>
+            {([['品牌主色',base.action],['辅助色',base.accent],['页面背景',base.paper]] as const).map(([label,color]) =>
+              <div key={label}>{label}<span><i style={{ background:color }} />{color}</span></div>)}
+          </div>
+          <div className={b.ratio} role="group" aria-label="文字对比度">
+            <span><strong aria-hidden="true" style={{ background:base.paper, color:base.ink }}>Aa</strong>正文与背景</span>
+            <span><strong aria-hidden="true" style={{ background:base.action, color:base.onAction }}>Aa</strong>主色与文字</span>
+            <div>
+              <span aria-label="正文与背景对比度">{contrast(base.ink,base.paper).toFixed(2)} ∶ 1</span>
+              <span aria-label="主色与文字对比度">{contrast(base.action,base.onAction).toFixed(2)} ∶ 1</span>
+            </div>
+          </div>
+        </section>}
         {children}
-      </>}
+      </div>}
       {onFiling && <button type="button" disabled={dirty} onClick={onFiling}>备案与版权</button>}
       {onChannels && <div className={s.row}>
         <button type="button" disabled={dirty} onClick={() => onChannels('links')}>管理友情链接</button>
@@ -98,7 +105,7 @@ export function BrandPanel({ style, design, children, name, title, select, reset
       </div>}
       {waiting && <small>{waiting}</small>}
     </section>
-    <section className={s.panel}>
+    <section className={s.panel + ' ' + b.preview}>
       <div className={s.row}><h2 className={s.grow}>效果预览</h2><small>仅试调</small></div>
       <div className={s.row}>
         {(Object.keys(sizes) as (keyof typeof sizes)[]).map(value =>

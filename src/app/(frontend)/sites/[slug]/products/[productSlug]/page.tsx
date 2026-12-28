@@ -26,6 +26,7 @@ import type { PublicQuote } from '@/lib/trust/quotes'
 import {publicMaterial} from '@/components/pilot/materials'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import SiteMissing, { missingResponse } from '../../not-found'
 import type { Metadata } from 'next'
 import { ArrowLeft, CheckCircle2, FileText, Package, ShieldCheck } from 'lucide-react'
 import {
@@ -87,6 +88,7 @@ export default async function ProductDetailPage({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
 
+  if (await missingResponse()) return <SiteMissing/>
   const site = await getSiteBySlug(slug, lang)
   const key = productPageParam(productSlug)
   if (!site || !site.enabledModules.products || !key) notFound()

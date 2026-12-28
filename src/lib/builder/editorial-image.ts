@@ -9,8 +9,11 @@ const extensions = {
 
 // A local-only projection can inspect provenance while building a public page.
 // Never include the provenance, digest or this capability in the visitor DTO.
-export const photoProjection = { photoProjection: Symbol('photo projection') }
-export const brandProjection = { brandProjection: Symbol('brand projection') }
+// Payload can be initialized by either the Node middleware or the page bundle.
+// Both must present the same symbol to the installed field access callbacks.
+// A string from a request (even the registry key) never equals the capability.
+export const photoProjection = { photoProjection: Symbol.for('hengyuan.public.photoProjection') }
+export const brandProjection = { brandProjection: Symbol.for('hengyuan.public.brandProjection') }
 export const photoManagement = { photoManagement: Symbol('photo management') }
 
 export type PhotoRecord = {

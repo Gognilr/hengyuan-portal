@@ -12,6 +12,7 @@ import { usesComparison } from '@/lib/builder/legacy'
 import React from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import SiteMissing, { missingResponse } from './not-found'
 import type { Metadata } from 'next'
 import { ArrowRight, ArrowUpRight, Calendar, Clock, FileText } from 'lucide-react'
 import {
@@ -66,6 +67,7 @@ export default async function SiteHomePage({
   const lang = parseLocale(sp.lang)
   const preview = sp.preview
 
+  if (await missingResponse()) return <SiteMissing/>
   if (preview !== undefined) {
     if (!preview || sp.lang !== lang) notFound()
     const signed = await signedPage(preview,{site:slug,page:'home',lang})

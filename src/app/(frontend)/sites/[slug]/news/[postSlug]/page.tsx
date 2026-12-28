@@ -23,6 +23,8 @@ import {OriginalDownload} from '@/components/OriginalDownload'
 import React, { cache } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { missingResponse } from '../../not-found'
+import MissingArticle from './not-found'
 import type { Metadata } from 'next'
 import { ArrowLeft } from 'lucide-react'
 import {
@@ -87,6 +89,7 @@ export default async function PostDetailPage({
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
 
+  if (await missingResponse()) return <MissingArticle/>
   const site = await getSiteBySlug(slug, lang)
   if (!site) notFound()
 

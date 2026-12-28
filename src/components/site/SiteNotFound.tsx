@@ -92,7 +92,7 @@ export async function SiteNotFound({ slug,lang,directory,query,neutral }: {
       (design.shell.footer === 'directory' && menu.length ? '#site-footer' : undefined)
     const brand = shell.identity?.key
     const [back,productNames] = await Promise.all([
-      errorDirectory(site,lang,directory,query),
+      errorDirectory(site,lang,directory,query,shell),
       brand === 'ruilai' && products ? catalogueNames(site,lang) : undefined,
     ])
     if (brand==='carbon') return <PortalFrame lang={lang} site={shell}>

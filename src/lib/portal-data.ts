@@ -28,6 +28,7 @@ import { encodeRouteSlug, isDedicated, publishedActionEnabled, readableSegment, 
 import { relId } from './trust/records'
 import { publishedRouteKeys, reachableRedirectTarget } from './site/redirect-target'
 import { addressableProducts, productPath } from './site/product-routes'
+import { publicFormNames } from './site/applications'
 import { liveSite, moduleEnabled, postEnabled } from '../access/publicSite'
 import { headers } from 'next/headers'
 import { permitsPreview } from '../access/preview'
@@ -149,7 +150,7 @@ export const getSiteBySlug = cache(async function getSiteBySlug(slug: string, lo
   }
   const readSite = (strict: boolean) => payload.find({
     collection: 'sites',
-    context:brandProjection,
+    context:{...brandProjection},
     locale,
     ...(strict ? { fallbackLocale: false as const } : {}),
     draft: Boolean(preview),
@@ -254,12 +255,48 @@ export const getSitePage = cache(async function getSitePage(
   return (page as any) || null
 })
 
-export async function visitorPageRedirect(request: Request, slug: string, fromPath: string, locale: LocaleCode) {
+// Only decide a negative status here. A positive lookup is never a grant:
+// metadata, page and error shell still resolve the live owner independently.
+export async function visitorPageRoute(request: Request, slug: string, parts: string[], fromPath: string | null,
+  locale: LocaleCode, query: URLSearchParams) {
   const payload = await getPayload({ config })
   const site = await resolveVisitorSite(request, payload, {siteSlug:slug}, locale === 'en' ? 'bilingual' : undefined)
-  if (!site || !routeEnabled(site,fromPath.slice(1))) return null
-  const rule = await getSiteRedirect(site.id,fromPath,site,locale)
-  return rule && { status:rule.statusCode, location:entryHref(site.slug,rule.to,locale) }
+  const path = parts.join('/')
+  if (!site || !routeEnabled(site,path)) return 'missing'
+  if (fromPath) {
+    const rule = await getSiteRedirect(site.id,fromPath,site,locale)
+    if (rule) return { status:rule.statusCode, location:entryHref(site.slug,rule.to,locale) }
+  }
+  if (isDedicated(path)) {
+    const [section,key] = parts
+    if (!key) return null
+    // Read only the identity fields. Apply the same ownership, localization,
+    // uniqueness and publication tests as the full detail read.
+    const base = { locale, depth:0, draft:false, overrideAccess:false, limit:2,
+      context:{publicSiteScope:site.id}, where:{site:{equals:site.id},slug:{equals:key},_status:{equals:'published'}} } as const
+    if (section === 'news') {
+      const {docs} = await payload.find({...base,collection:'posts',fallbackLocale:false,
+        context:{...base.context,...bulletinProjection},select:postIdentity})
+      const post = docs[0]
+      return docs.length === 1 && post?.slug === key && postEnabled(site,post.category) &&
+        visiblePost(post,site.id,locale) ? null : 'missing'
+    }
+    const forms = query.getAll('form')
+    const {docs} = await payload.find({...base,collection:'products',limit:0,pagination:false,
+      ...((forms.length || (locale === 'en' && site.designVersion === 'v1')) ? {fallbackLocale:false as const} : {}),
+      select:{site:true,slug:true,_status:true,name:true,entryKind:true,forms:true}})
+    const product = addressableProducts(docs,site.id).find(row => row.slug === key)
+    if (!product?.name?.trim() || (forms.length && (forms.length !== 1 || product.entryKind === 'service' ||
+        !publicFormNames(product.forms).has(forms[0])))) return 'missing'
+    return null
+  }
+  if (!path && site.designVersion !== 'v1') return null
+  if (path && (path === 'home' || query.getAll('lang').length > 1 ||
+      (query.has('lang') && query.get('lang') !== locale))) return 'missing'
+  const page = await getSitePage(site.id,path || 'home',locale,undefined,slug,true)
+  if (!page || (path && (page.isHome || page.pageRole === 'home')) ||
+      (site.designVersion === 'v1' && (!page.pageRole || (!path && (!page.isHome || page.pageRole !== 'home'))))) return 'missing'
+  return null
 }
 
 export async function getSiteRedirect(siteId: string | number, fromPath: string, site?: any, locale: LocaleCode = 'zh') {

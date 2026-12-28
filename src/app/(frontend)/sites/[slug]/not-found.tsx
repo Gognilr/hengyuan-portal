@@ -2,7 +2,7 @@ import React from 'react'
 import { headers } from 'next/headers'
 import type { Metadata } from 'next'
 import { resolveDesign } from '@/lib/design/resolve'
-import { errorRouteHeader } from '@/lib/site/error-route'
+import { errorRouteHeader, missingPageHeader } from '@/lib/site/error-route'
 import { decodeRoutePath, validSlug } from '@/lib/site/routes'
 import { SiteNotFound } from '@/components/site/SiteNotFound'
 import { listingHref } from '@/components/site/operation-paths'
@@ -14,8 +14,12 @@ export async function generateMetadata(): Promise<Metadata> {
     robots:{index:false,follow:false},referrer:'no-referrer' }
 }
 
-// Keep the route's notFound() response. Never redirect a failed request, or
-// read a draft/preview to decide which site may be shown.
+// Only the middleware can mark an already-404 response. Other requests
+// retain the framework boundary if a second, live read fails.
+export async function missingResponse() {
+  return (await headers()).get(missingPageHeader) === '1'
+}
+
 export default async function NotFound() {
   const request = await headers()
   const lang = request.get('x-hy-page-language') === 'en' ? 'en' : 'zh'

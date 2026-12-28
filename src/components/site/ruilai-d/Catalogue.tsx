@@ -20,7 +20,7 @@ const key = (row:Row) => row.id+(row.target?.formKey ? '-'+row.target.formKey : 
 const tabName = (list:boolean,selected:string) => selected ? (list?'list-':'item-')+selected : list?'list':''
 const priority = [0,4,1,2,3,-1]
 
-function directory({data,path,lang,sp,links,images}:Props) {
+export function ruilaiDirectory({data,path,lang,sp,links,images}:Props) {
   const tab = field(sp.tab)
   const item = /^(?:item|list)-(.+)$/.exec(tab)?.[1] ?? ''
   const availability = (row:Row) => images.get(row.id+'/'+(row.target?.formKey ?? ''))
@@ -59,7 +59,7 @@ function directory({data,path,lang,sp,links,images}:Props) {
 export function RuilaiCatalogue(props:Props) {
   const {path,lang,links} = props
   const en = lang==='en'
-  const {entries,chosen,index,availability,page,pages,rows,item,filters,list,total,href,listing} = directory(props)
+  const {entries,chosen,index,availability,page,pages,rows,item,filters,list,total,href,listing} = ruilaiDirectory(props)
   const title = (row:Row) => designs[index(row)]?.[lang] ?? row.name
   const text = (row:Row) => {
     const i = index(row)

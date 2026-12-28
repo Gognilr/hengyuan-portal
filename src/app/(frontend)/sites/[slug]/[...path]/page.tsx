@@ -29,6 +29,7 @@ import { signedPage } from '@/lib/site/signed-preview'
 import { encodeRouteSlug, readablePageSlug, readableSegment, routeEnabled } from '@/lib/site/routes'
 import React from 'react'
 import { notFound } from 'next/navigation'
+import SiteMissing, { missingResponse } from '../not-found'
 import type { Metadata } from 'next'
 import {
   siteSwitches, getAllSites,
@@ -100,6 +101,7 @@ export default async function CustomSiteSubpage({
   const preview = sp.preview
 
   const pageSlug = subpageSlug(path)
+  if (await missingResponse()) return <SiteMissing/>
   if (!pageSlug || !discoveryLanguage(sp.lang)) notFound()
   if (preview !== undefined) {
     if (!preview || sp.lang !== lang) notFound()

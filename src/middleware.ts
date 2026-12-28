@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { decodeRoutePath, encodeRouteSlug, readablePageSlug, validSlug } from './lib/site/routes'
 import { redirectPath } from './lib/discovery/seo-path'
-import { errorRoute, errorRouteHeader } from './lib/site/error-route'
+import { errorRoute, errorRouteHeader, missingPageHeader } from './lib/site/error-route'
 import { domainEntrance, domainPageHeader } from './lib/site/domain-mode'
 
 const publicRead = /^\/api\/(?:search|news-share|(?:media\/file|tds|notice-pdf|ir-pdf)\/[^/]+|(?:shared-)?documents\/\d+\/download|footage\/\d+\/(?:en|zh)\/\d+\/\d+\/\d+\/(?:video|captions))$/
@@ -50,23 +50,38 @@ export async function middleware(req: NextRequest) {
       requestHeaders.set(domainPageHeader,path + (query.size ? '?' + query : ''))
     }
   }
+  requestHeaders.delete(missingPageHeader)
+  let missing = false
   if (path.startsWith('/sites/') && (req.method === 'GET' || req.method === 'HEAD') &&
       !req.nextUrl.searchParams.has('preview')) {
-    const [, , slug, ...parts] = decodeRoutePath(path)?.split('/') ?? []
+    const decoded = decodeRoutePath(path)
+    const [, , slug, ...parts] = decoded?.split('/') ?? []
     const from = redirectPath('/' + parts.join('/'),true)
     const langs = req.nextUrl.searchParams.getAll('lang')
     const lang = langs[0] ?? 'zh'
-    if (validSlug(slug) && from && langs.length <= 1 && (lang === 'zh' || lang === 'en')) {
-      const { visitorPageRedirect } = await import('./lib/portal-data')
-      const rule = await visitorPageRedirect(req,slug,from,lang)
-      if (rule) requestHeaders.set('x-hy-page-redirect',rule.status + ' ' + rule.location)
+    if (decoded && slug) {
+      const { visitorPageRoute } = await import('./lib/portal-data')
+      const alias = validSlug(slug) && langs.length <= 1 && (lang === 'zh' || lang === 'en') ? from : null
+      const route = await visitorPageRoute(req,slug,parts,alias,lang === 'en' ? 'en' : 'zh',req.nextUrl.searchParams)
+      if (route === 'missing') missing = true
+      else if (route) requestHeaders.set('x-hy-page-redirect',route.status + ' ' + route.location)
+    } else {
+      missing = true
     }
   }
   requestHeaders.set('x-hy-page-language',req.nextUrl.searchParams.get('lang')==='en'?'en':'zh-CN')
   requestHeaders.delete(errorRouteHeader)
   const directory = errorRoute(req.nextUrl.pathname,req.nextUrl.searchParams)
   if (directory) requestHeaders.set(errorRouteHeader,directory)
-  const response = NextResponse.next({request:{headers:requestHeaders}})
+  // Set the HTTP status before React starts streaming. The page renders its
+  // normal server-side error body, even when the client runtime never loads.
+  if (missing) requestHeaders.set(missingPageHeader,'1')
+  const response = NextResponse.next({status:missing ? 404 : 200,request:{headers:requestHeaders}})
+  if (missing) {
+    response.headers.set('Cache-Control','private, no-store')
+    response.headers.set('X-Robots-Tag','noindex, nofollow')
+    response.headers.set('Referrer-Policy','no-referrer')
+  }
   if (entry.kind === 'domain') {
     response.headers.set('Cache-Control','private, no-store')
     response.headers.set('Referrer-Policy','no-referrer')

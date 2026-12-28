@@ -5,6 +5,7 @@ import { decodeRoutePath, encodeRouteSlug, pageNumber, readablePageSlug, validSl
 // the local directory and bounded list state. Never carry the failed slug,
 // the referrer, a caller-supplied return URL or a preview capability.
 export const errorRouteHeader = 'x-hy-site-directory'
+export const missingPageHeader = 'x-hy-site-missing'
 
 export function errorRoute(pathname:string, query:URLSearchParams) {
   if (!pathname.startsWith('/sites/') || query.has('preview')) return
@@ -25,7 +26,8 @@ export function errorRoute(pathname:string, query:URLSearchParams) {
   let directory = ''
   if (section === 'products' || section === 'news') {
     directory = section
-    for (const key of section === 'news' ? ['tab','year','q'] : ['q','category','use','app','grade','kind','order']) keep(key)
+    for (const key of section === 'news' ? ['tab','year','q','kind'] :
+      ['tab','q','category','use','app','grade','kind','order','process','size']) keep(key)
     const page = pageNumber(query.getAll('page').length === 1 ? query.get('page') : null)
     if (page > 1) filters.set('page',String(page))
   } else if (segments.length > 1 && segments.length <= 5) {

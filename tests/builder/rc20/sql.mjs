@@ -18,6 +18,24 @@ export async function withSqlSamples(body) {
     sample.errors.push({ phase, code, start, ms: performance.now() - start })
   }
 
+  function execute(sample, sql, original, receiver, args) {
+    const control = controls.get(sql)
+    const kind = control ?? (sql === 'SELECT 1 AS checkThatTheDatabaseCanBeOpened' ? 'probe'
+      : /^\s*select\b/i.test(sql) ? 'select' : 'other')
+    sample.sql++
+    sample.counts[kind] = (sample.counts[kind] ?? 0) + 1
+    const start = performance.now()
+    try {
+      const result = original.apply(receiver, args)
+      if (control) sample.controls.push({ kind, start, end: performance.now(), ok: true })
+      return result
+    } catch (error) {
+      if (control) sample.controls.push({ kind, start, end: performance.now(), ok: false })
+      failure(sample, kind, start, error)
+      throw error
+    }
+  }
+
   Database.prototype.prepare = function (sql) {
     const sample = context.getStore()
     if (!sample) return prepare.call(this, sql)
@@ -28,31 +46,20 @@ export async function withSqlSamples(body) {
       failure(sample, 'prepare', at, error)
       throw error
     }
-    const control = controls.get(sql)
-    const kind = control ?? (sql === 'SELECT 1 AS checkThatTheDatabaseCanBeOpened' ? 'probe'
-      : /^\s*select\b/i.test(sql) ? 'select' : 'other')
     for (const method of ['all', 'run']) {
       const original = statement[method]
       statement[method] = function (...args) {
-        sample.sql++
-        sample.counts[kind] = (sample.counts[kind] ?? 0) + 1
-        const start = performance.now()
-        try {
-          const result = original.apply(this, args)
-          if (control) sample.controls.push({ kind, start, end: performance.now(), ok: true })
-          return result
-        } catch (error) {
-          if (control) sample.controls.push({ kind, start, end: performance.now(), ok: false })
-          failure(sample, kind, start, error)
-          throw error
-        }
+        return execute(sample, sql, original, this, args)
       }
     }
     return statement
   }
-  // executeMultiple 绕过 prepare，不能把多语句字符串算成一次 SQL。
+  // 文件适配器通过 executeMultiple('COMMIT') 提交。只认完整匹配的单条事务指令。
   Database.prototype.exec = function (...args) {
     const sample = context.getStore()
+    if (sample && args.length === 1 && controls.has(args[0])) {
+      return execute(sample, args[0], exec, this, args)
+    }
     if (sample) sample.unmeasuredExec = true
     return exec.apply(this, args)
   }

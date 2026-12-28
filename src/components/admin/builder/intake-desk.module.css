@@ -114,7 +114,7 @@
 }
 .search:is(:focus-within,[data-active="true"]) .tools { display: flex; }
 @container (max-width: 1100px) {
-  .inner { --gutter: 20px; --space: 16px; }
+  .inner { --gutter: 20px; --pad: 18px; --space: 16px; }
   .heading { min-height: 88px; }
   .desk .inner .heading h1 { font-size: 24px; }
 }

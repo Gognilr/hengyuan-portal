@@ -10,6 +10,7 @@ type Leave = false | ((go: Go) => void)
 type Header = {
   account: string
   roleLabel?: string
+  currentTaskLabel?: string
   area: 'overview' | 'design' | 'content' | 'releases' | 'platform'
   overview: Go
   design?: Go
@@ -74,14 +75,14 @@ function closeMenu(menu: HTMLDetailsElement) {
 export function StudioHeader({ leave }: { leave: Leave }) {
   const navigation = useContext(Navigation)
   if (!navigation) return null
-  const { account, roleLabel, area, overview, design, content, releases, settings, platform, profile } = navigation
+  const { account, roleLabel, area, currentTaskLabel, overview, design, content, releases, settings, platform, profile } = navigation
   const identity = [account, roleLabel].filter(Boolean).join('，')
   const user = <>
     <b className={c.avatar}>{Array.from(account.trim())[0]}</b>
     <span><strong>{account}</strong>{roleLabel && <small>{roleLabel}</small>}</span>
   </>
   function item(label: string, go?: Go, current = false) {
-    if (!go) return current && <strong aria-current="location">{label}</strong>
+    if (!go) return current && <strong aria-current="location">{currentTaskLabel ?? label}</strong>
     return <button type="button" disabled={!leave} aria-current={current ? 'location' : undefined}
       onClick={event => {
         const menu = event.currentTarget.closest('details')

@@ -15,7 +15,7 @@ import { RedesignDesk } from './RedesignDesk'
 import type { LandingAction } from './workbench-actions'
 import { clearWorkbenchReturn } from './workbench-return'
 import { workPosition } from './work-position'
-import type { IntakeView, WorkbenchQuery, WorkbenchSite, WorkPosition } from '../../../lib/builder/workbench-contract'
+import { deskTitles, type IntakeView, type WorkbenchQuery, type WorkbenchSite, type WorkPosition } from '../../../lib/builder/workbench-contract'
 import { IntakeDesk } from './IntakeDesk'
 import { IntakeManagement } from './IntakeManagement'
 import { DiscoveryDesk } from './DiscoveryDesk'
@@ -619,7 +619,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       }
       if (view !== 'routes' && view !== 'contacts') {
         return <StudioFrame navigation={{account:access.session.account,roleLabel:access.session.roleLabel,
-          overview:dashboard,area:'content'}}>
+          overview:dashboard,area:'content',currentTaskLabel:deskTitles[view]}}>
           <IntakeDesk {...access} site={site} queue={view} onBack={dashboard} backLabel={backLabel} />
         </StudioFrame>
       }

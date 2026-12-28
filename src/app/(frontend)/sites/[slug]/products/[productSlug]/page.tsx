@@ -20,6 +20,7 @@ import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { modulePresentation } from '@/lib/design/module-presentation'
 import { usesComparison } from '@/lib/builder/legacy'
 import {OriginalDownload} from '@/components/OriginalDownload'
+import { hasOriginal } from '@/lib/trust/records'
 import React from 'react'
 import { QuoteLedger } from '@/components/site/QuoteLedger'
 import type { PublicQuote } from '@/lib/trust/quotes'
@@ -223,7 +224,8 @@ export default async function ProductDetailPage({
       carbonContent={shell=><CarbonDetail product={product} industry={industry} lang={lang} sp={sp}
         cover={cover} technical={technical} backHref={backHref} links={shell.carbonLinks ?? {home:''}}
         records={records} inquiryHref={checklist(shell.carbonLinks?.sales) ?? shell.carbonLinks?.contact}>
-        {site.enabledModules.downloads && <OriginalDownload row={product}
+        {site.enabledModules.downloads && hasOriginal(product.originalApproval) && <OriginalDownload row={product}
+          label={product.tdsTitle?.trim() || (lang==='en'?'Technical data sheet (TDS)':'TDS 技术数据手册')}
           endpoint={'/api/tds/'+encodeURIComponent(product.slug)} siteSlug={site.slug} lang={lang}/>}
         {approvedPrices}
       </CarbonDetail>}>{details}</PublicModuleFrame>

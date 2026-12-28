@@ -1,8 +1,11 @@
 /* R14 CD01–04 / CD34 / CD44–47. The original .hero included its masthead.
-   The live masthead is in normal flow, outside the clipped opening. */
-.carbon-d .cd-home .covers { --mast:96px; isolation:isolate; overflow:hidden }
+   Align the clip and the native fragment targets with the top of the
+   masthead. An offset inside the clip scrolls the masthead out of view. */
+.carbon-d .cd-home .covers {
+  --mast:96px; margin-top:calc(-1 * var(--mast)); isolation:isolate; overflow:hidden;
+}
 .carbon-d .cd-home .hero {
-  display:none; margin-top:calc(-1 * var(--mast)); min-height:900px; isolation:isolate;
+  display:none; min-height:900px; isolation:isolate;
   background:radial-gradient(ellipse 56% 71% at 76% 48%,#b3966e 0%,#796449 24%,#393129 45%,#1e1d1a 62%,#101212 95%);
 }
 .carbon-d .cd-home .hero[data-opening], .carbon-d .cd-home .hero:target { display:block }

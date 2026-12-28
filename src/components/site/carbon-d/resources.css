@@ -332,7 +332,8 @@
   .cd-search-inline svg {flex-shrink:0}
   .xt-noresult,.xt-answer {min-width:0}
   .xt-answer+article {border-top:var(--rule)}
-  .xt-answer .xt-mini b {white-space:pre-wrap}
+  /* A header search dialog sits inside .hx. Its values are plain text, outside the contact button. */
+  .xt-answer .xt-mini b {white-space:pre-wrap;padding:0;border:0;border-radius:0;background:none;color:inherit}
   .xt-answer .xt-mini small {display:block}
   .xt-result>.buttons {padding-block:20px;justify-content:space-between}
   .xt-searchlead h2 {font-size:76px;margin:19px 0 35px}

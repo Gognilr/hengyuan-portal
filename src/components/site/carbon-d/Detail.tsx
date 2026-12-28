@@ -1,6 +1,9 @@
 import React from 'react'
-import { pageNumber } from '@/lib/site/routes'
+import { supplyLabel } from '@/lib/site/applications'
+import { productLinkRoot } from '@/lib/site/product-routes'
+import { pageNumber, validSlug } from '@/lib/site/routes'
 import { PublicFigure } from '../builder-primitives'
+import { isPublicPath } from '../links'
 import { field, listingHref } from '../operation-paths'
 import { IndustryProduct } from '../roles'
 import { SplitUse } from './CatalogueParts'
@@ -142,30 +145,68 @@ function Anode({lang,links}: Pick<DetailProps,'lang'|'links'>) {
   </div>
 }
 
+function RecordTerms({props,view,showOriginal}: {props:DetailProps;view:View;showOriginal:boolean}) {
+  const {industry,lang,sp} = props
+  const {product,delivery,table} = industry
+  const dedicated = !!view.use && !view.archive
+  // A status alone needs no second heading. Leave all material, document,
+  // grade and confirmed-supply details with their existing guarded renderer.
+  if (dedicated && !product.formKey && product.supplyState === 'unverified' &&
+      !delivery?.substance && !delivery?.producedAt && !delivery?.documents?.length &&
+      (delivery?.choices.length ?? 0) < 2 && table.state === 'no-grades' && !table.rows.length &&
+      isPublicPath(product.href) && productLinkRoot(product.href,lang)) {
+    return <span className="cd-supply">{supplyLabel(product.supplyState,lang)}</span>
+  }
+  return <IndustryProduct lang={lang} {...industry} technical={undefined} codeLabel={view.en ? 'Grade' : '牌号'}
+    product={dedicated ? {...product,applications:[]} : product}
+    filters={{...view.filters,page:sp.page}} table={showOriginal ? table : {state:'no-grades',columns:[],rows:[]}}/>
+}
+
 function ProductRecord({props,view,lead}: {props:DetailProps;view:View;lead:boolean}) {
-  const {lang,product,cover} = props
+  const {lang,product,cover,industry,links} = props
   const {en,back,category,contact,base,use,archive,sample,description,title} = view
   // A use has its own heading and return trail. The selected application
   // can be different from the parent product on the same public record.
   const dedicated = !!use && !archive
   const codes = [product.seriesCode,product.standardCode].filter(Boolean).join(' · ')
   const distinct = (text:string) => !dedicated || (text.trim() !== description && text.trim() !== title)
+  const applications = product.applications?.filter((app,_,all) => {
+    if (!app.id || !app.label) return false
+    const key = dedicated && carbonUse(app.label)
+    if (!key || !links[key]) return true
+    if (links[key] === detailLink(industry.product.href,{app:app.id})) return false
+    return links[key] !== industry.product.href || key !== carbonUse(product.name) ||
+      all.some(other => other.id !== app.id && carbonUse(other.label) === key)
+  })
+  // The use tray only represents product selections. Keep actual application
+  // pages from the published relationship, with the same site and locale.
+  const root = dedicated && productLinkRoot(industry.product.href,lang)
+  const topics = root ? industry.product.applications.filter(({href}) => {
+    const prefix = root + '/applications/'
+    const path = href.split('?')[0]
+    return isPublicPath(href) && path.startsWith(prefix) && validSlug(path.slice(prefix.length)) &&
+      href === path + (en ? '?lang=en' : '')
+  }) : []
   const facts = <>
     {product.subtitle && distinct(product.subtitle) && <p>{product.subtitle}</p>}
-    {product.summary && distinct(product.summary) && <p>{product.summary}</p>}
+    {product.summary && distinct(product.summary) && (!dedicated || product.summary.trim() !== product.subtitle?.trim()) && <p>{product.summary}</p>}
     {cover && (!dedicated || cover.src !== sample?.image?.src) && <PublicFigure image={cover} lead={lead}/>}
     {product.highlights?.map((item,index) => <div key={item.id || index}>
       <h3>{item.title}</h3>{item.detail && <p>{item.detail}</p>}
     </div>)}
     {product.packaging && <><h3>{en ? 'Packaging and logistics' : '包装、交付与储运规范'}</h3><p>{product.packaging}</p></>}
-    {!!product.applications?.length && <div className="xt-options">
-      {product.applications.map((app,i) => app.id && app.label && <a key={app.id + '/' + i} href={detailLink(base,{app:app.id})}
+    {!!applications?.length && <div className="xt-options">
+      {applications.map((app,i) => app.id && <a key={app.id + '/' + i} href={detailLink(base,{app:app.id})}
         aria-current={view.filters.app === app.id ? 'page' : undefined}>{app.label}</a>)}
     </div>}
   </>
-  if (dedicated) return <div className="pad cd-facts">
+  if (dedicated) return <div className="cd-facts">
     {codes && <div className="route">{codes}</div>}
     {facts}
+    {topics.map(topic => <a key={topic.href} href={topic.href}>{topic.title}
+      {topics.some(other => other.id !== topic.id && other.title === topic.title) && ' · #' + topic.id}
+      {topic.summary && topic.summary.trim() !== topic.title.trim() && ' · ' + topic.summary}
+    </a>)}
   </div>
   return <section className="pad cd-text">
     {lead && <Trail lang={lang} title={product.name} category={category?.label} back={back}/>}
@@ -213,20 +254,19 @@ export function CarbonDetail(props: DetailProps) {
         {!archive && !stale && view.samples.length > (sample ? 1 : 0) && <SampleShelf {...profile}/>}
         {hasSummary && sheet && <CarbonSummary lang={lang} sheet={sheet} columns={columns} href={href}/>}
       </div>}
-    <div className="cd-related" id="product-record" tabIndex={-1}>
-      {!standard && !explicit && <ProductRecord props={props} view={view} lead={false}/>}
-      {!explicit && (original || sheets.length > 1 || (!hasSummary && !!sheets.length)) && <div className="xt-options">
+    {!explicit && use && !archive && <div className={en ? 'r35' : undefined}>
+      <UseLinks links={links} lang={lang} use={use} other/>
+    </div>}
+    {!explicit && <div className={use && !archive ? 'cd-related cd-use-record' : 'cd-related'} id="product-record" tabIndex={-1}>
+      {!standard && <ProductRecord props={props} view={view} lead={false}/>}
+      {(original || sheets.length > 1 || (!hasSummary && !!sheets.length)) && <div className="xt-options">
         {sheets.map(item => <a key={item.id} href={sheetLink(href,item)}>{item.title} · {item.version}</a>)}
         {original && <a href={original}>{en ? 'Original specifications' : '查看原规格表'}</a>}
       </div>}
-      {!explicit && !sheets.length && !legacy && <p className="pad" role="status">
+      {(use !== 'anode' || archive) && !sheets.length && !legacy && <p className="pad" role="status">
         {en ? 'No specifications have been published.' : '暂未发布可查指标。'}</p>}
-      <IndustryProduct lang={lang} {...industry} technical={undefined} codeLabel={en ? 'Grade' : '牌号'}
-        filters={{...view.filters,page:sp.page}} table={showOriginal ? industry.table : {state:'no-grades',columns:[],rows:[]}}/>
+      <RecordTerms props={props} view={view} showOriginal={showOriginal}/>
       {children}
-    </div>
-    {!explicit && use && !archive && <div className={en ? 'r35' : undefined}>
-      <UseLinks links={links} lang={lang} use={use} other/>
     </div>}
   </div>
 }

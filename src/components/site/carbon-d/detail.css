@@ -267,7 +267,24 @@
 .carbon-d .cd-detail .lpic img { object-fit:contain }
 .carbon-d .cd-detail .indgrid figure figcaption, .carbon-d .cd-detail .specimen figure figcaption { max-width:70% }
 .carbon-d .cd-detail .cd-text { padding-block:60px; max-width:1200px }
-.carbon-d .cd-detail .cd-facts:not(:empty) { display:grid; gap:20px; padding-block:28px; max-width:1200px }
+/* Use the space below the two R14 use links for published product notes.
+   Documents, quotes and longer records grow in flow, including without JS. */
+.carbon-d .cd-detail>div:has(+ .cd-use-record) .other { padding-block-end:0 }
+.carbon-d .cd-detail .cd-use-record {
+  display:flex; flex-wrap:wrap; align-items:baseline; align-content:center;
+  gap:8px 20px; min-block-size:108px; padding:12px var(--pad)
+}
+.carbon-d .cd-detail .cd-use-record>* { min-width:0; max-inline-size:100% }
+.carbon-d .cd-detail .cd-use-record>:is(section,.xt-options,[role=status]) { flex-basis:100%; padding-inline:0; margin:0 }
+.carbon-d .cd-detail .cd-use-record>.hyr-availability {
+  inline-size:auto; gap:4px 10px; border:0; padding:0; margin:0; font:410 14px/1.55 ns; color:#605a51
+}
+.carbon-d .cd-detail .cd-use-record>.hyr-index { padding-block:20px; row-gap:12px }
+.carbon-d .cd-detail .cd-use-record>.hyr-index h2 { font-size:22px }
+.carbon-d .cd-detail .cd-facts:not(:empty) { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 20px }
+.carbon-d .cd-detail .cd-facts>:is(div:not(.xt-options),h3,figure) { flex-basis:100% }
+.carbon-d .cd-detail .cd-facts a { display:inline-flex; align-items:center; min-block-size:44px; text-decoration:underline; text-underline-offset:.2em }
+.carbon-d .cd-detail .cd-facts>a, .carbon-d .cd-detail .cd-facts>p, .carbon-d .cd-detail .cd-supply { font:410 14px/1.55 ns; color:#605a51 }
 .carbon-d .cd-detail .cd-facts .xt-options { padding:0; margin:0 }
 .carbon-d .cd-detail .cd-facts>figure { max-width:700px }
 .carbon-d .cd-detail .cd-facts .hyb-figure { width:100% }
@@ -293,7 +310,13 @@
 .carbon-d .cd-detail .zoomlayout>figure img { inset:0 }
 .carbon-d .cd-detail .zoomlayout h2 { overflow-wrap:anywhere }
 .carbon-d .cd-detail .r43 .zoomlayout .inset { overflow:hidden }
+@media(max-width:1070px) {
+  .carbon-d .cd-detail .cd-use-record { min-block-size:66px }
+}
 @media(max-width:700px) {
+  .carbon-d .cd-detail .cd-use-record { min-block-size:54px; padding-block:5px; gap:4px 12px }
+  .carbon-d .cd-detail .cd-facts:not(:empty) { gap:4px 12px }
+  .carbon-d .cd-detail .cd-facts>a, .carbon-d .cd-detail .cd-facts>p, .carbon-d .cd-detail .cd-supply { font-size:13px }
   .carbon-d .cd-detail .sizes span { min-width:0; padding:11px 14px }
   .carbon-d .cd-detail .cd-text { padding-block:34px }
   .carbon-d .cd-detail .show .buttons { gap:18px }

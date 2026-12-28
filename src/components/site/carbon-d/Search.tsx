@@ -39,8 +39,13 @@ export function CarbonSearch(p:Props) {
   },[frame])
   const en = p.lang==='en'
   const hits = p.data?.results ?? []
+  const empty = !!p.data && !hits.length
   const title = en?'Site search':'站内搜索'
-  const browse = [
+  const browse = en && empty ? [
+    [p.links.methods,'Test methods','Find test items, method codes and conditions'],
+    [p.links.products,'Catalogue','Find products by family and use'],
+    [p.links.sales ?? p.links.contact,'Enquiries','Ask about batch reports and specifications'],
+  ] : [
     [p.links.methods,en?'Test methods':'检验方法',en?'Find a test, standard or condition':'按检验项目、方法编号和试验条件查找'],
     [p.links.products,en?'Product catalogue':'产品目录',en?'Browse by category or application':'按产品类别和用途查找'],
     [p.links.sales ?? p.links.contact,en?'Contact us':'业务咨询',en?'Batch reports and supply specifications':'了解批次报告与供货规格'],
@@ -66,7 +71,7 @@ export function CarbonSearch(p:Props) {
       </article>
     </section>
     <section className="pad xt-result">
-      <div className="xt-count flex"><span role="status">{p.status}</span>
+      <div className="xt-count flex"><span role="status">{en && empty?'No results':p.status}</span>
         <select aria-label={en?'Type':'结果类型'} value={p.type} onChange={event=>{
           const type = p.types.find(t=>t===event.target.value)
           p.filter(type ?? 'all')
@@ -91,12 +96,12 @@ export function CarbonSearch(p:Props) {
               {en?'View table and conditions':'查阅原表与条件'} <Icon name="next"/></Link></>}
           </div></article>
       })}
-      {p.data && !hits.length && <article className="xt-noresult"><Icon name="search"/>
-        <div><h2>{en?'Try another keyword':'换个关键词试试'}</h2>
-          <p>{en?'Check the subject number or use fewer keywords.':'请核对编号或缩短搜索词。需要查找具体批次的报告时，请向业务部门提供对应批号。'}</p>
+      {empty && <article className="xt-noresult"><Icon name="search"/>
+        <div><h2>{en?'Try another search':'换个关键词试试'}</h2>
+          <p>{en?'Check the code or shorten your query. Contact the sales team with the lot number for batch reports.':'请核对编号或缩短搜索词。需要查找具体批次的报告时，请向业务部门提供对应批号。'}</p>
           <div className="xt-act"><button type="button" className="btn" onClick={()=>{p.update('');p.input.current?.focus()}}>
             {en?'Clear search':'清除搜索'}</button>
-            {p.links.downloads && <a className="link" href={p.links.downloads}>{en?'Resources':'查阅资料'}</a>}
+            {p.links.downloads && <a className="link" href={p.links.downloads}>{en?'Documents':'查阅资料'}</a>}
           </div></div></article>}
       {p.data && p.totalPages>1 && <div className="buttons">
         {p.data.page>1 && <button onClick={()=>p.changePage((p.data?.page ?? 1)-1)}>{en?'Previous':'上一页'}</button>}
@@ -105,7 +110,7 @@ export function CarbonSearch(p:Props) {
       </div>}
     </section>
     <section className="pad xt-sec xt-split xt-tint">
-      <article className="xt-title"><div className="route">Browse</div><h2>{en?'Keep browsing':'继续查找'}</h2></article>
+      <article className="xt-title"><div className="route">Browse</div><h2>{en?(empty?'Explore more':'Keep browsing'):'继续查找'}</h2></article>
       <div className="xt-rows">{browse.filter(row=>row[0]).map(([url,name,copy],i)=><article key={url}>
         <em>{String(i+1).padStart(2,'0')}</em><div><h3><a href={url}>{name}</a></h3><p>{copy}</p></div>
         <Icon name="go"/></article>)}</div>

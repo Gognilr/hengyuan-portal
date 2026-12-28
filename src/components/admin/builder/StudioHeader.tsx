@@ -81,23 +81,29 @@ export function StudioHeader({ leave }: { leave: Leave }) {
     <b className={c.avatar}>{Array.from(account.trim())[0]}</b>
     <span><strong>{account}</strong>{roleLabel && <small>{roleLabel}</small>}</span>
   </>
-  function item(label: string, go?: Go, current = false) {
-    if (!go) return current && <strong aria-current="location">{currentTaskLabel ?? label}</strong>
-    return <button type="button" disabled={!leave} aria-current={current ? 'location' : undefined}
-      onClick={event => {
-        const menu = event.currentTarget.closest('details')
-        if (menu) closeMenu(menu)
-        if (leave) leave(go)
-      }}>{label}</button>
+  function links(inMenu: boolean) {
+    function item(label: string, go?: Go, current = false) {
+      // Let the current label receive a tap without adding a tab stop. Otherwise
+      // blur can close details mid-press or the tap can go to an adjacent button.
+      if (!go) return current && <strong aria-current="location" tabIndex={inMenu ? -1 : undefined}>
+        {currentTaskLabel ?? label}
+      </strong>
+      return <button type="button" disabled={!leave} aria-current={current ? 'location' : undefined}
+        onClick={event => {
+          const menu = event.currentTarget.closest('details')
+          if (menu) closeMenu(menu)
+          if (leave) leave(go)
+        }}>{label}</button>
+    }
+    return <>
+      {item('网站总览', overview, area === 'overview')}
+      {item('页面设计', design, area === 'design')}
+      {item('业务与内容', content, area === 'content')}
+      {item('审核发布', releases, area === 'releases')}
+      {item('网站设置', settings)}
+      {item('平台管理', platform, area === 'platform')}
+    </>
   }
-  const links = <>
-    {item('网站总览', overview, area === 'overview')}
-    {item('页面设计', design, area === 'design')}
-    {item('业务与内容', content, area === 'content')}
-    {item('审核发布', releases, area === 'releases')}
-    {item('网站设置', settings)}
-    {item('平台管理', platform, area === 'platform')}
-  </>
   return <div className={c.center + ' ' + s.bar}>
     <div className={c.screen + ' ' + s.surface}>
       <header className={c.header}>
@@ -105,7 +111,7 @@ export function StudioHeader({ leave }: { leave: Leave }) {
           onClick={() => { if (leave) leave(overview) }}>
           <img src="/qianyu/B-lockup-light.svg" alt="千屿" /><strong>工作室</strong>
         </button>
-        <nav className={c.nav} aria-label="工作室导航">{links}</nav>
+        <nav className={c.nav} aria-label="工作室导航">{links(false)}</nav>
         <div className={c.profile}>
           {profile ? <button type="button" className={c.user} disabled={!leave} aria-label={identity + '，账号与授权'}
             onClick={() => { if (leave) leave(profile) }}>
@@ -122,7 +128,7 @@ export function StudioHeader({ leave }: { leave: Leave }) {
               closeMenu(event.currentTarget)
             }}>
             <summary aria-label="工作室导航"><Menu size={20} aria-hidden /></summary>
-            <nav aria-label="工作室导航">{links}</nav>
+            <nav aria-label="工作室导航">{links(true)}</nav>
           </details>
         </div>
       </header>

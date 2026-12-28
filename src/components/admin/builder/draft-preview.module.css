@@ -128,10 +128,16 @@
 }
 @media(max-width:680px) {
   .screen { --gutter:16px; --in:16px; --gap:14px; --radius:12px; }
-  /* The 44px menu target extends 12px to the left. Keep both glyphs in
-     place while moving the profile's hit area 4px out of that margin. */
+  /* Keep the profile and menu glyphs fixed while rounding their touch
+     targets outwards. The menu's left edge stays 12px before its box. */
   .screen[data-full="false"] header > div:has(> details) { gap:12px; }
-  .screen[data-full="false"] header > div:has(> details) > :is(button,div) { padding-inline-start:8px; }
+  .screen[data-full="false"] header > div:has(> details) > :is(button,div) {
+    min-width:46px; min-height:45px; padding-inline-start:10px;
+  }
+  .screen[data-full="false"] header details summary {
+    width:45px; min-height:45px; margin-inline-end:-13px; padding-inline-end:1px;
+  }
+  .screen[data-full="false"] header details[open] nav > :is(button,strong) { min-height:45px; }
   .screen .actions { gap:6px; }
   .screen :is(.crumb span,.button span) { display:none; }
   .heading { min-height:84px; }

@@ -78,6 +78,26 @@
   .shell .module button:first-child { font-size: 14px; }
 }
 
+/* A17 待核队列。45px 让中心两侧 21.5px 的触点取整后仍在各自区域。
+   两个图标中心保持在右边缘往左 66px 和 26px。 */
+@container site-center (max-width: 680px) {
+  :has(+ .settings[aria-label="审核发布"]) header > div > button:has(+ details) {
+    min-width: 45px;
+    min-height: 45px;
+    margin-inline-end: 1px;
+    padding-inline-start: 3px;
+  }
+  :has(+ .settings[aria-label="审核发布"]) header > div > details summary {
+    width: 45px;
+    min-height: 45px;
+    margin-inline: -9px -16px;
+    padding-inline-end: 7px;
+  }
+  :has(+ .settings[aria-label="审核发布"]) header details[open] nav > :is(button,strong) {
+    min-height: 45px;
+  }
+}
+
 /* A20 站点设置。顶栏由 StudioFrame 提供，其他管理页沿用各自的外框。 */
 .shell.settings { background: transparent; border: 0; border-radius: 0; }
 .settings .inner { grid-template-columns: minmax(0,1fr); padding: 0 5cqi 24px; }

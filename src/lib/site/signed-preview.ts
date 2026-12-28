@@ -41,8 +41,9 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
     if (grant.view === 'recovery' && (!grant.renderId || (await cookies()).get(previewCookie)?.value !== previewBinding(grant.renderId))) return null
     if (grant.lang !== 'zh' && grant.lang !== 'en') return null
     const locale = grant.lang
-    // The studio iframe takes its own snapshot after signing, before any images load.
-    const snapshot = purpose === 'image' || grant.view === 'studio' ? editorTransaction(true) : withPreviewRead
+    // Workbench thumbnails and the studio iframe read before their images load.
+    const snapshot = purpose === 'image' || grant.view === 'studio' || grant.view === 'thumbnail'
+      ? editorTransaction(true) : withPreviewRead
     const result = await snapshot(req,async tx => {
       const current = await currentAccount(tx)
       if (!current || !readPreviewGrant(payload.secret,current,token)) return null

@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { sqliteAdapter, type SQLiteAdapter } from '@payloadcms/db-sqlite'
 import { drizzle } from '@payloadcms/db-sqlite/drizzle/libsql'
+import { APIError, createLocalReq } from 'payload'
+import { currentAccount } from '../../access/current'
+import { hasAction } from '../../access/policy'
+import type { PayloadPreference } from '../../payload-types'
+import { editorTransaction } from '../builder/editor-transaction'
 import type { IsolatedClient } from './native-client'
 
 type Factory = ReturnType<typeof sqliteAdapter>
@@ -10,6 +15,51 @@ type TransactionMode = Parameters<SQLiteAdapter['client']['batch']>[1]
 type Session = NonNullable<SQLiteAdapter['sessions']>[string]
 type RequestId = Parameters<SQLiteAdapter['commitTransaction']>[0]
 const fault = (code: string) => Object.assign(new Error(code), { code })
+
+// Payload's native list checks for a preference before calling create with
+// disableTransaction. Keep the first row and its user relation in one write.
+function coordinateProductPreferences(db: SQLiteAdapter) {
+  const create = db.create.bind(db)
+  db.create = async options => {
+    const { collection, data, req } = options
+    if (collection !== 'payload-preferences' || data.key !== 'collection-products' ||
+        req?.payloadAPI !== 'local' || req.transactionID) return create(options)
+
+    const user = req.user
+    const owner = data.user
+    if (!user || user.collection !== 'users' || req.payload?.db !== db ||
+        !owner || typeof owner !== 'object' || !('relationTo' in owner) || owner.relationTo !== 'users' ||
+        !('value' in owner) || owner.value !== user.id) throw new APIError('列表偏好仅限本人使用。', 403)
+
+    const local = await createLocalReq({ req: { ...req }, user }, req.payload)
+    return editorTransaction(false)(local, async tx => {
+      const actor = await currentAccount(tx)
+      if (!actor || actor.id !== owner.value || !hasAction(actor, 'read', undefined, 'products'))
+        throw new APIError('当前授权不允许读取产品档案。', 403)
+
+      // Another window can finish initialization while this request waits.
+      // Recheck inside the writer, without the list's cached preference lookup.
+      const prior = await db.findOne<PayloadPreference>({ collection, req: tx, where: { and: [
+        { key: { equals: data.key } },
+        { 'user.relationTo': { equals: 'users' } },
+        { 'user.value': { equals: actor.id } },
+      ] } })
+      if (!prior) return create({ ...options, req: tx })
+
+      // Preserve explicit settings. A concurrent first sort can still supply
+      // fields missing from an earlier empty default.
+      const saved = prior.value
+      const incoming = data.value
+      if (!saved || typeof saved !== 'object' || Array.isArray(saved) ||
+          !incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return prior
+      const missing = Object.entries(incoming).filter(([key, value]) =>
+        value !== undefined && !Object.hasOwn(saved, key))
+      if (!missing.length) return prior
+      return db.updateOne({ collection, id: prior.id, req: tx,
+        data: { value: { ...saved, ...Object.fromEntries(missing) } } })
+    })
+  }
+}
 
 // The pinned libSQL file client transfers the handle to the transaction
 // only after BEGIN succeeds. A failed BEGIN leaves the handle on its client.
@@ -185,6 +235,7 @@ export function portalSqliteAdapter(config: Options, databaseFile: string, env: 
       }
       db.commitTransaction = async id => settle(id,'resolve')
       db.rollbackTransaction = async id => settle(id,'reject')
+      coordinateProductPreferences(db)
       return db
     },
   }

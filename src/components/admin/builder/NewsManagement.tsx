@@ -13,6 +13,7 @@ import { NewsList, NewsTasks, type NewsListView } from './NewsList'
 import { NewsReview } from './NewsReview'
 import { useReleaseRequest } from './ReleaseRequest'
 import { createSchedule, ScheduleDesk, type ScheduleTime } from './ReleaseSchedule'
+import { StudioFrame, useStudioLeave } from './StudioHeader'
 import { same } from './merge'
 import { baseOf, labels, readNews, readNewsCheck, readNewsQueue, readNewsReceipt, type NewsWrite } from './news-reader'
 import { api, failure, isObject, issuesOf, numericId, requestKey } from './transport'
@@ -24,11 +25,16 @@ import n from './news-desk.module.css'
 type Props = BuilderAccess & {
   site:SiteContext;onBack:() => void;initialView:NewsView;focusId?:string;focusPath?:string;returnLabel?:string
   scheduleId?:string
+  navigation:Omit<React.ComponentProps<typeof StudioFrame>['navigation'],'area'|'currentTaskLabel'|'content'>
 }
 type Attempt = NewsWrite & {requestId:string}
 const changesPublic = (command:NewsWrite) =>
   command.action === 'publish' || command.action === 'publishRules' || command.action === 'withdraw'
-type Leave = 'back'|'reload'
+type Leave = 'back'|'reload'|{go:() => void}
+function NewsLeave({guard}:{guard:Parameters<typeof useStudioLeave>[0]}) {
+  useStudioLeave(guard)
+  return null
+}
 const headings = {news:'新闻与公告',newsTasks:'我的待办',translations:'翻译与校对'}
 const result:Record<NewsWrite['action'],string> = {
   save:'已保存中文草稿',translate:'已保存译文，请按当前原稿校对',proof:'已按当前中文原稿完成校对',
@@ -66,6 +72,7 @@ function Desk(props:Props) {
   const heading = useRef<HTMLHeadingElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const caller = useRef<HTMLElement | null>(null)
+  const returningTask = useRef<NewsQueueEntry | undefined>(undefined)
   const entry = library?.entries.find(row => row.id === editor?.id)
   const fromIssue = props.returnLabel && focusId && focusId === editor?.id
   const dirty = editor ? editingChanged(editor,entry) : !!rules && !same(rules,library?.rules)
@@ -122,7 +129,7 @@ function Desk(props:Props) {
   const list = !editor && !rules && !review
   const position = review ?? (editor ? 'entry/' + (editor.id ?? '') + '/' + editor.locale : rules ? 'display' : view)
   useLayoutEffect(() => {
-    if (!library && !queue) return
+    if ((!library && !queue) || returningTask.current) return
     if (list && caller.current) {
       const target = caller.current
       caller.current = null
@@ -134,6 +141,17 @@ function Desk(props:Props) {
     }
     if (!editor?.path || review) heading.current?.focus()
   },[position,!!library,!!queue])
+  // The task list remounts on return. Only focus the same action after the queue refresh.
+  useLayoutEffect(() => {
+    const previous = returningTask.current
+    if (!previous || busy || !list || view !== 'newsTasks') return
+    returningTask.current = undefined
+    const row = queue?.entries.find(item => item.id === previous.id)
+    const target = row?.task.mine && row.task.kind === previous.task.kind && row.task.path === previous.task.path &&
+      body.current?.querySelector<HTMLButtonElement>('[data-news-row="' + row.id + '"] button:last-child:enabled')
+    if (target) target.focus()
+    else heading.current?.focus()
+  },[busy,list,view,queue])
   useEffect(() => {
     if (!list || view !== 'newsTasks' || !queue || locked) return
     const times = queue.entries.flatMap(row => row.task.until ? [Date.parse(row.task.until + 'T00:00:00+08:00')] : [])
@@ -211,7 +229,11 @@ function Desk(props:Props) {
   function goBack() {
     resetFeedback()
     if (review) setReview(undefined)
-    else if (editor && view === 'newsTasks') void load()
+    else if (editor && view === 'newsTasks') {
+      returningTask.current = queue?.entries.find(row => row.id === editor.id)
+      caller.current = null
+      void load()
+    }
     else if (editor && !fromIssue) setEditor(undefined)
     else if (rules) setRules(undefined)
     else onBack()
@@ -310,7 +332,8 @@ function Desk(props:Props) {
     entry ? '新闻原稿' : '新建新闻' : display ? '新闻与专题' : headings[view]
   const backLabel = review ? '返回编辑' : editor && rules ? '返回展示设置' :
     list || fromIssue ? props.returnLabel ?? '工作台' : '返回列表'
-  return <section className={s.studio + ' ' + a.shell + ' ' + n.desk} aria-label={title}>
+  const currentTaskLabel = review ? '审核发布' : editor ? editor.locale === 'en' ? headings.translations : headings.news : title
+  const desk = <section className={s.studio + ' ' + a.shell + ' ' + n.desk} aria-label={title}>
     <div className={n.inner} ref={body}>
       <header className={n.heading}>
         <div><div className={n.crumb}>
@@ -365,7 +388,7 @@ function Desk(props:Props) {
         rules && <NewsDisplay library={library} value={rules} locked={locked} dirty={dirty}
           change={next => {resetFeedback();setRules(next)}} open={row => void open(row,'edit')}
           publish={() => {resetFeedback();setReview('publishRules')}}/>)}
-      {leave && <Dialog title={planning.locked ? '返回工作台' : leave === 'reload' ? '重新读取' : backLabel} close={() => setLeave(undefined)}>
+      {leave && <Dialog title={typeof leave === 'object' ? '放弃未保存的修改' : planning.locked ? '返回工作台' : leave === 'reload' ? '重新读取' : backLabel} close={() => setLeave(undefined)}>
         {dirty && <p>离开后将放弃尚未保存的输入。</p>}
         {planning.locked && <p>尚未确认排期结果。请记下原操作号，到“计划与到期”核对记录，勿重复提交。</p>}
         {attempt && <p>上次操作结果尚未确认，重新读取后请核对原记录。</p>}
@@ -373,12 +396,20 @@ function Desk(props:Props) {
           <button type="button" onClick={() => setLeave(undefined)}>取消</button>
           <button type="button" className={s.danger} onClick={() => {
             setLeave(undefined)
-            if (planning.locked) onBack()
+            if (typeof leave === 'object') leave.go()
+            else if (planning.locked) onBack()
             else if (leave === 'reload' || stale || attempt) void load()
             else goBack()
-          }}>确认{planning.locked ? '返回工作台' : leave === 'reload' || stale || attempt ? '重新读取' : '放弃并返回'}</button>
+          }}>确认{typeof leave === 'object' ? '放弃并离开' : planning.locked ? '返回工作台' : leave === 'reload' || stale || attempt ? '重新读取' : '放弃并返回'}</button>
         </div>
       </Dialog>}
     </div>
   </section>
+  return <StudioFrame navigation={{...props.navigation,area:review ? 'releases' : 'content',currentTaskLabel,
+    releases:review ? undefined : props.navigation.releases,
+    content:review && site.permissions.configure ? goBack : undefined,
+  }}>
+    <NewsLeave guard={hold || attempt || planning.locked ? false : go => dirty ? setLeave({go}) : go()}/>
+    {desk}
+  </StudioFrame>
 }

@@ -15,10 +15,18 @@
 .desk .heading h1 { font-size:26px; line-height:1.34; margin-top:5px; }
 .desk .crumb { gap:7px; color:#5e7275; font-size:13px; flex-wrap:wrap; }
 .desk .crumb b { color:#345951; font-weight:520; }
-.desk .heading button,.desk .bar button { min-height:38px; padding:6px 15px; }
-.desk .crumb button,.desk .info h3 button {
-  min-height:0;
-  min-width:0;
+.desk .heading button,.desk .bar button { padding:6px 15px; }
+/* Limit the larger targets to news, including its embedded A17 comparison.
+   One extra pixel keeps both edges hittable on fractional line positions. */
+.desk.desk .inner :is(button,select,summary,input[type=search]) {
+  min-width:45px;
+  min-height:45px;
+}
+.desk .inner [aria-label="对比设备"] { padding-block:0; }
+.desk .heading .crumb button,.desk .entry .info h3 button {
+  position:relative;
+  margin-block:calc((1lh - 45px) / 2);
+  justify-content:flex-start;
   text-align:left;
   padding:0;
   background:transparent;
@@ -26,7 +34,17 @@
   color:inherit;
   font:inherit;
 }
-.desk .crumb button { color:var(--studio-brand); }
+.desk .heading .crumb button { color:var(--studio-brand); }
+/* The narrow header's menu reaches 4px into the account button.
+   Keep the avatar centred on its original position and separate the targets. */
+@container site-center (max-width:680px) {
+  :has(+ .desk) header details[open] nav > button { min-height:45px; }
+  :has(+ .desk) header > div > button:has(+ details) {
+    width:46px;
+    margin-inline-end:4px;
+    padding-inline-start:10px;
+  }
+}
 .desk :is(h2,h3) { font-weight:660; line-height:1.34; }
 .desk h3 { font-size:15px; }
 .desk .head { min-height:60px; padding-inline:var(--in); flex-wrap:wrap; }
@@ -36,7 +54,6 @@
 .nav > select { display:none; }
 .modes { display:grid; gap:5px; }
 .desk .nav .modes button {
-  min-height:44px;
   color:#385054;
   justify-content:flex-start;
   font-size:15px;
@@ -50,16 +67,14 @@
 .list { overflow:hidden; }
 .tools { padding:10px var(--in); gap:13px; min-height:74px; flex-wrap:wrap; }
 .query { position:relative; width:245px; }
-.query > svg { position:absolute; inset-inline-start:12px; color:#697f81; }
+.query > svg { position:absolute; inset-inline-start:12px; color:#697f81; pointer-events:none; }
 .desk .tools :is(input[type=search],select),.desk .nav select {
   border:1px solid #d6dedd;
   border-radius:7px;
   font-size:14px;
-  min-block-size:39px;
-  height:39px;
   padding:0 12px;
 }
-.desk .tools .query input { padding-inline-start:38px; }
+.desk .tools .query input[type=search] { padding-inline-start:38px; }
 .tools select { width:128px; }
 .desk .tools label { margin-left:5px; color:#456163; font-size:13px; font-weight:500; }
 .desk .tools input[type=checkbox] { min-height:16px; height:16px; width:16px; flex-basis:16px; }
@@ -69,7 +84,7 @@
 .labels > span:last-child { text-align:right; }
 .list article { min-height:74px; padding-block:7px; border-bottom:1px solid #e7eded; }
 .entry .info { gap:15px; }
-.desk .info h3 { font-weight:590; }
+.desk .info h3 { display:flex; font-weight:590; }
 .desk .info small { font-size:12px; margin-top:6px; }
 .art { display:grid; place-items:center; flex:none; width:83px; height:49px; overflow:hidden; border-radius:7px; background:#eef3f5; color:#5b737a; }
 .art img { width:100%; height:100%; object-fit:cover; }
@@ -90,7 +105,7 @@
 .status .tag { background:#eef2f3; color:#526569; }
 .desk .tag[data-warning=true] { background:#fff3df; color:#925211; }
 .actions { justify-content:flex-end; }
-.desk .actions button { padding-inline:0; min-width:0; }
+.desk .actions button { padding-inline:0; }
 .foot { min-height:54px; padding-inline:var(--in); }
 .foot small:last-child { flex:none; }
 .queue { padding:0 23px 10px; }
@@ -102,7 +117,7 @@
 .task > div:first-of-type { flex:1; }
 .task[data-highlight=true] { background:#edf7f3; }
 .desk .copy,.desk .translation { display:grid; gap:17px; padding:var(--in); }
-.desk .copy details summary,.desk .impact summary { min-height:38px; font-weight:550; color:#345951; }
+.desk .copy details summary,.desk .impact summary { font-weight:550; color:#345951; }
 .impact { padding:var(--in); }
 .impact small + small { margin-block-start:8px; }
 .cover { display:block; width:100%; max-height:220px; object-fit:contain; }
@@ -131,10 +146,9 @@
   .nav { padding:11px 14px; }
   .nav h2 { display:none; }
   .modes { display:flex; gap:2px; }
-  .desk .nav .modes button { padding-inline:10px; gap:7px; font-size:14px; min-height:41px; }
+  .desk .nav .modes button { padding-inline:10px; gap:7px; font-size:14px; }
   .tools { min-height:68px; }
   .query { width:215px; }
-  .desk .tools :is(input[type=search],select) { min-block-size:40px; height:40px; }
   .desk .tools button span { display:none; }
   .entry { grid-template-columns:minmax(0,1fr) 15% 12% 15.7%; }
   .art { width:74px; height:46px; }
@@ -146,9 +160,10 @@
 @container workspace (max-width:680px) {
   .desk .inner { --gap:14px; --in:16px; --radius:12px; padding:0 16px 18px; }
   .desk .heading { min-height:84px; }
+  .desk .heading > div:first-child { min-height:68px; display:grid; align-content:center; }
   .desk .heading h1 { font-size:21px; }
-  .desk .heading button,.desk .bar button { font-size:13px; padding-inline:9px; min-height:40px; gap:6px; }
-  .desk .heading .crumb button { font-size:12px; min-height:0; padding:0; }
+  .desk .heading button,.desk .bar button { font-size:13px; padding-inline:9px; gap:6px; }
+  .desk .heading .crumb button { font-size:12px; padding:0; }
   .desk .crumb { font-size:12px; gap:4px; }
   .desk .head { min-height:54px; }
   .nav { padding:11px; }
@@ -156,10 +171,10 @@
   .modes,.labels { display:none; }
   .tools { min-height:73px; gap:9px; }
   .query { flex:1 1 120px; width:auto; }
-  .desk .tools :is(input[type=search],select) { min-block-size:42px; height:42px; padding-inline:10px; }
+  .desk .tools :is(input[type=search],select) { padding-inline:10px; }
   .desk .tools select { width:111px; }
   .desk .tools label { margin-left:0; padding-inline:0; }
-  .desk .tools button { min-width:25px; padding-inline:0; }
+  .desk .tools button { padding-inline:0; }
   .list article { padding-block:16px 12px; grid-template-columns:auto minmax(0,1fr) auto; gap:13px 12px; }
   .entry .info { grid-area:1/1/2/-1; gap:13px; }
   .desk .info h3 { line-height:1.5; }
@@ -168,7 +183,7 @@
   .status { grid-area:2/1; }
   .language { grid-area:2/2; }
   .actions { grid-area:2/3; }
-  .desk .actions button { font-size:13px; padding-block:0; min-height:30px; }
+  .desk .actions button { font-size:13px; padding-block:0; }
   .foot { min-height:51px; }
   .desk .foot small { font-size:12px; }
   .queue { padding:0 15px 5px; }

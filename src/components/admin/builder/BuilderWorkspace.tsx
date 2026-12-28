@@ -785,7 +785,13 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         pages:pages.some(page => page.permissions?.readLocales.includes(site.readLocale ?? 'zh')) ? linked('edit') : undefined,
       }} />
     if (isNewsRoute(route)) {
+      const manage = site.permissions.configure
       return <NewsManagement {...access} site={site} onBack={dashboard} initialView={route.kind}
+        navigation={{ account, roleLabel, overview, profile,
+          design: manage ? () => enter({ kind: 'navigation' }, current?.id, locale) : undefined,
+          settings: manage ? () => enter({ kind: 'settings' }) : undefined,
+          releases: manage && canOpenReleases(site) ? () => enter({ kind: 'releases' }, undefined, locale) : undefined,
+        }}
         focusId={route.focusId} focusPath={route.focusPath} scheduleId={route.scheduleId} returnLabel={originLabel} />
     }
     if (route.kind === 'profiles' || route.kind === 'units') {

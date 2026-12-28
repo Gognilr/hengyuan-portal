@@ -1,7 +1,7 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
-import { Inbox, LockKeyhole, Search } from 'lucide-react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CircleCheck, LockKeyhole, Search } from 'lucide-react'
 import { deskTitles } from '../../../lib/builder/workbench-contract'
 import { deskFilters, noticeLabels, stateLabels, type DeskDetail, type DeskItem, type DeskPage,
   type DeskQuery, type DeskQueue } from '../../../lib/intake/desk-contract'
@@ -9,13 +9,24 @@ import type { BuilderAccess, BuilderReply, SiteRow } from './contracts'
 import { accessLost, api, isObject, isRevision, numericId } from './transport'
 import { Dialog, NoAccess, Notice } from './ui'
 import { IntakeDeskDetail } from './IntakeDeskDetail'
+import { useStudioLeave } from './StudioHeader'
 import a from './management.module.css'
-import c from './certificate.module.css'
+import c from './intake-desk.module.css'
 import s from './studio.module.css'
 
 type Props = BuilderAccess & {site:Pick<SiteRow,'id'|'name'>;queue:DeskQueue;onBack:()=>void;backLabel?:string}
 type Filter = DeskQuery['filter']
-const keys = Object.keys(deskFilters) as Filter[]
+const queues = {
+  inquiry: { code:'B01', role:'商务经办', note:'重复件按原回执核查，本地清单不入队。' },
+  supplier: { code:'B02', role:'供方经办', note:'资质附件另验权限，缺项只登记待补。' },
+  career: { code:'B03', role:'招聘经办', note:'按收到时的岗位快照核对，岗位关闭不清旧件。' },
+  form: { code:'B06', role:'指定表单经办', note:'按提交时的表单版次办理，关闭停收新件。' },
+} satisfies Record<DeskQueue,{code:string;role:string;note:string}>
+const stages = [['open','待领取'],['mine','处理中'],['closed','已归档']] as const
+const headings:Record<Filter,string> = {
+  ...deskFilters, open:'待处理', mine:'我在办理', closed:'已办结与已归档',
+}
+const leave = (go:()=>void) => go()
 const date = (value:string) => new Date(value).toLocaleString('zh-CN',{hour12:false})
 
 function validItem(row:unknown):row is DeskItem {
@@ -41,17 +52,33 @@ export function IntakeDesk(props:Props) {
 function Desk(props:Props) {
   const {queue,site,onBack,backLabel,request,session:{onAccessLost}} = props
   const title = deskTitles[queue]
+  const scope = queues[queue]
   const path = api+'/sites/'+site.id+'/intake-desk/'+queue+'/'
   const [receipt,setReceipt] = useState('')
-  const [query,setQuery] = useState<DeskQuery>({page:1,filter:'all',receipt:''})
+  const [query,setQuery] = useState<DeskQuery>({page:1,filter:'open',receipt:''})
   const [page,setPage] = useState<DeskPage>()
   const [error,setError] = useState('')
   const [selected,select] = useState<number>()
+  const buttons = useRef(new Map<number,HTMLButtonElement>())
+  const returning = useRef<number | undefined>(undefined)
+  const heading = useRef<HTMLHeadingElement>(null)
+  // While the modal owns the draft or an outstanding command, the frame cannot leave.
+  useStudioLeave(selected === undefined ? leave : false)
+  useLayoutEffect(() => {
+    if (returning.current === undefined || (!page && !error)) return
+    const target = buttons.current.get(returning.current) ?? heading.current
+    returning.current = undefined
+    target?.focus({preventScroll:true})
+    target?.scrollIntoView?.({block:'nearest'})
+  },[page,error])
 
   function load(next:DeskQuery) {
     setError(''); setPage(undefined); setQuery({...next})
   }
-  function filter(key:Filter) { load({...query,filter:key,page:1}) }
+  function filter(key:Filter) {
+    setReceipt('')
+    load({page:1,filter:key,receipt:''})
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -81,58 +108,90 @@ function Desk(props:Props) {
     return () => clearTimeout(timer)
   },[page])
 
-  return <section className={s.studio+' '+a.shell} aria-label={title}>
-    <div className={a.inner}>
-      <div className={s.split}>
-        <div><small>工作台　/　{site.name}　/　业务处理</small><h1>{title}</h1></div>
-        <button type="button" onClick={onBack}>{backLabel ?? '返回工作台'}</button>
-      </div>
-      <div className={c.layout}>
-        <section className={a.panel}><div className={a.body}>
-          <h2>本站收件</h2>
-          <div className={c.nav}>{keys.map(key => <button type="button" key={key}
-            aria-pressed={query.filter === key} onClick={() => filter(key)}>
-            {key === 'all' && <Inbox aria-hidden size={17}/>}{deskFilters[key]}</button>)}</div>
-          <select className={c.select} aria-label="本站收件" value={query.filter}
-            onChange={event => filter(event.target.value as Filter)}>
-            {keys.map(key => <option key={key} value={key}>{deskFilters[key]}</option>)}
-          </select>
-          <small className={s.row}><LockKeyhole aria-hidden size={14}/>收件详情仅限授权人员查看</small>
-        </div></section>
-        <section className={a.panel} aria-label={deskFilters[query.filter]}>
-          <div className={a.head}>
-            <form autoComplete="off" className={s.row} onSubmit={event => {
-              event.preventDefault();load({...query,page:1,receipt:receipt.trim()})
-            }}>
-              <div className={c.search}><Search aria-hidden size={17}/>
-                <input type="search" aria-label="按完整回执编号查询" placeholder="输入完整回执编号" maxLength={100}
-                  value={receipt} onChange={event => setReceipt(event.target.value)}/></div>
-              <button type="submit">查回执</button>
-              {!!(query.receipt || receipt) && <button type="button" onClick={() => {
-                setReceipt('');load({...query,page:1,receipt:''})
-              }}>清空</button>}
-            </form>
-            <button type="button" onClick={() => load(query)}>刷新</button>
+  const searching = !!(receipt || query.receipt) || !stages.some(([key]) => key === query.filter)
+  return <section className={s.studio+' '+a.shell+' '+c.desk} aria-label={title}>
+    <div className={c.inner}>
+      <header className={c.heading}>
+        <div>
+          <div className={c.crumb}><b>{site.name}</b><span>中文 / 仅本人队列</span><span>{scope.role}</span></div>
+          <h1>{title}</h1>
+        </div>
+        <button type="button" disabled={selected !== undefined} onClick={onBack}
+          title={'返回'+(backLabel ?? '工作台')}>返回</button>
+      </header>
+      <div className={c.stack}>
+        <div className={c.permission}>
+          <CircleCheck size={19} aria-hidden/>
+          <div><strong>只显示本人获准的队列</strong><small>{scope.note}</small></div>
+        </div>
+        <section className={c.panel} aria-label="我的受理">
+          <div className={c.pair}><h2>我的受理</h2><small>仅本站</small></div>
+          <div className={c.pair}>
+            <div className={c.stages} role="group" aria-label="受理状态">
+              {stages.map(([key,label]) => <button type="button" key={key}
+                aria-pressed={query.filter === key} onClick={() => filter(key)}>{label}</button>)}
+            </div>
+            <span className={c.code}>{scope.code}</span>
           </div>
-          <div className={c.labels}><span>来件与回执</span><span>站内通知</span><span>办理状态</span><span>操作</span></div>
-          {error ? <div className={a.body}><Notice tone="warning">{error}请刷新重试。</Notice></div>
-            : !page ? <div className={a.body} role="status">正在读取本站来件…</div>
-              : !page.rows.length ? <div className={a.body}>当前范围没有匹配的来件。</div>
-                : page.rows.map(row => <div className={c.item} key={row.id}>
-                  <div className={c.identity}><div><strong>{row.subject}　{row.receipt}</strong>{date(row.createdAt)}</div></div>
-                  <div className={c.status}><span data-warning={row.notification === 'failed'}>
-                    {row.reminder ? '发给我的提醒' : noticeLabels[row.notification]}</span></div>
-                  <span>{stateLabels[row.state]} {row.mine && '· 我'}</span>
-                  <button type="button" onClick={() => select(row.id)}>查看详情</button>
-                </div>)}
-          {page && (page.more || query.page>1) && <div className={a.head}>
+        </section>
+        <section className={c.panel} aria-label={headings[query.filter]}>
+          <div className={c.pair}>
+            <h2 tabIndex={-1} ref={heading}>{headings[query.filter]}</h2>
+            <form autoComplete="off" className={c.search} data-active={searching} onSubmit={event => {
+              event.preventDefault()
+              load({filter:'all',page:1,receipt:receipt.trim()})
+            }}>
+              <label className={c.lookup}><Search size={15} aria-hidden/>
+                <input type="search" aria-label="按完整回执编号查询" placeholder="回执与筛选" maxLength={100}
+                  value={receipt} onChange={event => setReceipt(event.target.value)}/>
+              </label>
+              <div className={c.tools}>
+                <button type="submit">查回执</button>
+                {!!(query.receipt || receipt) && <button type="button" onClick={() => filter('open')}>清空</button>}
+                <select aria-label="本站收件" value={query.filter} onChange={event => filter(event.target.value as Filter)}>
+                  {Object.entries(deskFilters).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+                <button type="button" onClick={() => load(query)}>刷新</button>
+              </div>
+            </form>
+          </div>
+          {error ? <Notice tone="warning">{error}<button type="button" onClick={() => load(query)}>重新读取</button></Notice>
+            : !page ? <div role="status">正在读取本站来件…</div>
+              : !page.rows.length ? <div role="status">当前范围没有匹配的来件。</div>
+                : <div>{page.rows.map(row => {
+                  // This entry only opens the review. The current detail and revision
+                  // authorize the separate confirmation, never the list or its label.
+                  const review = query.filter === 'open' && row.state === 'new' && row.reminder
+                  return <div className={c.item} key={row.id}>
+                    <span className={c.lock}><LockKeyhole size={19} aria-hidden/></span>
+                    <div className={c.identity}>
+                      <strong>{row.subject}　{stateLabels[row.state]}{row.mine && ' · 我'}</strong>
+                      <small>{row.receipt}<time dateTime={row.createdAt}> · {date(row.createdAt)}</time>
+                        <span data-warning={row.notification === 'failed' || row.notification === 'pending'}>
+                          {' · '}{row.reminder ? '发给我的提醒' : noticeLabels[row.notification]}
+                        </span>
+                      </small>
+                    </div>
+                    <button type="button" className={s.primary} aria-haspopup="dialog"
+                      ref={button => {
+                        if (button) buttons.current.set(row.id,button)
+                        else buttons.current.delete(row.id)
+                      }}
+                      title={review ? '先查看详情，核对权限后单独确认领取' : undefined}
+                      onClick={() => select(row.id)}>{review ? '查看并领取' : '查看详情'}</button>
+                  </div>
+                })}</div>}
+          {page && (page.more || query.page>1) && <div className={c.pair}>
             <button type="button" disabled={query.page<=1} onClick={() => load({...query,page:query.page-1})}>上一页</button>
             第 {query.page} 页
             <button type="button" disabled={!page.more} onClick={() => load({...query,page:query.page+1})}>下一页</button>
           </div>}
+          <small>{queue === 'supplier' ? '审核备注不公开。访客只能查询固定的进度提示。' :
+            '领取、处理记录、对外答复分别留痕。受理资料不进入公开搜索。'}</small>
         </section>
       </div>
       {selected && <OpenCase key={selected} {...props} id={selected} path={path} close={() => {
+        returning.current = selected
         select(undefined); load(query)
       }}/>}
     </div>

@@ -25,6 +25,29 @@ const contact:GroupTemplate = {
   ],
 }
 
+// SITE-039/040 use CD71's native slots. Only the layout copy is shared
+// with the supplement. The live English profile and verified cards own all
+// company and department details, including the absence of a direct line.
+const contactEn:GroupTemplate = {
+  scene:'CD71',slug:'contact',lang:'en',title:'Contact',eyebrow:'Contact Hengyuan',
+  sections:[
+    row('cd71-lead','Contact',undefined,'C-M13','Linyi, Shandong'),
+    row('cd71-office','Contact'),
+    row('cd71-directory','Departments','Choose the relevant department and confirm arrangements before visiting.'),
+    {...row('cd71-plant','Our production site','Explore the site and see how petroleum needle coke is produced.',
+      'C-M21','Panorama of the Linyi production base in Shandong'),to:'plant',label:'Explore the site'},
+    // These keys share the contact page. Keep them out of the generic
+    // section renderer. The English enquiry list has its own localized UI.
+    row('cd17-lead','Business Enquiries'),
+    row('cd17-list','Enquiry list'),
+    row('cd17-related','Related services'),
+    row('cd17-raw','Raw materials'),
+    row('cd17-supplies','Supplies'),
+    row('cd17-downloads','Documents'),
+    row('cd18-summary','Enquiry Summary'),
+  ],
+}
+
 const prepare = '以下内容供初次沟通参考，不代表已有采购项目或已通过供应商审核。'
 const cooperation:GroupTemplate = {
   scene:'CD32',slug:'cooperation',lang:'zh',title:'采购与合作',eyebrow:'Procurement & Cooperation',
@@ -66,4 +89,4 @@ const privacy:GroupTemplate = {
   ],
 }
 
-export const carbonServiceTemplates:GroupTemplate[] = [contact,cooperation,privacy]
+export const carbonServiceTemplates:GroupTemplate[] = [contact,cooperation,privacy,contactEn]

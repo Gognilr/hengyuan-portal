@@ -12,40 +12,50 @@ import { Procurement } from './ServiceProcurement'
 export type { CarbonServiceData }
 
 function Directory({view,sales=false}:{view:View;sales?:boolean}) {
-  const {services,site} = view
+  const {services,site,en} = view
   const cards = (services?.cards ?? []).filter(card =>
     (site.enabledModules?.procurement === true || !['raw','supplies','cooperation','tender'].includes(card.key)) &&
     (!sales || ['product','sales','tech','raw'].includes(card.key)))
   if (!cards.length) return null
   return <div className="xt-contactlist">{cards.map(card => {
-    const anchor = serviceKeys.some(key => key === card.key) && card.key !== 'sales' ? card.key : 'department-'+card.key
+    const department = en && services?.selected==='sales' && !services.tab
+    const anchor = serviceKeys.some(key => key === card.key) && (card.key !== 'sales' || department) ? card.key : 'department-'+card.key
     return <article key={card.key} id={sales ? undefined : anchor} tabIndex={-1}
       aria-current={services?.selected === card.key ? 'location' : undefined}>
       <div><h3>{card.department}</h3><p>{card.purpose}</p></div>
-      <div className="cd-contact-data"><Channel card={card}/></div>
+      <div className="cd-contact-data">
+        {en && !card.phone && !card.email && !card.external && <span className="xt-call">Unavailable</span>}
+        {en && card.external ? <>
+          <Channel card={{...card,external:''}}/>
+          <a href={card.external} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+            Open external site · {new URL(card.external).hostname}
+          </a>
+        </> : <Channel card={card}/>}
+      </div>
     </article>
   })}</div>
 }
 
 function Office({view}:{view:View}) {
-  const {site,page,part,to,links,preview} = view
+  const {site,page,part,to,links,preview,en,t,services} = view
   const lead = part('cd71-lead'), office = part('cd71-office'), directory = part('cd71-directory')
   const plant = part('cd71-plant')
   const info = site.contact
   const email = info?.email && /^[^\s@<>?#%]+@[^\s@<>?#%]+\.[^\s@<>?#%]+$/u.test(info.email) ? info.email : undefined
-  const sales = part('cd17-lead') && part('cd17-list') ? to('整理咨询清单',links.sales) : undefined
-  const procurement = site.enabledModules?.procurement || preview ? to('采购与合作',links.procurement) : undefined
+  const sales = part('cd17-lead') && part('cd17-list') && (!en || preview || services?.enquiryList)
+    ? to(t('整理咨询清单','Enquiry list'),links.sales) : undefined
+  const procurement = site.enabledModules?.procurement || preview ? to(t('采购与合作','Procurement'),links.procurement) : undefined
   return <div className="cd-service-root" data-carbon-design="CD71">
-    <Hero part={lead} name={page.eyebrow || 'Contact Hengyuan'} body={lead?.body || site.name} kind="xt-gate" lead/>
+    <Hero part={lead} name={page.eyebrow || 'Contact Hengyuan'} body={en ? site.name : lead?.body || site.name} kind="xt-gate" lead/>
     {office && (info?.phone || info?.address || info?.hours || email) && <section className="pad xt-sec xt-address" {...office.props}>
       <article className="xt-title"><div className="route">Head Office</div><h2>{office.title}</h2></article>
       {(info?.phone || email || info?.hours) && <div>
-        {info?.phone && <><h3>公司电话</h3><Phone value={info.phone} preview={preview}/></>}
+        {info?.phone && <><h3>{t('公司电话','Switchboard')}</h3><Phone value={info.phone} preview={preview}/></>}
         {email && <p><a href={preview ? undefined : 'mailto:'+email}>{email}</a></p>}
         {info?.hours && <p>{info.hours}</p>}
       </div>}
-      {info?.address && <div><h3>联系地址</h3><p>{info.address}</p>
-        {!preview && <CopyAddress key={info.address} address={info.address} en={false}/>}
+      {info?.address && <div><h3>{t('联系地址','Address')}</h3><p>{info.address}</p>
+        {!preview && <CopyAddress key={info.address} address={info.address} en={en}/>}
       </div>}
     </section>}
     {directory && <Split name="Business Directory" part={directory} tint>
@@ -54,7 +64,7 @@ function Office({view}:{view:View}) {
         <Action link={sales} button/><Action link={procurement}/>
       </div>}
     </Split>}
-    <Reveal part={plant} name="Production Site" link={to('浏览生产基地',links.plant,plant?.binding.action)}/>
+    <Reveal part={plant} name="Production Site" link={to(t('浏览生产基地','Explore the site'),links.plant,plant?.binding.action)}/>
   </div>
 }
 
@@ -141,11 +151,25 @@ export function CarbonServices(props:CarbonHomeProps & {services?:CarbonServiceD
   const {scene,site,preview,page,lang,services} = props
   const contact = scene === 'CD71' || scene === 'CD17' || scene === 'CD18'
   const procurement = ['CD32','CD59','CD60','CD61'].includes(scene)
-  if (site.identity?.key !== 'carbon' || lang !== 'zh' || (!contact && !procurement && scene !== 'CD68')) return null
+  if (site.identity?.key !== 'carbon' || (!contact && !procurement && scene !== 'CD68')) return null
+  if (lang === 'en' && (page.pageRole !== 'contact' || !contact ||
+    !preview && (site.enabledModules?.bilingual !== true || scene !== 'CD71'))) return null
   const valid = contact ? services?.path === 'contact' && page.pageRole === 'contact' :
     procurement ? services?.path === 'cooperation' || services?.path === 'procurement' : services?.path === 'privacy'
   if (!preview && !valid) return <div className="pad"><h1>{page.title}</h1></div>
   const view:View = {...homeView(props),site,services:preview ? undefined : services}
+  if (lang === 'en') {
+    // Keep the existing English checklist separate from CD17/18 and from
+    // the real intake. An explicit department link owns its own fragment.
+    const list = view.part('cd17-lead') && view.part('cd17-list') && view.services?.enquiryList
+    return <div className="cd-resources cd-services" lang="en">
+      <div className="tech cd-service-pages">
+        <Office view={view}/>
+        {list && <div className="cd-service-tab pad" id={services?.selected==='sales' && !services.tab ? undefined : 'sales'}
+          data-selected={services?.tab==='sales' || undefined} tabIndex={-1}>{list}</div>}
+      </div>
+    </div>
+  }
   if (procurement) return <Procurement view={view}/>
   if (!contact) return <Privacy view={view}/>
   const sales = (preview ? scene === 'CD17' || scene === 'CD18' : services?.tab === 'sales') &&

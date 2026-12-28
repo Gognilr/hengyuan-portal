@@ -26,6 +26,11 @@
   .xt-contactlist h3,.xt-address h3{font:540 21px ns}
   .xt-contactlist p{font-size:15px;margin-top:5px}
   .cd-contact-data{display:grid;justify-items:end;max-width:62%;gap:5px}
+  .cd-service-root[data-carbon-design="CD71"]:lang(en){
+    .xt-address>div,.xt-contactlist article>div,.xt-split>article,.xt-reveal>article{min-width:0;overflow-wrap:anywhere}
+    .cd-contact-data{grid-template-columns:minmax(0,1fr)}
+    .cd-contact-data>a{max-width:100%}
+  }
   .xt-call{display:flex;font:400 26px Georgia;gap:13px;white-space:normal;max-width:100%}
   .xt-call .ic{width:19px;height:19px;color:var(--brass)}
   .xt-form{background:#ece9e0;padding:8% 9%;align-self:start;min-width:0}
@@ -170,4 +175,4 @@
 
 /* A fragment never reaches SSR. Keep the real, separate contact form out
    of the local-only checklist even for an old /contact#sales bookmark. */
-.carbon-d .cd-services:has(#sales:target,#sales[data-selected],#checklist:target) ~ .cd-contact-extra{display:none}
+.carbon-d .cd-services:has(#sales:target:not(article),#sales[data-selected],#checklist:target) ~ .cd-contact-extra{display:none}

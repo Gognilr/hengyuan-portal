@@ -1,4 +1,5 @@
 import type { Site } from '../../payload-types'
+import { createElement, type ReactElement } from 'react'
 import type { contactScope, ContactQuery } from '../../components/site/ContactDetails'
 import type { Locale, PortalSite } from '../design/public-model'
 import type { ContactCard } from '../intake/contract'
@@ -26,6 +27,7 @@ export type CarbonServiceData = {
   cards?:ContactCard[]
   selected?:string
   checklist?:CarbonChecklist
+  enquiryList?:ReactElement
   hasNotice?:boolean
   supplierOpen?:boolean
   notices?:Notice[]
@@ -108,7 +110,21 @@ export async function readCarbonServices(site:Site & Pick<PortalSite,'identity'>
     if (!scope || scope.services) return
     const tab = query.tab === 'sales' || query.product !== undefined || query.form !== undefined ||
       query.grade !== undefined || query.compare !== undefined ? 'sales' : undefined
-    return {path,tab,cards:scope.cards,selected:scope.department?.key,checklist:await planner(site,lang,query)}
+    const contact = {path,tab,cards:scope.cards,selected:scope.department?.key}
+    const checklist = await planner(site,lang,query)
+    if (lang !== 'en') return {...contact,checklist}
+    if (!site.enabledModules?.products) return contact
+    // The English contact page already offered this local-only list.
+    // Keep the client and its CSS in the public host, outside PortalPage
+    // and the signed / studio renderers.
+    const [{EnquiryChecklist},{default:styles}] = await Promise.all([
+      import('../../components/site/EnquiryChecklist'),import('../../components/site/ContactDetails.module.css'),
+    ])
+    const {choices,initial,stale,compare} = checklist
+    const enquiryList = createElement('div',{className:styles.contacts,'data-design':'carbon'},
+      createElement(EnquiryChecklist,{key:JSON.stringify([site.id,lang,checklist]),variant:'carbon',
+        lang,choices,initial,stale,topic:compare ? 3 : 0}))
+    return {...contact,enquiryList}
   }
   if ((path !== 'cooperation' && path !== 'procurement') || site.enabledModules?.procurement !== true) return
   const [cards,posts,supplier] = await Promise.all([

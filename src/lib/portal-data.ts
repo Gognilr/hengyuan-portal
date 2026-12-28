@@ -19,7 +19,7 @@ import { completeModuleLocale } from './site/module-locale'
 import { serviceMenuCopy } from './site/legacy-intake-copy'
 import { jobWindow } from './site/job-window'
 import { expandModules } from './site/context'
-import { pageDomain } from './site/domain-request'
+import { pageDomain, resolveVisitorSite } from './site/domain-request'
 import { publicDocuments } from './trust/document-read'
 import { bulletinFiles } from './trust/bulletin-files'
 import { publicQuote, quoteLedger, quoteProjection, type PublicQuote } from './trust/quotes'
@@ -253,6 +253,14 @@ export const getSitePage = cache(async function getSitePage(
         siteId, Date.now(), page.id))) return null
   return (page as any) || null
 })
+
+export async function visitorPageRedirect(request: Request, slug: string, fromPath: string, locale: LocaleCode) {
+  const payload = await getPayload({ config })
+  const site = await resolveVisitorSite(request, payload, {siteSlug:slug}, locale === 'en' ? 'bilingual' : undefined)
+  if (!site || !routeEnabled(site,fromPath.slice(1))) return null
+  const rule = await getSiteRedirect(site.id,fromPath,site,locale)
+  return rule && { status:rule.statusCode, location:entryHref(site.slug,rule.to,locale) }
+}
 
 export async function getSiteRedirect(siteId: string | number, fromPath: string, site?: any, locale: LocaleCode = 'zh') {
   if (!site || String(site.id) !== String(siteId) || redirectPath(fromPath,true) !== fromPath) return null

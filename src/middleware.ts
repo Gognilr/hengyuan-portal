@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { decodeRoutePath, encodeRouteSlug, readablePageSlug } from './lib/site/routes'
+import { decodeRoutePath, encodeRouteSlug, readablePageSlug, validSlug } from './lib/site/routes'
+import { redirectPath } from './lib/discovery/seo-path'
 import { errorRoute, errorRouteHeader } from './lib/site/error-route'
 import { domainEntrance, domainPageHeader } from './lib/site/domain-mode'
 
@@ -8,10 +9,12 @@ const publicPost = /^\/api\/(?:search|inquiries|receipt-status|suppliers(?:\/wit
 const hidden = () => new NextResponse(null,{status:404,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
 
 // Legacy uploads must never be accessible as static files, including on upgraded hosts.
-export function middleware(req: NextRequest) {
+export async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname
   const entry = domainEntrance(req.headers.get('host'))
   if (!entry || path === '/media' || path.startsWith('/media/')) return hidden()
+  // Only this request's live rule lookup may supply the internal redirect.
+  if (req.headers.has('x-hy-page-redirect') || path === '/api/page-redirect') return hidden()
   const page = path === '/' || path.startsWith('/sites/')
   const trial = path === '/theme-trial' || path.startsWith('/theme-trial/')
   if (entry.kind === 'platform' && !page && !trial) return NextResponse.next()
@@ -47,6 +50,18 @@ export function middleware(req: NextRequest) {
       requestHeaders.set(domainPageHeader,path + (query.size ? '?' + query : ''))
     }
   }
+  if (path.startsWith('/sites/') && (req.method === 'GET' || req.method === 'HEAD') &&
+      !req.nextUrl.searchParams.has('preview')) {
+    const [, , slug, ...parts] = decodeRoutePath(path)?.split('/') ?? []
+    const from = redirectPath('/' + parts.join('/'),true)
+    const langs = req.nextUrl.searchParams.getAll('lang')
+    const lang = langs[0] ?? 'zh'
+    if (validSlug(slug) && from && langs.length <= 1 && (lang === 'zh' || lang === 'en')) {
+      const { visitorPageRedirect } = await import('./lib/portal-data')
+      const rule = await visitorPageRedirect(req,slug,from,lang)
+      if (rule) requestHeaders.set('x-hy-page-redirect',rule.status + ' ' + rule.location)
+    }
+  }
   requestHeaders.set('x-hy-page-language',req.nextUrl.searchParams.get('lang')==='en'?'en':'zh-CN')
   requestHeaders.delete(errorRouteHeader)
   const directory = errorRoute(req.nextUrl.pathname,req.nextUrl.searchParams)
@@ -76,4 +91,4 @@ export function middleware(req: NextRequest) {
   }
   return response
 }
-export const config = { matcher: ['/:path*'] }
+export const config = { matcher: ['/:path*'], runtime: 'nodejs' }

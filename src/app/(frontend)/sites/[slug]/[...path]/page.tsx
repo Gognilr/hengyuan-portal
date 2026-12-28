@@ -28,17 +28,16 @@ import { discoveryLanguage, hiddenMetadata, siteMetadata } from '@/lib/discovery
 import { signedPage } from '@/lib/site/signed-preview'
 import { encodeRouteSlug, readablePageSlug, readableSegment, routeEnabled } from '@/lib/site/routes'
 import React from 'react'
-import { notFound, permanentRedirect, redirect } from 'next/navigation'
+import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import {
   siteSwitches, getAllSites,
   getSiteBySlug,
   getSitePage,
   getSiteProducts,
-  getSiteRedirect,
   parseLocale,
 } from '@/lib/portal-data'
-import { getThemeTokens, heroImage, resolveSiteHref } from '@/lib/themes'
+import { getThemeTokens, heroImage } from '@/lib/themes'
 import { SiteHeader } from '@/components/SiteHeader'
 import { SubpageHero } from '@/components/SubpageHero'
 import { BlockRenderer } from '@/components/BlockRenderer'
@@ -119,16 +118,6 @@ export default async function CustomSiteSubpage({
   }
   const site = await getSiteBySlug(slug, lang, preview, pageSlug)
   if (!site || site.slug !== slug || !routeEnabled(site,pageSlug)) notFound()
-
-  // 1. 优先匹配后台配置的 301/302 重定向规则
-  const redirectRule = preview ? null : await getSiteRedirect(site.id, `/${pageSlug}`, site, lang)
-  if (redirectRule?.to) {
-    const dest = resolveSiteHref(site.slug, redirectRule.to, lang)
-    if (redirectRule.statusCode === '302') {
-      redirect(dest)
-    }
-    permanentRedirect(dest)
-  }
 
   const entry = preview ? null : await readIndustryPage(site,pageSlug,lang,sp.year,sp.total)
   const roleContent = entry && <IndustryPage lang={lang} siteSlug={slug} path={pageSlug}

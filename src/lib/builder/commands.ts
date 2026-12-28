@@ -501,7 +501,7 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
     (method === 'POST' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'position-receipt')
   // Keep actor, grants and list projections in one read snapshot. Match the
   // exact requests so site creation and workbench mutations retain the writer.
-  const siteListRead = (method === 'GET' && parts.length === 1 && parts[0] === 'sites') ||
+  const siteListRead = (method === 'GET' && parts.length === 1 && (parts[0] === 'sites' || parts[0] === 'workbench')) ||
     (method === 'POST' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'search')
   // Overview previews can still hold read snapshots when the desk opens.
   // The queue only projects changes, rules and audit events. Decisions use POST.

@@ -44,6 +44,7 @@ import { confirmAppearanceRecovery, recoveryPageDraft, selectRecovery } from './
 import { builderSessionScope, sessionMatches } from './session'
 import { issueNavigationPreview } from './navigation-preview'
 import { issuePagePreview } from './page-preview'
+import { editorTransaction } from './editor-transaction'
 import { issueRecoveryPreview } from './recovery-preview'
 import {
   appendEvent, getRevision, isConfigOperation, legacyRouteInventory, readRequest, withBuilderTransaction, withPreviewRead,
@@ -478,39 +479,6 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     }
   }
   fail('NOT_FOUND')
-}
-
-// With a rollback journal, an open page snapshot can still block the position
-// writer at COMMIT. Wait before BEGIN for earlier operations of the other
-// kind on this adapter. Readers remain parallel. Tickets carry no results.
-const editorActivity = new WeakMap<PayloadRequest['payload']['db'], {
-  pages: Set<Promise<void>>
-  positions: Set<Promise<void>>
-}>()
-
-function editorTransaction(read: boolean): typeof withBuilderTransaction {
-  const begin = read ? withPreviewRead : withBuilderTransaction
-  return async (req, run) => {
-    if (req.transactionID) return begin(req, run) // Preserve the nested transaction guard.
-    const adapter = req.payload.db
-    let active = editorActivity.get(adapter)
-    if (!active) {
-      active = { pages: new Set(), positions: new Set() }
-      editorActivity.set(adapter, active)
-    }
-    const own = read ? active.pages : active.positions
-    const earlier = read ? active.positions : active.pages
-    const ticket = Promise.withResolvers<void>()
-    own.add(ticket.promise)
-    try {
-      if (earlier.size) await Promise.all(earlier)
-      if (req.payload.db !== adapter) fail('RETRY_LATER')
-      return await begin(req, run)
-    } finally {
-      own.delete(ticket.promise)
-      ticket.resolve()
-    }
-  }
 }
 
 /** Only server-resolved PayloadRequest instances; do not expose a direct actor argument. */

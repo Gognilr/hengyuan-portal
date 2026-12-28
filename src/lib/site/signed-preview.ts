@@ -9,6 +9,7 @@ import { can, hasAction } from '../../access/policy'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { previewBinding, previewCookie, readPreviewGrant, type PreviewTarget } from '../../access/preview'
 import { scoped } from '../builder/command-utils'
+import { editorTransaction } from '../builder/editor-transaction'
 import { navigationPreviewCandidate } from '../builder/navigation-preview'
 import { pageCandidate, type PageCandidate } from '../builder/page-preview'
 import { proofPreviewCandidate, requireProofAccess } from '../builder/proof-preview'
@@ -20,7 +21,7 @@ import type { PortalPageProps } from '../design/public-model'
 // Neither a preview query nor a logged-in Payload cookie alone authorizes a
 // draft. A request for an image passes through this same candidate check.
 async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
-  read:(req:PayloadRequest, candidate:PageCandidate) => Promise<T>, purpose?:'theme') {
+  read:(req:PayloadRequest, candidate:PageCandidate) => Promise<T>, purpose?:'theme'|'image') {
   if (typeof token !== 'string' || !token || token.length > 2048) return null
   try {
     const incoming = await headers()
@@ -40,7 +41,8 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
     if (grant.view === 'recovery' && (!grant.renderId || (await cookies()).get(previewCookie)?.value !== previewBinding(grant.renderId))) return null
     if (grant.lang !== 'zh' && grant.lang !== 'en') return null
     const locale = grant.lang
-    const result = await withPreviewRead(req,async tx => {
+    const snapshot = purpose === 'image' ? editorTransaction(true) : withPreviewRead
+    const result = await snapshot(req,async tx => {
       const current = await currentAccount(tx)
       if (!current || !readPreviewGrant(payload.secret,current,token)) return null
       tx.user = current
@@ -103,6 +105,6 @@ export async function signedOriginal(token:string, id:number) {
     if (bytes.length !== source.size || createHash('sha256').update(bytes).digest('hex') !== source.digest ||
         (allowed.expiresAt && Date.parse(allowed.expiresAt) <= Date.now())) return null
     return { bytes, type:allowed.mimeType }
-  })
+  },'image')
   return result && !result.legacy ? result.value : null
 }

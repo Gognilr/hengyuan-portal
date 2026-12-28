@@ -502,10 +502,13 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
   // exact requests so site creation and workbench mutations retain the writer.
   const siteListRead = (method === 'GET' && parts.length === 1 && parts[0] === 'sites') ||
     (method === 'POST' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'search')
+  // Overview previews can still hold read snapshots when the desk opens.
+  // The queue only projects changes, rules and audit events. Decisions use POST.
+  const releaseDeskRead = method === 'GET' && parts.length === 3 && parts[0] === 'sites' && parts[2] === 'changes'
   const position = method === 'PATCH' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'position'
   const draftWrite = method === 'PATCH' && parts.length === 3 && parts[0] === 'pages' && parts[2] === 'draft'
   const transaction = pageRead || position || draftWrite ? editorTransaction(pageRead)
-    : siteListRead || galleryRead || (editions && editionRead(parts[1])) ? withPreviewRead : withBuilderTransaction
+    : siteListRead || releaseDeskRead || galleryRead || (editions && editionRead(parts[1])) ? withPreviewRead : withBuilderTransaction
   const perform = (failure?:EditionAttemptError) => transaction(req, async tx => {
     // Intake-only duties have no implied page, site-draft or library access.
     const workbench = parts[0] === 'workbench' ||

@@ -85,7 +85,7 @@
 .gd-site .ac-absent h1{font-size:64px}
 .gd-site .ac-absent p{margin-top:21px;max-width:480px}
 .gd-site .ac-sheet{background:var(--paper);padding:44px;color:var(--ink)}
-.gd-site .ac-sheet .eyebrow{color:var(--copper)}
+.gd-site [data-scene="GD93"] .ac-sheet .eyebrow{color:var(--copper)}
 .gd-site .ac-sheet em{display:block;font:italic 75px Georgia,serif;margin-bottom:24px}
 .gd-site .ac-sheet>a{display:block;position:relative;border-top:1px solid #d3d7d8;padding-top:24px}
 .gd-site .ac-sheet small{font-size:14px;color:var(--copper)}

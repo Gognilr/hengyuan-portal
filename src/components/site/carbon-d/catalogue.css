@@ -1,4 +1,6 @@
 /* R14 carbon-d, Carbon-Complete-Studio/main.css. CD07–10, 19, 36, 42 and 49–58. */
+/* Legacy fragments reach the ledger without JavaScript. The dedicated price view has no wrapper. */
+.carbon-d .cd-quote-destination:not(:has(#pricing:target, #prices:target)) { display:none }
 .carbon-d .cd-catalogue .trail { display:flex; gap:14px; align-items:center; font:410 14px ns; color:#635e56; padding:34px 0; position:relative; z-index:1 }
 .carbon-d .cd-catalogue .trail i { font:13px Arial; opacity:.55 }
 .carbon-d .cd-catalogue .white .trail { color:#e1dbcf }
@@ -229,6 +231,9 @@
 .carbon-d .cd-catalogue .libhero figure img { object-fit:cover; object-position:52% 32% }
 .carbon-d .cd-catalogue .libhero article { width:51% }
 .carbon-d .cd-catalogue .libhero h1 { font-size:80px }
+@media(min-width:1071px) {
+  .carbon-d .cd-catalogue .libhero h1:lang(en) { inline-size:min-content; max-inline-size:100%; overflow-wrap:break-word }
+}
 .carbon-d .cd-catalogue .libhero p { max-width:100% }
 .carbon-d .cd-catalogue .libhero .buttons { margin-top:31px }
 .carbon-d .cd-catalogue .query { background:#faf9f4; padding:18px 24px; gap:20px; border-radius:39px; max-width:549px; color:#655f56; font:445 17px ns }

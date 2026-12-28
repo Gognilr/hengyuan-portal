@@ -6,6 +6,7 @@ import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { InquirySection } from '@/components/InquirySection'
 import { catalogue, Catalogue } from '@/components/site/Catalogue'
 import { CarbonCatalogue } from '@/components/site/carbon-d/Catalogue'
+import { carbonUse } from '@/components/site/carbon-d/detail-model'
 import { RuilaiCatalogue } from '@/components/site/ruilai-d/Catalogue'
 import { ApplicationDirectory, SelectionGuide, selectionPage } from '@/components/site/ruilai-d/Applications'
 import { ApplicationSupply } from '@/components/site/ruilai-d/ApplicationSupply'
@@ -117,19 +118,34 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
       {!applications && !selection && !supply && ledger}
     </PortalFrame>
   }
-  if (data && site.identity?.key==='carbon' && site.designVersion==='v1') {
+  if (data && inventory && site.identity?.key==='carbon' && site.designVersion==='v1') {
     const shell = await getPublicSiteShell(slug,lang,'/products')
     if (shell?.identity?.key!=='carbon' || !shell.carbonLinks) notFound()
+    const tab = field(sp.tab)
+    const ledger = prices && <QuoteLedger prices={prices} siteId={site.id} lang={lang} standalone={false}
+      canInquire={canInquire} primary={getThemeTokens(site.theme).primary}/>
+    if (tab==='prices') {
+      if (!ledger) notFound()
+      const alternate = shell.alternate && {...shell.alternate,href:listingHref(path,en?'zh':'en',{tab})+'#pricing'}
+      return <PortalFrame site={{...shell,alternate}} lang={lang}>{ledger}</PortalFrame>
+    }
+    // C1 names the three uses independently of the published catalogue's
+    // local application IDs. Never replace a real ID, label or explicit app.
+    const use = field(sp.use)
+    const key = use==='body' ? 'electrode' : use==='joint' ? 'nipple' : use==='anode' ? 'anode' : undefined
+    const choices = key && tab==='filter' && !data.label && !field(sp.app)
+      ? data.selectedOptions.filter(item=>!item.value.startsWith('page:') && carbonUse(item.label)===key) : []
+    const selection = choices.length===1 ? catalogue(site.id,inventory.categories,inventory.products,path,
+      {...sp,use:choices[0].value},targets ?? [],lang) : data
     const {records} = await carbonDirectory(site,lang)
-    const filters = {...data.filters,tab:field(sp.tab),process:field(sp.process),size:field(sp.size)}
+    const filters = {...selection.filters,tab,process:field(sp.process),size:field(sp.size)}
     const alternate = shell.alternate && {...shell.alternate,
-      href:listingHref(path,en?'zh':'en',filters,data.result.page)}
+      href:listingHref(path,en?'zh':'en',filters,selection.result.page)}
     return <PortalFrame site={{...shell,alternate}} lang={lang}>
-      <CarbonCatalogue data={data} lang={lang} path={path} sp={sp} links={shell.carbonLinks}
-        records={records.filter(r=>data.rows.some(row=>Number(row.id)===r.id && row.updatedAt===r.revision))}
+      <CarbonCatalogue data={selection} lang={lang} path={path} sp={sp} links={shell.carbonLinks}
+        records={records.filter(r=>selection.rows.some(row=>Number(row.id)===r.id && row.updatedAt===r.revision))}
         compare={compare} siteSlug={slug} downloads={moduleEnabled(site,'downloads')}/>
-      {prices && <QuoteLedger prices={prices} siteId={site.id} lang={lang} standalone={false}
-        canInquire={canInquire} primary={getThemeTokens(site.theme).primary}/>}
+      {ledger && <div className="cd-quote-destination">{ledger}</div>}
     </PortalFrame>
   }
   const directory = ruilaiPrices ? priceDirectory(inventory?.products ?? [],'/sites/'+slug,

@@ -77,7 +77,9 @@ function detailView({lang,product,sp,industry,backHref,records,links,technical,i
     list + anchor + (requested ? '-sample-' + encodeURIComponent(requested.id) : '')
   const title = use ? useArt[use][lang] : product.name
   const contact = inquiryHref || links.contact
-  return {en,category,stale,sheet,sheets,use,sample,column,columns,archive,filters,base,href,back,title,contact,samples}
+  const description = !en && use === 'nipple' && (sheet?.rows.filter(row => row.summary).length !== 3 || !columns.length)
+    ? '用于制造连接两段石墨电极的螺纹接头。' : use && descriptions[use][lang]
+  return {en,category,stale,sheet,sheets,use,sample,column,columns,archive,filters,base,href,back,title,contact,samples,description}
 }
 
 type View = ReturnType<typeof detailView>
@@ -104,13 +106,11 @@ function UseLinks({links,lang,use,other}: {links:CarbonLinks;lang:DetailProps['l
 }
 
 function UseHero({view,use,links,lang}: {view:View;use:Use;links:CarbonLinks;lang:DetailProps['lang']}) {
-  const {en,back,title,contact,columns,sheet} = view
+  const {en,back,title,contact,columns,sheet,description} = view
   const art = useArt[use]
   const anode = use === 'anode'
   const label = anode ? (en ? 'Anode materials' : '负极材料') : (en ? 'Specifications' : '技术指标')
   const target = anode ? '#anode-materials' : sheet && columns.length ? '#technical-summary' : '#product-record'
-  const description = !en && use === 'nipple' && (sheet?.rows.filter(row => row.summary).length !== 3 || !columns.length)
-    ? '用于制造连接两段石墨电极的螺纹接头。' : descriptions[use][lang]
   const caption = use === 'nipple' ? (en ? 'Graphite nipple' : '双锥螺纹接头')
     : anode ? (en ? 'Cylindrical cell' : '圆柱电芯') : (en ? 'Graphite electrode body' : art.part)
   return <section className="show white pad fit">
@@ -142,17 +142,18 @@ function Anode({lang,links}: Pick<DetailProps,'lang'|'links'>) {
   </div>
 }
 
-function ProductText({props,view,lead}: {props:DetailProps;view:View;lead:boolean}) {
+function ProductRecord({props,view,lead}: {props:DetailProps;view:View;lead:boolean}) {
   const {lang,product,cover} = props
-  const {en,back,category,contact,base} = view
-  return <section className="pad cd-text">
-    {lead && <Trail lang={lang} title={product.name} category={category?.label} back={back}/>}
-    {(product.seriesCode || product.standardCode) && <div className="route">
-      {[product.seriesCode,product.standardCode].filter(Boolean).join(' · ')}</div>}
-    {lead ? <h1>{product.name}</h1> : <h2>{product.name}</h2>}
-    {product.subtitle && <p>{product.subtitle}</p>}
-    <p>{product.summary}</p>
-    {cover && <PublicFigure image={cover} lead={lead}/>}
+  const {en,back,category,contact,base,use,archive,sample,description,title} = view
+  // A use has its own heading and return trail. The selected application
+  // can be different from the parent product on the same public record.
+  const dedicated = !!use && !archive
+  const codes = [product.seriesCode,product.standardCode].filter(Boolean).join(' · ')
+  const distinct = (text:string) => !dedicated || (text.trim() !== description && text.trim() !== title)
+  const facts = <>
+    {product.subtitle && distinct(product.subtitle) && <p>{product.subtitle}</p>}
+    {product.summary && distinct(product.summary) && <p>{product.summary}</p>}
+    {cover && (!dedicated || cover.src !== sample?.image?.src) && <PublicFigure image={cover} lead={lead}/>}
     {product.highlights?.map((item,index) => <div key={item.id || index}>
       <h3>{item.title}</h3>{item.detail && <p>{item.detail}</p>}
     </div>)}
@@ -161,6 +162,16 @@ function ProductText({props,view,lead}: {props:DetailProps;view:View;lead:boolea
       {product.applications.map((app,i) => app.id && app.label && <a key={app.id + '/' + i} href={detailLink(base,{app:app.id})}
         aria-current={view.filters.app === app.id ? 'page' : undefined}>{app.label}</a>)}
     </div>}
+  </>
+  if (dedicated) return <div className="pad cd-facts">
+    {codes && <div className="route">{codes}</div>}
+    {facts}
+  </div>
+  return <section className="pad cd-text">
+    {lead && <Trail lang={lang} title={product.name} category={category?.label} back={back}/>}
+    {codes && <div className="route">{codes}</div>}
+    {lead ? <h1>{product.name}</h1> : <h2>{product.name}</h2>}
+    {facts}
     <div className="buttons">
       {lead && <Action href={contact} primary>{en ? 'Enquire' : '咨询产品'}</Action>}
       <a href={back}>{en ? 'Back to results' : '返回目录'}</a>
@@ -196,15 +207,14 @@ export function CarbonDetail(props: DetailProps) {
         {stale && <div className="pad cd-text" role="status">{fallback} <a href={detailLink(base,{app:undefined})}>
           {en ? 'Back to product' : '返回产品详情'}</a></div>}
         {archive && sample && !stale ? <Archive {...profile} sample={sample}/> :
-          use ? <UseHero view={view} lang={lang} links={links} use={use}/> : <ProductText props={props} view={view} lead/>}
+          use ? <UseHero view={view} lang={lang} links={links} use={use}/> : <ProductRecord props={props} view={view} lead/>}
         {use === 'anode' && <Anode links={links} lang={lang}/>}
         {showPhoto && <Specimen {...profile}/>}
         {!archive && !stale && view.samples.length > (sample ? 1 : 0) && <SampleShelf {...profile}/>}
         {hasSummary && sheet && <CarbonSummary lang={lang} sheet={sheet} columns={columns} href={href}/>}
-        {use && !archive && <UseLinks links={links} lang={lang} use={use} other/>}
       </div>}
     <div className="cd-related" id="product-record" tabIndex={-1}>
-      {!standard && !explicit && <ProductText props={props} view={view} lead={false}/>}
+      {!standard && !explicit && <ProductRecord props={props} view={view} lead={false}/>}
       {!explicit && (original || sheets.length > 1 || (!hasSummary && !!sheets.length)) && <div className="xt-options">
         {sheets.map(item => <a key={item.id} href={sheetLink(href,item)}>{item.title} · {item.version}</a>)}
         {original && <a href={original}>{en ? 'Original specifications' : '查看原规格表'}</a>}
@@ -215,5 +225,8 @@ export function CarbonDetail(props: DetailProps) {
         filters={{...view.filters,page:sp.page}} table={showOriginal ? industry.table : {state:'no-grades',columns:[],rows:[]}}/>
       {children}
     </div>
+    {!explicit && use && !archive && <div className={en ? 'r35' : undefined}>
+      <UseLinks links={links} lang={lang} use={use} other/>
+    </div>}
   </div>
 }

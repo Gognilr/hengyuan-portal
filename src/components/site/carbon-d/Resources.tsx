@@ -2,7 +2,8 @@ import React from 'react'
 import type { Locale } from '../../../lib/design/public-model'
 import { carbonFeature, carbonSheetHref } from '../../../lib/site/carbon-read'
 import { carbonMethods } from '../../../lib/site/carbon-methods'
-import { field, type SearchParams } from '../operation-paths'
+import { validSlug } from '../../../lib/site/routes'
+import { field, listingHref, type SearchParams } from '../operation-paths'
 import { technicalRows } from '../Comparison'
 import { selectTechnical } from '../technical-selection'
 import { carbonAsset } from './assets'
@@ -10,6 +11,7 @@ import { applicationPair, detailLink, sheetLink, columnLabel, columnUse, sourceF
 import { Icon } from './Icon'
 import type { CarbonLinks, CarbonRecord } from './model'
 import { FileExpiry } from './FileExpiry'
+import { recognitionNews } from './Credentials'
 
 export type CarbonFile = {
   id:number|string;title:string;summary?:string|null;category:string;docCode?:string|null;version?:string|null
@@ -278,7 +280,33 @@ function Library(props:Props) {
         {links.quality && <a className="link" href={links.quality}>{en?'Quality and testing':'质量与检测'}</a>}
       </div>
     </section>
+    {!tab && !query && !language && !unavailable && !selected && links.certificates &&
+      <ResourceCredentials lang={lang} links={links}/>}
   </>
+}
+
+async function ResourceCredentials({links,lang}:Pick<Props,'lang'|'links'>) {
+  const siteSlug = links.downloads?.split('/')[2]
+  if (!validSlug(siteSlug)) return null
+  const root = '/sites/'+siteSlug
+  if (links.downloads!==listingHref(root+'/downloads',lang) ||
+      links.certificates!==listingHref(root+'/certificates',lang)) return null
+  const articles = await recognitionNews({siteSlug,lang,links,newsEnabled:links.news===listingHref(root+'/news',lang)})
+  const en = lang==='en'
+  return <section className="pad xt-sec xt-split xt-tint">
+    <article className="xt-title"><div className="route">Credentials</div><h2>{en?'Systems and recognition':'体系与荣誉'}</h2>
+      <p>{en?'Check original certificates for scope and validity.':'证书原件、范围与有效期请另行核实。'}</p>
+    </article>
+    <article>
+      {!!articles.length && <div className="xt-rows">{articles.slice(0,3).map((item,i)=><article key={item.id}>
+        <em>{String(i+1).padStart(2,'0')}</em><div><h3><a href={item.href}>{item.resourceTitle}</a></h3>
+          <p><time dateTime={item.date.replaceAll('.','-')}>{item.date}</time>　{en?'Company news':'企业新闻'}</p></div>
+        <Icon name="go"/>
+      </article>)}</div>}
+      <div className="xt-act"><a className="link" href={links.certificates}>
+        {en?'Recognition and certification':'查阅资质与荣誉'}<Icon name="go"/></a></div>
+    </article>
+  </section>
 }
 
 export function Resources(props:Props) {

@@ -32,14 +32,14 @@ const terms = {
 
 // CD83 / corp.cjs records. This is a list of news titles, never a mapping to
 // certificates. The issue date, scope and status come only from publicCertificate.
-const stories = new Map([
-  ['恒源碳材获评山东省先进级智能工厂',{zh:'智能制造',en:'Smart manufacturing'}],
-  ['恒源碳材入选省级绿色工厂名单',{zh:'绿色发展',en:'Green development'}],
-  ['恒源碳材获认定为山东省专精特新中小企业',{zh:'企业新闻',en:'Company news'}],
+const stories = new Map<string,{zh:string;en:string;resourceTitle?:string}>([
+  ['恒源碳材获评山东省先进级智能工厂',{zh:'智能制造',en:'Smart manufacturing',resourceTitle:'获评山东省先进级智能工厂'}],
+  ['恒源碳材入选省级绿色工厂名单',{zh:'绿色发展',en:'Green development',resourceTitle:'入选省级绿色工厂名单'}],
+  ['恒源碳材获认定为山东省专精特新中小企业',{zh:'企业新闻',en:'Company news',resourceTitle:'山东省专精特新中小企业认定'}],
   ['恒源碳材发布高新技术企业认定消息',{zh:'企业新闻',en:'Company news'}],
 ])
 
-async function recognitionNews({siteSlug,lang,newsEnabled,links}:Props) {
+export async function recognitionNews({siteSlug,lang,newsEnabled,links}:Pick<Props,'siteSlug'|'lang'|'newsEnabled'|'links'>) {
   if (!newsEnabled || !links.news) return []
   const site = await getSiteBySlug(siteSlug,lang)
   if (!site || site.slug !== siteSlug || site.identity?.key !== 'carbon' || site.designVersion !== 'v1' ||
@@ -58,7 +58,8 @@ async function recognitionNews({siteSlug,lang,newsEnabled,links}:Props) {
     const date = newsDate(item.publishedAt)
     const target = detailPath(path,item.slug)
     if (!date || !target) return []
-    return [{id:item.id,title:item.title,date,label:original.tag[lang],href:listingHref(target,lang)}]
+    return [{id:item.id,title:item.title,date,label:original.tag[lang],href:listingHref(target,lang),
+      resourceTitle:lang === 'zh' ? original.tag.resourceTitle ?? item.title : item.title}]
   })
 }
 
@@ -142,6 +143,7 @@ export async function CarbonCredentials(props:Props) {
         : '如需核验，请说明所需体系与业务范围，向公司索取相应证书原件。'}</p>
       <Action href={links.contact}>{en ? 'Contact Hengyuan Carbon' : '联系恒源碳材'}</Action>
     </section>}
-    <Register {...props}/>
+    {(certificates.length > 0 || !articles.length || props.sp?.category !== undefined || props.sp?.q !== undefined) &&
+      <Register {...props}/>}
   </div></div>
 }

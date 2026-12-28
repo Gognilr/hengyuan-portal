@@ -25,7 +25,7 @@
   .open p { margin:0 10px 5px 0 }
   .model { height:579px; margin-top:59px; isolation:isolate; overflow:clip }
   .model .photo img {
-    position:absolute; width:100%; max-width:none; height:auto; top:-38px; left:0;
+    position:absolute; width:100%; max-width:none; height:auto; aspect-ratio:auto; top:-38px; left:0;
     filter:drop-shadow(0 32px 17px #332d2331); z-index:-1;
   }
   .lines span {
@@ -322,6 +322,7 @@
     &.eng .open > div { padding-top:42px }
     &.eng .lines b { font-size:15px }
     &.eng .lines span { font-size:10px }
+    &.eng .model .lines span:first-child { transform:translateX(16px) }
     &.eng .bar { display:block }
     &.eng .bar h2 { font-size:28px; margin-bottom:17px }
     &.eng .bar .switch { width:max-content }

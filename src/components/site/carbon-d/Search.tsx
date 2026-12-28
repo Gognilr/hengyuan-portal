@@ -1,4 +1,6 @@
-import React, { type ComponentProps } from 'react'
+'use client'
+
+import React, { createContext, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import Link from 'next/link'
 import type { GroupSearch } from '../group-d/GroupSearch'
 import { Icon } from './Icon'
@@ -6,7 +8,35 @@ import type { CarbonLinks } from './model'
 
 type Props = Omit<ComponentProps<typeof GroupSearch>,'menu'|'dateOrder'|'changeOrder'> & {links:CarbonLinks}
 
+type Frame = {header:ReactNode;footer:ReactNode}
+const SearchFrame = createContext<Frame | null>(null)
+const SearchDismiss = createContext<Pick<Props,'dismiss'|'lang'> | null>(null)
+
+export function CarbonSearchFrame({header,footer,children}:Frame & {children:ReactNode}) {
+  return <SearchFrame.Provider value={{header,footer}}>{children}</SearchFrame.Provider>
+}
+
+export function CarbonSearchDismiss() {
+  const search = useContext(SearchDismiss)
+  return search && <button className="hyp-search-open cd-close" type="button" onClick={search.dismiss}
+    aria-label={search.lang==='en'?'Close search':'关闭搜索'}><Icon name="search"/></button>
+}
+
 export function CarbonSearch(p:Props) {
+  const frame = useContext(SearchFrame)
+  const content = useRef<HTMLDivElement>(null)
+  const [open,setOpen] = useState(false)
+  // The page can have both a header and an inline trigger. Only the open
+  // native dialog owns the search navigation and its popover IDs.
+  useLayoutEffect(()=>{
+    const dialog = content.current?.closest('dialog')
+    if (!dialog || !frame) return
+    const sync = ()=>setOpen(dialog.open)
+    const observer = new MutationObserver(sync)
+    observer.observe(dialog,{attributes:true,attributeFilter:['open']})
+    sync()
+    return ()=>observer.disconnect()
+  },[frame])
   const en = p.lang==='en'
   const hits = p.data?.results ?? []
   const title = en?'Site search':'站内搜索'
@@ -16,9 +46,11 @@ export function CarbonSearch(p:Props) {
     [p.links.sales ?? p.links.contact,en?'Contact us':'业务咨询',en?'Batch reports and supply specifications':'了解批次报告与供货规格'],
   ]
   const labels = en ? {product:'Products',post:'News',page:'Pages'} : {product:'产品与服务',post:'资讯与公告',page:'页面与栏目'}
-  return <div className="cd-resources"><div className="tech">
+  return <>
+    {open && frame && <SearchDismiss.Provider value={{dismiss:p.dismiss,lang:p.lang}}>{frame.header}</SearchDismiss.Provider>}
+    <div className="cd-resources" ref={content}><div className="tech">
     <section className="pad xt-sec xt-top xt-searchlead xt-tint">
-      <button className="cd-close" type="button" onClick={p.dismiss} aria-label={en?'Close':'关闭'}><Icon name="close"/></button>
+      {!frame && <button className="cd-close" type="button" onClick={p.dismiss} aria-label={en?'Close':'关闭'}><Icon name="close"/></button>}
       <article><div className="route">Site Search</div><h2 id={p.titleId}>{title}</h2>
         <form className="xt-search flex xt-filled" role="search" onSubmit={event=>{
           event.preventDefault()
@@ -27,7 +59,7 @@ export function CarbonSearch(p:Props) {
           <input type="search" aria-label={title} ref={p.input} value={p.query} maxLength={120} autoComplete="off"
             onChange={event=>p.update(event.currentTarget.value)} onCompositionStart={()=>p.composition(true)}
             onCompositionEnd={event=>{p.composition(false);p.update(event.currentTarget.value)}}/>
-          {p.term && <button type="button" aria-label={en?'Clear search':'清除搜索'} onClick={()=>{p.update('');p.input.current?.focus()}}>
+          {p.term && <button className="cd-clear" type="button" aria-label={en?'Clear search':'清除搜索'} onClick={()=>{p.update('');p.input.current?.focus()}}>
             <Icon name="close"/></button>}
           <button className="circle" disabled={!p.submitEnabled} aria-label={title}><Icon name="next"/></button>
         </form>
@@ -78,5 +110,7 @@ export function CarbonSearch(p:Props) {
         <em>{String(i+1).padStart(2,'0')}</em><div><h3><a href={url}>{name}</a></h3><p>{copy}</p></div>
         <Icon name="go"/></article>)}</div>
     </section>
-  </div></div>
+    </div></div>
+    {open && frame?.footer}
+  </>
 }

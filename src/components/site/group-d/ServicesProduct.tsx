@@ -23,7 +23,20 @@ export function ProductInformation(view:GroupView & {services?:GroupServiceData}
   const contacts = enterprise?.contacts ?? []
   const assigned = contacts.length === 1 ? contacts[0] : undefined
   const single = assigned?.lines.length === 1 ? assigned.lines[0] : undefined
-  const inquiry = !preview && (single ? single.href : !contacts.length && services?.links.product)
+  const target = single?.href
+  const productLink = services?.links.product
+  let inquiry = contacts.length ? target : productLink
+  const center = target?.match(/^(\/sites\/[a-z0-9-]+)\/services(\?lang=en)?$/)
+  if (center) {
+    // C04 grants the page, while GD60 separately grants the product panel.
+    // Match the same unit and detail as the published contact, not its label.
+    const detail = center[1] + '/product-info' + (center[2] ?? '')
+    const lines = unit && unit.id === assigned?.id
+      ? unit.businesses.filter(line => unit.detail === detail || line.detail === detail) : []
+    const line = lines.length === 1 ? lines[0] : undefined
+    inquiry = line?.kind === 'product' && line.inquiry === target && productLink === target + '#product'
+      ? productLink : undefined
+  }
   const next = [part('gd38-overview'),part('gd38-next')]
   return <div className="gd-industries"><div className="r38">
     <section className="hub pad night fit" {...lead?.props}>
@@ -58,12 +71,12 @@ export function ProductInformation(view:GroupView & {services?:GroupServiceData}
           {site && unit && <button type="button" className="btn" aria-haspopup="dialog" popoverTarget={'gd39-site-'+unit.id}>
             前往{site.title}<Icon/>
           </button>}
-          {inquiry && <a className="link" href={inquiry}>咨询产品<Icon type="arrow"/></a>}
+          {!preview && inquiry && <a className="link" href={inquiry}>咨询产品<Icon type="arrow"/></a>}
         </div>
       </article>
     </section>}
     {site && unit && <Destination unit={unit} en={false}/>}
-    {(!single || !inquiry) && <IndustryContacts {...view}/>}
+    {(!target || preview) && <IndustryContacts {...view}/>}
     {other && <section className="hw pad">
       <div>
         <div {...other.props}><Heading name="OTHER BUSINESS UNITS" title={other.title}/></div>

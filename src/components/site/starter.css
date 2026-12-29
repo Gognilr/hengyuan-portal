@@ -1,0 +1,445 @@
+/* T07 applies only to a v1 starter homepage without a site design pack.
+   Use the projected menu, locale and approved picture sources at every width. */
+.hyb-frame.hyp-portal[data-starter] {
+  --st-paper: #f7f5ef;
+  --st-ink: #102c40;
+  --st-dark: #102c40;
+  --st-accent: #f7f5ef;
+  --st-soft: #ebe7da;
+  --st-tip: var(--st-dark);
+  --st-rule: color-mix(in srgb, currentColor 23%, transparent);
+  --st-serif: Georgia, "Noto Serif SC", SimSun, serif;
+  --st-display: "Noto Sans SC", "Microsoft YaHei", Arial, sans-serif;
+  --st-gutter: 5.555556vw;
+  --st-gap: 24px;
+  --st-space: 96px;
+  --st-h1: 4.5rem;
+  --st-h2: 2.625rem;
+  --st-row: 84px;
+  --st-height: 648px;
+  font: 1.0625rem/1.78 "Microsoft YaHei", Arial, sans-serif;
+  color: var(--st-ink);
+  background: var(--st-paper);
+
+  &[data-theme="industrial-blue-dark"] {
+    --st-paper: #f1f5f6; --st-ink: #111b24; --st-dark: #111b24;
+    --st-accent: #a7dbed; --st-soft: #dae6ea; --st-tip: #19516c;
+    --st-height: 548px; --st-row: 76px;
+  }
+  &[data-theme="modern-chemical"] {
+    --st-paper: #f6faf9; --st-ink: #174855; --st-dark: #174855;
+    --st-accent: #cdebe7; --st-soft: #deefeb; --st-height: 0px; --st-row: 100px;
+  }
+  &[data-theme="editorial-gallery"] {
+    --st-paper: #f8f6f0; --st-ink: #342922; --st-dark: #72291d;
+    --st-accent: #e3ddcf; --st-soft: #ede9e0; --st-height: 0px; --st-row: 60px;
+    --st-h1: 5rem; --st-display: var(--st-serif);
+  }
+  &:lang(en) { font-family: Arial, "Microsoft YaHei", sans-serif; --st-display: Arial, "Microsoft YaHei", sans-serif; }
+  & .st-frame, & [data-starter-footer] .hyb-foot-inner {
+    inline-size: min(calc(100% - 2 * var(--st-gutter)), 1520px); margin-inline: auto;
+  }
+  & :is(.st-head, .st-section, [data-starter-footer]) :is(a, summary) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+    padding: 0; line-height: inherit; text-decoration: none;
+  }
+  & :is(.st-head, .st-section, [data-starter-footer]) :is(a,summary):hover {
+    text-decoration: underline; text-underline-offset: 6px;
+  }
+  & :is(.st-head, .st-section, [data-starter-footer]) :focus-visible {
+    outline: 3px solid #c35613; outline-offset: 3px; box-shadow: 0 0 0 3px white;
+  }
+  & :is(.st-head,[data-starter-footer]) .hyb-brand {
+    flex: 0 1 auto; font-family: inherit;
+    font-size: 1.5rem; font-weight: bold; line-height: 1.2; letter-spacing: .045em;
+  }
+  & :is(.st-head,[data-starter-footer]) .hyb-menu {
+    display: flex; align-items: center; gap: clamp(24px,3vw,60px); flex-wrap: wrap; font-size: 1rem;
+  }
+  & :is(.st-head,[data-starter-footer]) .hyb-menu > li { border: 0; }
+  & :is(.st-head,[data-starter-footer]) .hyb-menu > li > a { font-size: inherit; font-weight: 400; }
+  & :is(.st-head,[data-starter-footer]) .hyb-menu > li > a[aria-current] {
+    font-weight: bold; text-decoration: underline; text-underline-offset: 9px; text-decoration-thickness: 2px;
+  }
+  & .st-head {
+    display: block; padding: 0; border-block-end: 1px solid var(--st-rule); text-align: start;
+    & nav { container: none / normal; flex: 0 1 auto; margin-inline-start: auto; border: 0; padding: 0; }
+    & .hyp-utilities { margin-inline-start: 0; }
+    & .hyb-language { font-size: .9375rem; font-weight: bold; }
+    & details > summary::after { content: none; }
+    & details > summary { font-size: 1rem; font-weight: 400; gap: 9px; }
+    & [data-drawer] > summary::before { content: ""; inline-size: 21px; block-size: 12px; border-block: 2px solid; flex: none; }
+    & [data-drawer][open] > summary::before { block-size: 0; border-top: 0; }
+    & [data-drawer]:not([open]) > .hyb-menu { display: none; }
+  }
+  & .st-row, & .st-mast, & .st-ribbon .st-frame, & [data-starter-footer] .hyb-foot-main, & .st-bottom {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--st-gap);
+  }
+  & .st-row { min-block-size: var(--st-row); }
+  & .st-ribbon { color: white; background: var(--st-dark); font-size: .875rem; }
+  & .st-ribbon .st-frame { min-block-size: 44px; }
+  & .st-mast {
+    min-block-size: 96px; color: var(--st-dark); border-block-end: 1px solid;
+    & > span { flex: 1; font-family: var(--st-serif); }
+    & .hyp-utilities { justify-content: end; }
+    & .hyb-brand { font-family: var(--st-serif); font-size: 2.375rem; letter-spacing: .08em; }
+  }
+  &[data-theme="enterprise-navy"] .st-head { background: white; }
+  &[data-theme="industrial-blue-dark"] .st-head {
+    color: white; background: var(--st-dark);
+    & .hyb-menu { gap: 32px; }
+    & a[aria-current] { color: var(--st-accent); }
+  }
+  &[data-theme="editorial-gallery"] .st-mast + .st-row nav { margin-inline: auto; color: var(--st-ink); }
+  &[data-theme="editorial-gallery"] .st-head a[aria-current] { color: var(--st-tip); }
+  &[data-starter="blank"] .st-row { min-block-size: 88px; }
+  &[data-starter="blank"][data-theme="editorial-gallery"] .st-row {
+    justify-content: center; font-family: var(--st-serif);
+    &:not(:has(nav)) {
+      display: grid; grid-template-columns: minmax(44px,1fr) minmax(0,auto) minmax(44px,1fr);
+      & .hyb-brand { grid-column: 2; justify-content: center; text-align: center; }
+      & .hyb-brand:lang(en) { font-family: var(--st-display); }
+      & .hyp-utilities { grid-column: 3; grid-row: 1; justify-content: end; flex-wrap: wrap; }
+    }
+  }
+  @media (min-width: 1200px) {
+    &:is([data-theme="industrial-blue-dark"],[data-theme="modern-chemical"]) .st-row .hyp-utilities { margin-inline-start: 20px; }
+    & .st-row nav > details[data-drawer] { display: none; }
+  }
+
+  & .st-section {
+    padding-block: 0;
+    & :is(h1,h2) { font-family: var(--st-display); line-height: 1.22; text-wrap: balance; letter-spacing: normal; }
+    & h1 { font-size: var(--st-h1); font-weight: 650; letter-spacing: -.035em; }
+    & h2 { font-size: var(--st-h2); font-weight: 620; }
+    & .hyp-copy p { max-inline-size: 40em; margin-block-start: 20px; }
+    & .st-line { border-bottom: 1px solid; margin-top: 20px; font-size: 1rem; font-weight: 600; }
+    & .hyb-figure { margin: 0; }
+    & .hyb-figure picture { display: block; }
+    & .hyb-figure img { aspect-ratio: auto; }
+    & .hyb-figure:not(:has(img)) { display: none; }
+    & .hyb-caption, & .st-mirror > div {
+      display: flex; align-items: center; justify-content: space-between; gap: var(--st-gap);
+      padding-block: 12px; font-size: .9rem; line-height: inherit; max-inline-size: none; color: var(--st-tip);
+    }
+  }
+  & .st-article { padding-block: 80px var(--st-space); }
+  & .st-station {
+    padding-block: 72px 116px;
+    & h1 { max-inline-size: 15em; }
+    & .hyp-copy p { max-inline-size: 36em; font-size: 1.125rem; }
+  }
+  &[data-theme="enterprise-navy"] .st-station { border-top: 6px solid var(--st-dark); }
+  &[data-theme="industrial-blue-dark"] {
+    & .st-article { border-top: 4px solid var(--st-tip); }
+    & .st-station { border-top: 5px double var(--st-dark); background: var(--st-soft); padding-inline: 48px; }
+  }
+  &[data-theme="modern-chemical"] .st-station { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 40px; }
+  &[data-theme="editorial-gallery"] .st-station {
+    text-align: center;
+    & :is(h1,p) { margin-inline: auto; }
+  }
+
+  & .st-cover {
+    display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); column-gap: var(--st-gap);
+    align-items: center; position: relative; min-block-size: var(--st-height);
+    & .hyb-figure { grid-column: 7 / -1; }
+  }
+  & .st-lead {
+    grid-column: 1 / 7; z-index: 1; padding-block: 80px;
+    & .hyp-copy p { font-size: 1.125rem; max-inline-size: 28em; }
+    & .st-action {
+      font-size: 1rem; font-weight: bold; color: white; background: var(--st-dark);
+      padding: 14px 24px; min-inline-size: min(132px,100%); margin-top: 32px;
+    }
+  }
+  & .st-subject {
+    font-weight: 600; color: var(--st-tip); letter-spacing: .055em; margin-bottom: 20px;
+    /* Keep the original line box in flow while giving the link itself a full target. */
+    &:has(> a) { display: flex; }
+    & > a {
+      --target-pad: max(0px, calc(22px - .5lh));
+      min-block-size: 44px; min-inline-size: 44px;
+      padding-block: var(--target-pad); margin-block: calc(-1 * var(--target-pad));
+    }
+  }
+  & .st-finders {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 32px; align-items: start;
+    & > a, & details > summary {
+      background: var(--st-dark); color: white; padding: 16px 20px; font-weight: bold; inline-size: 100%;
+    }
+    & details > summary::after { content: none; }
+    & details[open] { display: contents; }
+    & details[open]::details-content { grid-column: 1 / -1; }
+    & .hyp-search { grid-column: 1 / -1; padding: 16px; background: var(--st-paper); color: var(--st-ink); }
+  }
+  &:is([data-theme="enterprise-navy"],[data-theme="industrial-blue-dark"]) {
+    & [data-starter-section="cover"] { background: var(--st-dark); color: white; }
+    & .st-subject { color: var(--st-accent); }
+    & .st-lead .st-action, & .st-finders > a, & .st-finders details > summary { background: var(--st-accent); color: var(--st-ink); }
+  }
+  &[data-theme="enterprise-navy"] {
+    & [data-starter-section="cover"] { overflow: clip; }
+    & .st-lead .hyp-copy p { max-inline-size: 25em; }
+    & .st-cover .hyb-figure {
+      grid-column: auto; position: absolute; inset-block: 0; inset-inline-end: calc((100% - 100vw)/2);
+      inline-size: min(71vw,1320px); mask-image: linear-gradient(to right,transparent 16%,black 47%);
+      & picture, & img { block-size: 100%; object-fit: cover; }
+    }
+  }
+  &[data-theme="industrial-blue-dark"] {
+    & .st-cover img { object-fit: fill; mask-image: radial-gradient(ellipse closest-side,black 76%,transparent 110%); }
+    & .st-finders details > summary { background: transparent; color: var(--st-accent); border: 1px solid; }
+  }
+  &[data-theme="modern-chemical"] {
+    & [data-starter-section="cover"] { padding-block: 48px 84px; }
+    & .st-cover .hyb-figure { grid-column: 1 / 8; grid-row: 1; inline-size: 98%; }
+    & .st-cover .hyb-figure img { aspect-ratio: 1.22; object-fit: cover; }
+    & .st-lead { grid-column: 8 / -1; grid-row: 1; padding: 32px 0 32px 16px; }
+    & .st-subject { font-size: 1.125rem; }
+    & .st-lead h1 { font-weight: 500; font-size: 4rem; }
+  }
+  &[data-theme="editorial-gallery"] {
+    & .st-section h1 { font-weight: 600; }
+    & .st-cover { display: block; }
+    & .st-lead {
+      padding: 48px 0; display: grid; grid-template-columns: repeat(12,minmax(0,1fr));
+      column-gap: var(--st-gap); align-items: center;
+      & :is(.st-subject,h1,.st-action,.st-finders) { grid-column: 1 / 9; }
+      & .st-subject { margin-bottom: 12px; font-weight: 400; }
+      & .hyp-copy { grid-column: 9 / -1; grid-row: 1 / 3; }
+      & .hyp-copy p:first-child { margin: 0; }
+      & :is(.st-action,.st-finders) { justify-self: start; margin-top: 18px; }
+      & .st-action { color: var(--st-dark); background: transparent; border-bottom: 1px solid; padding: 8px 0; min-inline-size: 44px; }
+    }
+    & .st-cover .hyb-figure { padding-bottom: 52px; }
+    & .st-cover .hyb-figure img { aspect-ratio: 2.18; object-fit: cover; }
+  }
+  & .st-cover:not(:has(img)) { min-block-size: 0; }
+  & .st-cover:not(:has(img)) .st-lead { grid-column: 1 / 11; }
+  &[data-theme="modern-chemical"] .st-cover:not(:has(img)) .st-lead { grid-column: 1 / 10; }
+
+  & .st-chapter { padding-block: var(--st-space); border-top: 1px solid var(--st-rule); }
+  & .st-read { display: grid; grid-template-columns: minmax(0,5fr) minmax(0,7fr); gap: 64px; }
+  & .st-cats {
+    display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 0 24px; padding-block: 32px 52px;
+    & a { padding: 20px 8px; border-bottom: 1px solid var(--st-rule); justify-content: space-between; font-weight: bold; }
+    & a:hover { background: var(--st-soft); }
+  }
+  & .st-matrix {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 60px;
+    & > div:only-child { grid-column: 1 / -1; }
+    & h2 { margin-bottom: 32px; }
+    & .st-list { border-bottom: 1px solid var(--st-rule); }
+    & .st-mirror { align-self: center; }
+    & .st-choice {
+      display: grid; grid-template-columns: 48px 1.6fr 1fr 1.3fr; text-align: start; align-items: center;
+      gap: 12px; padding-block: 24px; border-top: 1px solid var(--st-rule);
+    }
+    & .st-choice:is(:hover,:focus-visible), & li[data-selected] .st-choice { background: var(--st-soft); text-decoration: none; }
+    & :is(.st-num,.st-code) { font-family: Consolas,monospace; font-variant-numeric: tabular-nums; }
+    & .st-name { font-size: 1.375rem; font-weight: 600; }
+    & .st-use { line-height: 1.6; font-size: 1rem; }
+  }
+  &[data-theme="enterprise-navy"] .st-matrix {
+    & > div:only-child .st-name { font-family: var(--st-display); font-size: 2rem; }
+    & .st-mirror .hyb-figure + div { margin-block-start: 0; }
+    /* Reserve the approved cover's height while it is still loading below the fold. */
+    & .st-mirror img { object-fit: fill; aspect-ratio: var(--st-cover-ratio, auto); }
+  }
+  &[data-theme="industrial-blue-dark"] .st-matrix {
+    & .st-choice { padding-block: 14px; }
+    & .st-code { font-size: 1.375rem; }
+  }
+  &[data-theme="modern-chemical"] .st-matrix .st-choice { grid-template-columns: 2fr 1fr 1fr; }
+  &[data-theme="editorial-gallery"] .st-matrix .st-name { font-family: var(--st-serif); font-size: 2rem; }
+  & > footer[data-starter-footer] {
+    padding-block: 48px 24px; background: var(--st-dark); color: white; border-top: 0;
+    & .hyb-foot-inner { display: block; }
+    & .hyb-foot-main > :is(.hyb-menu,.hyb-foot-identity) { flex: 0 1 auto; }
+    & .hyb-foot-main > .hyb-menu { display: flex; gap: 24px; }
+    & .st-bottom { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--st-rule); font-size: .875rem; }
+    & .st-bottom .hyb-copyright { font-size: inherit; }
+    & .st-bottom > a:only-child { margin-inline-start: auto; }
+  }
+  &[data-theme="industrial-blue-dark"] [data-starter-footer] { border-top: 4px solid var(--st-accent); }
+  &[data-theme="modern-chemical"] [data-starter-footer] {
+    background: var(--st-soft); color: var(--st-ink);
+    & .hyb-foot-main { flex-direction: column; align-items: start; }
+  }
+  &[data-theme="editorial-gallery"] [data-starter-footer] {
+    background: var(--st-paper); color: var(--st-tip); border-top: 3px double;
+    & .hyb-foot-main { flex-direction: column; align-items: center; }
+    & .hyb-brand { font-size: 2rem; font-family: var(--st-serif); }
+    & .hyb-brand > span:lang(en) { font-family: var(--st-display); }
+  }
+
+  /* Local choices still override the inherited theme. */
+  & .st-section:is([data-section-tone="light"],[data-section-tone="dark"]) {
+    background: var(--hy-paper); color: var(--hy-ink);
+    & .st-subject { color: inherit; }
+    & .st-action, & .st-finders > a, & .st-finders details > summary { background: var(--hy-action); color: var(--hy-on-action); }
+  }
+  @media (max-width:1199px) {
+    --st-gutter: 32px; --st-gap: 20px; --st-space: 72px; --st-h1: 3.25rem; --st-h2: 2.25rem; --st-row: 76px;
+    & .st-row {
+      display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 16px;
+      & .hyb-brand { justify-content: start; }
+      & .hyp-utilities { grid-column: 2; grid-row: 1; }
+      & nav { display: contents; }
+      & nav > .hyb-menu { display: none; }
+      & nav > details[data-drawer] { display: block; grid-column: -2; }
+      & nav > details[data-drawer][open] { display: contents; }
+      & [data-drawer][open]::details-content { grid-column: 1 / -1; }
+      & [data-drawer][open] > summary { grid-column: -2; min-block-size: var(--st-row); }
+      & nav > [data-drawer][open] > .hyb-menu {
+        grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 24px; padding-bottom: 24px;
+        & a { justify-content: start; min-block-size: 52px; inline-size: 100%; border-top: 1px solid var(--st-rule); }
+        & li { border: none; }
+      }
+    }
+    & .st-cover { grid-template-columns: repeat(8,minmax(0,1fr)); }
+    & .st-lead { padding-block: 64px; grid-column: 1 / 6; }
+    &[data-theme="enterprise-navy"] {
+      --st-height: 552px;
+      & .st-ribbon + .st-row { grid-template-columns: minmax(0,1fr) auto; }
+      & .st-cover .hyb-figure { inline-size: 70vw; mask-image: linear-gradient(to right,transparent 38%,black 75%); }
+      & .st-lead .hyp-copy p { max-inline-size: 20em; }
+    }
+    &[data-theme="industrial-blue-dark"] {
+      --st-height: 492px;
+      & .st-cover .hyb-figure { grid-column: 6 / -1; }
+    }
+    &[data-theme="modern-chemical"] {
+      --st-row: 84px;
+      & .st-lead { grid-column: 5 / -1; padding: 20px 0 20px 8px; }
+      & .st-cover .hyb-figure { grid-column: 1 / 5; }
+      & .st-cover .hyb-figure img { aspect-ratio: .9; }
+      & .st-lead h1 { font-size: 3.125rem; }
+      & .st-station { display: block; }
+    }
+    &[data-theme="editorial-gallery"] {
+      --st-h1: 3.5rem;
+      & .st-mast { min-block-size: 80px; }
+      & .st-mast .hyb-brand { font-size: 1.875rem; }
+      & .st-mast + .st-row { grid-template-columns: minmax(0,1fr); }
+      & .st-mast + .st-row summary { inline-size: 100%; }
+      & .st-lead {
+        padding: 36px 0; grid-template-columns: repeat(8,minmax(0,1fr));
+        & :is(.st-subject,h1,.st-action,.st-finders) { grid-column: 1 / 6; }
+        & .hyp-copy { grid-column: 6 / -1; }
+      }
+    }
+    &[data-theme] .st-cover:not(:has(img)) .st-lead { grid-column: 1 / -1; }
+    & .st-cats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    & .st-matrix {
+      gap: 28px; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr);
+      & .st-choice { grid-template-columns: 32px 1fr 72px; gap: 4px 12px; padding-block: 16px; }
+      & .st-use { grid-column: 2 / -1; grid-row: 2; }
+    }
+    &[data-theme="modern-chemical"] .st-matrix {
+      & .st-choice { grid-template-columns: 1.6fr 1fr; }
+      & .st-use { grid-column: 1 / -1; }
+    }
+    & .st-read { grid-template-columns: minmax(0,1fr) minmax(0,1.4fr); gap: 36px; }
+    & [data-starter-footer] .hyb-foot-main { align-items: start; flex-direction: column; }
+    & [data-starter-footer] .hyb-foot-main > .hyb-menu { gap: 12px 24px; }
+  }
+
+  @media (max-width:767px) {
+    &[data-theme] {
+      --st-row: 72px; --st-gutter: 20px; --st-gap: 16px; --st-space: 56px; --st-h1: 2.5rem; --st-h2: 1.875rem;
+      --st-height: 0px; font-size: 1rem;
+      & .st-row { gap: 12px; }
+      & :is(.st-head,[data-starter-footer]) .hyb-brand { font-size: 1.25rem; gap: 8px; }
+      & .st-row nav > [data-drawer][open] > .hyb-menu { grid-template-columns: minmax(0,1fr); }
+      & .st-article { padding-top: 44px; }
+      & .st-station { padding-block: 40px 72px; }
+      & .st-station .hyp-copy p { font-size: 1rem; }
+      & .st-cover { grid-template-columns: repeat(4,minmax(0,1fr)); column-gap: 12px; }
+      & .st-cover .st-lead { grid-column: 1 / -1; grid-row: 1; padding: 44px 0 28px; }
+      & .st-lead h1 { font-size: var(--st-h1); }
+      & .st-cover .st-subject { font-size: 1rem; margin-bottom: 14px; }
+      & .st-lead .hyp-copy p { font-size: 1rem; margin-top: 16px; }
+      & .st-lead .st-action { margin-top: 24px; padding: 12px 20px; }
+      & .st-finders { margin-top: 24px; gap: 8px; }
+      & .st-finders > a, & .st-finders details > summary { font-size: 1rem; padding: 12px 10px; gap: 6px; }
+      & .st-cover .hyb-figure {
+        grid-column: 1 / -1; grid-row: 2; position: static; inline-size: 100%;
+        & img { object-fit: cover; block-size: auto; aspect-ratio: 1.6; }
+      }
+      & .st-cats { padding: 16px 0 32px; gap: 0 12px; }
+      & .st-cats a { padding: 14px 0; gap: 8px; }
+      & .st-matrix, & .st-read { grid-template-columns: minmax(0,1fr); gap: 28px; }
+      & .st-read .hyp-copy p:first-child { margin-top: 0; }
+      & .st-matrix h2 { margin-bottom: 24px; }
+      & .st-matrix .st-choice .st-name { font-size: 1.25rem; }
+      & [data-starter-footer] :is(.hyb-foot-main,.st-bottom) {
+        display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; align-items: start;
+      }
+      & [data-starter-footer] .hyb-foot-main > .hyb-menu { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 16px; }
+      & [data-starter-footer] :is(.hyb-menu a,.hyb-brand,.st-bottom a) { justify-content: start; }
+      & [data-starter-footer] .hyb-foot-main > .hyb-foot-identity > .hyb-brand,
+      & [data-starter-footer] .hyb-foot-main > .hyb-menu > li > a { inline-size: 100%; }
+      & [data-starter-footer] .st-bottom { margin-top: 20px; }
+    }
+    &[data-theme="enterprise-navy"] {
+      & .st-cover .hyb-figure {
+        mask-image: linear-gradient(transparent,black 24%); inline-size: calc(100% + 2 * var(--st-gutter));
+        margin-inline: calc(-1 * var(--st-gutter)); max-inline-size: none;
+        & picture { block-size: auto; }
+        & img { aspect-ratio: 1.52; }
+      }
+      & .st-matrix { padding-top: 48px; }
+    }
+    &[data-theme="industrial-blue-dark"] {
+      & .st-station { padding-inline: 16px; }
+      & .st-cover .hyb-figure { margin-bottom: 24px; }
+      & .st-cover .hyb-figure img { aspect-ratio: 1.4; }
+    }
+    &[data-theme="modern-chemical"] {
+      & [data-starter-section="cover"] { padding: 0 0 48px; }
+      & .st-cover .hyb-figure img { aspect-ratio: 1.38; }
+    }
+    &[data-theme="editorial-gallery"] {
+      --st-row: 48px;
+      & .st-mast { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; min-block-size: 76px; }
+      & .st-mast > span:first-child { display: none; }
+      & .st-head .st-mast .hyb-brand { font-size: 1.625rem; justify-content: start; }
+      & .st-cover .st-lead { display: block; }
+      & .st-lead .st-subject { margin-bottom: 12px; }
+      & .st-lead .hyp-copy p:first-child { margin-top: 16px; }
+      & .st-cover .st-lead .st-action { padding: 8px 0; margin-top: 14px; }
+      & .st-lead .st-finders { margin-top: 18px; }
+      & .st-cover .hyb-figure { padding-bottom: 28px; }
+      & .st-cover .hyb-figure img { aspect-ratio: 1.34; }
+      & [data-starter-footer] .hyb-brand { font-size: 1.5rem; }
+    }
+  }
+  @media (max-width:359px) {
+    &[data-theme] {
+      --st-gutter: 16px; --st-h1: 2.125rem; --st-h2: 1.625rem;
+      & .st-head [data-drawer] > summary::before { content: none; }
+      & .st-row { gap: 8px; }
+      & .st-head .st-row .hyb-brand { font-size: 1.125rem; }
+      & .st-finders > a, & .st-finders details > summary { padding: 10px 8px; gap: 4px; }
+      & .st-matrix .st-choice { grid-template-columns: 28px 1fr 52px; gap: 4px 8px; }
+    }
+    &[data-theme="modern-chemical"] .st-matrix .st-choice { grid-template-columns: 1fr 52px; }
+  }
+
+  /* A missing placement is a text layout on that device, including before hydration. */
+  @media (width < 768px) {
+    & .st-section .hyb-figure:has(picture[data-no-phone]) { display: none; }
+  }
+  @media (768px <= width < 1200px) {
+    & .st-section .hyb-figure:has(picture[data-no-tablet]) { display: none; }
+    & .st-cover:has([data-no-tablet]) { min-block-size: 0; }
+    & .st-cover:has([data-no-tablet]) .st-lead { grid-column: 1 / -1; }
+  }
+  @media (width >= 1200px) {
+    & .st-section .hyb-figure:has(picture[data-no-desk]) { display: none; }
+    & .st-cover:has([data-no-desk]) { min-block-size: 0; }
+    & .st-cover:has([data-no-desk]) .st-lead { grid-column: 1 / 11; }
+  }
+}

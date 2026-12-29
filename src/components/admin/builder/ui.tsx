@@ -43,9 +43,9 @@ export function NoAccess() {
 }
 
 /** Native modality: inert background, standard keyboard traversal, no focusable backdrop. */
-export function Dialog({ title, children, close, size = 'standard', busy = false, actions }: {
+export function Dialog({ title, children, close, size = 'standard', busy = false, actions, cycleFocus }: {
   title: string; children: ReactNode; close: () => void; actions?: ReactNode
-  size?: 'standard' | 'wide' | 'preview' | 'start' | 'end'; busy?: boolean
+  size?: 'standard' | 'wide' | 'preview' | 'start' | 'end'; busy?: boolean; cycleFocus?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -61,12 +61,27 @@ export function Dialog({ title, children, close, size = 'standard', busy = false
       if (caller instanceof HTMLElement && caller.isConnected) caller.focus({ preventScroll: true })
     }
   }, [])
+  useLayoutEffect(() => {
+    if (cycleFocus && busy) heading.current?.focus({ preventScroll: true })
+  }, [cycleFocus, busy])
   return <dialog ref={dialog} aria-labelledby={label} className={s.dialog} data-size={size}
     onCompositionStart={() => { composing.current = true }}
     onCompositionEnd={() => { composing.current = false }}
     onKeyDown={e => {
       e.stopPropagation()
       if (e.key === 'Escape' && (e.nativeEvent.isComposing || composing.current)) e.preventDefault()
+      if (!cycleFocus || e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return
+      // Restore confirmations gain an enabled button when both previews finish.
+      // Resolve the current endpoints on each keypress, leaving inner traversal native.
+      const controls = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(
+        'button, select, input, textarea, a[href], [tabindex]',
+      )).filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length && !el.closest('[inert]'))
+      const first = controls[0], last = controls.at(-1)
+      if (!first || (e.shiftKey ? e.target === first || e.target === heading.current : e.target === last)) {
+        e.preventDefault()
+        const target = (e.shiftKey ? last : first) ?? heading.current
+        target?.focus()
+      }
     }}
     onCancel={e => { e.preventDefault(); if (!busy && !composing.current) close() }}>
     <header className={s.dialogHeading}>

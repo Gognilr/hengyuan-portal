@@ -1,13 +1,20 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CatalogueDisplay } from '../../../lib/builder/page-catalogue'
 import { catalogueKind, catalogueView, selectCatalogue } from '../../../lib/site/catalogue-contract'
 import { isPublicPath } from '../../site/links'
-import type { BuilderAccess, EditableBlock, PageSnapshot } from './contracts'
+import type { BuilderAccess, EditableBlock, PageSnapshot, SiteContext } from './contracts'
+import { same } from './merge'
 import { accessLost, api, isObject, isRevision } from './transport'
 
 export type { CatalogueDisplay }
+
+export type CatalogueRule = Pick<EditableBlock,'catalogView'|'variant'|'limit'>
+
+function displayRule({catalogView,variant,limit}:EditableBlock): CatalogueRule {
+  return {catalogView,variant,limit}
+}
 
 function validCover(value: unknown) {
   if (value === undefined) return true
@@ -47,13 +54,17 @@ function validDisplay(value:unknown, siteId:string, pageId:string, locale:string
   return true
 }
 
-export function useCatalogueSource({request,session}:BuilderAccess, page:PageSnapshot, enabled:boolean) {
+export function useCatalogueSource({request,session,site}:BuilderAccess & {site:Pick<SiteContext,'name'>}, page:PageSnapshot, enabled:boolean) {
   const {siteId,id,locale} = page
   const [generation,refresh] = useState(0)
   const [data,setData] = useState<CatalogueDisplay | null>()
+  // The inspector remounts when moving between the sidebar and the drawer.
+  // Keep unapplied edits in this editor only, outside the page draft queue.
+  const pending = useRef<{blockKey:string; original:CatalogueRule; draft:CatalogueRule} | undefined>(undefined)
   const active = enabled && page.canReadCatalogue === true
   const lost = session.onAccessLost
   useEffect(() => {
+    pending.current = undefined
     setData(undefined)
     if (!active) return
     const controller = new AbortController()
@@ -67,7 +78,20 @@ export function useCatalogueSource({request,session}:BuilderAccess, page:PageSna
     return () => controller.abort()
   },[active,siteId,id,locale,request,lost,generation])
   if (!active) return
-  return { data, reload:() => refresh(n => n + 1) }
+  return {
+    data, siteName:site.name, reload:() => refresh(n => n + 1),
+    resume(block:EditableBlock) {
+      const saved = pending.current
+      const original = displayRule(block)
+      if (saved?.blockKey === block.blockKey && same(saved.original,original)) return saved.draft
+      pending.current = undefined
+      return original
+    },
+    remember(block:EditableBlock, draft:CatalogueRule) {
+      pending.current = {blockKey:block.blockKey,original:displayRule(block),draft}
+    },
+    discard() { pending.current = undefined },
+  }
 }
 
 export function catalogueRows(data:CatalogueDisplay, block:EditableBlock) {

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import type { BuilderAccess } from './contracts'
-import type { WorkbenchSite } from './workbench-view'
+import { siteIdentity, type WorkbenchSite } from './workbench-view'
 import { accessLost, api, isObject, isRevision } from './transport'
 import s from './workbench-home.module.css'
 
@@ -29,7 +29,7 @@ export function DomainSummary({ site, session, request, open }: BuilderAccess & 
   }, [site.id, site.revision, site.studio, site.permissions.configure, session, request])
   if (!site.studio || !site.permissions.configure) return null
   return <section className={s.notice + ' ' + s.running} aria-label="网站运行概况">
-    <div><strong>{site.shortName || site.name}</strong>　<span role="status">{status}</span></div>
+    <div><strong>{siteIdentity(site)}</strong>　<span role="status">{status}</span></div>
     <button type="button" className={s.action} onClick={open}>本站域名与证书</button>
   </section>
 }

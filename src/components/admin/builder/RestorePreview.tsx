@@ -61,8 +61,9 @@ function readPair(body:unknown, {site,version,session}:Source, page:PageSummary,
 }
 
 /** 候选只留在当前会话的当前选择中。两边都读到签发的文档后才显示对照。 */
-function Comparison({pair,version,locale,block,close}:{
+function Comparison({pair,version,locale,block,close,onReady}:{
   pair:Pair;version:HistoryVersion;locale:Locale;block?:string;close:(pair:Pair,message:string)=>void
+  onReady?:(renderId:string)=>void
 }) {
   const [visible,setVisible] = useState({current:false,restored:false})
   const [position,setPosition] = useState(50)
@@ -85,6 +86,7 @@ function Comparison({pair,version,locale,block,close}:{
 
   useLayoutEffect(() => {
     if (!ready || !frames.current) return
+    onReady?.(pair.current.renderId)
     const observer = new ResizeObserver(positionViews)
     function positionViews() {
       for (const frame of frames.current?.querySelectorAll('iframe') ?? []) {
@@ -102,14 +104,16 @@ function Comparison({pair,version,locale,block,close}:{
       }
     }
     positionViews()
-    frames.current.querySelector('input')?.focus()
+    if (version.scope !== 'appearance' || !document.activeElement?.closest('dialog[open]')) {
+      frames.current.querySelector('input')?.focus()
+    }
     observer.observe(frames.current)
     for (const frame of frames.current.querySelectorAll('iframe')) {
       const body = frame.contentDocument?.body
       if (body) observer.observe(body)
     }
     return () => observer.disconnect()
-  },[ready,block,version.scope])
+  },[ready,block,version.scope,onReady,pair])
 
   function loaded(key:keyof Pair, frame:HTMLIFrameElement) {
     const doc = readPreviewDocument(frame,pair[key])
@@ -139,6 +143,7 @@ export function useRestorePreview(source:Source, enabled:boolean, groups?:string
   const {site,version,page} = source
   const operation = useOperation(source)
   const [response,setResponse] = useState<Pair|string>()
+  const [readyId,setReadyId] = useState<string>()
   const close = useCallback((pair:Pair,message:string) => setResponse(last => last === pair ? message : last),[])
   const locales = site.locales.filter(lang => (lang === 'zh' || site.liveEnglish) &&
     (version.scope === 'page' || (page?.publicLocales?.includes(lang) ?? page?.publishedSlug === 'home')) &&
@@ -156,6 +161,7 @@ export function useRestorePreview(source:Source, enabled:boolean, groups?:string
   }
   async function open() {
     if (!allowed || !page || operation.busy) return
+    setReadyId(undefined)
     setResponse(undefined)
     const selection = groups && groups.length < new Set(version.fields.map(field => field.group)).size ? groups : undefined
     const reply = await operation.run({method:'POST',path:api + '/sites/' + site.id + '/restore-preview',body:{
@@ -167,8 +173,14 @@ export function useRestorePreview(source:Source, enabled:boolean, groups?:string
     setResponse(pair ?? issuesOf(reply.body)?.[0]?.message ?? unavailable)
   }
   const block = groups?.find(value => value.startsWith('layout.'))?.slice('layout.'.length)
+  // A signed pair is not yet a loaded comparison. Only this issuance's two
+  // validated documents can release a pending appearance confirmation.
+  const appearance = version.scope === 'appearance'
+  const pending = appearance && (operation.busy ||
+    typeof response === 'object' && response.current.renderId !== readyId)
   return {
     clear,denied:operation.denied,
+    pending,failed:appearance && typeof response === 'string',
     button:allowed && <button type="button" disabled={operation.busy} onClick={() => void open()}>
       <Eye size={16} />{operation.busy ? '正在获取预览…' : '预览恢复结果'}</button>,
     view:allowed && <>
@@ -180,7 +192,8 @@ export function useRestorePreview(source:Source, enabled:boolean, groups?:string
         {typeof response === 'object' && <small><Columns2 size={16} />拖动分隔线对比</small>}
       </div>}
       {typeof response === 'string' ? <Notice tone="warning">{response}</Notice> : response &&
-        <Comparison key={response.current.renderId} pair={response} version={version} locale={locale} block={block} close={close} />}
+        <Comparison key={response.current.renderId} pair={response} version={version} locale={locale} block={block}
+          close={close} onReady={appearance ? setReadyId : undefined} />}
     </>,
   }
 }

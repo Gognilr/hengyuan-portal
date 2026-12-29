@@ -3,6 +3,7 @@ import { decodeRoutePath, encodeRouteSlug, readablePageSlug, validSlug } from '.
 import { redirectPath } from './lib/discovery/seo-path'
 import { errorRoute, errorRouteHeader, missingPageHeader } from './lib/site/error-route'
 import { domainEntrance, domainPageHeader } from './lib/site/domain-mode'
+import { isRuilaiPreviewScene } from './lib/site/preview-scene'
 
 const publicRead = /^\/api\/(?:search|news-share|(?:media\/file|tds|notice-pdf|ir-pdf)\/[^/]+|(?:shared-)?documents\/\d+\/download|footage\/\d+\/(?:en|zh)\/\d+\/\d+\/\d+\/(?:video|captions))$/
 const publicPost = /^\/api\/(?:search|inquiries|receipt-status|suppliers(?:\/withdraw)?|custom-forms\/[^/]+\/submit|protected\/(?:complaint|report))$/
@@ -89,6 +90,7 @@ export async function middleware(req: NextRequest) {
   if (trial || req.nextUrl.searchParams.has('preview')) {
     const query = req.nextUrl.searchParams
     const lang = query.get('lang')
+    const views = query.getAll('view')
     const segments = decodeRoutePath(req.nextUrl.pathname)?.slice(1).split('/')
     const start = trial ? 4 : 2
     if (!segments || segments.length < start || segments[0] !== (trial ? 'theme-trial' : 'sites') ||
@@ -96,7 +98,9 @@ export async function middleware(req: NextRequest) {
         '/' + encodeRouteSlug(segments.join('/')) !== req.nextUrl.pathname ||
         !query.get('preview') || query.getAll('preview').length !== 1 || query.getAll('lang').length !== 1 ||
         (lang !== 'zh' && lang !== 'en') || query.getAll('style').length > 1 ||
-        [...query.keys()].some(key => !['preview','lang','_rsc'].includes(key) && !(trial && key === 'style'))) {
+        (views.length > 0 && (trial || views.length !== 1 || (req.method !== 'GET' && req.method !== 'HEAD') ||
+          !isRuilaiPreviewScene(segments.slice(start).join('/') || 'home',lang,views[0]))) ||
+        [...query.keys()].some(key => !['preview','lang','_rsc','view'].includes(key) && !(trial && key === 'style'))) {
       return new NextResponse(null,{status:404,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
     }
     response.headers.set('Cache-Control', 'private, no-store')

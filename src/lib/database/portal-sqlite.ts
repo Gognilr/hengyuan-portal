@@ -7,6 +7,7 @@ import { currentAccount } from '../../access/current'
 import { hasAction } from '../../access/policy'
 import type { PayloadPreference } from '../../payload-types'
 import { editorTransaction } from '../builder/editor-transaction'
+import { pendingPreviewReads } from '../builder/store'
 import type { IsolatedClient } from './native-client'
 
 type Factory = ReturnType<typeof sqliteAdapter>
@@ -200,7 +201,20 @@ export function portalSqliteAdapter(config: Options, databaseFile: string, env: 
         }
         db.sessions[id] = {
           db:transaction,
-          async resolve() { finish.resolve(); await done },
+          async resolve() {
+            // A native upload can finish while a departing workbench still
+            // holds a read lock. Let those snapshots drain before COMMIT.
+            // Never replay the write or suppress a physical commit failure.
+            const reads = pendingPreviewReads(db)
+            if (reads) {
+              const deadline = Promise.withResolvers<void>()
+              const timer = setTimeout(deadline.resolve, 1000)
+              try { await Promise.race([reads, deadline.promise]) }
+              finally { clearTimeout(timer) }
+            }
+            finish.resolve()
+            await done
+          },
           async reject() {
             finish.reject(rollback)
             try { await done } catch (error) { if (error !== rollback) throw error }

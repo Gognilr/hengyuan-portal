@@ -85,6 +85,83 @@
   }
 }
 
+/* A08 only. Keep the original controls as the event and focus targets.
+   The return link sits above the title, outside the preview/save group. */
+.frame [data-page-toolbar] > header > div:has(> h1) {
+  padding-block: 13px;
+}
+.frame [data-page-toolbar] > header > div:has(> h1) > button,
+.frame [data-canvas-tools] > :first-child > div > button {
+  position: relative;
+}
+.frame [data-page-toolbar] > header > div:has(> h1) > button::after,
+.frame [data-canvas-tools] > :first-child > div > button::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 0;
+  transform: translateY(-50%);
+  inline-size: max(100%, 44px);
+  block-size: max(100%, 44px);
+}
+
+/* Undo and redo grow away from their shared edge. The size readout
+   grows left, and 100% uses the 8px gap and the space on its right. */
+.frame [data-canvas-tools] > :first-child > :first-child > button + button::after {
+  inset-inline: 0 auto;
+}
+.frame [data-canvas-tools] > :first-child > :last-child > button + button::after {
+  inset-inline: -8px auto;
+}
+
+/* The original device strip is three tiles, two 1px gaps and 3px end
+   padding. Give the middle tile exactly 44px including its two gaps.
+   The outer targets start at those boundaries and extend outwards. */
+.frame [data-canvas-tools] [role="group"] {
+  --tile: 37px;
+  --half-gap: calc((44px - var(--tile)) / 2);
+  inline-size: calc(3 * var(--tile) + 8px);
+  gap: var(--half-gap);
+}
+.frame [data-canvas-tools] [role="group"] > button {
+  flex: 1;
+}
+.frame [data-canvas-tools] [role="group"] > button:nth-child(2) {
+  flex: 0 0 var(--tile);
+}
+.frame [data-canvas-tools] [role="group"] > button:nth-child(2)::after {
+  inset-inline: calc(-1 * var(--half-gap)) auto;
+}
+.frame [data-canvas-tools] [role="group"] > button:last-child::after {
+  inset-inline: 0 auto;
+}
+.frame [data-canvas-tools] > :first-child button:focus-visible {
+  outline-offset: 0;
+}
+@media (max-width: 680px) {
+  .frame [data-canvas-tools] [role="group"] { --tile: 34px; }
+}
+
+/* At 320px the seven targets need 308px. Borrow the page gutters for
+   the hit areas, keeping them clear of the page/language row below. */
+@media (max-width: 360px) {
+  .frame [data-canvas-tools] > :first-child {
+    margin-inline: -16px;
+    padding-inline: 0;
+    justify-content: space-evenly;
+    gap: 0;
+  }
+  .frame [data-canvas-tools] > :first-child > :first-child { margin-inline-start: 0; }
+  .frame [data-canvas-tools] > :first-child > :last-child { gap: 0; }
+  .frame [data-canvas-tools] > :first-child > :not([role="group"]) > button {
+    min-inline-size: 44px;
+  }
+  .frame [data-canvas-tools] > :first-child > :last-child > button + button::after {
+    inset-inline: 0 auto;
+  }
+  .frame [data-canvas-tools] [role="group"] { margin-inline: 11px; }
+}
+
 /* Only the existing #account-access deep link is a standalone A20 page.
    Keep the unanchored native dashboard and its embedded panel intact. */
 .people:not(:target) > .bar,

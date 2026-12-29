@@ -6,7 +6,8 @@ import { planLayout } from '../../../lib/design/registry'
 import { resolveDesign } from '../../../lib/design/resolve'
 import type { BlockBinding, PlacedImage } from '../../../lib/design/public-model'
 import { imageSources, resolveImage, type ImageSlot } from '../../../lib/builder/image-slots'
-import { PortalBlock } from '../../blocks/PortalBlocks'
+import { PortalBlock, starterSection } from '../../blocks/PortalBlocks'
+import { catalogueTree } from '../../../lib/site/catalogue-contract'
 import { groupBinding, groupLayout } from '../../../lib/design/group-layout'
 import { ruilaiLayout, selectedRuilaiView } from '../../../lib/design/ruilai-layout'
 import { RuilaiContent } from '../../site/ruilai-d/Content'
@@ -18,13 +19,14 @@ import { isImagePath } from '../../site/links'
 import { palette } from '../../site/surface'
 import { CanvasControls, type ControlProps } from './CanvasFrame'
 import { catalogueRows, type CatalogueDisplay } from './catalogue-source'
-import type { EditableBlock, Locale, MediaChoice, PageFields, PageSummary, SiteContext } from './contracts'
+import type { EditableBlock, Locale, MediaChoice, PageFields, PageSummary, SiteContext, Starter } from './contracts'
 import { deviceHeight } from './DraftPreview'
 import type { Appearance } from './SiteSettings'
 import { Viewport } from './ui'
 import s from './studio.module.css'
 
 export type CanvasData = {
+  starterKey?:Starter
   groupDesign?:boolean
   carbonDesign?:boolean
   ruilaiDesign?:boolean
@@ -122,9 +124,15 @@ function bind(data: CanvasData, block: EditableBlock, width: number): BlockBindi
       catalogue && catalogue.siteId === site.id && catalogue.locale === locale) {
     const gallery = block.variant === 'gallery' || data.fields.leadMode === 'gallery' &&
       data.fields.layout.find(row => !row.hidden)?.blockKey === block.blockKey
-    return {items:catalogueRows(catalogue,block).map(row => ({
-      title:row.name,summary:row.summary,image:gallery ? row.image : undefined,
-    }))}
+    return {
+      items:catalogueRows(catalogue,block).map(row => ({
+        title:row.name,summary:row.summary,seriesCode:row.code,image:gallery ? row.image : undefined,
+      })),
+      ...(data.starterKey === 'catalog' && catalogue.categoryAccess && { categories:
+        Array.from(catalogueTree(catalogue.categories).values(), ({path}) => ({
+          label:path.map(row => row.name).join(' / '),href:'',disabledReason:'编辑画布内不跳转',
+        })) }),
+    }
   }
   // Other business collections are bound only by the signed server renderer.
   return {}
@@ -136,6 +144,7 @@ function designOf({ site, appearance }: CanvasData) {
 
 function plan(data: CanvasData, layout: EditableBlock[]) {
   return planLayout({ layout, pageRole:data.role, leadMode:data.fields.leadMode, locale:data.locale,
+    catalogStarter:data.starterKey === 'catalog',
     enabledModules:Object.fromEntries(data.site.modules.map(key => [key,true])) })
 }
 
@@ -164,7 +173,9 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
   const height = deviceHeight(width)
   const design = designOf(data)
   if (design.kind !== 'v1') return <p>当前主题版本无法在画布编辑。</p>
-  const { blocks, leadKey } = plan(data,layout)
+  const projection = plan(data,layout)
+  const { blocks, leadKey, finderIndexKey } = projection
+  const initialItem = finderIndexKey ? bind(data,layout[blocks[1].index],width).items?.[0] : undefined
   const mode = fields.leadMode
   const template = data.groupDesign && leadKey && mode !== 'finder'
     ? groupLayout(blocks,data.role === 'home',locale) : undefined
@@ -182,7 +193,8 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
   return <Viewport width={width} actual={actual} label="区块编辑画布" height={height}>
     <Surface width={width} height={height}>{doc => <>
       {createPortal(<div inert>
-        <SiteFrame design={design} lang={locale} name={site.name} home="" portal>
+        <SiteFrame design={design} lang={locale} name={site.name} home="" portal
+          starter={data.starterKey} shellSettings={data.appearance?.shell}>
           {!leadKey && <header className="hyb-wrap hyp-title">
             {fields.pageHero?.eyebrow && <p className="hyp-eyebrow" data-page-field="pageHero.eyebrow">{fields.pageHero.eyebrow}</p>}
             <h1 data-page-field="title">{fields.title || '填写页面标题'}</h1>
@@ -220,6 +232,9 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
             }
             return <PortalBlock key={view.key} block={{ ...view, motion:null }} binding={binding}
               design={design} lang={locale} isLead={lead}
+              starterSection={starterSection(projection,data.starterKey,design.theme,mode,view)}
+              subject={lead && initialItem ? [initialItem.title,initialItem.seriesCode].filter(Boolean).join(' ') : undefined}
+              finder={lead && finderIndexKey ? { action:'',disabledReason:'编辑画布内不跳转' } : undefined}
               leadMode={mode === 'gallery' && view === blocks[0] && view.type === 'contentList' ? 'gallery' :
                 lead && (mode === 'split' || mode === 'story' || mode === 'gallery') ? mode : undefined} />
           })}

@@ -14,18 +14,20 @@ import { searchInput, searchPage, searchPageSize, type MaterialGroup, type Searc
 
 type ResponseState = { key:string; kind:'loading'|'error' } | { key:string; kind:'ready'; value:SearchPage }
 type Selection = {scope:string;lang:Locale;query:string;type:SearchFilter;page:number
-  materialGroup?:MaterialGroup;dateOrder?:boolean;position?:number;target?:string;groupOrigin?:string}
+  materialGroup?:MaterialGroup;dateOrder?:boolean;position?:number;target?:string;groupOrigin?:string
+  ruilaiOrigin?:{url:string;entry?:'menu'|'page';scrollTop?:number}}
 
 // Only the next Back within this document may reopen the search. Keep the
 // pending selection in memory, never the results, URL parameters or history
 // state. A new search, full navigation or different return discards it.
 let returning:Selection | undefined
 let clearReturn:(() => void) | undefined
-const groupHeaders = new Set<() => void>()
+const routeHeaders = new Set<() => void>()
 function remember(selection:Selection) {
   clearReturn?.()
-  const capture = !!selection.groupOrigin
-  const from = selection.groupOrigin ?? window.location.pathname
+  const origin = selection.groupOrigin ?? selection.ruilaiOrigin?.url
+  const capture = !!origin
+  const from = origin ?? window.location.pathname
   const clear = () => {
     window.removeEventListener('popstate',back,capture)
     window.removeEventListener('pagehide',clear)
@@ -33,12 +35,12 @@ function remember(selection:Selection) {
     returning = undefined
   }
   function back() {
-    const here = selection.groupOrigin ? window.location.href : window.location.pathname
+    const here = origin ? window.location.href : window.location.pathname
     if (here !== from || returning) return clear()
     returning = selection
     // A router may mount the new header during this very event. A listener
     // added then would miss it. Later mounts consume the same pending return.
-    if (capture) groupHeaders.forEach(reopen => reopen())
+    if (capture) routeHeaders.forEach(reopen => reopen())
   }
   clearReturn = clear
   // The router may commit the returning page in its own popstate handler.
@@ -48,11 +50,11 @@ function remember(selection:Selection) {
 
 type SearchProps = {scope:string;lang:Locale;group?:readonly PortalMenu[];carbon?:CarbonLinks;ruilai?:RuilaiLinks;inline?:boolean;carbonMissing?:boolean}
 export function SiteSearch(props:SearchProps) {
-  const Control = props.group && !props.inline ? GroupRouteSearch : Search
+  const Control = (props.group || props.ruilai) && !props.inline ? RouteSearch : Search
   return <Control key={props.scope + ':' + props.lang} {...props} />
 }
 
-function GroupRouteSearch(props:SearchProps) {
+function RouteSearch(props:SearchProps) {
   // The public shell can survive client navigation between two pages.
   const path = usePathname()
   return <Search key={path} {...props} />
@@ -87,6 +89,7 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
   const params = searchInput(scope,lang,query)
   const body = params && JSON.stringify({...params,type,page,...(ruilai && {materialGroup}),...(group && dateOrder && {order:'date'})})
   const groupHeader = !!group && !inline
+  const ruilaiHeader = !!ruilai && !inline
 
   useLayoutEffect(() => {
     const button = trigger.current
@@ -115,10 +118,24 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
     if (!dialog.current || typeof dialog.current.showModal !== 'function') return
     setReady(true)
     const mountedAt = groupHeader ? window.location.href : undefined
+    const mountedPath = ruilaiHeader ? window.location.pathname : undefined
     function reopen() {
       if (inline || !returning || returning.scope !== scope || returning.lang !== lang ||
           !dialog.current?.isConnected || dialog.current.open) return
       if (returning.groupOrigin && (!groupHeader || returning.groupOrigin !== mountedAt || mountedAt !== window.location.href)) return
+      // A home-page fragment can change without remounting the header. Match
+      // the full originating address, but never let the outgoing detail
+      // header consume the selection before Next has restored the home route.
+      const origin = returning.ruilaiOrigin
+      if (origin) {
+        if (!ruilaiHeader || origin.url!==window.location.href || mountedPath!==window.location.pathname) return
+        const link = origin.entry && dialog.current.closest('.rd-site')?.querySelector<HTMLAnchorElement>(
+          origin.entry==='menu' ? '#rd-navigation a[href="#ruilai-search"]' : 'main a[href="#ruilai-search"]')
+        returnLink.current = link ? {link,menu:link.closest<HTMLElement>('#rd-navigation') ?? undefined,
+          scrollTop:origin.scrollTop ?? 0} : null
+        setReply(undefined)
+        setAttempt(n=>n+1)
+      }
       setQuery(returning.query)
       setType(returning.type)
       setMaterialGroup(returning.materialGroup ?? 'all')
@@ -131,7 +148,7 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
       input.current?.focus({preventScroll:true})
     }
     reopen()
-    if (groupHeader) groupHeaders.add(reopen)
+    if (groupHeader || ruilaiHeader) routeHeaders.add(reopen)
     function hide() {
       request.current?.abort()
       setReply(undefined)
@@ -146,11 +163,11 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
     window.addEventListener('pagehide',hide)
     window.addEventListener('pageshow',restore)
     return () => {
-      if (groupHeader) groupHeaders.delete(reopen)
+      if (groupHeader || ruilaiHeader) routeHeaders.delete(reopen)
       window.removeEventListener('pagehide',hide)
       window.removeEventListener('pageshow',restore)
     }
-  },[scope,lang,inline,groupHeader])
+  },[scope,lang,inline,groupHeader,ruilaiHeader])
   useEffect(() => {
     if (!body || !open || composing) return
     const controller = new AbortController()
@@ -276,9 +293,20 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
     const previous = resume.current
     const panel = dialog.current
     if (!data || !panel?.open || !previous?.target) return
-    resume.current = undefined
     const hit = Array.from(panel.querySelectorAll<HTMLAnchorElement>('a[href]'))
       .find(node => node.getAttribute('href') === previous.target)
+    if (previous.ruilaiOrigin) {
+      // Finish after the router's fragment focus, using only the new reply.
+      const frame = requestAnimationFrame(()=>{
+        if (resume.current!==previous || !panel.open || previous.ruilaiOrigin?.url!==window.location.href) return
+        resume.current = undefined
+        if (!hit?.isConnected) return input.current?.focus()
+        panel.scrollTop = previous.position ?? 0
+        hit.focus({preventScroll:true})
+      })
+      return ()=>cancelAnimationFrame(frame)
+    }
+    resume.current = undefined
     if (hit) {
       panel.scrollTop = previous.position ?? 0
       hit.focus({preventScroll:true})
@@ -329,9 +357,11 @@ function Search({ scope, lang, group, carbon, ruilai, inline, carbonMissing }:Se
           request.current?.abort();setMaterialGroup(value);setPage(1)
         }}}
         navigate={href=>{
+          const opener = returnLink.current
           returnLink.current = null
-          if (href!==window.location.pathname+window.location.search) remember({
-            scope,lang,query:term,type,materialGroup,page:data?.page ?? page,target:href,position:dialog.current?.scrollTop})
+          if (href!==window.location.pathname+window.location.search+window.location.hash) remember({
+            scope,lang,query:term,type,materialGroup,page:data?.page ?? page,target:href,position:dialog.current?.scrollTop,
+            ruilaiOrigin:{url:window.location.href,entry:opener ? opener.menu?'menu':'page' : undefined,scrollTop:opener?.scrollTop}})
           dismiss()
         }}/> : carbon ? <CarbonSearch {...{lang,input,query,term,types,type,data,status,totalPages,dismiss,changePage}}
         titleId={id+'-title'} links={carbon} submitEnabled={!!body && !composing} submit={()=>setAttempt(n=>n+1)}

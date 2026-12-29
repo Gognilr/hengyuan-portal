@@ -2,6 +2,7 @@ import React, { type CSSProperties } from 'react'
 import { record } from '../../../lib/design/text'
 import { motionOptions } from '../../../lib/motion/options'
 import { visibleLink } from '../links'
+import { needlePosters } from './assets'
 import { Action, Go, Icon, Photo, type HomePart, type HomeView } from './HomeParts'
 
 // The six outlines are the original inline wordmark in the R14 D composition.
@@ -59,10 +60,11 @@ function Lead({cover,view,plain}:{cover:Cover;view:HomeView;plain?:boolean}) {
   </article>
 }
 
-function Rock({row,lead,alternate}:{row:HomePart;lead?:boolean;alternate?:boolean}) {
+function Rock({row,lead,alternate,scene}:{row:HomePart;lead?:boolean;alternate?:boolean;scene?:string}) {
   return <>
     <CarbonWord/>
-    <div className="rock"><Photo image={row.binding.image} lead={lead} art={alternate ? 'C-M04' : 'C-M07'} slot={!alternate}/></div>
+    <div className="rock"><Photo image={row.binding.image} lead={lead} art={alternate ? 'C-M04' : 'C-M07'} slot={!alternate}
+      renditions={lead && scene === 'CD01' && row.block.key === 'cd01-lead' ? needlePosters : undefined}/></div>
   </>
 }
 
@@ -74,7 +76,7 @@ function Needle({view,cover,active,more}:{view:HomeView;cover:Cover;active:boole
   </>
   return <section className="hero white fit needle" {...cover.row.props} id={cover.id} tabIndex={-1}
     data-opening={active || undefined} data-scene={view.en ? 'CD34' : 'CD01'}>
-    <Rock row={cover.row} lead={active}/><div className="shadow bleed"/>
+    <Rock row={cover.row} lead={active} scene={view.scene}/><div className="shadow bleed"/>
     <Lead cover={cover} view={view} plain/>
     {more ? <a className="originPin" href="#cd-scenes"
       aria-label={t('针状焦意象，AI 视觉示意。切换首页场景','Coke study, AI illustration. Choose a scene')}>{content}</a>

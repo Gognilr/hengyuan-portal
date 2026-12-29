@@ -1,6 +1,17 @@
 import type { WorkbenchPage, WorkbenchQuery, WorkbenchSite } from '../../../lib/builder/workbench-contract'
 
 export type { WorkbenchPage, WorkbenchQuery, WorkbenchSite }
+
+export function siteIdentity(site: WorkbenchSite) {
+  return site.name + (site.slug ? ' · /sites/' + site.slug : ' · 网站 ' + site.id)
+}
+
+export function taskSiteName(site: WorkbenchSite, sites: WorkbenchSite[]) {
+  const label = site.shortName?.trim() || site.name
+  return sites.some(other => other.id !== site.id && (other.shortName?.trim() || other.name) === label)
+    ? siteIdentity(site) : label
+}
+
 export type SiteAction = {
   key: string
   label: string

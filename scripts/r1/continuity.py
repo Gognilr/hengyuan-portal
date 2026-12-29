@@ -107,9 +107,9 @@ def _schema(db):
     names = re.findall(r"\bname:\s*'(\d{8}_\d{6}_[a-z0-9_]+)'", index)
     require(names and names[0] == upgrade.G0 and names == sorted(set(names)) and
             upgrade.known_history(markers, [(name, 1) for name in names]), 'unrecognized migration history')
-    # Preserve all R1 reviewed DDL checks. No schema adoption or migration.
-    definition = upgrade.schema(db)
-    require(all(kind == 'table' for kind, _ in definition), 'unexpected view or trigger')
+    # R1 checks the registered X1 trigger and rejects unknown or altered DDL.
+    # Keep the trigger in the digest shared with the studio.
+    upgrade.schema(db)
     rows = db.execute("""SELECT type,name,tbl_name,sql FROM sqlite_schema
                          WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name""").fetchall()
     return {'migration': names[-1], 'history': _sha('\n'.join(names)), 'schema': _sha(_json(rows))}

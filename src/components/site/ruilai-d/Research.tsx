@@ -8,6 +8,7 @@ import { DocumentLibrary, Guide } from './ResearchLibrary'
 import { ComparisonTable, Diagram, Related, forProduct, libraryView, Notes, productsForTabs, Rows, Search, SectionHead, type LibraryView } from './ResearchParts'
 import { Specifications } from './ResearchSpecifications'
 import { ResearchTools } from './ResearchTools'
+import { ReturnFocus } from './ReturnFocus'
 
 function Index({data,v}:ViewProps & {v:LibraryView}) {
   const {part,t,to,pageHref} = data
@@ -142,9 +143,9 @@ function Announcement({data}:ViewProps) {
 export function Research({data}:ViewProps) {
   const v = libraryView({...data,data})
   if (data.view==='RD92') return <Announcement data={data}/>
-  return <div className="rd-tech tech">
+  return <ReturnFocus className="rd-tech tech">
     {data.view==='RD25'?<Study data={data} v={v}/>:data.view==='RD26'?<Quality data={data} v={v}/>:
       data.view==='RD27'?<Specifications data={data} v={v}/>:data.view==='RD29' && v.preview && !v.en?<Guide v={v}/>:
         ['RD28','RD52','RD53'].includes(String(data.view))?<DocumentLibrary v={v}/>:<Index data={data} v={v}/>}
-  </div>
+  </ReturnFocus>
 }

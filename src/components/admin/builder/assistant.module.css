@@ -177,6 +177,15 @@
 .end { padding: 17px var(--in); }
 .end small { margin-block-start: 5px; }
 
+/* A04、A05 桌面沿用 A03 的标题区，标题换行时仍能自然增高。 */
+@container workspace (width > 1100px) {
+  .shell.shell > div:has(> header) { padding-block-start: 0; row-gap: 0; }
+  .shell > div > header { min-block-size: 95px; }
+  .shell > div > header small { line-height: 1.5; margin-block-end: 5px; }
+  .shell > div > header h1 { line-height: 1.34; font-weight: 660; }
+  .reference + .end { margin-block-start: var(--gap); }
+}
+
 @container workspace (max-width: 1100px) {
   .creation, .reference { grid-template-columns: minmax(0,1fr); }
   .head { min-block-size: 59px; }

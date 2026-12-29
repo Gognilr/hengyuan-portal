@@ -17,11 +17,34 @@ import { recoveryPreviewCandidate } from '../builder/recovery-preview'
 import { siteImageCandidate, siteImageSelect } from '../builder/media-picker'
 import { withPreviewRead } from '../builder/store'
 import type { PortalPageProps } from '../design/public-model'
+import { planLayout } from '../design/registry'
+import { ruilaiLayout, ruilaiScene } from '../design/ruilai-layout'
+import { words } from '../design/text'
+import { isRuilaiPreviewScene } from './preview-scene'
+
+type PageRequest = PreviewTarget & { scene?:unknown }
+
+// Resolve only against the authorized projection used by PortalPage. A
+// removed or hidden section must not fall back to a different draft view.
+function hasPreviewScene({target,props}:PageCandidate, scene:string) {
+  const {site,page,lang} = props
+  if (site.identity?.key !== 'ruilai' || !page.ruilai?.preview || page.state || lang !== target.lang) return false
+  const plan = planLayout({...page,locale:lang,enabledModules:site.enabledModules})
+  const layout = plan.leadKey && !plan.finder
+    ? ruilaiLayout(plan.blocks,lang,{slug:target.page,role:page.pageRole}) : undefined
+  if (!layout || layout.scene !== page.ruilai.scene) return false
+  if (layout.slug === 'home') return true
+  const sections = plan.blocks.filter(block => block.type === 'intro' && words(block.fields.title) &&
+    layout.sections.some(section => section.key === block.key))
+  // The internal wording screen uses the culture section as its lead.
+  return ruilaiScene(layout.scene,sections,scene,true) === scene &&
+    (scene !== 'RD80' || sections.some(block => block.key === 'rd30-lead'))
+}
 
 // Neither a preview query nor a logged-in Payload cookie alone authorizes a
 // draft. A request for an image passes through this same candidate check.
-async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
-  read:(req:PayloadRequest, candidate:PageCandidate) => Promise<T>, purpose?:'theme'|'image') {
+async function resolveGrant<T>(token:string, target:PageRequest | undefined,
+  read:(req:PayloadRequest, candidate:PageCandidate, scene?:string) => Promise<T>, purpose?:'theme'|'image') {
   if (typeof token !== 'string' || !token || token.length > 2048) return null
   try {
     const incoming = await headers()
@@ -33,6 +56,9 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
     const actor = await currentAccount(req)
     const grant = readPreviewGrant(payload.secret,actor,token)
     if (!grant || (target && (grant.site !== target.site || grant.page !== target.page || grant.lang !== target.lang))) return null
+    const scene = target?.scene
+    if (scene !== undefined && (purpose || !grant.candidateId || grant.view !== 'studio' ||
+        !isRuilaiPreviewScene(grant.page,grant.lang,scene))) return null
     if (purpose === 'theme' && (grant.view !== 'studio' ||
         !(can(actor,'configure',grant.s,'sites',grant.s) || hasAction(actor,'edit',grant.s,'pages')))) return null
     if (!grant.candidateId) return target ? { legacy:true } as const : null
@@ -41,8 +67,10 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
     if (grant.view === 'recovery' && (!grant.renderId || (await cookies()).get(previewCookie)?.value !== previewBinding(grant.renderId))) return null
     if (grant.lang !== 'zh' && grant.lang !== 'en') return null
     const locale = grant.lang
-    // Workbench thumbnails and the studio iframe read before their images load.
-    const snapshot = purpose === 'image' || grant.view === 'studio' || grant.view === 'thumbnail'
+    // An appearance comparison frame can close while its snapshot is still open.
+    // Let both frames read together, but finish those reads before restore writes.
+    const snapshot = purpose === 'image' || grant.view === 'studio' || grant.view === 'thumbnail' ||
+      (grant.view === 'recovery' && grant.recovery?.scope === 'appearance')
       ? editorTransaction(true) : withPreviewRead
     const result = await snapshot(req,async tx => {
       const current = await currentAccount(tx)
@@ -59,7 +87,8 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
           !('renderId' in candidate) || grant.renderId !== candidate.renderId)) return null
       if (candidate.candidateId !== grant.candidateId || candidate.target.site !== grant.site ||
           candidate.target.page !== grant.page) return null
-      const value = await read(tx,candidate)
+      if (scene !== undefined && !hasPreviewScene(candidate,scene)) return null
+      const value = await read(tx,candidate,scene)
       if (!readPreviewGrant(payload.secret,await currentAccount(tx),token)) return null
       return { legacy:false, value } as const
     })
@@ -77,15 +106,15 @@ async function resolveGrant<T>(token:string, target:PreviewTarget | undefined,
   }
 }
 
-export async function signedPage(token:string, target:PreviewTarget, purpose?:'theme') {
-  return resolveGrant(token,target,async (_req,candidate) => {
+export async function signedPage(token:string, target:PageRequest, purpose?:'theme') {
+  return resolveGrant(token,target,async (_req,candidate,scene) => {
     const sources = new Map([...candidate.media].map(([key,image]) =>
       [image.src,'/api/site-preview/' + key + '?grant=' + token] as const))
     // Only the renderer DTO leaves this module. Never rewrite a user's text
     // or copy the capability onto a navigation or form target.
     const props: PortalPageProps = JSON.parse(JSON.stringify(candidate.props,(k,v) =>
       (k === 'src' || k === 'icon') && typeof v === 'string' ? sources.get(v) ?? v : v))
-    return { props, candidateId:candidate.candidateId,
+    return { props, candidateId:candidate.candidateId, scene,
       ...(purpose === 'theme' && { layoutProblems:candidate.layoutProblems }) }
   },purpose)
 }

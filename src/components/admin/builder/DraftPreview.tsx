@@ -415,6 +415,7 @@ function Frame(props: PreviewProps) {
   const { site, page, initialWidth, initialLocale, expected, onClose, onLocate, returnLabel = '返回编辑' } = props
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const fullToggle = useRef<HTMLButtonElement>(null)
   const details = useRef<HTMLDivElement>(null)
   const title = useId()
   const positions = useRef(new Map<string, Position>())
@@ -504,6 +505,7 @@ function Frame(props: PreviewProps) {
   function toggleFull() {
     setFull(!full)
     dialog.current?.scrollTo({ top: 0 })
+    if (full) fullToggle.current?.focus({ preventScroll: true })
   }
   const message = preview === 'denied' ? '登录或权限已改变，当前页面不可预览。'
     : preview === 'expired' ? '本次预览已过期。重新获取后将核对身份，并回到原位置。'
@@ -527,7 +529,7 @@ function Frame(props: PreviewProps) {
           <h1 tabIndex={-1} ref={heading} id={title}>设备预览</h1>
         </div>
         <div className={s.actions}>
-          <button type="button" className={s.button} onClick={toggleFull} aria-label={full ? '退出全屏' : '全屏预览'}>
+          <button ref={fullToggle} type="button" className={s.button} onClick={toggleFull} aria-label={full ? '退出全屏' : '全屏预览'}>
             {full ? <Minimize size={17} /> : <Maximize size={17} />}<span>{full ? '退出全屏' : '全屏预览'}</span>
           </button>
           {grant && props.onReviewNavigation && !grant.issues.some(i => i.severity === 'error') &&

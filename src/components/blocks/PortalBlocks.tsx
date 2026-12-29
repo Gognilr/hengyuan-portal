@@ -1,12 +1,14 @@
 import React, { type ReactNode } from 'react'
-import type { BlockBinding, Locale, PortalSearch } from '../../lib/design/public-model'
-import type { PlannedBlock } from '../../lib/design/registry'
+import type { BlockBinding, Locale, PortalSearch, PortalSite } from '../../lib/design/public-model'
+import type { LayoutPlan, LeadMode, PlannedBlock } from '../../lib/design/registry'
 import { resolveSection, type DesignV1 } from '../../lib/design/resolve'
 import { readingLines, records, words } from '../../lib/design/text'
 import { PublicFigure } from '../site/builder-primitives'
+import { Disclosure } from '../site/builder-primitives/enhancements'
+import { StarterIndex } from '../site/StarterIndex'
 import { anchorId, IndexList, SearchForm } from '../site/Directory'
 import { NewsHighlights } from '../site/NewsHighlights'
-import { isImagePath, linkAttributes, RouteLink, visibleLink } from '../site/links'
+import { isImagePath, isPublicPath, linkAttributes, RouteLink, visibleLink } from '../site/links'
 import { palette } from '../site/surface'
 import { MotionStage } from './motion/MotionStage'
 
@@ -15,6 +17,9 @@ interface BlockView {
   design: DesignV1
   lang: Locale
   binding: BlockBinding
+  starterSection?: 'blank' | 'cover' | 'chapter' | 'index'
+  subject?: string
+  actionLabel?: string
   isLead: boolean
   policy?: ReactNode
   leadMode?: 'story' | 'split' | 'gallery'
@@ -230,22 +235,89 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
   }
 }
 
+/** Only the starter's own lead and adjacent section change composition.
+ * Keep subsequent user blocks in order and honour explicit page modes. */
+export function starterSection(plan: LayoutPlan, starter: PortalSite['starterKey'], theme: DesignV1['theme'],
+  mode: LeadMode | undefined, block: PlannedBlock): BlockView['starterSection'] {
+  const [first, second] = plan.blocks
+  if (!starter || first?.type !== 'intro' || plan.leadKey !== first.key) return
+  if (plan.finderIndexKey) {
+    if (block === first) return 'cover'
+    if (block === second && (block.variant === 'rows' || theme === 'enterprise-navy')) return 'index'
+    return
+  }
+  if (mode && mode !== 'auto') return
+  if (starter === 'blank' && first.variant === 'text' && block === first) return 'blank'
+  if ((starter === 'brand' || starter === 'services') && first.variant === 'split') {
+    if (block === first) return 'cover'
+    if (block === second && block.type === 'intro' && block.variant === 'text') return 'chapter'
+  }
+}
+
+function starterBody(view: BlockView) {
+  const { block, binding, lang, design, starterSection, finder, subject, policy } = view
+  const { title, body } = block.fields
+  const en = lang === 'en'
+  const target = visibleLink(binding.action) ? binding.action : undefined
+  const editorial = design.theme === 'editorial-gallery'
+  const heading = policy || words(title)
+  if (starterSection === 'index') {
+    const items = binding.items?.slice(0, Number(block.fields.limit))
+    if (!items?.length) return bodyFor(view)
+    return <StarterIndex lang={lang} title={words(title)} items={items} theme={design.theme}
+      categories={binding.categories} />
+  }
+  const image = <PublicFigure image={binding.image} lead={view.isLead} slot="media"
+    caption={editorial && starterSection === 'cover' ? binding.image?.alt : undefined} />
+  const link = target && <a className={starterSection === 'cover' ? 'st-action' : 'st-line'}
+    {...linkAttributes(target)}>{view.actionLabel || target.label}</a>
+  if (starterSection === 'blank') return <div className="st-frame st-article"><div className="st-station">
+    <h1>{heading}</h1><Words value={body} />{link}{image}
+  </div></div>
+  if (starterSection === 'chapter') {
+    if (!heading && !words(body) && !binding.image) return null
+    return <div className="st-frame st-chapter st-read">
+      {heading && <h2>{heading}</h2>}<div><Words value={body} />{link}{image}</div>
+    </div>
+  }
+  const label = subject || target?.label
+  const directory = finder && !finder.disabledReason && isPublicPath(finder.action) && !/[?#]/.test(finder.action)
+    ? finder.action + (en ? '?lang=en' : '') + '#material-finder' : ''
+  return <div className="st-frame st-cover">
+    <div className="st-lead">
+      {label && <div className="st-subject">
+        {finder && target ? <a {...linkAttributes(target)}>{label}</a> : label}
+      </div>}
+      <h1>{heading}</h1>
+      <Words value={body} />
+      {finder ? <div className="st-finders">
+        <a {...linkAttributes({label:en ? 'Find by name' : '按品名查找',href:directory,disabledReason:finder.disabledReason})}>
+          {en ? 'Find by name' : '按品名查找'}
+        </a>
+        <Disclosure label={en ? 'Find by use' : '按用途查找'}>
+          <SearchForm lang={lang} search={finder} />
+        </Disclosure>
+      </div> : link}
+    </div>
+    {image}
+  </div>
+}
+
 export function PortalBlock(view: BlockView) {
   const { block, design, isLead, binding, lang, leadMode } = view
-  const body = bodyFor(view)
+  const body = view.starterSection ? starterBody(view) : bodyFor(view)
   if (!body) return null
   const { fields: f } = block
   const section = resolveSection(design, {
     tone: f.tone ?? (f.styleVariant === 'dark' || f.styleVariant === 'light' ? f.styleVariant : 'inherit'),
     density: f.density,
   })
-  return <section id={anchorId(binding.anchor)} className="hyb-section hyp-section"
+  const motion = block.motion && <MotionStage motion={block.motion} lang={lang}
+    materialIndex={block.type === 'contentList' && f.source === 'products'} />
+  return <section id={anchorId(binding.anchor)} className={view.starterSection ? 'st-section' : 'hyb-section hyp-section'}
+    data-starter-section={view.starterSection} data-section-tone={view.starterSection ? words(f.tone) : undefined}
     data-block-key={block.key} data-kind={block.type} data-layout={block.variant} data-density={section.density}
     data-lead={isLead || undefined} data-lead-mode={leadMode} style={palette(section.surface)}>
-    <div className="hyb-wrap">
-      {body}
-      {block.motion && <MotionStage motion={block.motion} lang={lang}
-        materialIndex={block.type === 'contentList' && f.source === 'products'} />}
-    </div>
+    {view.starterSection ? <>{body}{motion}</> : <div className="hyb-wrap">{body}{motion}</div>}
   </section>
 }

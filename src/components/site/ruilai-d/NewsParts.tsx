@@ -10,7 +10,7 @@ import { Photo } from './HomeParts'
 import { Icon } from './Icon'
 
 export type NewsView = {lang:Locale;path:string;filters:NewsFilters}
-export type Card = {href:string;title:string;label:string;image?:PortalImage}
+export type Card = {href:string;title:string;label:string;image?:PortalImage;id?:string}
 
 export function heading(lang:Locale,tab:string,news=true) {
   const en = lang==='en'
@@ -93,17 +93,30 @@ export function NewsCards({cards}:{cards:Card[]}) {
   return cards.length ? <div className="cp-duo">{cards.map(card=><article key={card.href}>
     {card.image && <Photo image={card.image} slot={false}/>}
     <small>{card.label}</small>
-    <h3 className="flex"><a className="rd-full" href={card.href}>{card.title}</a><Icon name="ne"/></h3>
+    <h3 className="flex"><a className="rd-full" id={card.id} data-rd-return={card.id ? true : undefined}
+      href={card.href}>{card.title}</a><Icon name="ne"/></h3>
   </article>)}</div> : null
 }
 
 export function NewsEmpty({path,lang,filters,overflow=false}:NewsView & {overflow?:boolean}) {
   const en = lang==='en'
+  const {tab,year,q} = filters
+  if (!overflow && year && !q && (tab==='media' || tab==='publications')) {
+    const label = tab==='media' ? en?'photo albums':'图库' : en?'publications':'刊物'
+    return <section className="pad section cp-blank fit"><article>
+      <h2 role="status">{en?'No matching '+label+' for '+year:year+' 年暂无匹配的'+label}</h2>
+      <p>{en?'Clear the year filter to see all '+label+'.':'可清除年份筛选，查看全部'+label+'。'}</p>
+      <div className="buttons"><a className="cta red" href={listingHref(path,lang,{tab})}>
+        {en?'Clear filters':'清除筛选'}<Icon name="ar"/>
+      </a></div>
+    </article></section>
+  }
+  const filtered = !!(year || q)
   return <section className="pad section cp-blank">
     <p role="status">{overflow ? en?'This page is outside the current results.':'当前页已超出结果范围。'
       : en?'No items in this section yet.':'当前栏目暂无发布内容。'}</p>
-    <a className="quiet" href={listingHref(path,lang,overflow ? filters : {})}>
-      {overflow ? en?'Back to the first page':'回到第一页' : en?'All news':'全部资讯'}
+    <a className="quiet" href={listingHref(path,lang,overflow ? filters : filtered ? {tab} : {})}>
+      {overflow ? en?'Back to the first page':'回到第一页' : filtered ? en?'Clear filters':'清除筛选' : en?'All news':'全部资讯'}
     </a>
   </section>
 }

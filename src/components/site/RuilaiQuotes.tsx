@@ -1,7 +1,9 @@
 import React from 'react'
 import { Icon, Threads } from './ruilai-d/Icon'
 import { Tag, targetHref } from './ruilai-d/CatalogueParts'
+import { appendParams } from './ruilai-d/CorporateParts'
 import { ServiceRows } from './ruilai-d/Service'
+import { ServiceReturn } from './ruilai-d/ServiceReturn'
 import type { RuilaiLinks } from './ruilai-d/model'
 import { QuoteWindow } from './ruilai-d/QuoteWindow'
 import type { Product } from '@/payload-types'
@@ -42,13 +44,15 @@ export function priceDirectory(products:readonly ProductRow[],root:string,listin
       const selection = {slug:row.slug,formKey:formKey || undefined}
       const detail = productFormHref(original,selection.formKey)
       const planner = links ? links.inquiry : checklist ? root+'/contact'+(lang==='en'?'?lang=en':'')+'#checklist' : undefined
+      const destination = targetHref(planner,selection)
       choices.push({id:row.id,revision:row.updatedAt,formKey,name,productName:row.name,slug:row.slug,detail,
         maleic:!formKey && (links ? original===links.maleic : row.slug==='maleic-anhydride'),
         solidAvailable:!!links?.solid,
         specifications:targetHref(links?.specifications,selection) ?? detail+'#documents',
         supply:links?.supply ?? detail+'#availability',
         tab:listing+(listing.includes('?') ? '&' : '?')+tab+'#pricing',
-        checklist:targetHref(planner,selection)})
+        checklist:destination && /[?&]view=RD39(?:&|$)/.test(destination)
+          ? appendParams(destination,{dept:'price'}) : destination})
     }
   }
   if (links) {
@@ -144,15 +148,16 @@ function EmptyPrice({choice,lang,stale}:{choice?:Choice;lang:Locale;stale:boolea
   const maleic = choice?.maleic
   const model = maleic && scenePoster('molecule','RD01',lang)
   return <section className={s.empty+' section'} data-scene="RD10">
-    <div>
+    <ServiceReturn>
       <Tag a={choice?.name || (en?'Price lookup':'价格查询')} b={choice ? en?'Price lookup':'价格查询' : undefined}/>
       <h2 className="hd">{en?'No public price available':'暂无公开价格'}<i/></h2>
       {stale ? <p>{en ? 'The selected product or form is unavailable. Please select again.' :
         '所选产品或形态已不可用，请重新选择。'}</p> : choice && <p>{en ?
         'Please prepare the required form, quantity, expected delivery date and destination.' :
         (maleic && choice.solidAvailable ? '如需了解顺酐或固酐的价格，' : '')+'请备好所需形态、数量、期望到货时间与收货地区。'}</p>}
-      {choice?.checklist && <a className="cta red" href={choice.checklist}>{en?'Plan an enquiry':'准备询价清单'}<Icon name="ar"/></a>}
-    </div>
+      {choice?.checklist && <a className="cta red" id={'price-'+choice.id+(choice.formKey?'-'+choice.formKey:'')} data-rd-return
+        href={choice.checklist}>{en?'Plan an enquiry':'准备询价清单'}<Icon name="ar"/></a>}
+    </ServiceReturn>
     {model && <picture><source media="(max-width: 700px)" srcSet={scenePoster('molecule','RD01',lang,'phone')?.src}/>
       <img src={model.src} width={model.width} height={model.height} alt={model.alt} loading="lazy"/></picture>}
   </section>

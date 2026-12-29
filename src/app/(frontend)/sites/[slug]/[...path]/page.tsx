@@ -106,14 +106,14 @@ export default async function CustomSiteSubpage({
   if (!pageSlug || !discoveryLanguage(sp.lang)) notFound()
   if (preview !== undefined) {
     if (!preview || sp.lang !== lang) notFound()
-    const signed = await signedPage(preview,{site:slug,page:pageSlug,lang})
+    const signed = await signedPage(preview,{site:slug,page:pageSlug,lang,scene:sp.view})
     if (!signed) notFound()
     if (!signed.legacy) {
-      const props = signed.value.props
+      const {props,scene} = signed.value
       const archive = props.site.identity?.key === 'group' && /^journal(?:\/[^/]+)?$/.test(pageSlug) &&
         !!props.page.special?.length
       return <div data-preview-candidate={signed.value.candidateId} style={{display:'contents'}}>
-        <LivePreviewListener enabled /><PortalPage {...props} carbonView={sp.view} ruilaiData={{view:sp.view}} groupBody={archive ?
+        <LivePreviewListener enabled /><PortalPage {...props} carbonView={scene} ruilaiData={{view:scene}} groupBody={archive ?
           <JournalArchivePreview page={props.page} lang={props.lang} bindings={props.bindings}
             archive={pageSlug === 'journal'}/> : undefined} />
       </div>

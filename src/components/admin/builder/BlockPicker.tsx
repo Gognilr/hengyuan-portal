@@ -10,6 +10,7 @@ import { BlockExample, type CanvasData } from './LiveCanvas'
 import { same } from './merge'
 import { requestKey } from './transport'
 import { Dialog, Notice } from './ui'
+import { StudioHeader } from './StudioHeader'
 import s from './studio.module.css'
 import c from './block-picker.module.css'
 
@@ -58,6 +59,7 @@ export function BlockPicker({ data, access, basis, index, start, allowImage, app
   const at = index < 0 ? fields.layout.length : index + Number(position === 'after')
   const layout = place(fields.layout,index,block,position)
   const plan = planLayout({ layout, pageRole:data.role, leadMode:fields.leadMode, locale,
+    catalogStarter:data.starterKey === 'catalog',
     enabledModules:Object.fromEntries(site.modules.map(name => [name,true])) })
   const problem = plan.issues.find(issue => issue.severity === 'error' && (
     issue.code === 'BAD_PLACEMENT' || issue.code === 'LEAD_CONFLICT' || issue.code === 'MODULE_OFF' ||
@@ -79,10 +81,13 @@ export function BlockPicker({ data, access, basis, index, start, allowImage, app
     if (item === type && (replace || draft.title || draft.body || media)) return block
     return fields.layout.find(row => row.blockType === item && !row.hidden)
   }
-  return <Dialog title="组件库" size="wide" close={close}>
+  return <Dialog title="组件库" size="preview" close={close} actions={
+    <div className={s.pickerCrumbs}><span>工作台</span><b>{site.name}</b>页面编辑</div>
+  }>
+    <div className={s.pickerMast}><StudioHeader leave={false} /></div>
     <div className={c.library}>
-      <div className={s.stack}>
-        <div className={s.row}>
+      <div className={c.catalogue}>
+        <div className={c.filters}>
           {['全部','图文','列表','媒体','业务'].map(label =>
             <button type="button" key={label} aria-pressed={category === label} onClick={() => setCategory(label)}>{label}</button>)}
           <input className={s.grow} type="search" value={query} aria-label="查找组件" placeholder="查找组件"

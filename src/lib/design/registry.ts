@@ -14,6 +14,8 @@ export type LayoutRequest = {
   pageRole: PageRole
   locale?: 'zh' | 'en'
   leadMode?: LeadMode
+  /** Resolved from the site, never from a block's editable fields. */
+  catalogStarter?: boolean
   enabledModules?: Readonly<Record<string, unknown>> | null
   /** For diagnostics on historic documents only. Production legacy routing stays separate. */
   legacy?: boolean
@@ -63,6 +65,7 @@ export interface LayoutPlan {
   issues: LayoutIssue[]
   dependencies: Dependency[]
   finder: boolean
+  finderIndexKey?: string
   leadKey?: string
 }
 // A visitor renderer alone never makes a row safe for a studio write.
@@ -248,11 +251,20 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
     blocks.push(data)
   }
   const first = blocks[0]
-  // A text-only intro may title a finder (the P06 catalog starter). A separate hero never may.
+  // The catalogue split is one finder with an illustration in its own media
+  // slot. It needs the adjacent product index, never another lead or a legacy
+  // image binding. Standalone finders retain the text-only rule.
   const firstTitle = first?.type === 'intro' && !!words(first.fields.title)
-  if (firstTitle && leadMode === 'finder' && (first.variant === 'split' || visibleMedia(first.fields, locale))) {
+  const index = blocks[1]
+  const finderIndexKey = request.catalogStarter && !legacy && finder && pageRole === 'home' &&
+    firstTitle && first.variant === 'split' && first.fields.blockType === 'intro' && first.fields.version === 1 &&
+    !hasRef(first.fields.mediaKey) && !hasRef(first.fields.image) &&
+    index?.type === 'contentList' && index.fields.source === 'products'
+    ? index.key : undefined
+  if (firstTitle && leadMode === 'finder' && !finderIndexKey && (first.variant === 'split' || visibleMedia(first.fields, locale))) {
     report('/layout/' + first.index + '/variant', 'LEAD_CONFLICT', '目录检索首屏不能再叠加图片主视觉。')
   }
   const leadKey = leadMode !== 'none' && (firstTitle || first?.type === 'heroSlider') ? first.key : undefined
-  return { blocks, issues, dependencies: Array.from(dependencies), finder, leadKey }
+  return { blocks, issues, dependencies: Array.from(dependencies), finder, leadKey,
+    ...(finderIndexKey && { finderIndexKey }) }
 }

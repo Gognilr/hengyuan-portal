@@ -82,7 +82,8 @@ export function CatalogueFilters({ lang, path, compare, categories, applications
     const wide = matchMedia('(min-width: 768px)')
     const el = owner.current
     if (!el) return
-    if (!wide.matches && !compare && !initiallyFiltered.current && !el.contains(document.activeElement)) el.open = false
+    const finderEntry = location.hash === '#material-finder' && document.getElementById('material-finder')
+    if (!wide.matches && !compare && !finderEntry && !initiallyFiltered.current && !el.contains(document.activeElement)) el.open = false
     function expand() { if (wide.matches && owner.current) owner.current.open = true }
     function history() { cancel(); latest.current = '' }
     wide.addEventListener('change', expand)

@@ -44,6 +44,17 @@ export function targetHref(href?:string,selection?:{slug:string;formKey?:string}
   return path+(params.size ? '?'+params : '')+(hash ? '#'+hash : '')
 }
 
+export function technicalContact(links:RuilaiLinks) {
+  const href = links.technicalContact ?? links.inquiry
+  if (!href) return
+  const [url,hash] = href.split('#')
+  const [path,query] = url.split('?')
+  const params = new URLSearchParams(query)
+  if (params.get('view')!=='RD39') return href
+  params.set('dept','tech')
+  return path+'?'+params+(hash?'#'+hash:'')
+}
+
 export function Molecule({index}:{index:number}) {
   return <svg className="mol" aria-hidden="true" viewBox="0 0 180 135" fill="none">
     {index===0 && <>
@@ -62,8 +73,8 @@ export function Tag({a,b}:{a:string;b?:string}) {
   return <div className="tag row"><i/><b>{a}</b>{b && <><em>/</em>{b}</>}</div>
 }
 
-export function Quiet({href,children,straight=false}:{href?:string;children:React.ReactNode;straight?:boolean}) {
-  return href ? <a href={href} className="quiet">{children}<Icon name={straight?'ar':'ne'}/></a> : null
+export function Quiet({href,children,straight=false,id}:{href?:string;children:React.ReactNode;straight?:boolean;id?:string}) {
+  return href ? <a id={id} href={href} className="quiet">{children}<Icon name={straight?'ar':'ne'}/></a> : null
 }
 
 export function Library({links,lang,selection,solid}:{links:RuilaiLinks;lang:Locale;selection?:{slug:string;formKey?:string};solid?:boolean}) {
@@ -71,18 +82,19 @@ export function Library({links,lang,selection,solid}:{links:RuilaiLinks;lang:Loc
   const questions = en
     ? [['Product specification','Grade, properties and test methods'],['Safety data sheet','Product identity and document revision'],['Batch documents','Inspection results by lot']]
     : [[solid?'固酐规格书':'产品规格书','产品形态、质量要求与检验方法'],['安全技术说明书','物质身份、适用范围与文件版本'],['批次质量证明','按实际交付批号核对结果']]
-  const checklist = targetHref(links.inquiry,selection)
+  const checklist = targetHref(technicalContact(links),selection)
   return <section id="documents" className="p-lib pad section" tabIndex={-1}>
     <div>
       <Tag a={en?'Technical support':'技术支持'} b={en?'Documents':'产品资料'}/>
       <h2 className="hd">{en?'Request documents':'索取资料'}<i/></h2>
       <p>{en?'Choose the document and confirm its revision with the supplier.':'选择需要的资料，加入咨询清单。文件版本与适用批次请向业务人员核实。'}</p>
-      <Quiet href={checklist} straight>{en?'Prepare an enquiry':'准备咨询清单'}</Quiet>
+      <Quiet id="rd-origin-checklist" href={checklist} straight>{en?'Prepare an enquiry':'准备咨询清单'}</Quiet>
     </div>
     <aside>{questions.map(([title,text],i)=>{
-      const href = targetHref(links.resources,selection,['tds','msds','batch'][i]) ?? checklist
+      const kind = ['tds','msds','batch'][i]
+      const href = targetHref(links.resources ?? checklist,selection,kind)
       const content = <><Icon name="doc"/><div><b>{title}</b><small>{text}</small></div>{href && <Icon name="ne"/>}</>
-      return href ? <a className="row" key={title} href={href}>{content}</a> : <div className="row" key={title}>{content}</div>
+      return href ? <a id={'rd-origin-'+kind} className="row" key={title} href={href}>{content}</a> : <div className="row" key={title}>{content}</div>
     })}</aside>
   </section>
 }

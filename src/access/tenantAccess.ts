@@ -57,6 +57,13 @@ function filter(user: unknown, action: Action, slug: string, req: PayloadRequest
   if (unrestricted.size) result.push({ [owner]: { in: [...unrestricted] } })
   return result
 }
+
+// Media reads use different visibility rules for readers and uploaders.
+// Group whole sites within each branch, keeping object IDs bound to their site.
+export function mediaReadFilters(user: unknown, req: PayloadRequest) {
+  return { read: filter(user, 'read', 'media', req), upload: filter(user, 'upload', 'media', req) }
+}
+
 function anyOf(or: Where[]): AccessResult {
   return or.length === 0 ? false : or.length === 1 ? or[0] : { or }
 }

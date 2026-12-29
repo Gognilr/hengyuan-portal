@@ -173,5 +173,6 @@ export function newsEntry(req:PayloadRequest,ctx:NewsContext,row:Story):NewsEntr
     publish:active && can(req.user,'publish',siteId,'posts',post.id),
     withdraw:!!live && active && can(req.user,'withdraw',siteId,'posts',post.id),
     restore:!!work.withdrawn && can(req.user,'restore',siteId,'posts',post.id),
+    canRestoreText:!work.submission && !work.claim && can(req.user,'restore',siteId,'posts',post.id),
     attachments:(post.attachments ?? []).map(a=>a.title || '未命名附件')}
 }

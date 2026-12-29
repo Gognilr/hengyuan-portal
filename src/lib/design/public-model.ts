@@ -29,6 +29,7 @@ export type PlacedImage = (ImageView | { src: null; alt: '' }) & {
 }
 export interface PortalItem {
   title: string
+  seriesCode?: string
   href?: string
   disabledReason?: string
   summary?: string
@@ -39,6 +40,7 @@ export interface PortalItem {
   anchor?: string
 }
 export interface BlockBinding {
+  categories?: readonly PortalLink[]
   /** Only public, approved references; absence is not an instruction to fall back to the raw ID/URL. */
   image?: PortalImage | PlacedImage | null
   locations?: Readonly<Partial<Record<'left' | 'right', {
@@ -64,6 +66,7 @@ export interface PortalFilter {
   options: readonly { value: string; label: string }[]
 }
 export interface PortalSearch {
+  itemLabel?: string
   /** Canonical root-relative path without query. GET replaces query; locale is preserved separately. */
   action: string
   disabledReason?: string
@@ -98,6 +101,8 @@ export interface PortalComparison {
   }[]
 }
 export interface PortalSite extends DesignInput {
+  starterKey?: 'blank' | 'brand' | 'catalog' | 'services'
+  tagline?: string
   name: string
   shortName?: string | null
   home: string

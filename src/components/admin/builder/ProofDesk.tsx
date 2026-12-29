@@ -7,7 +7,7 @@ import { language, type BuilderAccess, type SiteRow } from './contracts'
 import { ProofNotes } from './ProofNotes'
 import { proofDetail, proofHash, proofList, proofSetup, proofTime } from './proof-reader'
 import { useReleaseRequest } from './ReleaseRequest'
-import { api, failure, issuesOf, numericId } from './transport'
+import { api, failure, isObject, isRevision, issuesOf, numericId } from './transport'
 import { Dialog, NoAccess, Notice } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
@@ -16,6 +16,7 @@ type Props = BuilderAccess & { site:SiteRow; onBack:()=>void; backLabel?:string;
 type Query = {action:'list'} | {action:'open';recordId:string} | {action:'prepare';page:ProofPage}
 type Change = Record<string,unknown>
 const statuses = {active:'试阅中',expired:'已到期',revoked:'已撤销'}
+const readTimeout = 20000
 const title = (row:ProofRow)=>(row.title || '受邀页面 '+row.pageId)+' · '+language(row.locale)+' v'+row.revision+' · '+row.recordId.slice(0,8)
 function initialQuery(siteId:string):Query {
   if (typeof window!=='undefined') {
@@ -98,7 +99,7 @@ function ProofWorkspace(props:Props) {
     const {signal} = controller
     const input = query.action==='prepare' ? {action:query.action,pageId:query.page.pageId,
       locale:query.page.locale,revision:query.page.revision} : query
-    const timeout = setTimeout(()=>{controller.abort();setProblem('暂时无法读取，请重新打开。')},20000)
+    const timeout = setTimeout(()=>{controller.abort();setProblem('暂时无法读取，请重新打开。')},readTimeout)
     void request({method:'POST',path:path+'/read',body:input},signal).then(({status,body})=>{
       if (signal.aborted) return
       if (status===401 || status===403) {session.onAccessLost();return}
@@ -136,20 +137,28 @@ function ProofWorkspace(props:Props) {
     function expire() {
       close(Date.now()>=Date.parse(proof.expiresAt)?'邀请已到期。':'本次预览已到时，请重新打开原版。')
     }
+    function uncertain() {
+      if (Date.now()>=deadline) expire()
+      else close('无法确认试阅授权，已关闭原版。')
+    }
     async function check() {
       if (Date.now()>=deadline) {expire();return}
       if (checking || document.hidden || signal.aborted) return
       checking = true
+      // A stalled check cannot keep the frame open until the next poll.
+      // No response, including a late success, renews the original ticket.
+      const until = Math.min(deadline,Date.now()+readTimeout)
+      const guard = setTimeout(uncertain,Math.max(0,until-Date.now()))
       try {
         const {status,body} = await request({method:'POST',path:path+'/read',body:{action:'check',recordId:proof.recordId}},signal)
         if (signal.aborted) return
-        if (status===401 || status===403) {session.onAccessLost();return}
-        if (status!==200 || !body || typeof body!=='object' || !('recordId' in body) || body.recordId!==proof.recordId ||
-            !('siteId' in body) || body.siteId!==site.id || !('version' in body)) {
-          close('无法确认试阅授权，已关闭原版。')
-        } else if (body.version!==proof.version) setChanged(true)
-      } catch {close('无法确认试阅授权，已关闭原版。')}
-      finally {checking = false}
+        if (status===401 || status===403) {uncertain();session.onAccessLost();return}
+        if (Date.now()>=until || status!==200 || !isObject(body) || body.recordId!==proof.recordId ||
+            body.siteId!==site.id || !isRevision(body.version) || body.version<proof.version) {
+          uncertain()
+        } else if (body.version>proof.version) setChanged(true)
+      } catch {uncertain()}
+      finally {clearTimeout(guard);checking = false}
     }
     const timeout = setTimeout(expire,Math.max(0,deadline-Date.now()))
     const timer = setInterval(check,30000)

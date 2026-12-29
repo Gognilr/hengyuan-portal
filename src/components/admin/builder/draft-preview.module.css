@@ -143,9 +143,18 @@
   .heading { min-height:84px; }
   .screen h1 { font-size:21px; }
   .screen .crumb { font-size:12px; gap:4px; }
+  /* 仅让长站名省略，保留页名整行。导航发布多一个操作，仍可换行。 */
+  .heading:has(> .actions > .primary:nth-child(2)) .crumb { white-space:nowrap; }
   .screen :is(.button,.primary) { padding-inline:12px; gap:6px; font-size:13px; }
   .screen .button { padding-inline:8px; }
   .main { padding-bottom:18px; }
+  /* 扩大原按钮的命中区，保留图文位置和键盘焦点。 */
+  .main :is(.actions,.sizes,.tools) button { position:relative; scroll-margin-block:6px; }
+  .main :is(.actions,.sizes,.tools) button::after {
+    content:""; position:absolute; inset:50% auto auto 50%;
+    transform:translate(-50%,-50%);
+    inline-size:max(100%,44px); block-size:max(100%,44px);
+  }
   .paneHead { min-height:54px; }
   .caption { flex:1; flex-wrap:wrap; }
   .caption h2 { max-width:10ch; }
@@ -157,6 +166,13 @@
   .sizes button:nth-child(-n+2) svg { display:none; }
   .screen .tools { width:100%; justify-content:space-between; padding-inline:6px; }
   .screen[data-full="false"] :is(.tools,.caption select) { display:none; }
+  /* 全屏保留原生选择框。排列下拉框覆盖原标签，不拉长分隔线。 */
+  .screen[data-full="true"] .caption select { min-width:44px; min-height:44px; }
+  .fit select { inset-block:50% auto; height:44px; transform:translateY(-50%); }
+  /* 两行 32px 按钮各向外扩 6px，与下方的单独查看键分开。 */
+  .screen[data-full="true"] .bar { row-gap:14px; padding-bottom:8px; }
+  /* 相邻 17px 图标需要至少 27px 的间隔才能分别命中。 */
+  .screen[data-full="true"] .tools { gap:14px 28px; flex-wrap:wrap; }
   .devices { grid-template-columns:minmax(0,291px); gap:18px; padding:14px 19px 20px; }
   .devices[data-layout="single"] { grid-template-columns:minmax(0,1fr); }
   .devices[data-layout="single"] .pane[data-device="手机"] { max-width:291px; }
@@ -165,6 +181,14 @@
     justify-content:start; overflow-x:auto; scroll-snap-type:x proximity;
   }
   .pane { scroll-snap-align:center; }
+  /* 15px 图标保持原位，44px 触区止于机框上沿，避免截走内窗滚动。 */
+  .meta button {
+    flex:none; width:44px; height:44px;
+    margin:-14.5px -14.5px -10px; padding:4.5px 0 0;
+  }
+  /* 并排滚动容器顶部仅有 14px，触区不能伸出裁剪边界。 */
+  .devices:not([data-layout="single"]) .meta button { margin-top:-14px; padding-top:4px; }
+  .main .meta button:focus-visible { outline-offset:-3px; }
   .devices[data-layout="single"] .pane[data-device="手机"] .viewport { height:450px; }
   .foot { font-size:12px; padding-block:8px; }
   .screen .foot>span { flex-wrap:wrap; gap:4px; }
@@ -172,4 +196,8 @@
 }
 @media(max-width:350px) {
   .sizes button { padding-inline:3px; }
+  .screen[data-full="true"] .tools { padding-inline:0; column-gap:0; }
+  .tools button { min-width:44px; }
+  /* 窄屏给换行的底栏留出完整触区，机框位置和内窗高度不变。 */
+  .screen[data-full="false"] .devices[data-layout="single"] { padding-bottom:10px; }
 }

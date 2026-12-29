@@ -7,6 +7,7 @@ export type NewsCategory = 'company_news' | 'industry_news'
 export const newsCategories = {company_news:'公司新闻',industry_news:'国际与行业动态'} as const
 export type NewsLocale = 'zh'|'en'
 export type NewsText = {title:string;summary:string;content:string;source:string}
+export type NewsVersion = {id:string;createdAt:string;text:NewsText;omittedAttachments:string[]}
 export type NewsDraft = NewsText & {
   category:NewsCategory; slug:string; publishedAt:string; eventDate:string; recommended:boolean
   cover:{id:number;revision:number}|null
@@ -46,7 +47,7 @@ export type NewsEntry = {
   liveTranslation?:NewsText; liveEnglishCoverUrl?:string; canPublishEnglish:boolean
   translation?:NewsText; original?:NewsText; terms:string[]; translationState?:NewsTranslation
   published:NewsLocale[]; submitted:NewsLocale[]; withdrawn:boolean; pending:boolean
-  edit:boolean; translate:boolean; publish:boolean; withdraw:boolean; restore:boolean
+  edit:boolean; translate:boolean; publish:boolean; withdraw:boolean; restore:boolean; canRestoreText?:boolean
   task?:NewsTask; returned?:{path:string;reason:string}; attachments:string[]
 }
 export type NewsLibrary = {
@@ -65,7 +66,8 @@ export type NewsCheck = {
 export type NewsCommand = {siteRevision:number;postId:string|null;baseRevision:number} & (
   | {action:'save';draft:NewsDraft}
   | {action:'translate';translation:NewsText;terms:string[]}
-  | {action:'proof'|'claim'|'restore'}
+  | {action:'proof'|'claim'}
+  | {action:'restore';versionId?:string}
   | {action:'defer';until:string;reason:string}
   | {action:'return';path:string;reason:string}
   | {action:'rules';rules:NewsRules}

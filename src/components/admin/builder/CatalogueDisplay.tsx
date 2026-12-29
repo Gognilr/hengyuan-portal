@@ -1,26 +1,36 @@
 'use client'
 
-import React, { useState } from 'react'
-import { Box, Eye, LayoutGrid, List, LockKeyhole, Monitor, Smartphone, Tablet } from 'lucide-react'
+import React, { useState, useSyncExternalStore } from 'react'
+import { Box, Eye, LayoutGrid, List, LockKeyhole, Monitor, Save, Smartphone, Tablet } from 'lucide-react'
 import { catalogueFacets, catalogueKind, catalogueOrder, catalogueTree, catalogueView,
   type CatalogueView } from '../../../lib/site/catalogue-contract'
 import { projectApplicationSelection } from '../../../lib/site/materials/application-selection'
-import { catalogueRows, type CatalogueDisplay, type useCatalogueSource } from './catalogue-source'
+import { catalogueRows, type CatalogueDisplay, type CatalogueRule, type useCatalogueSource } from './catalogue-source'
 import type { EditableBlock, PageSummary } from './contracts'
+import { StudioHeader } from './StudioHeader'
 import { Dialog, Notice } from './ui'
 import s from './studio.module.css'
 import d from './catalogue-display.module.css'
 
-type Rule = Pick<EditableBlock,'catalogView'|'variant'|'limit'>
 type Props = {
   block:EditableBlock
   data:CatalogueDisplay
-  patch:(value:Partial<Rule>) => void
+  patch:(value:Partial<CatalogueRule>) => void
   leadGallery:boolean
 }
 const layouts = {rows:List,gallery:LayoutGrid}
 const modes = {normal:'常规',missing:'缺图',single:'单牌号',withdrawn:'资料撤回'}
 const devices = {desktop:Monitor,tablet:Tablet,phone:Smartphone}
+
+function viewportDevice() {
+  if (window.matchMedia('(max-width: 680px)').matches) return 'phone'
+  return window.matchMedia('(max-width: 1100px)').matches ? 'tablet' : 'desktop'
+}
+
+function watchViewport(change:()=>void) {
+  window.addEventListener('resize',change)
+  return () => window.removeEventListener('resize',change)
+}
 
 function Rules({block,data,patch,leadGallery}:Props) {
   const view = block.catalogView ?? {}
@@ -84,10 +94,13 @@ function Rules({block,data,patch,leadGallery}:Props) {
   </div>
 }
 
-function DisplayDialog({block,data,patch,page,leadGallery,close}:Props & {page:PageSummary;close:()=>void}) {
-  const [draft,setDraft] = useState<Rule>({catalogView:block.catalogView,variant:block.variant,limit:block.limit})
+function DisplayDialog({block,data,patch,page,siteName,leadGallery,draft,edit,close}:Props & {
+  page:PageSummary; siteName:string; draft:CatalogueRule; edit:(next:CatalogueRule)=>void; close:()=>void
+}) {
   const [mode,setMode] = useState<keyof typeof modes>('normal')
-  const [device,setDevice] = useState<keyof typeof devices>('desktop')
+  const viewport = useSyncExternalStore(watchViewport,viewportDevice)
+  const [chosenDevice,setDevice] = useState<keyof typeof devices>()
+  const device = chosenDevice ?? viewport
   const [chosen,setChosen] = useState<number>()
   const rows = catalogueRows(data,{...block,...draft})
   const selected = rows.find(row => row.id === chosen) ?? rows[0]
@@ -98,11 +111,19 @@ function DisplayDialog({block,data,patch,page,leadGallery,close}:Props & {page:P
     ...(!block.hidden ? [(page.role === 'home' ? '首页' : page.title) + '（本页草稿）'] : []),
     ...selected.references, ...(data.publicDirectory ? ['产品与服务目录',selected.entryKind === 'service' ? '服务详情' : '产品详情'] : []),
   ] : []
-  return <Dialog title="产品展示" size="wide" close={close} actions={<>
-    {data.editProducts && <a href={'/admin/collections/products?where[site][equals]=' + data.siteId}
-      target="_blank" rel="noopener noreferrer"><Box size={17}/>维护档案</a>}
-    <button type="button" className={s.primary} onClick={() => { patch(draft); close() }}>应用到草稿</button>
+  const maintenance = data.editProducts && <a className={viewport === 'phone' ? undefined : s.devicePreview}
+    href={'/admin/collections/products?where[site][equals]=' + data.siteId}
+    target="_blank" rel="noopener noreferrer"><Box size={17}/>维护档案</a>
+  return <Dialog title="产品展示" size="preview" close={close} actions={<>
+    <div className={s.pickerCrumbs}><span>工作台</span><b>{siteName}</b>
+      <em className={d.page}>{page.role === 'home' ? '首页' : page.title}</em>
+    </div>
+    <div className={s.pageOps + ' ' + d.actions}>
+      {viewport !== 'phone' && maintenance}
+      <button type="button" className={s.saveDraft} onClick={() => { patch(draft); close() }}><Save size={17}/>应用到草稿</button>
+    </div>
   </>}>
+    <div className={s.pickerMast}><StudioHeader leave={false}/></div>
     <div className={d.grid}>
       <div className={d.stack}>
         <section className={d.panel}>
@@ -150,6 +171,7 @@ function DisplayDialog({block,data,patch,page,leadGallery,close}:Props & {page:P
         </section>
         <section className={d.panel}>
           <div className={d.head}><h3>产品与服务档案</h3>
+            {viewport === 'phone' && maintenance}
             {selected && <a href={'/admin/collections/products/' + selected.id + '?locale=' + data.locale}
               target="_blank" rel="noopener noreferrer">打开档案</a>}
           </div>
@@ -176,7 +198,7 @@ function DisplayDialog({block,data,patch,page,leadGallery,close}:Props & {page:P
         <div className={d.fields}>
           <div className={d.source}>内容来源<span><Box size={16}/>本站产品与服务档案</span></div>
           <Rules data={data} block={{...block,...draft}} leadGallery={leadGallery}
-            patch={changes => {setMode('normal');setDraft(previous => ({...previous,...changes}))}}/>
+            patch={changes => {setMode('normal');edit({...draft,...changes})}}/>
           <Notice>只调整本区块的展示规则，中英文共用。预演状态不会保存。</Notice>
         </div>
       </section>
@@ -187,17 +209,22 @@ function DisplayDialog({block,data,patch,page,leadGallery,close}:Props & {page:P
 export function CatalogueFields({source,...props}: Omit<Props,'data'> & {
   page:PageSummary; source:NonNullable<ReturnType<typeof useCatalogueSource>>
 }) {
-  const [open,setOpen] = useState(false)
+  const [draft,setDraft] = useState<CatalogueRule>()
   const {data} = source
   if (!data) return data === null ? <Notice tone="warning">暂时无法读取本站档案。
     <button type="button" onClick={source.reload}>重新读取</button>
   </Notice> : <small role="status">正在读取本站档案…</small>
   const count = catalogueRows(data,props.block).length
+  function close() {
+    source.discard()
+    setDraft(undefined)
+  }
   return <>
-    <Rules {...props} data={data}/>
+    <Rules {...props} data={data} patch={changes => {source.discard();props.patch(changes)}}/>
     <small role="status">{count ? '按当前规则展示 ' + count + ' 项。' : '没有匹配的已发布档案，访客页将收起本区块。'}</small>
-    <button type="button" data-field="catalogView" onClick={() => setOpen(true)}><Eye size={16}/>展示预演与档案</button>
+    <button type="button" data-field="catalogView" onClick={() => setDraft(source.resume(props.block))}><Eye size={16}/>展示预演与档案</button>
     <button type="button" className={s.action} onClick={source.reload}>刷新来源</button>
-    {open && <DisplayDialog {...props} data={data} close={() => setOpen(false)}/>}
+    {draft && <DisplayDialog {...props} data={data} siteName={source.siteName} draft={draft} close={close}
+      edit={next => {source.remember(props.block,next);setDraft(next)}}/>}
   </>
 }

@@ -4,7 +4,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Eye, FileText, Languages, Save } from 'lucide-react'
 import {
   emptyNewsText, newNews, newsCategories, newsSummaryText, newsTranslationLabels,
-  type NewsDraft, type NewsEntry, type NewsLibrary, type NewsLocale, type NewsOperation, type NewsText,
+  type NewsDraft, type NewsEntry, type NewsLibrary, type NewsLocale, type NewsOperation, type NewsText, type NewsVersion,
 } from '../../../lib/builder/news-contract'
 import { resolveDesign } from '../../../lib/design/resolve'
 import { newsDate } from '../../../lib/site/news'
@@ -38,6 +38,7 @@ type Props = {
   library:NewsLibrary; site:SiteContext; entry?:NewsEntry; value:Editing; locked:boolean
   change:(value:Editing) => void; write:(command:NewsWrite) => void
   review:(operation:NewsOperation) => void; back:() => void; backLabel:string
+  getVersions:()=>Promise<NewsVersion[]|undefined>
 }
 type ArticleProps = {
   site:SiteContext; text:NewsText; date:string; eventDate?:string; locale:NewsLocale; cover?:string
@@ -87,7 +88,7 @@ function CopyField({name,value,change,locale,readonly}:{
   </label>
 }
 
-export function NewsEditor({library,site,entry,value,locked,change,write,review,back,backLabel}:Props) {
+export function NewsEditor({library,site,entry,value,locked,change,write,review,back,backLabel,getVersions}:Props) {
   const {draft,translation,locale} = value
   const en = locale === 'en'
   const dirty = editingChanged(value,entry)
@@ -108,6 +109,10 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
   const invalidCover = !!draft.cover && !cover
   const [preview,setPreview] = useState(false)
   const [restore,setRestore] = useState(false)
+  const [history,setHistory] = useState<{versions:NewsVersion[];selected?:NewsVersion}>()
+  const selected = history?.selected
+  const historyButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef<'history'|'title'|null>(null)
   const [proof,setProof] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const terms = value.terms.split('\n').map(term => term.trim()).filter(Boolean)
@@ -126,6 +131,22 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
     input?.focus()
   }
   useLayoutEffect(() => { locate(value.path) },[value.path,locale])
+  useLayoutEffect(() => {
+    // Loading history disables the opener. Saving also disables the title
+    // until the updated draft has been read back.
+    if (history || restore || locked || !returnFocus.current) return
+    const target = returnFocus.current
+    returnFocus.current = null
+    if (document.activeElement !== document.body) return
+    if (target === 'title') locate('/zh/title')
+    else historyButton.current?.focus()
+  }, [history,restore,locked])
+  function confirmRestore(versionId?:string) {
+    returnFocus.current = 'title'
+    setHistory(undefined)
+    setRestore(false)
+    write({...base,action:'restore',...(versionId && {versionId})})
+  }
   function patch(changes:Partial<NewsDraft>) { change({...value,draft:{...draft,...changes}}) }
   function switchLanguage(language:NewsLocale) {
     change({...value,locale:language,path:entry?.returned?.path})
@@ -288,6 +309,13 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
         <button type="button" className={s.danger} disabled={locked} onClick={() => review('withdraw')}>撤回整稿</button>}
       {entry?.restore && entry.withdrawn &&
         <button type="button" className={s.primary} disabled={locked} onClick={() => setRestore(true)}>恢复为草稿</button>}
+      {entry?.canRestoreText && !en && <button type="button" ref={historyButton} disabled={locked || dirty} onClick={async()=>{
+        const versions=await getVersions()
+        if (versions) {
+          returnFocus.current = 'history'
+          setHistory({versions})
+        }
+      }}>历史版本</button>}
       {entry && canReview && !proofReady && !confirmSource && <button type="button" className={s.primary} disabled={locked}
         onClick={() => review(entry.publish ? 'publish' : 'submit')}>{entry.publish ? '检查并发布' : '提交核对'}</button>}
       {proofReady && <button type="button" className={s.primary} disabled={locked || !!missing.length} onClick={() => setProof(true)}>
@@ -300,9 +328,41 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
     </div>
     {preview && <NewsPreviewDialog site={site} text={en ? translation : draft} date={draft.publishedAt} eventDate={draft.eventDate} locale={locale}
       cover={coverUrl} close={() => setPreview(false)}/>}
-    {restore && <Dialog title="恢复为草稿" close={() => setRestore(false)}>
+    {history && <Dialog title="恢复中文原稿" close={()=>setHistory(undefined)} cycleFocus>
+      <strong>{draft.title}</strong>
+      {!history.versions.length ? <p>没有内容不同的历史版本。</p> : <>
+        <label>选择历史版本
+          <select value={selected?.id ?? ''} onChange={e=>setHistory({...history,
+            selected:history.versions.find(v=>v.id===e.target.value)})}>
+            <option value="">请选择</option>
+            {history.versions.map(v=><option key={v.id} value={v.id}>
+              #{v.id} · {new Date(v.createdAt).toLocaleString('zh-CN')} · {v.text.title}
+            </option>)}
+          </select>
+        </label>
+        {selected && <>
+          {fieldNames.map(name=><div key={name}><b>{textFields[name]}</b>
+            <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{selected.text[name] || '（空）'}</p>
+          </div>)}
+          {!!selected.omittedAttachments.length && <Notice tone="warning">
+            历史附件不随原稿恢复，已撤回或失效的文件仍不可下载。请重新核准后使用。
+            <ul>{selected.omittedAttachments.map((title,i)=><li key={i}>{title}</li>)}</ul>
+          </Notice>}
+          <p>仅将以上中文内容恢复为新草稿。当前公开版、附件和封面保持不变，译文需重新核对。</p>
+        </>}
+      </>}
+      <div className={s.row}>
+        <button type="button" onClick={()=>setHistory(undefined)}>取消</button>
+        <button type="button" className={s.primary} disabled={!selected || locked || dirty}
+          onClick={()=>{
+            if (!selected || !entry?.canRestoreText || locked || dirty) return
+            confirmRestore(selected.id)
+          }}>确认生成草稿</button>
+      </div>
+    </Dialog>}
+    {restore && <Dialog title="恢复为草稿" close={() => setRestore(false)} cycleFocus>
       <strong>{draft.title}</strong><p>恢复后的内容仅供内部编辑，不会立即公开。</p>
-      <button type="button" className={s.primary} onClick={() => {setRestore(false);write({...base,action:'restore'})}}>确认恢复</button>
+      <button type="button" className={s.primary} onClick={() => confirmRestore()}>确认恢复</button>
     </Dialog>}
     {proof && <Dialog title="标记校对完毕" close={() => setProof(false)}>
       <strong>{draft.title} · v{entry?.revision}</strong><p>确认已按当前中文原稿核对英文和锁定术语。校对完成后仍需单独发布。</p>

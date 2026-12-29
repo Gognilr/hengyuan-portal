@@ -6,6 +6,7 @@ import { Action, Photo, type HomePart } from './HomeParts'
 import { Icon, Threads } from './Icon'
 import { Inquiry, type InquiryChoice } from './Inquiry'
 import type { RuilaiHomeProps } from './model'
+import { ServiceReturn } from './ServiceReturn'
 
 function Lead({row,a,b}:{row:HomePart;a:string;b:string}) {
   return <section className="pad ui-lead fit" {...row.props}>
@@ -55,12 +56,14 @@ function Directions({data}:ViewProps) {
     <div className="flex" {...heading.props}>
       <h2 className="hd">{heading.title}<i/></h2><span>01　 /　 {ordinal(rows.length-1)}</span>
     </div>
-    <div className="sv-chgrid">
-      {rows.map(({row,link},index)=><article key={row.block.key} {...row.props}>
+    <ServiceReturn className="sv-chgrid">
+      {rows.map(({row,link},index)=><article key={row.block.key} {...row.props}
+        id={row.props.id ?? (row.block.key==='rd18-product' ? row.block.key : undefined)}
+        data-rd-return={row.block.key==='rd18-product' || undefined}>
         <small>{ordinal(index)}</small><h3>{row.title}</h3>
         {row.body && <p>{row.body}</p>}<Action link={link}/>
       </article>)}
-    </div>
+    </ServiceReturn>
   </section>
 }
 
@@ -107,12 +110,13 @@ function Checklist({data,lead}:{data:CorporateView;lead:HomePart}) {
       form ? parent+'　/　'+title : title,
   }))
   const type = sp.type==='tds' || sp.type==='msds' || sp.type==='batch' ? sp.type : ''
-  const tech = sp.dept==='tech' || !!type
+  const direction = sp.dept==='price' || sp.dept==='product' ? sp.dept :
+    sp.dept==='tech' || type ? 'tech' : 'product'
   const stale = requested && initial<0
   return <>
     <Lead row={lead} a={t('联系瑞来','Contact Ruilai')} b={t('产品咨询','Product enquiries')}/>
-    <Inquiry key={JSON.stringify([lang,links.home,choices,initial,stale,type,tech,preview])}
-      lang={lang} choices={choices} initial={initial} type={type} tech={tech} stale={stale} preview={preview}
+    <Inquiry key={JSON.stringify([lang,links.home,choices,initial,stale,type,direction,preview])}
+      lang={lang} choices={choices} initial={initial} type={type} direction={direction} stale={stale} preview={preview}
       before={before && {title:before.title,body:before.body,props:before.props}}
       artwork={before?.binding.image && <figure>
         <Photo image={before.binding.image} art="R-M24"/>

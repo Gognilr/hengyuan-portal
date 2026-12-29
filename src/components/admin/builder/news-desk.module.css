@@ -12,7 +12,7 @@
 }
 .desk .heading,.head,.foot { justify-content:space-between; gap:8px; }
 .desk .heading { min-height:95px; margin-bottom:calc(-1 * var(--gap)); flex-wrap:wrap; padding-block:8px; }
-.desk .heading h1 { font-size:26px; line-height:1.34; margin-top:5px; }
+.desk .heading h1 { font-size:26px; font-weight:660; line-height:1.34; margin-top:5px; }
 .desk .crumb { gap:7px; color:#5e7275; font-size:13px; flex-wrap:wrap; }
 .desk .crumb b { color:#345951; font-weight:520; }
 .desk .heading button,.desk .bar button { padding:6px 15px; }
@@ -51,7 +51,7 @@
 .layout { display:grid; grid-template-columns:minmax(240px,21.3%) minmax(0,1fr); gap:var(--gap); align-items:start; }
 .nav { padding:var(--in) 15px; }
 .nav h2 { margin:0 9px 15px; }
-.nav > select { display:none; }
+.nav > select,.phoneTools { display:none; }
 .modes { display:grid; gap:5px; }
 .desk .nav .modes button {
   color:#385054;
@@ -168,11 +168,29 @@
   .desk .head { min-height:54px; }
   .nav { padding:11px; }
   .nav > select { display:block; width:166px; }
+  /* A21 的手机分类行只放本站稿件操作，不引入收件汇总。 */
+  .desk .heading .plan,.desk .tools .drafts { display:none; }
+  .desk .heading .newPost { padding-inline:12px; }
+  .nav:has(> .phoneTools),.phoneTools {
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:7px;
+  }
+  .nav:has(> .phoneTools) { justify-content:space-between; padding-block:9px; min-height:66px; }
+  .nav:has(> .phoneTools) > select { flex:1 1 132px; max-width:166px; }
+  .desk .phoneTools .plan { padding:6px 7px; font-size:13px; }
+  .desk .phoneTools .drafts { padding-inline:0; gap:4px; font-size:13px; font-weight:500; color:#456163; }
+  .desk .phoneTools .drafts input { min-height:16px; height:16px; width:16px; flex-basis:16px; }
   .modes,.labels { display:none; }
   .tools { min-height:73px; gap:9px; }
   .query { flex:1 1 120px; width:auto; }
   .desk .tools :is(input[type=search],select) { padding-inline:10px; }
   .desk .tools select { width:111px; }
+  /* 展示设置的 45px 触区包含图标两侧留白，保留搜索与栏目之间的 9px。 */
+  .desk .tools:has(.drafts + button) { padding-inline-end:6px; column-gap:4px; }
+  .desk .tools:has(.drafts + button) .query { margin-inline-end:5px; }
+  .desk .tools:has(.drafts + button) select { width:108px; }
   .desk .tools label { margin-left:0; padding-inline:0; }
   .desk .tools button { padding-inline:0; }
   .list article { padding-block:16px 12px; grid-template-columns:auto minmax(0,1fr) auto; gap:13px 12px; }

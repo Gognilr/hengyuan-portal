@@ -1,11 +1,12 @@
 import React, { type ReactNode } from 'react'
 import { resolveSection, type DesignV1 } from '../../../lib/design/resolve'
+import { record } from '../../../lib/design/text'
 import type { ImageView, PlacedImage, PortalImage, PortalLink, PortalMenu, PortalSite } from '../../../lib/design/public-model'
 import type { BrandMark } from '../../../lib/design/brand-contract'
 import { brandAssets } from '../../../lib/design/brand-assets'
 import { contactLines, FilingArea } from '../FooterDetails'
 import { OfficialAccounts, PartnerLinks } from '../FooterChannels'
-import { Disclosure, Logo, PlacedStill, Still } from './enhancements'
+import { Disclosure, Logo, PlacedStill, StarterLinkReturn, Still } from './enhancements'
 import { isImagePath, isPublicPath, linkAttributes, validLink, visibleLink as usable } from '../links'
 import { palette as colors } from '../surface'
 import { GroupDirectory, IndustryMenu, pathOf } from '../group-d/Navigation'
@@ -76,8 +77,10 @@ function drawerIndustry(item: MenuItem, lang: 'zh'|'en') {
 
 export function SiteFrame({ design, lang, name, shortName, home, homeDisabledReason, navigation = [], footerLinks = [],
   footerText, children, identity, contact, registration, filingPending, channels, tools = [], searchControl, portal = false,
-  imageLead = false, groupLinks }: Pick<PortalSite,'identity' | 'contact' | 'registration' | 'filingPending' | 'channels' | 'groupLinks'> & {
+  imageLead = false, groupLinks, starter, shellSettings, tagline }: Pick<PortalSite,'identity' | 'contact' | 'registration' | 'filingPending' | 'channels' | 'groupLinks' | 'tagline'> & {
   design: DesignV1
+  starter?: PortalSite['starterKey']
+  shellSettings?: PortalSite['shell']
   lang: 'zh' | 'en'
   name: string
   shortName?: string
@@ -94,8 +97,12 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
   children: ReactNode
 }) {
   const { shell } = design
+  const themed = portal && !identity?.key && starter
+  const plain = themed === 'blank'
+  const themedHead = themed && shell.header === (design.theme === 'editorial-gallery' ? 'masthead' : 'top')
+  const themedFoot = themed && !plain && (record(shellSettings)?.footer == null || shell.footer === 'directory')
   const links = navigation.filter(visibleMenu)
-  const footer = !groupLinks && shell.footer === 'directory' ? footerLinks.filter(visibleMenu) : []
+  const footer = !groupLinks && (themedFoot || shell.footer === 'directory') ? footerLinks.filter(visibleMenu) : []
   const utilities = tools.filter(usable)
   const brand = shortName?.trim() || name.trim()
   const menuLabel = lang === 'zh' ? '导航' : 'Navigation'
@@ -123,42 +130,55 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
   }
   const languageLinks = utilities.map((item,index) => <a className="hyb-language" key={index}
     {...linkAttributes(item,true)} hrefLang={lang === 'zh' ? 'en' : 'zh-CN'}>
-    <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6"
+    {!themedHead && <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="10" /><ellipse cx="12" cy="12" rx="4.7" ry="10" /><path d="M2 12H22" />
-    </svg>
-    <span>{pack && lang === 'zh' ? 'EN' : item.label}</span>
+    </svg>}
+    <span>{(pack || themedHead) && lang === 'zh' ? 'EN' : item.label}</span>
   </a>)
+  const ribbon = themedHead && !plain && design.theme === 'enterprise-navy'
+  const mast = themedHead && !plain && design.theme === 'editorial-gallery'
+  const utilitiesRow = (utilities.length > 0 || searchControl || contactItem) && <div className="hyp-utilities">
+      {searchControl}{languageLinks}
+      {contactItem && <a className="hyb-contact-link" {...linkAttributes(contactItem)}
+        aria-current={contactItem.current ? 'page' : undefined}>{contactItem.label}</a>}
+    </div>
+  const mark = lockup(identity?.header)
+  const primary = links.length > 0 && (
+      <nav aria-label={menuLabel}>
+        <Menu items={links} top={portal} groupLang={identity?.key === 'group' ? lang : undefined} />
+        <Disclosure label={themedHead ? (lang === 'zh' ? '菜单' : 'Menu') : menuLabel} drawer group={identity?.key === 'group' ? 'hyb-primary-menu' : undefined}>
+          {identity?.key === 'group' ?
+            <GroupDirectory items={links} lang={lang} render={item => <LinkText item={item}/>}
+              name={name} language={languageLinks} industryMenu={portal ? item => drawerIndustry(item,lang) : undefined}/> : <>
+            <Menu items={links} />
+            {pack && utilities.length > 0 && <div className="hyb-drawer-tools">{languageLinks}</div>}
+          </>}
+        </Disclosure>
+      </nav>
+    )
   return (
     <div className={portal ? 'hyb-frame hyp-portal' : 'hyb-frame'} lang={lang === 'zh' ? 'zh-CN' : 'en'}
+      data-starter={themed || undefined} id={themed ? 'hyb-top' : undefined}
       data-theme={design.theme} data-header={header} data-brand={identity?.key} data-font={shell.fontPreset}
       data-density={shell.density} style={colors(design.surfaces[design.tone])}>
+      {themed && <StarterLinkReturn />}
       <a className="hyb-skip" href="#hyb-main">{lang === 'zh' ? '跳至正文' : 'Skip to content'}</a>
-      <header className="hyb-wrap hyb-head">
-        {lockup(identity?.header)}
-        {links.length > 0 && (
-          <nav aria-label={menuLabel}>
-            <Menu items={links} top={portal} groupLang={identity?.key === 'group' ? lang : undefined} />
-            <Disclosure label={menuLabel} drawer group={identity?.key === 'group' ? 'hyb-primary-menu' : undefined}>
-              {identity?.key === 'group' ?
-                <GroupDirectory items={links} lang={lang} render={item => <LinkText item={item}/>}
-                  name={name} language={languageLinks} industryMenu={portal ? item => drawerIndustry(item,lang) : undefined}/> : <>
-                <Menu items={links} />
-                {pack && utilities.length > 0 && <div className="hyb-drawer-tools">{languageLinks}</div>}
-              </>}
-            </Disclosure>
-          </nav>
-        )}
-        {(utilities.length > 0 || searchControl || contactItem) && <div className="hyp-utilities">
-          {searchControl}{languageLinks}
-          {contactItem && <a className="hyb-contact-link" {...linkAttributes(contactItem)}
-            aria-current={contactItem.current ? 'page' : undefined}>{contactItem.label}</a>}
+      {themedHead ? <header className="hyb-head st-head">
+        {ribbon && (utilitiesRow || tagline) && <div className="st-ribbon"><div className="st-frame">
+          <span>{tagline}</span>{utilitiesRow}
+        </div></div>}
+        {mast && <div className="st-mast st-frame">
+          <span>{tagline}</span>{mark}<span>{utilitiesRow}</span>
         </div>}
-      </header>
+        <div className="st-row st-frame">
+          {!mast && mark}{primary}{!ribbon && !mast && utilitiesRow}
+        </div>
+      </header> : <header className="hyb-wrap hyb-head">{mark}{primary}{utilitiesRow}</header>}
       <main id="hyb-main" tabIndex={-1}>{children}</main>
       {showFooter && (
         <footer id="site-footer" tabIndex={-1} className={channels ? 'hyb-foot hyb-channel-footer' : 'hyb-foot'}
-          data-footer={shell.footer} data-group-footer={groupLinks ? true : undefined}>
+          data-footer={shell.footer} data-starter-footer={themedFoot || undefined} data-group-footer={groupLinks ? true : undefined}>
           {pack && !groupLinks && contacts.hasActions && <div className="hyb-contact-band"><div className="hyb-wrap">
             <span>{lang === 'zh' ? '联系我们' : 'Contact us'}</span>
             <div>{contacts.actions}</div>
@@ -166,7 +186,7 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
           </div></div>}
           <div className="hyb-wrap hyb-foot-inner">
             {showMain && <div className="hyb-foot-main">
-              {(groupLinks || identity?.footer || footer.length > 0 && pack) && <div className="hyb-foot-identity">
+              {(themedFoot || groupLinks || identity?.footer || footer.length > 0 && pack) && <div className="hyb-foot-identity">
                 {lockup(identity?.footer)}
                 {name.trim() !== brand && <p className="hyb-company">{name}</p>}
               </div>}
@@ -182,6 +202,9 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
               <nav aria-label={lang === 'en' ? 'Footer' : '页脚'}>
                 {groupLinks.legal.map(item => <LinkText key={item.href} item={item}/>)}
               </nav>
+            </div> : themedFoot ? <div className="st-bottom">
+              {copyright && <p className="hyb-copyright">{copyright}</p>}
+              <a href="#hyb-top">{lang === 'zh' ? '回到顶部' : 'Back to top'}</a>
             </div> : copyright && <p className="hyb-copyright">{copyright}</p>}
             <FilingArea lang={lang} registration={registration} filingPending={filingPending} />
           </div>

@@ -11,6 +11,20 @@ G0='20261209_101516_g0_initial'
 # predicates. Pin the complete reviewed statements independently of both the
 # backup and the worker. Do not fold case or whitespace inside SQL literals.
 REVIEWED_DDL={
+    '20261209_104812_x1_claim_and_selection':{
+        ('trigger','r1_keep_first_inquiry_claim'):"""CREATE TRIGGER r1_keep_first_inquiry_claim
+    BEFORE UPDATE OF status,claimed_by,claimed_by_name,claimed_at ON inquiries
+    WHEN (OLD.status <> 'new' AND NEW.status = 'new')
+    OR ((OLD.claimed_by IS NOT NULL OR OLD.claimed_at IS NOT NULL) AND
+        (NEW.claimed_by IS NOT OLD.claimed_by OR NEW.claimed_at IS NOT OLD.claimed_at
+         OR NEW.claimed_by_name IS NOT OLD.claimed_by_name))
+    OR ((OLD.claimed_by IS NULL AND OLD.claimed_at IS NULL)
+      AND ((OLD.status='new' AND NEW.status<>'new') OR
+           NEW.claimed_by IS NOT NULL OR NEW.claimed_at IS NOT NULL OR NEW.claimed_by_name IS NOT NULL)
+      AND NOT(OLD.status='new' AND NEW.status='processing' AND NEW.claimed_by IS NOT NULL
+              AND NEW.claimed_at IS NOT NULL AND NEW.claimed_by_name IS NOT NULL))
+    BEGIN SELECT RAISE(ABORT,'R1_IMMUTABLE_INQUIRY_CLAIM'); END""",
+    },
     '20261227_003500_qy35_protected_intake':{
         ('table','protected_rules'):"""CREATE TABLE protected_rules (
     site_id integer NOT NULL, owner text NOT NULL, queue text NOT NULL CHECK(queue IN ('complaint','report')),
@@ -180,12 +194,18 @@ def schema(c):
             if key not in definitions:continue
             # Match even if a CHECK or WHERE clause was removed entirely.
             if definitions[key]!=expected:
+                if key[0]=='trigger':raise ValueError('R1_UNKNOWN_SCHEMA_OR_MIGRATION_HISTORY')
                 raise ValueError('R1_UNSUPPORTED_INDEX' if key[0]=='index' else 'R1_UNREVIEWED_TABLE_CONSTRAINT')
             reviewed.add(key)
     result={}
     for kind,name,stmt in objects:
+        if kind=='index':continue  # Inspected with its table below.
         if kind!='table':
-            if kind in ('view','trigger'):result[(kind,name)]=stmt
+            # Checkpoints have no clean worker to compare against. Require the
+            # exact registered definition and its migration, even for triggers.
+            if (kind,name) not in reviewed or ('table','payload_migrations') not in definitions:
+                raise ValueError('R1_UNKNOWN_SCHEMA_OR_MIGRATION_HISTORY')
+            result[(kind,name)]=stmt
             continue
         columns={x[1]:(x[2].upper(),x[3],x[4],x[5],x[6]) for x in c.execute('PRAGMA table_xinfo('+q(name)+')')}
         fk=collections.defaultdict(list)

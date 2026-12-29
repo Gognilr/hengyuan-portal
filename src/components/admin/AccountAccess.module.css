@@ -63,6 +63,7 @@
 .account .danger { color: #ab4939; border-color: #efd6d1; font-size: 13px }
 .sub { font-size: 13px; color: var(--muted) }
 .tools { margin-bottom: var(--gap) }
+.roster .siteScope { display: none }
 .segments { display: flex; width: fit-content; max-width: 100%; background: #dfeae8; border-radius: 9px; padding: 4px; gap: 2px }
 .segments button { color: #506268; margin-block: -6px; padding-block: 6px }
 .segments button span { display: flex; align-items: center; justify-content: center; padding-inline: 17px; min-height: 32px; border-radius: 6px }
@@ -158,10 +159,15 @@
   .heading { min-height: 84px; padding-block: 10px }
   .account h2 { font-size: 21px }
   .crumb { font-size: 12px; gap: 4px }
+  /* 负外边距让选择框下沿伸入标题行，保留原生选择框的完整命中区域。 */
+  .crumb .site { position: relative }
   .account .btn { font-size: 13px; padding-inline: 12px; gap: 6px }
   .segments { width: 100%; justify-content: space-between }
   .segments button { flex: 1; margin-block: -4.5px; padding-block: 4.5px; font-size: 13px }
   .segments button span { padding-inline: 7px; min-height: 35px }
+  /* A20 窄屏页签占满一行，范围提示随本站人员标题换行。 */
+  .tools .segments + .siteScope { display: none }
+  .roster .siteScope { display: flex }
   .wide, .labels { display: none }
   .head { min-height: 54px }
   .roster .head { display: block; padding-block: 16px }

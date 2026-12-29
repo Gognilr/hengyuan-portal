@@ -60,12 +60,15 @@ export async function OperationFrame({ site, lang, route, title, filters, page, 
 }) {
   const root = '/sites/' + site.slug
   const en = lang === 'en'
+  const starterFinder = !finder && route === '/products' && site.designVersion === 'v1' && !site.identity?.key &&
+    site.starterVersion === 1 && site.starterKey === 'catalog' && moduleEnabled(site,'products')
   const body = <>
     <nav className="hyb-wrap hyp-crumbs" aria-label={en ? 'Breadcrumbs' : '面包屑'}>
       <a href={listingHref(root, lang)}>{en ? 'Home' : '首页'}</a>
       <span aria-current="page">{title}</span>
     </nav>
-    <header className="hyb-wrap hyp-title" id={finder ? 'material-finder' : undefined}>
+    <header className="hyb-wrap hyp-title" id={finder || starterFinder ? 'material-finder' : undefined}
+      tabIndex={starterFinder ? -1 : undefined}>
       <h1 id={finder ? 'material-finder-title' : undefined}>{title}</h1>
       {lead && <p>{lead}</p>}
     </header>

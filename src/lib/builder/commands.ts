@@ -12,6 +12,7 @@ import { readStudio } from './reader'
 import { workbenchCommand } from './workbench-command'
 import { editionCommand, editionDraft, editionRead, EditionAttemptError, replayEdition } from './edition-command'
 import { isProjectKind, projectCommand, replayProjectCommand } from './project-command'
+import { assertProofCheckCurrent } from './proof-command'
 import { domainCommand, domainOverview, replayDomain } from './domain-command'
 import { replayTls, tlsCommand } from './tls-command'
 import { continuityCommand, replayContinuity } from './continuity-command'
@@ -25,6 +26,7 @@ import { readSharing, writeSharing } from './sharing-command'
 import { readSpecial, writeSpecial } from './special-command'
 import { readNews, readNewsQueue } from './news-reader'
 import { writeNews } from './news-command'
+import { readNewsHistory } from './news-post'
 import { readDelivery, writeDelivery } from './delivery-command'
 import { readTechnical, writeTechnical } from './technical-command'
 import { readMarket, writeMarket } from './market-command'
@@ -198,6 +200,9 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   }
   if (method === 'GET' && resource === 'sites' && action === 'news' && parts.length === 4 && parts[3] === 'tasks') {
     return {status:200,body:await readNewsQueue(req,id(objectId))}
+  }
+  if (method === 'GET' && resource === 'sites' && action === 'news' && parts.length === 5 && parts[3] === 'history') {
+    return {status:200,body:await readNewsHistory(req,id(objectId),id(parts[4]))}
   }
   if (post && resource === 'sites' && action === 'documents' && parts.length === 4 && parts[3] === 'upload') {
     if (!(input instanceof FormData)) fail('FORMAT')
@@ -487,12 +492,21 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
 ) {
   const editions = parts[0] === 'editions'
   if (editions && (method !== 'POST' || parts.length !== 2)) fail('NOT_FOUND')
-  // These projections can overlap after an upload or when opening the editor.
-  // Search is a POST but only reads the gallery. Uploads and position updates
-  // still need the writer and its normal commit/receipt checks.
-  const galleryRead = parts[0] === 'sites' && parts[2] === 'images' && (
+  // Opening the picker can overlap a position update. The upload and its
+  // follow-up reads must use the same adapter queue as that update.
+  const sitePost = method === 'POST' && parts[0] === 'sites'
+  const gallery = parts[0] === 'sites' && parts[2] === 'images'
+  const galleryRead = gallery && (
     (method === 'POST' && parts.length === 4 && parts[3] === 'search') ||
-    (method === 'GET' && parts.length === 5))
+    (method === 'GET' && (parts.length === 5 || (parts.length === 6 && parts[4] === 'usage'))))
+  const galleryWrite = gallery && method === 'POST' && parts.length === 3
+  // Closing the comparison frames does not imply their read transactions
+  // have finished. Only the actual restore changes the appearance draft.
+  const appearanceRecovery = sitePost && parts.length === 3 &&
+    (parts[2] === 'restore-preview' || parts[2] === 'restore') &&
+    typeof input === 'object' && input !== null && 'scope' in input && input.scope === 'appearance'
+  const proofCheck = sitePost && parts.length === 4 && parts[2] === 'proof' && parts[3] === 'read' &&
+    typeof input === 'object' && input !== null && 'action' in input && input.action === 'check'
   // Signing a studio preview only reads the draft. Its snapshot must finish
   // before a later position write, just like the editor's page projections.
   const pageRead = (method === 'GET' && parts[0] === 'sites' && parts[2] === 'pages' &&
@@ -504,12 +518,21 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
   const siteListRead = (method === 'GET' && parts.length === 1 && (parts[0] === 'sites' || parts[0] === 'workbench')) ||
     (method === 'POST' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'search')
   // Overview previews can still hold read snapshots when the desk opens.
-  // The queue only projects changes, rules and audit events. Decisions use POST.
-  const releaseDeskRead = method === 'GET' && parts.length === 3 && parts[0] === 'sites' && parts[2] === 'changes'
+  // The release queue and news list only read data. Decisions, story edits
+  // and display settings are written by POST and still need the writer.
+  const deskRead = method === 'GET' && parts[0] === 'sites' &&
+    (parts.length === 3 && (parts[2] === 'changes' || parts[2] === 'news') ||
+      parts.length === 5 && parts[2] === 'news' && parts[3] === 'history')
+  // Returning to the workbench can overlap a position write. Only the TLS
+  // summary joins the editor readers. Certificate commands keep their writer.
+  const tlsOverview = method === 'GET' && parts.length === 3 && parts[0] === 'sites' && parts[2] === 'tls'
   const position = method === 'PATCH' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'position'
   const draftWrite = method === 'PATCH' && parts.length === 3 && parts[0] === 'pages' && parts[2] === 'draft'
-  const transaction = pageRead || position || draftWrite ? editorTransaction(pageRead)
-    : siteListRead || releaseDeskRead || galleryRead || (editions && editionRead(parts[1])) ? withPreviewRead : withBuilderTransaction
+  const editorRead = pageRead || galleryRead || proofCheck || tlsOverview ||
+    (appearanceRecovery && parts[2] === 'restore-preview')
+  const editorWrite = position || draftWrite || galleryWrite || (appearanceRecovery && parts[2] === 'restore')
+  const transaction = editorRead || editorWrite ? editorTransaction(editorRead)
+    : siteListRead || deskRead || (editions && editionRead(parts[1])) ? withPreviewRead : withBuilderTransaction
   const perform = (failure?:EditionAttemptError) => transaction(req, async tx => {
     // Intake-only duties have no implied page, site-draft or library access.
     const workbench = parts[0] === 'workbench' ||
@@ -533,6 +556,11 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
     // Compare the original actor so a newly bound founder can still receive the creation receipt.
     if (binding() !== sessionScope) fail('DENIED')
     return { status, body: { ...body, sessionScope, actorId: String(tx.user.id), role: tx.user.role } }
+  })
+  if (proofCheck) return perform().then(async reply => {
+    // A revocation or expiry during the snapshot must win before we answer.
+    await assertProofCheckCurrent(req,parts[1],reply.body)
+    return reply
   })
   if (!editions) return perform()
   return perform().catch(error => {

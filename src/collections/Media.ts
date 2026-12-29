@@ -4,6 +4,7 @@ import { attachmentIds, editorialMediaFilter } from '../access/inbox'
 import { privateMediaDir } from '../access/mediaStorage'
 import { can, positiveId, scopes } from '../access/policy'
 import { liveSite } from '../access/publicSite'
+import { mediaReadFilters } from '../access/tenantAccess'
 import type { Media as MediaRecord } from '../payload-types'
 import { permittedPhotos, photoManagement, photoProjection, photoTypes } from '../lib/builder/editorial-image'
 import { availableSiteImage, siteImageCandidate, siteImageSelect } from '../lib/builder/media-picker'
@@ -44,9 +45,8 @@ const mediaRead: Access = async ({ req, id, isReadingStaticFile, data }) => {
   ] }
   const editorial: Where[] = [publicGlobal]
   if (user) {
-    const read = mediaGrants(user, 'read')
+    const { read, upload } = mediaReadFilters(user, req)
     if (read.length) editorial.push({ and: [images, { or: read }] })
-    const upload = mediaGrants(user,'upload')
     if (upload.length) {
       const manage = !isReadingStaticFile && req.context.photoManagement === photoManagement.photoManagement
       editorial.push(manage ? { or:upload } : { and:[otherMedia,{ or:upload }] })

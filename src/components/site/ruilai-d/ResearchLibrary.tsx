@@ -8,6 +8,8 @@ import { appendParams } from './CorporateParts'
 import { Action, Go } from './HomeParts'
 import { Icon } from './Icon'
 import { ResearchFilter } from './ResearchTools'
+import { ResearchBack, ResearchEntry, ResearchFiles } from './ResearchFiles'
+import { ReturnFocus } from './ReturnFocus'
 import { forProduct, libraryView, Notes, Rows, Search, structure, Tabs, type LibraryProps, type LibraryView } from './ResearchParts'
 
 function normalize(text:string) {
@@ -27,27 +29,46 @@ function categories(v:LibraryView) {
     ['journal',t('期刊','Journal')],['compliance',t('合规制度','Compliance')],
   ])
 }
+
+function listAddress(v:LibraryView,reverse=v.sp.order==='desc') {
+  const {sp} = v
+  return appendParams(forProduct(v.base,v.chosen),{q:field(sp.q),type:field(sp.type),language:field(sp.language),
+    edition:field(sp.edition),order:reverse?'desc':undefined})
+}
+
+function editionKey(id:string,version:string) {
+  return encodeURIComponent(id)+':'+encodeURIComponent(version)
+}
+
 function Filters({v}:{v:LibraryView}) {
-  const {files,t,sp,base,to} = v
-  const editions = Array.from(new Set(files.map(row=>row.version)))
-  const languages = Array.from(new Set(files.map(row=>row.language)))
+  const {files,t,sp,base,to,chosen} = v
+  const scoped = chosen ? files.filter(file=>matching(file,chosen)) : v.requested ? [] : files
+  // An old filter is still a valid choice after its last matching original
+  // disappears. It contributes no files, titles or download rights.
+  const editions = new Set(scoped.map(row=>row.version))
+  const languages = new Set(scoped.map(row=>row.language))
+  const edition = field(sp.edition),locale = field(sp.language)
+  if (edition) editions.add(edition)
+  if (['zh','en','zh-en'].includes(locale)) languages.add(locale)
   const options:[string,string,Map<string,string>][] = [
     ['type',t('全部类型','All types'),categories(v)],
-    ['language',t('全部语言','All languages'),new Map(languages.map(key=>[key,language(v,key)]))],
-    ['edition',t('全部版本','All versions'),new Map(editions.map(key=>[key,key]))],
+    ['language',t('全部语言','All languages'),new Map(Array.from(languages,key=>[key,language(v,key)] as const))],
+    ['edition',t('全部版本','All versions'),new Map(Array.from(editions,key=>[key,key] as const))],
   ]
   return <div className="tx-select">
     {options.map(([key,label,values])=><ResearchFilter key={key} name={key} label={label} value={field(sp[key])}
       options={Array.from(values)} disabled={v.preview || !base}/>)}
-    <b><Go link={to(t('清除筛选','Clear filters'),base)}/></b>
+    <b><Go link={to(t('清除筛选','Clear filters'),forProduct(base,v.chosen))}/></b>
   </div>
 }
 
-function Book() {
-  return <div className="tx-book fit" aria-hidden="true"><small>内部示例</small><b>资料核对<br/>指南</b>
+function Book({file,category}:{file?:ResearchFile;category?:string}) {
+  return <div className={'tx-book fit'+(file?' tx-original':'')} aria-hidden="true">
+    <small>{file?category:'内部示例'}</small><b>{file?file.title:<>资料核对<br/>指南</>}</b>
     <svg viewBox="0 0 300 300" fill="none">{Array.from({length:40},(_,i)=>
       <ellipse key={i} cx={79+i*3} cy="153" rx="70" ry="111" opacity={1-i*.015}
-        transform={'rotate('+(29+i)+' '+(79+i*3)+' 153)'} stroke="white" strokeWidth="1.3"/>)}</svg><span>V2</span>
+        transform={'rotate('+(29+i)+' '+(79+i*3)+' 153)'} stroke="white" strokeWidth="1.3"/>)}</svg>
+    <span>{file?file.version:'V2'}</span>
   </div>
 }
 
@@ -73,8 +94,9 @@ export function Guide({v}:{v:LibraryView}) {
 }
 
 function Withdrawn({v}:{v:LibraryView}) {
-  const {data,t,links,to,contact,base} = v
+  const {data,t,links,to,contact,base,sp} = v
   const lead = data?.part('rd53-lead')
+  const back = !v.preview && v.withdrawn && listAddress(v)
   return <>
     <section className="pad tx-withdraw" {...lead?.props}>
       <figure><svg className="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round">
@@ -84,8 +106,11 @@ function Withdrawn({v}:{v:LibraryView}) {
         <h1 className="hd">{lead?.title ?? t('资料已撤回','Document withdrawn')}<i/></h1>
         <p>{lead?.body ?? t('此链接已停止提供预览和下载。如已保存旧文件，请先向出具方确认是否有替代版本。',
           'This link no longer offers a preview or download. Ask the issuer whether a replacement is available before using an older copy.')}</p>
-        <div className="tx-action"><Action link={to(t('返回资料中心','Back to documents'),base)} button arrow/>
-          <Action link={to(t('咨询技术问题','Technical enquiry'),contact)}/></div>
+        <div className="tx-action">
+          {back ? <ResearchBack href={back+'#rd-file-missing'} editionKey={editionKey(field(sp.doc),field(sp.version))}
+            label={t('返回资料中心','Back to documents')} button/> :
+            <Action link={to(t('返回资料中心','Back to documents'),base)} button arrow/>}
+          <Action id="rd-origin-technical" link={to(t('咨询技术问题','Technical enquiry'),forProduct(contact,v.chosen))}/></div>
       </article>
     </section>
     <Rows v={v} a={t('继续查阅','Further reading')} b={t('其他入口','Other sections')} wash items={[
@@ -111,29 +136,77 @@ function NoOriginal({v}:{v:LibraryView}) {
       <h2>{lead?.title ?? t('暂无公开原件','No public original available')}</h2>
       <p>{label && !hasOtherFiles && t('目前没有可公开查阅的'+label+'资料。','No public documents for '+label+' are available. ')}
         {lead?.body ?? t('可向技术人员说明所需的品级、文件类型与语言。','Tell the technical team the grade, document type and language you need.')}</p>
-      <div className="tx-action"><Action link={to(t('咨询资料','Request documents'),forProduct(contact,chosen,field(v.sp.type)))} button arrow/>
+      <div className="tx-action">{(!v.requested || chosen || sample) && <Action id="rd-origin-technical"
+        link={to(t('咨询资料','Request documents'),forProduct(contact,chosen,field(v.sp.type)))} button arrow/>}
         {label && <Action link={to(t('返回'+label+'档案','Back to '+label),chosen?.href)}/>}</div>
     </article>
   </div>
 }
 
+function original(v:LibraryView,file:ResearchFile) {
+  const href = v.chosen ? matching(file,v.chosen)?.href : file.href
+  return !v.preview && isPublicPath(href) ? href : undefined
+}
+
+function Download({v,file}:{v:LibraryView;file:ResearchFile}) {
+  const href = original(v,file)
+  const label = v.t('下载原件','Download original')
+  return href ? <Go className="cta" link={v.to(label,href)}>{label}<Icon name="download"/></Go> :
+    <div className="ui-notice">{v.t('暂无公开原件','No public original available')}</div>
+}
+
 function DocumentCard({v,file}:{v:LibraryView;file:ResearchFile}) {
-  const {chosen,t,base,to} = v
-  const href = chosen ? matching(file,chosen)?.href : file.href
-  const edition = appendParams(forProduct(base,chosen),{doc:file.id,version:file.version})
+  const category = categories(v).get(file.category) ?? file.category
+  const edition = original(v,file) && appendParams(listAddress(v),{doc:file.id,version:file.version})
+  const key = editionKey(file.id,file.version)
   return <FileExpiry expiresAt={file.expiresAt}>
     <div className="tx-item tx-wash">
-      <figure className="tx-pict"><Icon name="doc"/></figure>
+      <figure className="tx-pict">
+        {edition ? <ResearchEntry href={edition} editionKey={key}
+          coverLabel={[file.title,language(v,file.language),file.version].join(' / ')}>
+          <Book file={file} category={category}/>
+        </ResearchEntry> : <Icon name="doc"/>}
+      </figure>
       <article>
-        <Tag a={categories(v).get(file.category) ?? file.category} b={file.sourceName ?? file.targets.join(' / ')}/>
-        <h2>{edition?<a href={edition}>{file.title}</a>:file.title}</h2>
+        <Tag a={category} b={file.sourceName ?? file.targets.join(' / ')}/>
+        <h2>{edition?<ResearchEntry href={edition} editionKey={key}>{file.title}</ResearchEntry>:file.title}</h2>
         {file.summary && <p>{file.summary}</p>}
         <small>{[language(v,file.language),file.code,file.version,file.sourceName && file.targets.join(' / ')].filter(Boolean).join('　 /　 ')}</small>
-        {href && isPublicPath(href) ? <Go className="cta" link={to(t('下载原件','Download original'),href)}>
-          {t('下载原件','Download original')}<Icon name="download"/>
-        </Go>:<div className="ui-notice">{t('暂无公开原件','No public original available')}</div>}
+        <Download v={v} file={file}/>
       </article>
     </div>
+  </FileExpiry>
+}
+
+// The public reading page contains only the published metadata and the
+// permission-checked download. RD29's example text stays in signed preview.
+function Edition({v,file}:{v:LibraryView;file:ResearchFile}) {
+  const {t} = v
+  const category = categories(v).get(file.category) ?? file.category
+  const back = listAddress(v)
+  const key = editionKey(file.id,file.version)
+  const origin = v.sp.from==='title'?'#rd-file-title-':'#rd-file-cover-'
+  return <FileExpiry expiresAt={file.expiresAt}>
+    <section className="tx-paperhead pad">
+      <Tag a={t('资料中心','Document library')} b={category}/>
+      <h1 className="hd">{file.title}<i/></h1>
+      <p>{[file.code,language(v,file.language),file.version].filter(Boolean).join('　 /　 ')}</p>
+    </section>
+    <section className="pad section tx-paper tx-wash">
+      <aside><Book file={file} category={category}/><div>
+        <h3>{t('文件信息','File information')}</h3>
+        <p>{t('版本','Version')}　{file.version}</p><p>{t('语言','Language')}　{language(v,file.language)}</p>
+        <p>{t('类型','Type')}　{category}</p><Download v={v} file={file}/>
+      </div></aside>
+      <article>
+        <div className="tx-page">
+          <Tag a={category} b={file.sourceName ?? file.code ?? undefined}/>
+          <h2>{file.title}</h2>{file.summary && <p>{file.summary}</p>}
+          <div className="flex"><span>{file.targets.join(' / ')}</span><span>{file.version}</span></div>
+        </div>
+        {back && <ResearchBack href={back+origin+key} editionKey={key} label={t('返回资料中心','Back to documents')}/>}
+      </article>
+    </section>
   </FileExpiry>
 }
 
@@ -144,7 +217,7 @@ function filterFiles(v:LibraryView) {
   if (requested && !chosen) return []
   return files.filter(file=>{
     if (chosen && !matching(file,chosen)) return false
-    if (sp.doc!==undefined && (file.id!==sp.doc || file.version!==sp.version)) return false
+    if ((sp.doc!==undefined || sp.version!==undefined) && (file.id!==sp.doc || file.version!==sp.version)) return false
     if (type && file.category!==type || lang && file.language!==lang || edition && file.version!==edition) return false
     if (!query) return true
     const contains = (value?:string|null)=>!!value && normalize(value).includes(query)
@@ -161,7 +234,17 @@ export function DocumentLibrary({v}:{v:LibraryView}) {
   const lead = data?.part('rd28-lead')
   const sample = preview && !v.en && data?.view!=='RD52' && data?.part('rd29-lead')
   const results = filterFiles(v)
+  if (!preview && v.sp.doc!==undefined && results.length===1 && original(v,results[0])) {
+    return <Edition v={v} file={results[0]}/>
+  }
   const count = results.length+(sample?1:0)
+  const label = t('共 '+count+' 份资料',count+' document'+(count===1?'':'s'))
+  const ascending = listAddress(v,false),descending = listAddress(v,true)
+  const cards = results.map(file=><DocumentCard key={editionKey(file.id,file.version)} file={file} v={v}/>)
+  const sorted = !preview && results.length>0 && ascending && descending ?
+    <ResearchFiles count={label} ascending={ascending} descending={descending} en={v.en} reverse={v.sp.order==='desc'}>
+      {cards}
+    </ResearchFiles> : null
   return <>
     <section className="tx-library pad tx-wash" {...lead?.props}>
       <Tag a={t('技术与质量','Technology and quality')} b={t('资料检索','Find documents')}/>
@@ -170,18 +253,19 @@ export function DocumentLibrary({v}:{v:LibraryView}) {
     <Tabs v={v}/>
     <section className="pad tx-search">
       <Filters v={v}/>
-      <div className="tx-count flex">
-        <span>{t('共 '+count+' 份资料',count+' document'+(count===1?'':'s'))}</span>
-        <span>{chosen?t('已选　','Selected: ')+chosen.title:preview && data?.view==='RD52'?t('已选　异丁烷','Selected: Isobutane'):
-          t('按资料名称排序','Sorted by document name')}</span>
-      </div>
+      {sorted ??
+        <div className="tx-count flex">
+          <span>{label}</span>
+          <span>{chosen?t('已选　','Selected: ')+chosen.title:preview && data?.view==='RD52'?t('已选　异丁烷','Selected: Isobutane'):
+            t('按资料名称排序','Sorted by document name')}</span>
+        </div>}
       {sample && <div className="tx-item tx-wash" {...sample.props}>
         <figure><Book/></figure><article><Tag a="阅读指南" b="内部示例"/>
           <h2>{sample.title}</h2><p>收到资料，先看哪三处？从封面、版本说明到表格脚注，练习核对原文。示例文件不含企业产品参数。</p>
           <small>中文　　/　　V2　　/　　文本</small>
           <Go className="cta" link={to('预览示例')}>预览示例<Icon name="ar"/></Go></article>
       </div>}
-      {results.map(file=><DocumentCard key={file.id+'-'+file.version} file={file} v={v}/>)}
+      {!sorted && cards}
       {!count && <NoOriginal v={v}/>}
       <p className="tx-tip">{lead?.body ?? t('顺酐与固酐可分别查询。查找固酐资料时，请确认文件注明适用于固态顺酐。',
         'Search for maleic anhydride and its solid form separately. Confirm that the document applies to solid maleic anhydride.')}</p>
@@ -192,7 +276,7 @@ export function DocumentLibrary({v}:{v:LibraryView}) {
 }
 
 export function RuilaiDownloads(props:LibraryProps) {
-  return <div className="rd-tech tech" lang={props.lang==='zh'?'zh-CN':'en'}>
+  return <ReturnFocus className="rd-tech tech" lang={props.lang==='zh'?'zh-CN':'en'}>
     <DocumentLibrary v={libraryView(props)}/>
-  </div>
+  </ReturnFocus>
 }

@@ -16,6 +16,7 @@ export type NewsListView = Extract<NewsView,'news'|'translations'|'newsTasks'>
 type Menu = {view:NewsListView;locked:boolean;navigate:(view:NewsView) => void}
 type Props = Menu & {
   library:NewsLibrary
+  planButton?:React.ReactNode
   open:(entry:NewsEntry,destination:'edit'|'translate'|'review',path?:string) => void
 }
 type QueueProps = Omit<Menu,'view'> & {
@@ -25,7 +26,9 @@ type QueueProps = Omit<Menu,'view'> & {
   defer:(row:NewsQueueEntry,until:string,reason:string) => void
 }
 const sections = {news:'新闻与公告',translations:'翻译与校对',newsTasks:'我的待办'}
-function NewsMenu({view,locked,navigate,translate,count,canHandle}:Menu & {translate:boolean;count:number;canHandle:boolean}) {
+function NewsMenu({view,locked,navigate,translate,count,canHandle,children}:Menu & {
+  translate:boolean;count:number;canHandle:boolean;children?:React.ReactNode
+}) {
   const views:NewsListView[] = ['news']
   if (translate) views.push('translations')
   if (canHandle) views.push('newsTasks')
@@ -43,9 +46,10 @@ function NewsMenu({view,locked,navigate,translate,count,canHandle}:Menu & {trans
       <select aria-label="内容管理" value={view} disabled={locked} onChange={e => navigate(e.target.value as NewsListView)}>
         {views.map(key => <option key={key} value={key}>{sections[key]}{key === 'newsTasks' && count ? ' · ' + count : ''}</option>)}
       </select>
+      {children && <div className={n.phoneTools}>{children}</div>}
   </nav>
 }
-export function NewsList({library,view,open,navigate,locked}:Props) {
+export function NewsList({library,view,open,navigate,locked,planButton}:Props) {
   const [query,setQuery] = useState('')
   const [category,setCategory] = useState('')
   const [state,setState] = useState('')
@@ -58,8 +62,12 @@ export function NewsList({library,view,open,navigate,locked}:Props) {
     (!term || row.draft.title.toLowerCase().includes(term) || row.translation?.title.toLowerCase().includes(term)))
   const count = library.entries.filter(row => row.task).length
   const canHandle = library.create || library.entries.some(row => row.edit || row.publish || row.translate || row.task)
+  const draftFilter = <label className={s.check + ' ' + n.drafts}><input type="checkbox" checked={draftOnly}
+    onChange={e => setDraftOnly(e.target.checked)}/>仅看草稿</label>
   return <div className={n.layout}>
-    <NewsMenu {...{view,locked,navigate,count,canHandle}} translate={library.bilingual && library.entries.some(row => row.translate)}/>
+    <NewsMenu {...{view,locked,navigate,count,canHandle}} translate={library.bilingual && library.entries.some(row => row.translate)}>
+      {!translation && <>{draftFilter}{planButton}</>}
+    </NewsMenu>
     <section className={a.panel + ' ' + n.list} aria-label={sections[view]}>
       <div className={n.tools}>
         <div className={n.query}><Search size={17} aria-hidden/>
@@ -72,8 +80,7 @@ export function NewsList({library,view,open,navigate,locked}:Props) {
         {translation ? <select value={state} aria-label="译校状态" onChange={e => setState(e.target.value)}>
           <option value="">全部状态</option>
           {Object.entries(newsTranslationLabels).map(([key,name]) => <option key={key} value={key}>{name}</option>)}
-        </select> : <label className={s.check}><input type="checkbox" checked={draftOnly}
-          onChange={e => setDraftOnly(e.target.checked)}/>仅看草稿</label>}
+        </select> : draftFilter}
         {(library.design || library.publishRules) && <button type="button" className={s.action}
           aria-label="展示设置" disabled={locked} onClick={() => navigate('newsDisplay')}>
           <Settings2 size={17}/><span>展示设置</span>

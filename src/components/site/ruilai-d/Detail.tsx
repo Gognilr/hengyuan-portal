@@ -8,6 +8,7 @@ import { checks, englishChecks, intro, story } from './DetailCopy'
 import { DetailFigure } from './DetailFigure'
 import { Icon, Threads } from './Icon'
 import type { RuilaiLinks } from './model'
+import { ReturnFocus } from './ReturnFocus'
 
 type Industry = NonNullable<Awaited<ReturnType<typeof readIndustryProduct>>>
 type Props = {
@@ -44,6 +45,7 @@ export function RuilaiDetail({links,lang,industry,slug,back,summary,packaging,pi
   const secondary = en ? cas && 'CAS '+cas : design?.en || substance?.name
   const alternate = delivery?.choices.find(choice=>choice.href===(solid ? links.maleic : links.solid))
   const contact = targetHref(links.inquiry ?? links.contact,selection)
+  const documents = targetHref(links.resources,selection)
   const next = solid ? '#delivery' : i===0 && alternate ? alternate.href : contact
   const description = en ? i===0
     ? 'Maleic anhydride is a raw material used to make certain polyester resins.'+(alternate?' Ruilai has also produced the solid form.':'')
@@ -63,7 +65,7 @@ export function RuilaiDetail({links,lang,industry,slug,back,summary,packaging,pi
     {href:links.quality,title:en?'Quality':'质量管理',text:en?'Documents and methods':'文件与检验依据'},
     {href:targetHref(links.resources,selection),title:en?'Documents':'资料中心',text:en?'Find documents':'按品名查找资料'},
   ].filter(row=>row.href)
-  return <div className={'rd-detail'+(en?' r82':'')}>
+  return <ReturnFocus className={'rd-detail'+(en?' r82':'')}>
     <section className={'pid pad fit i'+i+(image?'':' p-simple')}>
       <Threads/><div className="p-orbit"/>
       <article>
@@ -76,7 +78,7 @@ export function RuilaiDetail({links,lang,industry,slug,back,summary,packaging,pi
       <div className="pid-info">
         {description && <p>{description}</p>}
         <div className="buttons">
-          <a href="#documents" className="cta red">{en?'Documents':'产品资料'}<Icon name="doc"/></a>
+          <a id={documents?'rd-origin-documents':undefined} href={documents ?? '#documents'} className="cta red">{en?'Documents':'产品资料'}<Icon name="doc"/></a>
           <Quiet href={next}>{solid ? en?'Delivery':'核对交付条件' : i===0 && alternate
             ? en?'Solid form':'了解固酐' : en?'Product enquiry':'产品咨询'}</Quiet>
         </div>
@@ -85,7 +87,7 @@ export function RuilaiDetail({links,lang,industry,slug,back,summary,packaging,pi
     <div className="p-strip pad">
       {facts.map(([key,value],j)=><div key={key}>{value && <><small>{key}</small>
         <strong>{value}{j===2 && !c5 && <> <small>g/mol</small></>}</strong></>}</div>)}
-      <div><Quiet straight href={pricing(links.prices,product) ?? '#availability'}>{en?'Availability':'供应与价格'}</Quiet></div>
+      <div><Quiet id={links.prices?'rd-origin-pricing':undefined} straight href={pricing(links.prices,product) ?? '#availability'}>{en?'Availability':'供应与价格'}</Quiet></div>
     </div>
     {questions && <section id="delivery" className="pad section p-detail" tabIndex={-1}>
       <div>
@@ -105,7 +107,7 @@ export function RuilaiDetail({links,lang,industry,slug,back,summary,packaging,pi
       <article>
         <Tag a={narrative[1]} b={en?'01':name}/>
         <h2>{narrative[2].split('<br>')[0]}<br/>{narrative[2].split('<br>')[1]}</h2>
-        <p>{narrative[3]}</p><Quiet href={action} straight>{narrative[4]}</Quiet>
+        <p>{narrative[3]}</p><Quiet id="rd-origin-story" href={action} straight>{narrative[4]}</Quiet>
       </article>
     </section> : !!more.length && <section className="p-other pad">
       <h2>{en?'Learn more about ':'继续了解'}{name}</h2>
@@ -125,5 +127,5 @@ export function RuilaiDetail({links,lang,industry,slug,back,summary,packaging,pi
         <Quiet href={links.supply}>{en?'Availability':'供应状态说明'}</Quiet>
       </div>
     </div>
-  </div>
+  </ReturnFocus>
 }

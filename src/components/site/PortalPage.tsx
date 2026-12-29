@@ -4,7 +4,7 @@ import type { BlockBinding, Locale, PortalPageProps, PortalSite } from '../../li
 import { resolveDesign } from '../../lib/design/resolve'
 import { records, words } from '../../lib/design/text'
 import { catalogueTerms } from '../../lib/site/catalogue-contract'
-import { PortalBlock } from '../blocks/PortalBlocks'
+import { PortalBlock, starterSection } from '../blocks/PortalBlocks'
 import { PublicFigure, SiteFrame } from './builder-primitives'
 import { Comparison } from './Comparison'
 import { Directory, SearchForm } from './Directory'
@@ -34,8 +34,9 @@ const states = {
   error: ['暂时无法加载，请稍后重试。', 'Unable to load this page. Please try again later.'],
 }
 
-export function PortalFrame({ lang, site, children, imageLead = false, homeApplications }: {
+export function PortalFrame({ lang, site, children, imageLead = false, homeApplications, starter }: {
   lang: Locale; site: PortalSite; children: ReactNode; imageLead?: boolean; homeApplications?: boolean
+  starter?: PortalSite['starterKey']
 }) {
   const design = resolveDesign(site)
   if (design.kind !== 'v1') return null
@@ -49,6 +50,7 @@ export function PortalFrame({ lang, site, children, imageLead = false, homeAppli
     site.home === '/sites/' + scope + (lang === 'en' ? '?lang=en' : '')
     ? <SiteSearch scope={scope} lang={lang} group={site.identity?.key === 'group' ? (site.navigation ?? []) : undefined} /> : undefined
   return <SiteFrame design={design} lang={lang} portal name={site.name} shortName={site.shortName ?? undefined}
+    starter={starter} shellSettings={site.shell} tagline={site.tagline}
     imageLead={imageLead} identity={site.identity} home={site.home} homeDisabledReason={site.homeDisabledReason}
     navigation={site.navigation}
     footerLinks={site.footerLinks} registration={site.registration} filingPending={site.filingPending} contact={site.contact}
@@ -103,7 +105,8 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
       <RouteLink link={page.back || home} back />
     </div>
   </PortalFrame>
-  const plan = planLayout({ ...page, locale: lang, enabledModules: site.enabledModules })
+  const starter = page.pageRole === 'home' && !site.identity?.key ? site.starterKey : undefined
+  const plan = planLayout({ ...page, locale: lang, enabledModules: site.enabledModules, catalogStarter:starter === 'catalog' })
   const first = plan.blocks[0]
   const hasLead = first && first.key === plan.leadKey &&
     (first.type !== 'heroSlider' || records(first.fields.slides).some(row => words(row.title)))
@@ -113,6 +116,16 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
   })
   const leadMode = page.leadMode === 'story' || page.leadMode === 'split' || page.leadMode === 'gallery' ? page.leadMode : undefined
   const bindingOf = (key: string): BlockBinding => Object.hasOwn(bindings, key) ? bindings[key] : {}
+  const entry = plan.finderIndexKey ? bindingOf(plan.finderIndexKey).items?.[0] : undefined
+  const itemLabel = page.finder?.itemLabel
+  const ordinal = design.theme === 'editorial-gallery' && itemLabel
+    ? (en ? itemLabel + ' 01' : '第 01 号' + itemLabel) + '　/　' : ''
+  const subject = entry ? ordinal + [entry.title, entry.seriesCode].filter(Boolean).join(' ') : undefined
+  // A service's page title and its shorter menu label are independently
+  // translated. Reuse a menu label only for that exact projected destination.
+  const target = starter && hasLead && !finder ? bindingOf(first.key).action : undefined
+  const menuLabel = validLink(target) ? site.navigation?.find(item =>
+    !item.approvedExternal && validLink(item) && item.href === target.href)?.label : undefined
   // Gallery: group only the first uninterrupted run of images, never move a later
   // document block or infer a missing image. Without a usable picture, retain the text layout.
   const galleryStart = hasLead ? 1 : 0
@@ -139,6 +152,9 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
     const isLead = !!hasLead && index === 0
     const mode = isLead || (index === 0 && leadMode === 'gallery' && block.type === 'contentList') ? leadMode : undefined
     return <PortalBlock key={block.key} design={design} block={block} lang={lang}
+      starterSection={starterSection(plan,starter,design.theme,page.leadMode,block)}
+      subject={isLead ? subject : undefined}
+      actionLabel={isLead ? menuLabel : undefined}
       isLead={isLead} binding={bindingOf(block.key)} leadMode={mode} prioritizeStill={block.key === priorityStill}
       policy={isLead ? homePolicy : undefined}
       finder={isLead && finder ? finder : undefined}
@@ -240,7 +256,7 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
     {children}
     {!!contact?.length && <OfficialAccounts lang={lang} placement="contact" accounts={contact} />}
   </>
-  return <PortalFrame lang={lang} site={site} imageLead={imageLead}>
+  return <PortalFrame lang={lang} site={site} imageLead={imageLead} starter={starter}>
     {page.pageRole === 'contact' && contactPanels}
     {crumbs && crumbs.length > 0 && <nav className="hyb-wrap hyp-crumbs" aria-label={en ? 'Breadcrumbs' : '面包屑'}>
       {crumbs.map((item, i) => <a key={i} href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a>)}

@@ -9,7 +9,7 @@ import {
 import { language } from './contracts'
 import { PageThumbnail } from './PageThumbnail'
 import { Dialog } from './ui'
-import type { SiteAction, WorkbenchQuery, WorkbenchSite, WorkbenchView } from './workbench-view'
+import { taskSiteName, type SiteAction, type WorkbenchQuery, type WorkbenchSite, type WorkbenchView } from './workbench-view'
 import studio from './studio.module.css'
 import s from './workbench-home.module.css'
 
@@ -147,7 +147,7 @@ function CommonTasks({ view, site, actions, mobile = false }: {
   const inbox = actions.find(item => item.key === 'inbox')
   const tasks = actions.filter(item => Object.hasOwn(shortcuts, item.key))
   if (!inbox && !tasks.length) return null
-  const name = site.shortName || site.name
+  const name = taskSiteName(site, view.data.sites)
   return <section className={s.fast} data-mobile={mobile} aria-label={name + '常用操作'}>
     <div className={s.scope}>
       <Building2 size={18} />
@@ -257,10 +257,10 @@ function PersonalTasks({ view, sites, open, all }: {
       <b className={s.number} aria-label={'共 ' + tasks.length + ' 条待办'}>{tasks.length}</b>
       {data.total === 1 ? <span className={s.muted}>本站</span> :
         <label className={s.muted + ' ' + s.taskScope}>
-          {selected?.shortName || selected?.name || scopeName}<ChevronDown size={14} />
+          {selected ? taskSiteName(selected, sites) : scopeName}<ChevronDown size={14} />
           <select aria-label="待办网站" value={selected?.id ?? ''} onChange={e => setScope(e.target.value)}>
             <option value="">{scopeName}</option>
-            {sites.map(site => <option key={site.id} value={site.id}>{site.shortName || site.name}</option>)}
+            {sites.map(site => <option key={site.id} value={site.id}>{taskSiteName(site, sites)}</option>)}
           </select>
         </label>}
       <button type="button" className={s.action} onClick={selected ? () => open(selected) : all}>
@@ -272,7 +272,7 @@ function PersonalTasks({ view, sites, open, all }: {
       const reviewing = task.kind === 'review'
       const Icon = translating ? Languages : reviewing ? ShieldCheck : SquarePen
       const action = translating ? '补齐翻译' : reviewing ? '去核对' : '去处理'
-      const name = site.shortName || site.name
+      const name = taskSiteName(site, sites)
       return <article className={s.line} key={site.id + '/' + task.id}>
         <span className={s.ico} data-task={translating ? 'translations' : reviewing ? 'edit' : 'posts'}><Icon size={17} /></span>
         <div className={s.details}>
@@ -307,7 +307,7 @@ function RecentWork({ view }: { view: WorkbenchView }) {
         <span className={s.ico} data-task={position.draft ? 'edit' : 'posts'}><PanelsTopLeft size={17} /></span>
         <div className={s.details}>
           <h3>{position.title} · {language(position.locale)}{position.draft && '草稿'}</h3>
-          <span>{site.shortName || site.name}</span>
+          <span>{taskSiteName(site, view.data.sites)}</span>
           <time dateTime={position.time}>{stamp(position.time)}</time>
         </div>
         {main?.key === 'resume' && <button type="button" className={s.todo} onClick={main.run}>{main.label}<ChevronRight size={15} /></button>}
@@ -448,7 +448,7 @@ export function WorkbenchHome(view: WorkbenchView) {
     {queues && hasTasks && openTasks && <div className={studio.studio + ' ' + s.filters}>
       <Dialog title="跨站待办" close={() => setQueues(false)}>
         <ul className={studio.summaryRows}>{taskSites.map(site => <li key={site.id}>
-          <div><strong>{site.shortName || site.name}</strong><small>新闻待办 {site.news?.tasks.length}</small></div>
+          <div><strong>{taskSiteName(site, taskSites)}</strong><small>新闻待办 {site.news?.tasks.length}</small></div>
           <button type="button" onClick={() => openTasks(site)}>查看全部</button>
         </li>)}</ul>
       </Dialog>

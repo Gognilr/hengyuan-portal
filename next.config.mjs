@@ -19,4 +19,24 @@ const nextConfig = {
   },
 }
 
-export default withPayload(nextConfig)
+const payloadConfig = withPayload(nextConfig)
+
+export default {
+  ...payloadConfig,
+  async headers() {
+    // Only the admin needs the visitor's colour scheme before first paint.
+    // A global Critical-CH makes Chromium restart the first public navigation.
+    const rules = await payloadConfig.headers()
+    return rules.flatMap(rule => {
+      if (rule.source !== '/:path*') return [rule]
+      const hints = rule.headers.filter(h => h.value === 'Sec-CH-Prefers-Color-Scheme' &&
+        ['Accept-CH', 'Critical-CH', 'Vary'].includes(h.key))
+      if (!hints.length) return [rule]
+      const shared = rule.headers.filter(h => !hints.includes(h))
+      return [
+        ...(shared.length ? [{ ...rule, headers: shared }] : []),
+        { ...rule, source: '/admin/:path*', headers: hints },
+      ]
+    })
+  },
+}

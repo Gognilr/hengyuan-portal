@@ -1,12 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
+import { can } from '../../access/policy'
 import { withStudioAction } from '../../access/tenantAccess'
 import { scheduledExecution } from '../../access/scheduled'
 import { fail, scoped, type Obj } from './command-utils'
 import { readSiteImage } from './media-picker'
-import { emptyNewsText, type NewsDraft, type NewsLocale, type NewsText } from './news-contract'
+import { emptyNewsText, type NewsDraft, type NewsLocale, type NewsText, type NewsVersion } from './news-contract'
 import { ensureNewsPath } from './news-release'
-import { draftOf, textOf, type NewsContext, type Story } from './news-state'
+import { draftOf, newsContext, storyById, textOf, type NewsContext, type Story } from './news-state'
 
 function localized(text:NewsText) {
   return {title:text.title,summary:text.summary,content:text.content,newsSource:text.source}
@@ -41,13 +42,44 @@ export async function saveNewsDraft(req:PayloadRequest,ctx:NewsContext,draft:New
     fail('STALE','/draft','保存后的稿件与本次修改不一致，已取消。')
   return String(saved.id)
 }
-export async function restorePost(req:PayloadRequest,ctx:NewsContext,row:Story) {
-  if (!row.work.withdrawn || row.live) fail('STALE')
+// Select the original text from the same post on the server. A historical
+// attachment is never a grant to put that file or its approval back.
+async function newsVersions(req:PayloadRequest,ctx:NewsContext,row:Story,versionId?:string):Promise<NewsVersion[]> {
+  const {post,work}=row
+  if (!can(req.user,'read',ctx.siteId,'posts',post.id) ||
+      !can(req.user,'restore',ctx.siteId,'posts',post.id)) fail('DENIED')
+  if (work.submission || work.claim) fail('STALE')
+  const versions=await req.payload.findVersions({...scoped(req),collection:'posts',locale:'zh',sort:'-id',
+    limit:versionId ? 1 : 20,where:{parent:{equals:post.id},...(versionId && {id:{equals:+versionId}})}})
+  return versions.docs.flatMap(item=>{
+    const v=item.version
+    if (item.latest || item.parent!==post.id || v.site!==+ctx.siteId ||
+        (v.category!=='company_news' && v.category!=='industry_news') || !v.title?.trim()) return []
+    const text=textOf(v)
+    if (isDeepStrictEqual(text,textOf(post))) return []
+    return [{id:String(item.id),createdAt:item.createdAt,text,
+      omittedAttachments:(v.attachments ?? []).map(a=>a.title || '未命名附件')}]
+  })
+}
+
+export async function readNewsHistory(req:PayloadRequest,siteId:string,postId:string) {
+  const ctx=await newsContext(req,siteId)
+  if (!ctx) fail('NOT_FOUND')
+  const row=storyById(ctx,postId)
+  return {siteId,postId,siteRevision:ctx.siteRevision,baseRevision:row.revision,versions:await newsVersions(req,ctx,row)}
+}
+
+export async function restorePost(req:PayloadRequest,ctx:NewsContext,row:Story,versionId?:string) {
+  if (!versionId && (!row.work.withdrawn || row.live)) fail('STALE')
+  const selected=versionId ? (await newsVersions(req,ctx,row,versionId))[0] : undefined
+  if (versionId && selected?.id!==versionId) fail('STALE','/versionId','该历史版本已不可用，请重新选择。')
   await withStudioAction(req,'restore',()=>req.payload.update({...scoped(req),locale:'zh',collection:'posts',
-    id:row.post.id,overrideLock:false,draft:true,data:{_status:'draft'}}))
+    id:row.post.id,overrideLock:false,draft:true,data:{...(selected && localized(selected.text)),_status:'draft'}}))
   const restored = await getPost(req,ctx.siteId,row.post.id,'zh',true)
-  if (restored._status!=='draft' || !isDeepStrictEqual(draftOf(restored),row.draft) ||
-      (await getPost(req,ctx.siteId,row.post.id,'zh',false))._status==='published') fail('RETRY_LATER')
+  const live=await getPost(req,ctx.siteId,row.post.id,'zh',false)
+  if (restored._status!=='draft' || !isDeepStrictEqual(draftOf(restored),{...row.draft,...selected?.text}) ||
+      !isDeepStrictEqual(restored.attachments ?? [],row.post.attachments ?? []) ||
+      (row.live ? !isDeepStrictEqual(live,row.live) : live._status==='published')) fail('RETRY_LATER')
   delete row.work.withdrawn
   delete row.work.proof
   row.work.source++

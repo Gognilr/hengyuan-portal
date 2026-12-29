@@ -53,7 +53,7 @@ function Identity({v}:{v:LibraryView}) {
         </div>}
         <div className="tx-action">
           {available?<Action link={to(t('查看规格书','View specifications'),forProduct(base,selected,'tds'))} button arrow/>:
-            <Action link={to(t('咨询'+name+'规格','Ask about specifications'),forProduct(contact,selected,'tds'))} button arrow/>}
+            <Action id="rd-origin-specification" link={to(t('咨询'+name+'规格','Ask about specifications'),forProduct(contact,selected,'tds'))} button arrow/>}
           <Action link={to(t('查看'+name+'档案','View product profile'),selected?.href)}/>
         </div>
       </article>

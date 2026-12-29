@@ -8,8 +8,8 @@ import { Icon } from './Icon'
 export function ResearchFilter({name,label,value,options,disabled}:{
   name:string;label:string;value:string;options:[string,string][];disabled:boolean
 }) {
-  return <span>
-    <select aria-label={label} name={name} form="rd-file-search" defaultValue={value} disabled={disabled}
+  return <span data-label={options.find(([key])=>key===value)?.[1] ?? label}>
+    <select aria-label={label} name={name} form="rd-file-search" defaultValue={value} disabled={disabled} autoComplete="off"
       onChange={event=>event.currentTarget.form?.requestSubmit()}>
       <option value="">{label}</option>
       {options.map(([id,text])=><option value={id} key={id}>{text}</option>)}

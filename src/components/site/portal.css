@@ -38,6 +38,7 @@
 @import "./group-d/services.css";
 @import "./group-d/news.css";
 @import "./group-d/careers.css";
+@import "./starter.css";
 
 /* Studio miniatures are intentionally inert. They fit an inspector button as well as a preview cell. */
 .hyp-thumb {
@@ -657,7 +658,7 @@
 }
 
 /* Comparison catalogues keep name, application and reset in one native form. */
-.hyp-portal #material-finder { padding-block: clamp(1.25rem, 3vw, 2.75rem); }
+.hyp-portal #material-finder:where(:has(> #material-finder-title)) { padding-block: clamp(1.25rem, 3vw, 2.75rem); }
 .hyp-portal .hyp-results-grid:has(.hyp-compare-finder) > :is(.hyp-filters, .hyp-results) {
   grid-column: 1 / -1;
 }

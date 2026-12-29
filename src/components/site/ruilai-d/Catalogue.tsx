@@ -12,6 +12,7 @@ import { CatalogueCard } from './CatalogueCard'
 import { designIndex, designs, formulaLabel, illustration, Library, ordinal, Tag, Quiet } from './CatalogueParts'
 import { Icon } from './Icon'
 import type { RuilaiLinks } from './model'
+import { ReturnFocus } from './ReturnFocus'
 
 type Data = ReturnType<typeof catalogue>
 type Row = Data['rows'][number]
@@ -32,20 +33,25 @@ export function ruilaiDirectory({data,path,lang,sp,links,images}:Props) {
   const candidates = data.eligible.filter(row=>row.target && (!item || key(row)===item) &&
     (!topic || row.target.applications.some(app=>'page:'+app.id===topic && links.uses?.some(use=>use.id===app.id && use.href===app.href))))
   if (!data.filters.order) candidates.sort((a,b)=>rank(a)-rank(b))
-  const terms = candidates.map(row=>{
-    const design = designs[index(row)]
-    return design ? {...row,searchTerms:[...row.searchTerms,design.en,...(lang==='zh'?[design.zh]:[])]} : row
+  // RD05 searches product identities. Descriptions, applications and chemical
+  // synonyms such as 2-甲基丙烷 must not turn a propane lookup into two rows.
+  const query = data.filters.q.normalize('NFKC').toLowerCase()
+  const terms = !query ? candidates : candidates.filter(row=>{
+    const i = index(row)
+    const design = designs[i]
+    return [row.name,design?.[lang],design?.en,row.target?.substance?.cas,
+      lang==='zh' && i===4 ? design.term : undefined].some(text=>text?.normalize('NFKC').toLowerCase().includes(query))
   })
   const list = tab==='list' || tab.startsWith('list-') ||
     (!tab && candidates.length>0 && candidates.every(row=>availability(row)===null || (!availability(row) && !illustration(index(row)))))
   const page = pageNumber(sp.page)
   // The existing matcher pages by twelve. RD46–47 show three records on a
   // text page, so each group of four text pages shares one matching slice.
-  const source = productPage(terms,{q:data.filters.q,use:data.label,page:String(list ? Math.ceil(page/4) : page)})
+  const source = productPage(terms,{use:data.label,page:String(list ? Math.ceil(page/4) : page)})
   const offset = list ? (page-1)%4*3 : 0
   const rows = list ? source.docs.slice(offset,offset+3) : source.docs
   const pages = Math.ceil(source.totalDocs/(list?3:12))
-  const filters = {...data.filters,tab:tabName(list,item)}
+  const filters = {...data.filters,tab:tabName(list,item) || (tab==='grid' ? 'grid' : '')}
   const href = (row:Row) => productFormHref(listingHref(detailPath(path,row.slug)!,lang,{
     ...filters,app:productApplicationId(row,data.label,data.preferred),
     grade:row.entryKind==='service' || row.target?.formKey ? [] : gradeChoices(row,data.requested),
@@ -53,13 +59,19 @@ export function ruilaiDirectory({data,path,lang,sp,links,images}:Props) {
   const listing = (selected:string,asText=list,n=1) => listingHref(path,lang,{
     ...filters,tab:tabName(asText,selected) || (list || tab==='grid' ? 'grid' : ''),
   },n)
-  return {entries,chosen,index,availability,page,pages,rows,item,filters,list,total:source.totalDocs,href,listing}
+  // A twelve-card page can represent four different three-row pages. Keep
+  // the originating slice only while it still belongs to this grid page.
+  const previous = pageNumber(sp.listPage)
+  const textPage = Math.ceil(previous/4)===page && previous<=Math.ceil(source.totalDocs/3) ? previous : (page-1)*4+1
+  const switchView = list ? listing(item,false,Math.ceil(page/4))+(page>1?'&listPage='+page:'') :
+    listing(item,true,textPage)
+  return {entries,chosen,index,availability,page,pages,rows,item,filters,list,total:source.totalDocs,href,listing,switchView}
 }
 
 export function RuilaiCatalogue(props:Props) {
   const {path,lang,links} = props
   const en = lang==='en'
-  const {entries,chosen,index,availability,page,pages,rows,item,filters,list,total,href,listing} = ruilaiDirectory(props)
+  const {entries,chosen,index,availability,page,pages,rows,item,filters,list,total,href,listing,switchView} = ruilaiDirectory(props)
   const title = (row:Row) => designs[index(row)]?.[lang] ?? row.name
   const text = (row:Row) => {
     const i = index(row)
@@ -68,11 +80,11 @@ export function RuilaiCatalogue(props:Props) {
     return [en ? undefined : designs[i]?.en, note].filter(Boolean).join('　 /　')
   }
   const search = en?'Product name or CAS number':'输入产品名称或 CAS 号'
-  const clear = listingHref(path,lang)
+  const clear = listingHref(path,lang,{tab:list?'list':filters.tab==='grid'?'grid':''})
   const fields = new URLSearchParams(listing(item).split('?')[1])
   fields.delete('q')
   const count = en ? total+(total===1?' entry':' entries') : total ? '产品目录　/　共 '+total+' 项' : '匹配 0 项'
-  return <div className={'rd-catalog catalog'+(en?' r81':'')}>
+  return <ReturnFocus className={'rd-catalog catalog'+(en?' r81':'')}>
     <section className="p-h pad">
       <div><Tag a={en?'Products':'产品服务'} b={en?'Chemical directory':'产品目录'}/>
         <h1 className="hd">{en?'Products':'化工产品'}<i/></h1></div>
@@ -101,7 +113,7 @@ export function RuilaiCatalogue(props:Props) {
     <section className="pad p-list">
       <div className="flex p-count">
         <span role="status">{chosen && total ? <a href={listing('')}>{en?'Selected':'已筛选'}　{title(chosen)}　×</a> : count}</span>
-        <a href={listing(item,!list)} aria-label={en ? list?'Grid':'List' : list?'产品目录':'切换列表'}>
+        <a href={switchView} aria-label={en ? list?'Grid':'List' : list?'产品目录':'切换列表'}>
           <svg aria-hidden="true" className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
             <rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M7 12h10M7 8h5M7 16h8"/>
           </svg>{en?list?'Grid':'List':list?'文字目录':'切换列表'}
@@ -116,9 +128,9 @@ export function RuilaiCatalogue(props:Props) {
           {page>pages && total ? en?'Back to the first page':'回到第一页' : en?'All products':'查看全部产品'}<Icon name="ar"/></a>
       </section> : list ? <section className="p-tbl">
         <div className="ui-rows">{rows.map((row,position)=>
-          <div key={key(row)} id={'product-'+key(row)} tabIndex={-1}>
+          <div key={key(row)}>
             <small>{index(row)===4 ? en?'Solid form':'固态' : ordinal(index(row)<0 ? (page-1)*3+position : index(row))}</small>
-            <b><a className="rd-row-link" href={href(row)}>{title(row)}</a></b><span>{text(row)}</span><Icon name="ne"/>
+            <b><a id={'product-'+key(row)} className="rd-row-link" href={href(row)}>{title(row)}</a></b><span>{text(row)}</span><Icon name="ne"/>
           </div>)}</div>
       </section> : <section className={'p-grid'+(rows.length===1?' one':'')}>
         {rows.map((row,position)=>{
@@ -147,5 +159,5 @@ export function RuilaiCatalogue(props:Props) {
     </section>
     <Library links={links} lang={lang} solid={!!chosen && index(chosen)===4}
       selection={chosen && {slug:chosen.slug,formKey:chosen.target?.formKey}}/>
-  </div>
+  </ReturnFocus>
 }

@@ -1,4 +1,4 @@
-import React, { type ComponentProps } from 'react'
+import React, { useEffect, useRef, type ComponentProps } from 'react'
 import Link from 'next/link'
 import type { GroupSearch } from '../group-d/GroupSearch'
 import { materialGroups, type MaterialGroup } from '../search-model'
@@ -40,6 +40,20 @@ export function RuilaiSearch(p:Props) {
   const labels = en ? {all:'All',product:'Products',technical:'Technical documents',other:'Other'}
     : {all:'全部',product:'产品',technical:'技术资料',other:'其他'}
   const data = p.data
+  const exactLink = useRef<HTMLAnchorElement>(null)
+  const pending = useRef<string | null>(null)
+  const name = p.term.normalize('NFKC').toLowerCase()
+  const matching = data && data.total===data.results.length ? data.results.filter(hit=>
+    hit.type==='product' && hit.title.normalize('NFKC').trim().toLowerCase()===name) : []
+  const exact = matching.length===1 ? matching[0] : undefined
+  // Enter may precede the debounced reply. Follow only the actual validated
+  // search result, using the same Link and return behaviour as a click.
+  useEffect(()=>{
+    if (!p.submitEnabled || pending.current!==p.term) pending.current=null
+    if (!data || !pending.current) return
+    pending.current=null
+    if (exactLink.current?.closest('dialog[open]')) exactLink.current.click()
+  },[data,p.submitEnabled,p.term])
   // Resolve only an included result to a published subview of its own
   // section. Return focus to that exact link after a back navigation.
   function destination(href:string) {
@@ -61,7 +75,12 @@ export function RuilaiSearch(p:Props) {
         <h1 id={p.titleId} className="hd">{title}<i/></h1>
         <form className="sv-query flex" role="search" onSubmit={event=>{
           event.preventDefault()
-          if (p.submitEnabled) p.submit()
+          if (!p.submitEnabled) return
+          if (exactLink.current) exactLink.current.click()
+          else {
+            pending.current=data ? null : p.term
+            p.submit()
+          }
         }}>
           <input type="search" ref={p.input} value={p.query} aria-label={title} maxLength={120}
             placeholder={t('输入品名、CAS 号或关键词','Enter a product, CAS number or keyword')} autoComplete="off"
@@ -90,7 +109,7 @@ export function RuilaiSearch(p:Props) {
     </section>}
     {data?.counts && data.counts.all>0 && <div className="ui-tabs pad">
       {materialGroups.map(key=><span key={key} className={p.materialGroup===key?'selected':''}>
-        <button type="button" aria-pressed={p.materialGroup===key} onClick={()=>p.filter(key)}>
+        <button type="button" aria-pressed={p.materialGroup===key} onClick={()=>{pending.current=null;p.filter(key)}}>
           {labels[key]} {data.counts?.[key]}
         </button>
       </span>)}
@@ -98,7 +117,8 @@ export function RuilaiSearch(p:Props) {
     {!!data?.results.length && <section className="pad section sv-results">
       {data.results.map(hit=><article key={hit.href}>
         <Tag a={hit.type==='product'?t('化工产品','Products'):hit.badge}/>
-        <h3><Link prefetch={false} href={destination(hit.href)} onNavigate={()=>p.navigate(destination(hit.href))}>{hit.title}</Link></h3>
+        <h3><Link ref={hit===exact?exactLink:undefined} prefetch={false} href={destination(hit.href)}
+          onNavigate={()=>p.navigate(destination(hit.href))}>{hit.title}</Link></h3>
         {hit.subtitle && <p><Highlight text={hit.subtitle} term={p.term}/></p>}<Icon name="ne"/>
       </article>)}
       {p.totalPages>1 && <div className="buttons">

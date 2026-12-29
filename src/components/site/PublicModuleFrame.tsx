@@ -18,7 +18,7 @@ import { validLink } from './links'
 import './portal.css'
 
 type Site = NonNullable<Awaited<ReturnType<typeof getSiteBySlug>>>
-type Heading = { title: string; summary?: string; eyebrow?: string; image?: PortalImage; crumbs?: readonly PortalLink[] }
+type Heading = { title: string; summary?: string; eyebrow?: string; meta?: string; image?: PortalImage; crumbs?: readonly PortalLink[] }
 
 export async function PublicModuleFrame({ site, lang, path, publicHeading, legacyHero, children, detail, carbonContent, carbonAlternate,
   ruilaiContent, ruilaiAlternate }: {
@@ -112,6 +112,7 @@ export async function PublicModuleFrame({ site, lang, path, publicHeading, legac
       <header className="hyb-wrap hyp-title">
         {publicHeading.eyebrow && <p className="hyp-eyebrow">{publicHeading.eyebrow}</p>}
         <h1>{publicHeading.title}</h1>
+        {publicHeading.meta && <p className="hyp-meta">{publicHeading.meta}</p>}
         {publicHeading.summary && <p>{publicHeading.summary}</p>}
         {publicHeading.image && <PublicFigure image={publicHeading.image} lead />}
       </header>

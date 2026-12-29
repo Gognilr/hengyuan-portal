@@ -48,7 +48,7 @@ function authorize(req:PayloadRequest,ctx:NewsContext,cmd:NewsCommand,row?:Story
   if (right==='translate' && !ctx.bilingual) fail('DENIED')
   if (row) {
     const {work} = row
-    if (work.withdrawn !== true && action==='restore' || work.withdrawn && action!=='restore') return stale()
+    if (action==='restore' && !('versionId' in cmd) && !work.withdrawn || work.withdrawn && action!=='restore') return stale()
     if (work.submission && !['return','withdraw','publish','claim','defer'].includes(action)) return stale()
     if (work.claim && work.claim.actor!==String(req.user!.id) && taskRight(work.claim.kind)===right)
       fail('STALE','/task','任务已由其他人领取，请刷新队列。')
@@ -99,7 +99,7 @@ async function edit(req:PayloadRequest,ctx:NewsContext,row:Story,cmd:NewsCommand
     if (locale==='en') delete work.proof
     work.returned = {path:cmd.path,reason:cmd.reason}
     delete work.submission
-  } else if (cmd.action==='restore') await restorePost(req,ctx,row)
+  } else if (cmd.action==='restore') await restorePost(req,ctx,row,cmd.versionId)
   else fail('FORMAT')
   delete work.claim
 }
@@ -171,6 +171,7 @@ async function mutate(req:PayloadRequest,ctx:NewsContext,cmd:NewsCommand,right:R
   const eventId = await appendEvent(req,{actorId:req.user!.id,requestId,siteId,objectKind:postId?'post':'news-display',
     objectId:postId ?? siteId,action:'news-'+action,fromRev:baseRevision || null,toRev:revision,outcome:'success',
     details:JSON.stringify({locales:'locales' in cmd ? cmd.locales : undefined,
+      versionId:cmd.action==='restore' ? cmd.versionId : undefined,
       paths:cmd.action==='return' ? [cmd.path] : review?.check.fields.map(f=>f.path)})})
   return {postId,revision,eventId,...(released && review && {visitorPath:review.check.visitorPath})}
 }

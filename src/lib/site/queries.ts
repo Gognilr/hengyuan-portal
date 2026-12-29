@@ -31,7 +31,8 @@ import { carbonStoryCover } from './carbon-stories'
 import { ruilaiNewsLabel, ruilaiStoryCover } from './ruilai-news'
 import { publicGroupLinks } from './group-links'
 import { projectApplications } from './applications'
-import { catalogueFacets, catalogueTerms, catalogueView, selectCatalogue, type CatalogueCategory, type CatalogueView } from './catalogue-contract'
+import { catalogueFacets, catalogueTerms, catalogueTree, catalogueView, selectCatalogue, type CatalogueCategory, type CatalogueView } from './catalogue-contract'
+import { listingHref } from '../../components/site/operation-paths'
 import { productCovers } from './product-covers'
 import { addressableProducts, productPath } from './product-routes'
 import { liveSite } from '../../access/publicSite'
@@ -227,8 +228,10 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const localizedBrand = strictModule ? await publishedBrand(lang) : null
   if (strictModule && !localizedBrand) return null
   const brand = localizedBrand ?? site
+  const starterKey = page.isHome && !site.identity?.key && site.starterVersion === 1 ? site.starterKey ?? undefined : undefined
   const shell = {
     designVersion: 'v1', theme: site.theme, themeVersion: site.themeVersion, shell: site.shell,
+    ...(starterKey && {starterKey,tagline:words(site.tagline)}),
     colorMode: site.colorMode, brandPrimary: site.brandPrimary, brandAccent: site.brandAccent,
     name: words(brand.name), shortName: words(brand.shortName), enabledModules,
     searchScope: !overlay && !preview && enabledModules.search === true ? slug : undefined,
@@ -242,6 +245,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const missing = !moduleList && lang === 'en' && !hasVisiblePublicationText(page.title)
   const permitted: Where = { and: [{site:{equals:site.id}},{_status:{equals:'published'}}] }
   const plan = planLayout({ layout: missing ? [] : page.layout ?? [], pageRole:page.pageRole, locale:lang,
+    catalogStarter:starterKey === 'catalog',
     leadMode:page.leadMode ?? 'auto', enabledModules })
   const chosenLayout = site.identity?.key === 'group' && plan.leadKey && !plan.finder
     ? groupLayout(plan.blocks,!!page.isHome,lang) : undefined
@@ -277,7 +281,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const listLimits:Record<string,number> = Object.create(null)
   for (const b of plan.blocks) {
     const f = b.fields
-    const selected = plan.finder && b.key === plan.leadKey ? [] : selectedImages(f, lang)
+    const selected = plan.finder && !plan.finderIndexKey && b.key === plan.leadKey ? [] : selectedImages(f, lang)
     if (selected.length) selections.set(b.key, selected)
     for (const choice of selected) {
       for (const view of [choice.desk, choice.tablet, choice.phone]) {
@@ -396,6 +400,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     return {...scoped(req,lang),draft:false as const}
   }
   const productLists = new Map<string,PortalItem[]>()
+  const categoryLinks:PortalMenu[] = []
   const options: {value:string;label:string}[] = []
   let hasServices = false
   const finderEnabled = !missing && plan.finder
@@ -418,12 +423,13 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     const {docs} = await payload.find({...products,collection:'products',where:permitted,
       sort:['name','id'],limit:0,pagination:false,select:{site:true,slug:true,name:true,_status:true,updatedAt:true,
         applications:true,summary:true,entryKind:true,featured:true,category:true,
+        ...(plan.finderIndexKey && {seriesCode:true as const}),
         image:true,imageRevision:true,focalX:true,focalY:true,mobileFocalX:true,mobileFocalY:true,
         ...(finderEnabled && visitor && {forms:{key:true as const,name:true as const}})}})
     const rows = addressableProducts(docs,site.id).filter(row => hasVisiblePublicationText(row.name) &&
       (visitor || req && can(req.user,'read',site.id,'products',row.id,lang)))
-    const categories:CatalogueCategory[] = []
-    const categoryScope = rows.length && indexes.some(({view}) => view.categoryId || view.order === 'category')
+    const categories:(CatalogueCategory & {slug:string})[] = []
+    const categoryScope = rows.length && (plan.finderIndexKey || indexes.some(({view}) => view.categoryId || view.order === 'category'))
       ? listScope('product-categories') : undefined
     if (categoryScope) {
       const categoryRows = await payload.find({...categoryScope,collection:'product-categories',
@@ -431,7 +437,17 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         select:{site:true,name:true,slug:true,parentId:true,sortOrder:true}})
       for (const category of categoryRows.docs) {
         if (num(category.site) === site.id && words(category.slug) && hasVisiblePublicationText(category.name) &&
-            (visitor || req && can(req.user,'read',site.id,'product-categories',category.id))) categories.push(category)
+            (visitor || req && can(req.user,'read',site.id,'product-categories',category.id))) {
+          categories.push({...category,slug:words(category.slug)})
+        }
+      }
+      if (plan.finderIndexKey) {
+        for (const {category,path} of catalogueTree(categories).values()) {
+          const label = path.map(row => words(row.name)).join(' / ')
+          if (req) referencesUsed.push(['category',category.id,category.slug,label,category.sortOrder])
+          categoryLinks.push(req || overlay ? {label,href:'',disabledReason}
+            : {label,href:listingHref(root+'/products',lang,{category:category.slug})})
+        }
       }
     }
     const selectedIndexes = indexes.map(index => ({...index,
@@ -444,6 +460,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       productLists.set(index.key,index.rows.map(row => {
         if (req) referencesUsed.push(['product',index.key,row.id,row.updatedAt])
         return {title:row.name,summary:words(row.summary),image:index.gallery ? covers.get(row.id) : undefined,
+          ...(index.key === plan.finderIndexKey && row.entryKind !== 'service' && 'seriesCode' in row &&
+            {seriesCode:words(row.seriesCode)}),
           ...(visitor ? {href:href(productPath(row.slug)!)} : {disabledReason})}
       }))
     }
@@ -578,6 +596,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       }) : f.source === 'products' ? productLists.get(b.key) ?? [] : lists[words(f.source)] ?? []
       const rules = f.source === 'news' ? newsRules : undefined
       out.items = items.slice(0,rules?.limit ?? Number(f.limit))
+      if (b.key === plan.finderIndexKey && categoryLinks.length) out.categories = categoryLinks
       if (f.source === 'news') out.news = {brand:site.identity?.key,layout:rules?.layout ??
         (site.identity?.key ? 'lead' : b.variant === 'gallery' ? 'cards' : 'list')}
       if (req && !out.items.length && !visitor && f.source !== 'manual' && f.source !== 'products') out.directory = {
@@ -635,6 +654,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const terms = catalogueTerms(site,lang,hasServices)
   const finder:PortalSearch|undefined = finderEnabled ? {
     action:req || overlay ? '' : root+'/products',label:terms.search,
+    ...(plan.finderIndexKey && {itemLabel:terms.item}),
     fields:options.length ? [{name:'use',label:terms.use,options}] : undefined,
     ...((req || overlay) && {disabledReason:!visitor?.enabledModules?.products ? disabledReason :
       lang === 'en' ? 'Search is unavailable in read-only preview.' : '只读预览不可提交查询。'}),

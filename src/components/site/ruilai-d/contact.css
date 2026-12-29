@@ -56,6 +56,7 @@
   .sv-inq .done{background:#eff3f5;color:var(--ink)}
   .sv-inq .done p{color:#394654;background:white;padding:22px;margin:20px 0 34px;user-select:text}
   .sv-inq .done .buttons{margin-top:0}
+  .sv-inq .r-clear{display:block;text-decoration:underline;text-underline-offset:5px;margin-top:16px}
   .sv-inq .done [role=status]{margin-top:14px}
   .sv-status{color:#245c52;gap:9px;font-size:15px}
   .sv-law article{border-top:var(--line);padding-block:25px}

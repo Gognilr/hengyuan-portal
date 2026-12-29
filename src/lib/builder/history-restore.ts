@@ -87,7 +87,10 @@ function proposal(scope:Scope, current:Obj, historical:Obj, all?:Obj,references?
     if (expected && all) {
       for (const key of Object.keys(source)) if (!selected.has(key)) expected[key] = all[key]
     }
-    const diff = fields.filter(f => selected.has(f.group)).map(({path}) => ({path}))
+    // Only the initial appearance response includes publicationFields summaries.
+    // Page content stays out of the response.
+    const diff = fields.filter(f => selected.has(f.group)).map(({path,current:before,historical:after}) =>
+      scope === 'appearance' ? {path,before,after} : {path})
     return { changes,expected,diff,images:!!pictures }
   }
   return { fields,select,images:!!pictures,chinese:!!zh }

@@ -355,11 +355,15 @@
 }
 
 /* Match the image-slot service's device ranges independently of the D
-   artwork breakpoints. Captions describe only the corresponding originals. */
+   artwork breakpoints. CD01's default artwork starts at the top of the
+   existing slot and uses the full 3:2 image width, as in the R14 original. */
 @media (width < 768px) {
   .carbon-d .cd-home {
     .photo picture[data-no-phone] { display:none }
     .photo[data-phone] img { object-position:var(--hy-phone-position) }
+    &[data-carbon-design="CD01"] .needle[data-opening] .rock .photo[data-phone-art]:not([data-phone]) img {
+      object-fit:contain; object-position:top
+    }
     .hero:not(:has(.rock .photo[data-phone-art] img)) :is(.originPin,.origin),
     .hero:not(:has(.splitwipe .photo[data-phone-art] img)) :is(.during,.splitwipe),
     .cell:not(:has(.photo[data-phone-art] img)) figcaption { display:none }
@@ -369,6 +373,9 @@
   .carbon-d .cd-home {
     .photo picture[data-no-tablet] { display:none }
     .photo[data-tablet] img { object-position:var(--hy-tablet-position,var(--hy-position)) }
+    &[data-carbon-design="CD01"] .needle[data-opening] .rock .photo[data-tablet-art]:not([data-tablet]) img {
+      object-fit:contain; object-position:top
+    }
     .hero:not(:has(.rock .photo[data-tablet-art] img)) :is(.originPin,.origin),
     .hero:not(:has(.splitwipe .photo[data-tablet-art] img)) :is(.during,.splitwipe),
     .cell:not(:has(.photo[data-tablet-art] img)) figcaption { display:none }
@@ -378,6 +385,9 @@
   .carbon-d .cd-home {
     .photo picture[data-no-desk] { display:none }
     .photo[data-desk] img { object-position:var(--hy-position) }
+    &[data-carbon-design="CD01"] .needle[data-opening] .rock .photo[data-desk-art]:not([data-desk]) img {
+      object-fit:contain; object-position:top
+    }
     .hero:not(:has(.rock .photo[data-desk-art] img)) :is(.originPin,.origin),
     .hero:not(:has(.splitwipe .photo[data-desk-art] img)) :is(.during,.splitwipe),
     .cell:not(:has(.photo[data-desk-art] img)) figcaption { display:none }

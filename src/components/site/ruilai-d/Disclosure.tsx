@@ -25,10 +25,11 @@ type Props = {
   lang:Locale
   notice:Awaited<ReturnType<typeof readIndustryNotice>> | null
   backHref:string
+  chapterHref?:string
   children?:ReactNode
 }
 
-export function RuilaiDisclosureBody({post,lang,notice,backHref,children}:Props) {
+export function RuilaiDisclosureBody({post,lang,notice,backHref,chapterHref,children}:Props) {
   const window = bulletinWindow(post,lang)
   if (post.category!=='disclosure' || !window || (notice && notice.kind!=='disclosure') ||
       (post.bulletin!=null && (!notice || !!notice.archived!==window.archived))) return null
@@ -39,8 +40,9 @@ export function RuilaiDisclosureBody({post,lang,notice,backHref,children}:Props)
   const content = archived?'':post.content ?? ''
   const {steps,paragraphs} = original ? disclosureCopy(content) :
     {steps:[],paragraphs:content.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)}
-  const href = isPublicPath(backHref) && new URL(backHref,'https://local.invalid').searchParams.get('tab')==='disclosure'
+  const archive = isPublicPath(backHref) && new URL(backHref,'https://local.invalid').searchParams.get('tab')==='disclosure'
     ? backHref : notice?.indexHref
+  const href = original && isPublicPath(chapterHref) ? chapterHref : archive
   return <>
     {archived && <p>{en?'Archived':'已归档'}</p>}
     {steps.length>0 && <><h2>项目公示进程</h2><DisclosureDates steps={steps}/></>}

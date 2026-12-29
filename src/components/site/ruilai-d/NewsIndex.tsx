@@ -20,7 +20,7 @@ import { Icon } from './Icon'
 import { NewsIssues, issueNumber } from './NewsIssue'
 import { albumCard, albumHref, NewsAlbumPage, NewsGallery, NewsVideos } from './NewsMedia'
 import { NewsCards, NewsEmpty, NewsHeading, NewsTitle, postLabel, type Card, type NewsView } from './NewsParts'
-import { RuilaiUnavailable } from './Unavailable'
+import { ServiceReturn } from './ServiceReturn'
 
 type Props = {
   site:Site;shell:PortalSite;path:string;lang:Locale;sp:SearchParams;rows:readonly RuilaiNewsRow[]
@@ -51,7 +51,7 @@ function Articles({view,result}:{view:NewsView;result:Awaited<ReturnType<typeof 
     {...filters,tab:filters.tab || (row.category==='disclosure' || row.category==='procurement'?'all':'')},page)
   if (!lead && !rows.length) return <NewsEmpty {...view} overflow={page>Math.max(1,totalPages)}/>
   return <section className="pad cp-news">
-    {lead && <div className="cp-feature" id={'post-'+lead.id}>
+    {lead && <div className="cp-feature" id={'post-'+lead.id} data-rd-return>
       {image && <figure><Photo image={image} lead/><figcaption className="cp-note">{image.alt}</figcaption></figure>}
       <article>
         <Label a={postLabel(lead,lang)} b={newsDate(lead.publishedAt)}/>
@@ -61,7 +61,7 @@ function Articles({view,result}:{view:NewsView;result:Awaited<ReturnType<typeof 
       </article>
     </div>}
     {rows.length>0 && <div className="cp-archive">{rows.map(row=>
-      <a className="cp-newsrow" key={row.id} id={'post-'+row.id} href={article(row)}>
+      <a className="cp-newsrow" key={row.id} id={'post-'+row.id} data-rd-return href={article(row)}>
         <small>{newsDate(row.publishedAt)}</small><span>{postLabel(row,lang)}</span><h3>{row.title}</h3><Icon name="ne"/>
       </a>)}</div>}
     <Pages view={view} page={page} count={totalPages}/>
@@ -106,9 +106,9 @@ export async function RuilaiNewsIndex({site,shell,lang,path,sp,rows}:Props) {
       translated.coverImage==null && translated.coverRevision==null && ruilaiStoryOrigin(translated)
       ? {...alternate,href:albumHref({path,lang:other,filters:{tab:'media',year:'',q:''}},album.slug)} : undefined
     return <PortalFrame site={{...shell,alternate}} lang={lang}>
-      <div className="rd-corp rd-news" data-scene="RD36" lang={lang}>
+      <ServiceReturn className="rd-corp rd-news" data-scene="RD36" lang={lang}>
         <NewsAlbumPage view={view} album={album} photo={field(sp.photo)}/>
-      </div>
+      </ServiceReturn>
     </PortalFrame>
   }
   const scene = tab==='media'?'RD34':tab==='videos'?'RD55':tab==='publications'?'RD35':
@@ -120,22 +120,18 @@ export async function RuilaiNewsIndex({site,shell,lang,path,sp,rows}:Props) {
     if (issue) cards.push({title:issue.title,image:issue.cover ?? undefined,href:issue.href,
       label:[issue.journal || (en?'Publications':'刊物'),issueNumber(issue,lang)].filter(Boolean).join(' · ')})
   }
-  const untranslated = en && tab==='publications' && !issues.length && moduleEnabled(site,'bilingual') &&
-    (await ruilaiIssues(site,'zh')).length>0
   return <PortalFrame site={{...shell,alternate}} lang={lang}>
-    <div className="rd-corp rd-news" data-scene={scene} lang={lang}>
-      {untranslated ? <RuilaiUnavailable site={shell} back={{label:'刊物',href:listingHref(path,'zh',{tab})}}/> : <>
-        <NewsHeading {...view} search={moduleEnabled(site,'search')} years={available} news={news} notices={notices}/>
-        {tab==='media' && <NewsGallery view={view} albums={photos}/>}
-        {tab==='publications' && (titles.length ? <NewsIssues issues={titles} lang={lang}/> : <NewsEmpty {...view}/>)}
-        {tab==='videos' && <NewsVideos view={view} albums={photos}
-          entries={entries.filter(entry=>!year && matches(entry.title,entry.transcript))}/>}
-        {result && <Articles view={view} result={result}/>}
-        {cards.length>0 && <section className="cp-gray cp-mediaMore pad section">
-          <h2>{en?'More':'更多内容'}<i className="cp-stop"/></h2>
-          <NewsCards cards={cards}/>
-        </section>}
-      </>}
-    </div>
+    <ServiceReturn className="rd-corp rd-news" data-scene={scene} lang={lang}>
+      <NewsHeading {...view} search={moduleEnabled(site,'search')} years={available} news={news} notices={notices}/>
+      {tab==='media' && <NewsGallery view={view} albums={photos}/>}
+      {tab==='publications' && (titles.length ? <NewsIssues issues={titles} lang={lang}/> : <NewsEmpty {...view}/>)}
+      {tab==='videos' && <NewsVideos view={view} albums={photos}
+        entries={entries.filter(entry=>!year && matches(entry.title,entry.transcript))}/>}
+      {result && <Articles view={view} result={result}/>}
+      {cards.length>0 && <section className="cp-gray cp-mediaMore pad section">
+        <h2>{en?'More':'更多内容'}<i className="cp-stop"/></h2>
+        <NewsCards cards={cards}/>
+      </section>}
+    </ServiceReturn>
   </PortalFrame>
 }

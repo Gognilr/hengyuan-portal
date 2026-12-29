@@ -3,7 +3,7 @@ import type { Locale, PortalLink } from '../../../lib/design/public-model'
 import type { ResearchProduct, RuilaiResearchData } from '../../../lib/site/ruilai-corporate'
 import { linkAttributes, visibleLink } from '../links'
 import { field, type SearchParams } from '../operation-paths'
-import { designIndex, ordinal, Tag, targetHref } from './CatalogueParts'
+import { designIndex, ordinal, Tag, targetHref, technicalContact } from './CatalogueParts'
 import { appendParams, Break, cells, lines, type CorporateView } from './CorporateParts'
 import type { RuilaiLinks } from './model'
 import { Icon } from './Icon'
@@ -17,7 +17,7 @@ export function libraryView({lang,links,sp,research,data}:LibraryProps) {
   const base = data ? data.pageHref('RD28') ?? links.downloads : links.downloads
   const specifications = data ? data.pageHref('RD27') : links.specifications
   const quality = data ? data.pageHref('RD26') : links.quality
-  const contact = links.technicalContact ?? links.contact
+  const contact = technicalContact(links) ?? links.contact
   const products = [...(research?.products ?? [])]
   const order = (product:ResearchProduct)=>{
     const index = [links.maleic,links.solid,links.isobutane,links.propane,links.c5].indexOf(product.href)
@@ -60,7 +60,7 @@ export function Rows({v,a,b,items,wash=false}:{v:LibraryView;a:string;b:string;i
   if (!entries.length) return null
   return <section className={'pad section tx-split'+(wash?' tx-wash':'')}>
     <SectionHead a={a} b={b}/><div><div className="ui-rows">{entries.map(({link,body},i)=><div key={i}>
-      <small>{ordinal(i)}</small><b><a className="tx-cover-link" {...linkAttributes(link)}>{link.label}</a></b>
+      <small>{ordinal(i)}</small><b><a className="tx-cover-link" id={'rd-origin-reading-'+i} {...linkAttributes(link)}>{link.label}</a></b>
       <span>{body}</span><Icon name="ne"/>
     </div>)}</div></div>
   </section>
@@ -102,7 +102,7 @@ export function Tabs({v,spec=false}:{v:LibraryView;spec?:boolean}) {
   const {base,sp,selected,chosen,t,preview} = v
   const items = productsForTabs(v)
   const root = spec ? v.specifications : appendParams(base,{q:field(sp.q),type:field(sp.type),
-    language:field(sp.language),edition:field(sp.edition)})
+    language:field(sp.language),edition:field(sp.edition),order:sp.order==='desc'?'desc':undefined})
   const list:(ResearchProduct|undefined)[] = spec?items:[undefined,...items]
   if (!list.length) return null
   return <div className="ui-tabs pad">{list.map((item,i)=>{

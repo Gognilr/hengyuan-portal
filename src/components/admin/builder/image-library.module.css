@@ -169,9 +169,25 @@
 @container imageLibrary (max-width: 680px) {
   .inner { --in: 16px; --gap: 14px; --radius: 12px; padding: 0 16px 18px; }
   .heading { min-height: 84px; }
-  .standalone .crumb { font-size: 12px; gap: 4px; }
+  /* 站名在自己的列内换行。标题与上传操作放不下时，仍可分行。 */
+  .standalone .heading { padding-block: 0; }
+  .standalone .heading > div:first-child {
+    flex: 1 1 12em; max-inline-size: max-content; align-self: flex-start; padding-block-end: 12px;
+  }
+  .standalone .crumb {
+    display: grid; grid-template-columns: minmax(44px,max-content) 13px max-content;
+    justify-content: start; font-size: 12px; gap: 4px; margin-bottom: 0;
+  }
   .standalone .crumb > button:first-child, .standalone .crumb > b { display: none; }
-  .standalone .crumb .phoneBack { display: inline-flex; }
+  /* 返回按钮完整占位，标题只收行首留白，焦点框留在按钮内。 */
+  .standalone .crumb .phoneBack {
+    display: inline-flex; position: relative; min-block-size: 44px; max-inline-size: none;
+    margin: 0 -3px; padding: 3px; text-align: start; text-wrap: balance;
+  }
+  .standalone .crumb .phoneBack:focus-visible { outline-offset: -3px; }
+  .standalone .heading h1 { font-weight: 660; margin-block-start: calc((1em - 1lh) / 4); }
+  .standalone .heading .ops { margin-inline-start: auto; max-inline-size: 100%; padding-block: 8px; }
+  .standalone .heading .ops > button { gap: 6px; white-space: normal; }
   .library .heading h1 { font-size: 21px; }
   .library .heading .history, .tip { display: none; }
   .library .ops > button { padding-inline: 12px; font-size: 13px; }

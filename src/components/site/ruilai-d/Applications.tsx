@@ -6,9 +6,10 @@ import { supplyLabel } from '../../../lib/site/applications'
 import type { ApplicationLinks } from '../roles/models'
 import { articles, labels, introQuestions, keys, narratives, questionNames } from './ApplicationCopy'
 import { LineArt, Wave } from './ApplicationArt'
-import { designIndex, Molecule, ordinal, Quiet, Tag } from './CatalogueParts'
+import { designIndex, Molecule, ordinal, Quiet, Tag, technicalContact } from './CatalogueParts'
 import { Icon, Threads } from './Icon'
 import type { RuilaiLinks } from './model'
+import { ReturnFocus } from './ReturnFocus'
 
 type Props = {links:RuilaiLinks;lang:Locale}
 type Use = NonNullable<RuilaiLinks['uses']>[number]
@@ -53,7 +54,7 @@ function ProductLinks({application,links,lang}:{application:ApplicationLinks}&Pr
   const products = application.products.filter(row=>origin && productLinkRoot(row.href,lang,row.formKey)===origin)
   return <div>{products.map(row=>{
     const i = designIndex(links,row.href)
-    return <a className="tx-match" key={row.href} href={row.href}>
+    return <a className="tx-match" id={'rd-origin-match-'+row.id+(row.formKey?'-'+row.formKey:'')} key={row.href} href={row.href}>
       {i>=0 && i<4 && <Molecule index={i}/>}
       <article>
         <small>{row.formKey ? row.productName+'　/　'+row.formKey : en?'Products':'化工产品'}</small>
@@ -77,7 +78,7 @@ function OtherUses({items,lang}:{items:readonly Use[];lang:Locale}) {
   return <section className="sv-rel pad section">
     {items.map((row,i)=><article key={row.id}>
       <div className="flex"><Tag a={ordinal(i)} b={en?'Applications':'使用阶段'}/><Icon name="ne"/></div>
-      <h2><a className="rd-row-link" href={row.href}>{row.title}</a></h2>
+      <h2><a id={'rd-origin-app-'+row.id} className="rd-row-link" href={row.href}>{row.title}</a></h2>
       <p>{row.summary}</p>
       <div className="sv-flow">{en?'View details':'查看详情'}　#{row.id}<Icon name="ar"/></div>
     </article>)}
@@ -90,7 +91,7 @@ export function ApplicationDirectory({links,lang}:Props) {
   const others = links.uses?.filter(row=>!cards.some(card=>card.use.id===row.id) &&
     (en || stage(row)<0 || links.uses?.some(other=>other.id!==row.id &&
       (other.title===row.title || stage(other)===stage(row))))) ?? []
-  return <div className="rd-apps rd-use-section tech">
+  return <ReturnFocus className="rd-apps rd-use-section tech">
     <section className="tx-aplead pad">
       <Tag a={en?'Applications':'材料应用'} b={en?'By application':'行业故事'}/>
       <div className="flex"><h1 className="hd">{en?'By application':'按应用查找'}<i/></h1>
@@ -101,7 +102,7 @@ export function ApplicationDirectory({links,lang}:Props) {
         {cards.map(({use,i})=><article key={use.id} style={tone(i)}>
           <img className="shot bleed" src={ruilaiAsset(narratives[i][3])} alt=""/>
           <div className="flex"><span><em>{ordinal(i)}</em>　{use.title}</span><Icon name="ne"/></div>
-          <h3><a href={use.href} className="rd-row-link">{lineBreak(narratives[i][1])}</a></h3>
+          <h3><a id={'rd-origin-app-'+use.id} href={use.href} className="rd-row-link">{lineBreak(narratives[i][1])}</a></h3>
         </article>)}
       </section>
       <section className="pad tx-disclaimer">行业影像与应用路径仅作说明，不代表瑞来实际供货。</section>
@@ -124,7 +125,7 @@ export function ApplicationDirectory({links,lang}:Props) {
           <Quiet href={links.inquiry ?? links.contact}>{en?'Product enquiry':'产品咨询'}</Quiet></div>
       </article>
     </section>}
-  </div>
+  </ReturnFocus>
 }
 
 function Film({application,links,lang,index}:{application:ApplicationLinks;index:number}&Props) {
@@ -158,7 +159,7 @@ function Film({application,links,lang,index}:{application:ApplicationLinks;index
     <section className="pad section tx-art">
       <figure><img className="shot" src={ruilaiAsset(art)} alt="" loading="lazy"/><figcaption>行业示意影像</figcaption></figure>
       <article><Tag a="原料的去向" b="顺酐"/><h2>{q2}</h2><p>{explain}</p><p>{tip}</p>
-        <Quiet href={maleic?.href} straight>了解顺酐</Quiet></article>
+        <Quiet id="rd-origin-maleic" href={maleic?.href} straight>了解顺酐</Quiet></article>
     </section>
     <section className="pad section tx-trail">
       <div className="flex"><h2 className="hd">材料路径<i/></h2><span className="desk"><Quiet href={links.applications}>按应用查找</Quiet></span></div>
@@ -184,7 +185,7 @@ export function SelectionGuide({links,step,application}:{links:RuilaiLinks;step?
   const summary = application?.summary
   const more = [{title:'质量管理',text:'查看资料核对顺序',href:links.quality},
     {title:'选型指南',text:questionNames[next],href:stepHref(links,next)}]
-  return <div className="rd-apps rd-use-section tech">
+  return <ReturnFocus className="rd-apps rd-use-section tech">
     <section className="tx-diaghead pad tx-wash">
       <article>
         <Tag a="材料应用" b={labels[i]}/><h1 className="hd">{questionNames[i]}<i/></h1>
@@ -208,26 +209,26 @@ export function SelectionGuide({links,step,application}:{links:RuilaiLinks;step?
     <section className="pad section tx-ask">
       <div className="tx-q"><span>Q</span><h2>{ask}</h2></div>
       <div className="tx-a"><span>A</span><article><p>{answer}</p>
-        <Quiet straight href={links.technicalContact ?? links.contact}>咨询技术问题</Quiet></article></div>
+        <Quiet id="rd-origin-technical" straight href={technicalContact(links) ?? links.contact}>咨询技术问题</Quiet></article></div>
     </section>
     <section className="pad section tx-more">
       {application ? <ProductLinks application={application} links={links} lang="zh"/> :
         <div><Quiet href={links.applications}>按应用查找</Quiet></div>}
       <div><Rows items={more}/></div>
     </section>
-  </div>
+  </ReturnFocus>
 }
 
 export function ApplicationDetail({application,lang,links}:Props&{application:ApplicationLinks}) {
   const current = links.uses?.find(item=>item.id===application.id && item.href===application.href)
   const film = current && lang==='zh' && stories(links).find(row=>row.use.id===current.id)
-  if (film) return <div className="rd-apps rd-use-section tech">
+  if (film) return <ReturnFocus className="rd-apps rd-use-section tech">
     <Film application={application} lang={lang} links={links} index={film.i}/>
-  </div>
+  </ReturnFocus>
   const i = current && lang==='zh' ? stage(current) : -1
   if (i>=0) return <SelectionGuide application={application} step={steps[i]} links={links}/>
   const en = lang==='en'
-  return <div className="rd-apps rd-use-section tech">
+  return <ReturnFocus className="rd-apps rd-use-section tech">
     <section className="pad ui-lead fit">
       <Threads/><article><Tag a={en?'Applications':'材料应用'} b={'#'+application.id}/>
         <h1 className="hd">{application.title}<i/></h1>{application.summary && <p>{application.summary}</p>}</article>
@@ -240,5 +241,5 @@ export function ApplicationDetail({application,lang,links}:Props&{application:Ap
         <ProductLinks application={application} links={links} lang={lang}/>
       </div>
     </section>
-  </div>
+  </ReturnFocus>
 }

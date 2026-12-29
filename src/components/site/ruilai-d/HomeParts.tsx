@@ -32,12 +32,12 @@ export function homeView({site,lang,blocks,bindings,links,preview,page,scene,vie
 export type HomeView = ReturnType<typeof homeView>
 export type HomePart = NonNullable<ReturnType<HomeView['part']>>
 
-export function Go({link,children,className}:{link?:PortalLink;children?:ReactNode;className?:string}) {
+export function Go({link,children,className,id}:{link?:PortalLink;children?:ReactNode;className?:string;id?:string}) {
   if (!visibleLink(link)) return null
-  return <a className={className} {...linkAttributes(link)}>{children ?? link.label}</a>
+  return <a id={id} className={className} {...linkAttributes(link)}>{children ?? link.label}</a>
 }
-export function Action({link,button,arrow}:{link?:PortalLink;button?:boolean;arrow?:boolean}) {
-  return <Go link={link} className={button ? 'cta red' : 'quiet'}>
+export function Action({link,button,arrow,id}:{link?:PortalLink;button?:boolean;arrow?:boolean;id?:string}) {
+  return <Go id={id} link={link} className={button ? 'cta red' : 'quiet'}>
     {link?.label}<Icon name={arrow ? 'ar' : 'ne'}/>
   </Go>
 }

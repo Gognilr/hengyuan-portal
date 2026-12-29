@@ -476,6 +476,11 @@ function Workspace({ view, onSubmit, reload, previous }: {
     </div>
   }
 
+  const siteScope = area === 'site' && site &&
+    <span className={s.sub + ' ' + s.row + ' ' + s.siteScope}>
+      <ShieldCheck size={16} aria-hidden />当前操作仅限{siteTitle(site)}
+    </span>
+
   return <>
     <div className={s.heading + ' ' + s.split}>
       <div>
@@ -516,15 +521,17 @@ function Workspace({ view, onSubmit, reload, previous }: {
         {sections.map(key => <button type="button" key={key} aria-pressed={area === key}
           onClick={() => { if (key !== area) { setArea(key); reset() } }}><span>{areas[key]}</span></button>)}
       </div>}
-      {area === 'site' && site &&
-        <span className={s.sub + ' ' + s.row}><ShieldCheck size={16} aria-hidden />当前操作仅限{siteTitle(site)}</span>}
+      {siteScope}
       {(security || blocked || (admin && view.strong === 'required')) &&
         <Notice warn={blocked || view.strong === 'unconfigured'}>{strongState[view.strong]}</Notice>}
     </div>
     <div className={s.layout}>
       <section className={s.panel + ' ' + s.roster} aria-label={area === 'site' ? '本站人员' : '平台账号'}>
         <div className={s.head + ' ' + s.split}>
-          <h3>{ownOnly ? '本人账号' : area === 'site' ? '本站人员' : '平台账号'} <span>{accounts.length}</span></h3>
+          <div className={s.split}>
+            <h3>{ownOnly ? '本人账号' : area === 'site' ? '本站人员' : '平台账号'} <span>{accounts.length}</span></h3>
+            {sections.length > 1 && siteScope}
+          </div>
           {!ownOnly && <div className={s.row}>
             <label className={s.search}>
               <Search size={17} aria-hidden />

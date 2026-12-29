@@ -23,7 +23,7 @@ export function albumCard(view:NewsView,album:NewsAlbum,kind:'index'|'gallery'|'
     kind==='video' && album.drill ? en?'Field notes · Drill':'现场图集 · 应急演练' :
     kind==='video' && album.slug==='green-factory' ? en?'Site images · Aerial view':'厂区影像 · 航拍' :
     album.category+(['first-batch','green-factory'].includes(album.slug) ? en?' / Site images':'　 /　厂区影像' : '')
-  return {label,image,title:album.title,href:albumHref(view,album.slug)}
+  return {label,image,title:album.title,href:albumHref(view,album.slug),id:'album-'+album.slug}
 }
 
 function AlbumTitle({album}:{album:NewsAlbum}) {
@@ -35,7 +35,7 @@ export function NewsGallery({view,albums}:{view:NewsView;albums:NewsAlbum[]}) {
   const en = view.lang==='en'
   if (!first) return <NewsEmpty {...view}/>
   return <section className="pad cp-film">
-    <div className="cp-leadimg fit">
+    <div className="cp-leadimg fit" id={'album-'+first.slug} data-rd-return>
       <Photo image={first.cover} lead slot={false}/>
       <div className="cp-dim bleed"/>
       <article className="cp-onblack">
@@ -72,8 +72,10 @@ export function NewsAlbumPage({album,view,photo}:{album:NewsAlbum;view:NewsView;
       </figure>
     })}</div>
     <div className="flex cp-alback">
-      <a className="quiet" href={listingHref(path,lang,filters)}><Back/>{en?'Back to gallery':'返回媒体图库'}</a>
-      <Quiet href={album.report} straight>{album.drill ? en?'Read the drill report':'阅读演练报道' : en?'Read story':'查看报道'}</Quiet>
+      <a className="quiet" href={listingHref(path,lang,filters)+'#album-'+album.slug}><Back/>{en?'Back to gallery':'返回媒体图库'}</a>
+      {album.report && <a className="quiet" id={'report-'+album.slug} data-rd-return href={album.report}>
+        {album.drill ? en?'Read the drill report':'阅读演练报道' : en?'Read story':'查看报道'}<Icon name="ar"/>
+      </a>}
     </div>
   </section>
 }

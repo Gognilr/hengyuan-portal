@@ -232,16 +232,21 @@
 .labels { border-right:1px solid var(--line) }
 .labels>div { height:44px; padding-left:var(--in); font-size:13px; gap:10px }
 .labels>div:first-child { color:#536667 }
-.time { padding:0 34px }
-.ticks { height:44px; margin-inline:-10px; gap:0 }
+.time { padding:0 34px; isolation:isolate }
+/* Half a button beyond each end keeps the captions on the track divisions. */
+.ticks { height:44px; margin-inline:-22px; gap:0 }
 .center .ticks button {
-  width:20px;
-  height:32px;
+  position:relative;
+  /* At the shared edge the button owns its full height, even before focus. */
+  z-index:1;
+  flex:0 0 44px;
+  height:44px;
   font-size:12px;
   color:#5f7277;
   white-space:nowrap;
   overflow-wrap:normal;
 }
+.center .ticks button:focus-visible { z-index:3; outline-offset:-3px }
 .bars {
   display:grid;
   align-items:center;
@@ -265,7 +270,7 @@
   color:#08624b;
   border:1px solid #249779;
 }
-.playhead { position:absolute; top:-9px; bottom:0; width:2px; background:#e3734b; pointer-events:none }
+.playhead { position:absolute; z-index:2; top:-9px; bottom:0; width:2px; background:#e3734b; pointer-events:none }
 .playhead::before {
   content:"";
   position:absolute;
@@ -278,12 +283,17 @@
 }
 .center .bars input[type=range] {
   position:absolute;
-  inset:0;
+  inset:0 auto auto 0;
   height:100%;
-  width:100%;
+  /* Include the 1px rule and its outer edge under the last tick.
+     End padding keeps the native track's content width unchanged. */
+  max-inline-size:none;
+  width:calc(100% + 2px);
+  padding:0 2px 0 0;
+  border:0;
+  border-radius:0;
   opacity:0;
   margin:0;
-  padding:0;
   cursor:ew-resize;
 }
 .bars:has(input:focus-visible) { outline:3px solid var(--studio-focus); outline-offset:4px }
@@ -393,7 +403,10 @@
   .time { padding:0 20px 0 14px }
   .center .ticks button { font-size:11px }
   .ticks button:nth-child(2), .ticks button:nth-child(3),
-  .ticks button:nth-child(5), .ticks button:nth-child(6) { visibility:hidden }
+  .ticks button:nth-child(5), .ticks button:nth-child(6) { display:none }
+  /* Only 14px and 20px of gutter. Move the targets inside, keeping text centred on each tick. */
+  .center .ticks button:first-child { left:8px; padding-right:16px }
+  .center .ticks button:last-child { right:2px; padding-left:4px }
   .bars>div { padding:0 6px }
   .options { gap:15px }
   .center .field select, .readonly { height:42px }

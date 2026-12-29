@@ -6,8 +6,14 @@ import type { HomePart } from './HomeParts'
 import { Icon } from './Icon'
 
 export type InquiryChoice = {href:string;title:string;label:string;solid:boolean}
+type Direction = 'product'|'tech'|'price'
+const directions = {
+  product:['产品咨询','Product enquiries'],
+  tech:['技术咨询','Technical enquiries'],
+  price:['价格咨询','Price enquiries'],
+} as const
 type Props = {
-  lang:Locale; choices:InquiryChoice[]; initial:number; stale:boolean; tech:boolean
+  lang:Locale; choices:InquiryChoice[]; initial:number; stale:boolean; direction:Direction
   type:''|'tds'|'msds'|'batch'; preview:boolean; artwork?:ReactNode
   before?:Pick<HomePart,'title'|'body'|'props'>
 }
@@ -25,32 +31,27 @@ function Check() {
   </svg>
 }
 
-function prepare(item:InquiryChoice,needs:string[],tech:boolean,en:boolean) {
-  const topics = requests.filter(([key])=>needs.includes(key)).map(([key,zh,english])=>
-    en ? english : key==='delivery'?'包装与交付条件':zh)
-  const subject = item.solid && !en ? '固态顺酐' : item.label
-  const title = item.title+(en ? tech?' documentation':' enquiry' : tech?'技术资料咨询':'咨询')
-  const spec = needs.includes('tds')
-  const delivery = needs.includes('delivery')
-  if (en) {
-    const text = 'Please provide information about '+subject+' ('+topics.join(', ')+').'+
-      (spec?' Please provide the current specification for this product.':'')+
-      (delivery?' Please confirm availability.':'')
-    return {title,text}
+function prepare(item:InquiryChoice,needs:string[],direction:Direction,en:boolean) {
+  const topics = requests.filter(([key])=>needs.includes(key)).map(([,zh,english])=>en?english:zh)
+  const title = item.title+(en?' enquiry':'咨询')
+  // The approved RD79 solid product example has its own wording.
+  if (!en && item.solid && direction==='product' && topics.length===2 && needs.includes('tds') && needs.includes('delivery')) {
+    return {title,text:'希望了解固态顺酐的产品规格、包装与交付条件，请提供适用于'+item.title+'的现行规格书，并协助确认可供范围。'}
   }
-  const text = '希望了解'+subject+'的'+topics.join('、')+
-    (spec?'，请提供适用于'+item.title+'的现行规格书':'')+
-    (delivery?(spec?'，并':'，请')+'协助确认可供范围':'')+'。'
+  const subject = item.solid && !en ? item.title : item.label
+  const text = en ? directions[direction][1]+' · '+subject+'. Please provide information about '+topics.join(', ')+
+    '. Please confirm the document version and availability for this product and form.' :
+    directions[direction][0]+' · '+subject+'。希望了解'+topics.join('、')+'。请按对应产品与形态核实文件版本和可供范围。'
   return {title,text}
 }
 
 // RD39, RD78 and RD79 are views of a single transient selection. No form,
 // storage or request. Copying is possible only after an explicit user action.
-export function Inquiry({choices,initial,stale,type,tech,preview,artwork,before,lang}:Props) {
+export function Inquiry({choices,initial,stale,type,direction,preview,artwork,before,lang}:Props) {
   const en = lang==='en'
   const t = (zh:string,english:string)=>en?english:zh
   const [index,setIndex] = useState(initial)
-  const [technical,setTechnical] = useState(tech)
+  const [topic,setTopic] = useState(direction)
   const [needs,setNeeds] = useState<string[]>(initial>=0 && type?[type]:[])
   const [problem,setProblem] = useState<'product'|'needs'>()
   const [note,setNote] = useState('')
@@ -63,7 +64,7 @@ export function Inquiry({choices,initial,stale,type,tech,preview,artwork,before,
   const errorId = useId()
   const questionId = useId()
   const selected = choices[index]
-  const done = ready && selected && needs.length ? prepare(selected,needs,technical,en) : undefined
+  const done = ready && selected && needs.length ? prepare(selected,needs,topic,en) : undefined
   const disabled = preview || choices.length===0
   useEffect(()=>{setInteractive(true)},[])
   useEffect(()=>{if (ready) result.current?.focus()},[ready])
@@ -78,7 +79,7 @@ export function Inquiry({choices,initial,stale,type,tech,preview,artwork,before,
     resetResult()
     setNeeds([])
     setIndex(-1)
-    setTechnical(false)
+    setTopic('product')
     product.current?.focus()
   }
   function generate() {
@@ -118,7 +119,6 @@ export function Inquiry({choices,initial,stale,type,tech,preview,artwork,before,
             onChange={event=>{
               resetResult()
               setIndex(Number(event.currentTarget.value))
-              setNeeds([])
             }}>
             {index<0 && <option value={-1} disabled>
               {preview?t('固酐　/　固态顺酐','Solid maleic anhydride'):t('请选择产品','Select a product')}
@@ -135,10 +135,14 @@ export function Inquiry({choices,initial,stale,type,tech,preview,artwork,before,
       <label className="sv-select">
         <small>{t('咨询方向','Topic')}</small>
         <span className="flex">
-          <select disabled={disabled} value={technical?'tech':'product'} autoComplete="off"
-            onChange={event=>{resetResult();setTechnical(event.currentTarget.value==='tech')}}>
-            <option value="product">{t('产品咨询','Product enquiries')}</option>
-            <option value="tech">{t('技术资料','Technical documents')}</option>
+          <select disabled={disabled} value={topic} autoComplete="off"
+            onChange={event=>{
+              resetResult()
+              const value = event.currentTarget.value
+              setTopic(value==='tech' || value==='price' ? value : 'product')
+            }}>
+            {Object.entries(directions).map(([key,[zh,english]])=>
+              <option key={key} value={key}>{t(zh,english)}</option>)}
           </select>
           <Icon name="chev"/>
         </span>
@@ -177,13 +181,12 @@ export function Inquiry({choices,initial,stale,type,tech,preview,artwork,before,
     <aside className={done?'done':undefined} ref={result} tabIndex={-1} aria-live="polite"
       {...(!done ? before?.props : undefined)}>
       {done ? <>
-        <div className="row sv-status"><Check/>{t('已整理　/　仅保存在此画面','Ready / Only on this page')}</div>
-        <span className="rd-hidden">{t('清单已在本机生成，尚未发送。','Created on this device. Nothing was sent.')}</span>
+        <div className="row sv-status"><Check/>{t('清单已在本机生成，尚未发送','Created on this device. Nothing was sent.')}</div>
         <h2>{done.title}</h2><p>{done.text}</p>
         <div className="buttons">
           <button className="quiet" type="button" onClick={copy}>{t('复制清单','Copy checklist')}<Icon name="doc"/></button>
-          <button className="quiet" type="button" onClick={clear}>{t('清空','Clear')}</button>
         </div>
+        <button className="r-clear" type="button" onClick={clear}>{t('清空清单','Clear checklist')}</button>
         {note && <div role="status">{note}</div>}
       </> : before && <>
         {(selected?.solid || preview) && artwork}

@@ -2,6 +2,56 @@
 
 import React, { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
+// Plain links load a new document. Keep the keyboard origin on its own
+// history entry so Back works with and without the browser's page cache.
+export function StarterLinkReturn() {
+  useEffect(() => {
+    const root = document.getElementById('hyb-top')
+    if (!root || new URLSearchParams(location.search).has('preview')) return
+    const selector = 'header nav details[data-drawer] a[href], main .st-subject > a[href]'
+    const links = () => Array.from(root.querySelectorAll<HTMLAnchorElement>(selector))
+    function remember(event: MouseEvent) {
+      if (event.defaultPrevented || event.detail !== 0 || event.button || event.metaKey || event.ctrlKey ||
+          event.altKey || event.shiftKey || !(event.target instanceof Element)) return
+      const link = event.target.closest<HTMLAnchorElement>(selector)
+      if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin ||
+          link.pathname === location.pathname) return
+      const starterReturn = { index: links().indexOf(link), path: link.pathname }
+      history.replaceState({ ...history.state, starterReturn }, '')
+    }
+    let frame = 0
+    function restore() {
+      if (!Number.isSafeInteger(history.state?.starterReturn?.index)) return
+      frame = requestAnimationFrame(() => {
+        const { starterReturn, ...rest } = history.state ?? {}
+        if (!Number.isSafeInteger(starterReturn?.index)) return
+        history.replaceState(rest, '')
+        const link = links()[starterReturn.index]
+        if (!link?.isConnected || link.pathname !== starterReturn.path || link.origin !== location.origin ||
+            document.activeElement !== document.body) return
+        const drawer = link.closest<HTMLDetailsElement>('details[data-drawer]')
+        if (drawer) {
+          if (!drawer.getClientRects().length) return
+          drawer.open = true
+        }
+        link.focus({ preventScroll: true })
+        link.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      })
+    }
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    if (navigation?.type === 'back_forward') restore()
+    const show = (event: PageTransitionEvent) => { if (event.persisted) restore() }
+    root.addEventListener('click', remember)
+    window.addEventListener('pageshow', show)
+    return () => {
+      cancelAnimationFrame(frame)
+      root.removeEventListener('click', remember)
+      window.removeEventListener('pageshow', show)
+    }
+  }, [])
+  return null
+}
+
 /** Native details is usable without hydration. The mobile menu/filter stays in flow; enhance keyboard return. */
 export function Disclosure({ label, children, group, drawer = false }: {
   label: string; children: ReactNode; group?: string; drawer?: boolean

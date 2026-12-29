@@ -1,10 +1,22 @@
 .library {
+  --in:22px;
+  flex:none;
+  margin:0 var(--picker-gutter) 24px;
   display:grid;
-  grid-template-columns:minmax(0,1fr) 328px;
+  grid-template-columns:minmax(0,1fr) 347px;
   align-items:start;
-  gap:24px;
+  gap:20px;
 }
-.library aside { padding-inline-start:20px; border-inline-start:1px solid var(--studio-line); }
+.library > :is(.catalogue,aside) {
+  background:white; border:1px solid var(--studio-line); border-radius:14px;
+  padding:0 var(--in) var(--in); box-shadow:0 2px 3px #1b334004,0 5px 15px #15312905;
+}
+.library > aside { padding-block-start:var(--in); }
+.catalogue > details { margin-top:16px; }
+.filters { display:flex; align-items:center; flex-wrap:wrap; min-height:73px; gap:4px; }
+.library .filters button { border:0; background:transparent; font-size:13px; padding-inline:13px; }
+.library .filters button[aria-pressed="true"] { background:#edf2f2; color:#086950; }
+.library .filters input { flex:0 1 240px; margin-inline-start:auto; }
 .cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px; }
 .card { position:relative; border-radius:10px; border:1px solid var(--studio-line); padding:9px; }
 .card[data-selected="true"] { border-color:#129777; background:#f5fdf9; box-shadow:0 0 0 1px #0d8768; }
@@ -29,12 +41,16 @@
 .preview { display:grid; gap:10px; background:#edf3f2; padding:13px; border-radius:9px; }
 .preview .sample { outline:2px solid var(--studio-brand); }
 @container dialog (max-width:1100px) {
-  .library { grid-template-columns:minmax(0,1fr); }
-  .library aside { border:0; padding:0; }
+  .library { --in:18px; gap:16px; grid-template-columns:minmax(0,1fr); }
   .sample { block-size:100px; }
 }
 @container dialog (max-width:680px) {
-  .cards { grid-template-columns:minmax(0,1fr); gap:9px; }
+  .library { --in:11px; gap:14px; margin-bottom:18px; }
+  .cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+  .card:last-child:nth-child(odd) { grid-column:span 2; }
+  .filters { min-height:63px; padding-block:8px; gap:2px; }
+  .library .filters button { padding-inline:9px; }
+  .library .filters input { flex:1 1 88px; padding-inline:6px; font-size:16px; }
   .card { padding:6px; }
   .sample { block-size:78px; }
 }

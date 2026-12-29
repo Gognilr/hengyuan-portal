@@ -15,7 +15,7 @@ import { useReleaseRequest } from './ReleaseRequest'
 import { createSchedule, ScheduleDesk, type ScheduleTime } from './ReleaseSchedule'
 import { StudioFrame, useStudioLeave } from './StudioHeader'
 import { same } from './merge'
-import { baseOf, labels, readNews, readNewsCheck, readNewsQueue, readNewsReceipt, type NewsWrite } from './news-reader'
+import { baseOf, labels, readNews, readNewsCheck, readNewsQueue, readNewsReceipt, readNewsVersions, type NewsWrite } from './news-reader'
 import { api, failure, isObject, issuesOf, numericId, requestKey } from './transport'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
 import s from './studio.module.css'
@@ -101,6 +101,19 @@ function Desk(props:Props) {
     if (reply.status === 200 && readNewsQueue(reply.body,site.id)) return reply.body
     setError('未能读取本站待办，请重新读取。')
     setStale(true)
+  }
+  async function getVersions() {
+    if (!library || !entry?.canRestoreText || locked || dirty) return
+    resetFeedback()
+    const reply=await run({method:'GET',path:path+'/history/'+entry.id},false,30000)
+    if (!reply) return
+    if (reply.status!==200) { report(reply);return }
+    const versions=readNewsVersions(reply.body,library,entry)
+    if (!versions) {
+      setError('版本与当前稿件不一致，请重新读取。')
+      setStale(true)
+    }
+    return versions
   }
   async function load(first=false,destination:NewsListView=view) {
     resetFeedback()
@@ -333,6 +346,8 @@ function Desk(props:Props) {
   const backLabel = review ? '返回编辑' : editor && rules ? '返回展示设置' :
     list || fromIssue ? props.returnLabel ?? '工作台' : '返回列表'
   const currentTaskLabel = review ? '审核发布' : editor ? editor.locale === 'en' ? headings.translations : headings.news : title
+  const planButton = list && canPlan && view === 'news' &&
+    <button type="button" className={n.plan} disabled={locked} onClick={() => setPlans(true)}>计划与到期</button>
   const desk = <section className={s.studio + ' ' + a.shell + ' ' + n.desk} aria-label={title}>
     <div className={n.inner} ref={body}>
       <header className={n.heading}>
@@ -344,8 +359,8 @@ function Desk(props:Props) {
         </div>
         {(library || queue) && list && <div className={s.row}>
           <button type="button" disabled={locked} onClick={() => ask('reload')} aria-label="刷新列表"><RefreshCw size={17}/></button>
-          {canPlan && view === 'news' && <button type="button" disabled={locked} onClick={() => setPlans(true)}>计划与到期</button>}
-          {library?.create && view === 'news' && <button type="button" disabled={locked} className={s.primary}
+          {planButton}
+          {library?.create && view === 'news' && <button type="button" disabled={locked} className={s.primary + ' ' + n.newPost}
             onClick={() => navigate('writeNews')}><Plus size={17}/>新建新闻</button>}
         </div>}
         {library && rules && display && !review && <div className={s.row}>
@@ -370,7 +385,7 @@ function Desk(props:Props) {
         <button type="button" disabled={hold} onClick={() => ask('reload')}>重新读取</button>
       </div>}
       {library && view !== 'newsTasks' && <div hidden={!list}>
-        <NewsList library={library} view={view} locked={locked} navigate={navigate} open={open}/>
+        <NewsList library={library} view={view} locked={locked} navigate={navigate} open={open} planButton={planButton}/>
       </div>}
       {queue && view === 'newsTasks' && list &&
         <NewsTasks queue={queue} focusId={focusId} locked={locked} navigate={navigate} open={openTask}
@@ -383,7 +398,7 @@ function Desk(props:Props) {
           library.entries.some(row => row.id === item.objectId && row.publish)) ? () => void inspectPlan(item) : undefined}/>}
       {library && (review ? <NewsReview key={review} {...{site,library,entry,locked,check,write,schedule}} operation={review}
         language={editor?.locale} back={() => ask('back')} change={operation => {resetFeedback();setReview(operation)}}/> :
-        editor ? <NewsEditor {...{library,site,entry,locked,write,backLabel}} value={editor} back={() => ask('back')}
+        editor ? <NewsEditor {...{library,site,entry,locked,write,backLabel,getVersions}} value={editor} back={() => ask('back')}
           change={next => {resetFeedback();setEditor(next)}} review={mode => {resetFeedback();setReview(mode)}}/> :
         rules && <NewsDisplay library={library} value={rules} locked={locked} dirty={dirty}
           change={next => {resetFeedback();setRules(next)}} open={row => void open(row,'edit')}

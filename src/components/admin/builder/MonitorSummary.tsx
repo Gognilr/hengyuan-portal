@@ -7,7 +7,7 @@ import { stamp } from './domain-view'
 import { monitorPath } from './monitor-view'
 import { accessLost, isObject } from './transport'
 import type { OpenWork } from './workbench-actions'
-import type { WorkbenchSite } from './workbench-view'
+import { siteIdentity, type WorkbenchSite } from './workbench-view'
 import s from './workbench-home.module.css'
 
 type Reminder = {site:WorkbenchSite;section:'quality'|'incident';message:string;since:string|null;cause:keyof typeof monitorCauses}
@@ -55,9 +55,9 @@ export function MonitorSummary({sites,session,request,open}:BuilderAccess & {sit
   return <>{Array.from(groups,([key,rows]) => <section key={key} className={s.notice+' '+s.running} aria-label="关键路径提醒">
     {rows.length > 1 && <strong>{monitorCauses[rows[0].cause]} · 受影响网站 {rows.length} 个</strong>}
     {rows.map(({site,section,message,since}) => <React.Fragment key={site.id}>
-      <div><strong>{site.shortName || site.name}</strong>　<span>{message}</span>{since && <small>　{stamp(since)}</small>}</div>
+      <div><strong>{siteIdentity(site)}</strong>　<span>{message}</span>{since && <small>　{stamp(since)}</small>}</div>
       <button type="button" className={s.action} onClick={() => open(site.id,{kind:'monitor',section})}
-        aria-label={site.name+' · '+monitorTitles[section]}>{monitorTitles[section]}</button>
+        aria-label={siteIdentity(site)+' · '+monitorTitles[section]}>{monitorTitles[section]}</button>
     </React.Fragment>)}
   </section>)}</>
 }

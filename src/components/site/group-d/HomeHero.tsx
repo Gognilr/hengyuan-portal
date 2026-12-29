@@ -1,5 +1,5 @@
 import React, { type CSSProperties } from 'react'
-import type { Locale, PortalLink } from '../../../lib/design/public-model'
+import type { Locale, PlacedImage, PortalLink } from '../../../lib/design/public-model'
 import { scenePoster } from '../../../lib/design/scene-posters'
 import { words } from '../../../lib/design/text'
 import { linkAttributes, visibleLink } from '../links'
@@ -31,7 +31,24 @@ function Globe({ lang }: { lang:Locale }) {
   </div>
 }
 
-function Cities({ lead, en }: { lead:Part; en:boolean }) {
+// GD01 only. Match the resolved R14 default separately on each device so a
+// replacement or a withdrawn view never inherits a different photograph.
+function cityImage(key:'left'|'right', image?:PlacedImage):PlacedImage|undefined {
+  if (!image) return
+  const base = key === 'left' ? '/qianyu/group-d/G-M10-r14' : '/qianyu/group-d/G-M28-r14'
+  const original = base + '.jpg'
+  const desk = base + '-desk.webp'
+  const {tablet,phone} = image
+  return {
+    ...(image.src === original ? {...image,src:desk} : image),
+    tablet:tablet?.src === original ? {...tablet,src:desk} : tablet,
+    phone:phone?.src === original ? {...phone,src:base + '-phone.webp'} : phone,
+  }
+}
+
+function Cities({ lead, view }: Cover) {
+  const en = view.lang === 'en'
+  const gd01 = view.scene === 'GD01' && lead.block.key === 'gd01-lead'
   return <div className="horizon">
     <div className="crescent fit">
       {(['left','right'] as const).map((key,i) => {
@@ -39,7 +56,7 @@ function Cities({ lead, en }: { lead:Part; en:boolean }) {
         const to = place?.action
         const city = en ? (i ? 'Malaysia' : 'China') : (i ? '波德申' : '临邑')
         const content = <>
-          <Photo image={place?.image} lead slot={`locations.${key}.media`}/>
+          <Photo image={gd01 ? cityImage(key,place?.image) : place?.image} lead slot={`locations.${key}.media`}/>
           <div className="cap">
             <small>{city} <i aria-hidden="true"/>{i ? 'PORT DICKSON' : 'LINYI'}</small>
             <div className="row">{place?.title && <h3>{place.title}</h3>}{visibleLink(to) && <Icon/>}</div>
@@ -138,6 +155,6 @@ export function HomeHero({ view, part }: { view:GroupView; part:Parts }) {
   return <section className="hero fit" {...lead.props} data-lead>
     {stars}<Globe lang={view.lang}/>
     <Title view={view} lead={lead} discover={discover}/>
-    <Cities lead={lead} en={en}/>
+    <Cities lead={lead} view={view}/>
   </section>
 }

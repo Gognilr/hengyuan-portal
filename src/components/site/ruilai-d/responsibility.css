@@ -5,7 +5,7 @@
   .cp-res{display:grid;grid-template-columns:34% 61%;justify-content:space-between}
   .cp-res h2{margin-top:25px}
   .cp-res details{border-top:var(--line)}
-  .cp-res details:last-child{border-bottom:var(--line)}
+  .cp-res details:last-of-type{border-bottom:var(--line)}
   .cp-res summary{gap:28px;padding-block:29px;list-style:none}
   .cp-res summary::-webkit-details-marker{display:none}
   .cp-res summary small{color:#656d79;font:italic 19px/1.8 Georgia}
@@ -13,6 +13,17 @@
   .cp-res details[open]>summary .ic path+path{display:none}
   .cp-res summary h3{font-size:clamp(24px,2vw,35px);font-weight:560}
   .cp-res summary .ic{margin-left:auto}
+  dialog.r-dialog{font:inherit;color:inherit;padding:0;max-width:min(590px,90vw);max-height:92vh;overflow:auto;
+    border:0;width:90%;margin:auto;background:white;box-shadow:0 25px 68px #10182028}
+  dialog.r-dialog::backdrop{background:#11192392;backdrop-filter:blur(3px)}
+  .r-body{width:100%;padding:clamp(24px,4vw,44px)}
+  .r-body h2{font-size:clamp(27px,3vw,38px);line-height:1.48;margin:24px 0 12px}
+  .r-dialog .buttons{margin-top:30px;flex-wrap:wrap}
+  .r-dialog .cta{min-height:50px}
+  @media(max-width:700px){
+    .r-dialog .buttons{gap:17px}
+    .r-dialog .cta{gap:14px;padding-inline:14px}
+  }
   .cp-excerpt{padding:0 0 43px 49px}
   .cp-excerpt .cp-frame{margin:25px 0}
   .cp-excerpt .rd-photo :is(.hyb-figure,picture,img){height:auto}

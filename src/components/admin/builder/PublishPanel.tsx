@@ -594,6 +594,10 @@ function Restore(props: RestoreProps) {
   const { busy, locked, denied } = operation
   const [dialog, setDialog] = useState(false)
   const [result, setResult] = useState<{revision:number;eventId?:string}>()
+  const viewDraft = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (result && !dialog) viewDraft.current?.focus()
+  }, [result, dialog])
   const [issues, setIssues] = useState<Issue[]>([])
   const writable = canRestoreHistory(site,version,props.page)
   const grouped = version.fields.length > 0 && version.fields.every(f => !!f.group)
@@ -617,6 +621,9 @@ function Restore(props: RestoreProps) {
     (bilingualPage && !chineseOnly && !pictures)
   const chosen = grouped ? [...groups.keys()].filter(key => selected.includes(key)) : undefined
   const preview = useRestorePreview(props,!blocked && !locked && !result,chosen)
+  useLayoutEffect(() => {
+    if (preview.failed) setDialog(false)
+  },[preview.failed])
   const scopeMessage = version.scope === 'navigation'
     ? '只恢复本站共享菜单、目标及各语言文字到新草稿。公开导航、外观和其他草稿保持不变。'
     : version.scope === 'footer'
@@ -628,7 +635,8 @@ function Restore(props: RestoreProps) {
       ? '只恢复列出的中文文字。英文和共享结构不变。'
       : '只生成当前页的新草稿。已撤回资料的下载权限不会恢复。'
   async function apply() {
-    if (locked || result || !dialog || blocked) return
+    if (locked || result || !dialog || blocked || preview.pending || preview.failed) return
+    if (version.scope === 'appearance') preview.clear()
     await operation.submit(api + '/sites/' + site.id + '/restore', {
       scope:version.scope, objectId:version.objectId, versionId:version.versionId, baseRevision:version.baseRevision,
       ...(chosen && {groups:chosen}),
@@ -679,19 +687,26 @@ function Restore(props: RestoreProps) {
       <IssueList issues={issues} />
       {!writable ? <button type="button" onClick={onClose}>返回</button> : result ? <>
         <Notice tone="success">已生成 v{result.revision} 草稿{result.eventId && ' · 事件 ' + result.eventId}，未改变公开版本。请重新检查再发布。</Notice>
-        <button type="button" onClick={() => onRestored(result.revision)}>查看新草稿</button>
+        <button type="button" ref={viewDraft} onClick={() => onRestored(result.revision)}>查看新草稿</button>
       </> : <div className={s.row + ' ' + n.restoreButtons}><button type="button" disabled={busy} onClick={onClose}>取消</button>
         {preview.button}
         <button type="button" className={s.primary} disabled={blocked || locked}
-          onClick={() => { preview.clear(); setDialog(true) }}>恢复为新草稿</button></div>}
-      {writable && dialog && <Dialog title="将历史版本恢复为新草稿？" close={() => setDialog(false)} busy={busy}>
+          onClick={() => {
+            // Keep in-flight appearance frames mounted through confirmation.
+            // Cancelling a frame cannot guarantee its server-side read has ended.
+            if (!preview.pending) preview.clear()
+            setDialog(true)
+          }}>恢复为新草稿</button></div>}
+      {writable && dialog && <Dialog title="将历史版本恢复为新草稿？" close={() => setDialog(false)} busy={busy} cycleFocus>
         <p>只生成新草稿，当前公开版本不变。</p>
         <p>{scopeMessage}</p>
+        {preview.pending && <p role="status">正在载入两侧预览，核对完成后可确认生成草稿。</p>}
         <ul>{version.fields.filter(field => !grouped || field.group && selected.includes(field.group)).map((field,index) =>
           <li key={index}>{field.label}　{field.historical}</li>)}</ul>
         <div className={s.row}>
           <button type="button" onClick={() => setDialog(false)} disabled={busy}>取消</button>
-          <button type="button" className={s.primary} disabled={busy} onClick={() => void apply()}>
+          <button type="button" className={s.primary} disabled={busy || preview.pending || preview.failed}
+            aria-busy={preview.pending || undefined} onClick={() => void apply()}>
             {busy ? '正在恢复…' : '确认生成草稿'}
           </button>
         </div>

@@ -10,7 +10,7 @@ import { SiteSearch } from '../SiteSearch'
 import { listingHref } from '../operation-paths'
 import { CarbonSearchDismiss, CarbonSearchFrame } from './Search'
 import { validSearchScope } from '../search-model'
-import { carbonAsset } from './assets'
+import { carbonAsset, needlePosters } from './assets'
 import { branchHref } from './ServiceParts'
 import type { CarbonLinks } from './model'
 
@@ -143,7 +143,10 @@ function Header({site,lang,search=false}:Props & {search?:boolean}) {
               <em>{item.ordinal ?? number(n)}</em><span>{item.label}</span><Icon name="go"/></MenuLink>)}</div>
             {products && <><div>{links.categories?.map(c=><span key={c.slug}>
               <a href={c.href}>{c.label}<Icon name="go"/></a></span>)}</div>
-              <article className="white fit"><figure><img className="shot" src={carbonAsset('C-M04')} alt=""/></figure>
+              <article className="white fit"><figure><picture>
+                <source media="(width < 768px)" srcSet={needlePosters.phone}/>
+                <img className="shot" src={needlePosters.desk} loading="lazy" decoding="async" alt=""/>
+              </picture></figure>
                 <div><h3>{en?'Needle coke':'油系针状焦'}</h3>
                   <a className="link" href={links.products}>{en?'View products':'进入产品目录'}<Icon name="go"/></a></div>
                 <small>{en?'AI illustration':'AI 示意'}</small></article></>}

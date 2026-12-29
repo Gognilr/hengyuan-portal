@@ -12,7 +12,7 @@ import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { NewsStory } from '@/components/site/NewsStory'
 import { groupArchiveUnavailable, GroupNewsArticle } from '@/components/site/group-d/NewsArticle'
 import { CarbonNewsArticle } from '@/components/site/carbon-d/NewsArticle'
-import { RuilaiNewsArticle } from '@/components/site/ruilai-d/NewsArticle'
+import { RuilaiNewsArticle, ruilaiNewsUnavailable } from '@/components/site/ruilai-d/NewsArticle'
 import { ruilaiStoryCover } from '@/lib/site/ruilai-news'
 import { carbonStoryCover } from '@/lib/site/carbon-stories'
 import { groupStoryCover } from '@/lib/site/group-news'
@@ -93,7 +93,7 @@ export default async function PostDetailPage({
     // Retain the middleware's 404, no-store and noindex response. An English
     // translation is never inferred from the existence of a Chinese post.
     const archive = sp.lang === 'en' && await groupArchiveUnavailable(slug,postSlug)
-    return archive || <MissingArticle/>
+    return archive || await ruilaiNewsUnavailable(slug,postSlug,sp) || <MissingArticle/>
   }
   const site = await getSiteBySlug(slug, lang)
   if (!site) notFound()
@@ -165,7 +165,8 @@ export default async function PostDetailPage({
     <PublicModuleFrame site={site} lang={lang} path={'/news/' + post.slug} detail={detail}
       publicHeading={{
         title: post.title, summary, image: approvedFigure,
-        eyebrow: isNews ? articleMeta : [post.noticeCode, formatDateStr(post.publishedAt, lang)].filter(Boolean).join(' · '),
+        eyebrow: isNews ? undefined : [post.noticeCode, formatDateStr(post.publishedAt, lang)].filter(Boolean).join(' · '),
+        meta: isNews ? articleMeta : undefined,
         crumbs: [{
           label: lang === 'en' ? 'News & Tenders' : '资讯与招采',
           href: backHref,

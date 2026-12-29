@@ -1,5 +1,4 @@
 import '@/components/site/portal.css'
-import { homeFrames } from '@/lib/design/ruilai-layout'
 import { RuilaiMap } from '@/components/site/ruilai-d/Navigation'
 import { SiteIndex } from '@/components/site/carbon-d/Navigation'
 import { PortalFrame, PortalPage } from '@/components/site/PortalPage'
@@ -70,11 +69,11 @@ export default async function SiteHomePage({
   if (await missingResponse()) return <SiteMissing/>
   if (preview !== undefined) {
     if (!preview || sp.lang !== lang) notFound()
-    const signed = await signedPage(preview,{site:slug,page:'home',lang})
+    const signed = await signedPage(preview,{site:slug,page:'home',lang,scene:sp.view})
     if (!signed) notFound()
     if (!signed.legacy) return <div data-preview-candidate={signed.value.candidateId} style={{display:'contents'}}>
       <LivePreviewListener enabled /><PortalPage {...signed.value.props}
-        ruilaiData={typeof sp.view==='string' && homeFrames.includes(sp.view) ? {view:sp.view} : undefined}/>
+        ruilaiData={signed.value.scene ? {view:signed.value.scene} : undefined}/>
     </div>
   }
 

@@ -1,7 +1,7 @@
 import { hasAsciiControl } from '../../../lib/ascii-controls'
 import {
   newsCategories, newsTranslationLabels, type NewsCheck, type NewsCommand, type NewsEntry,
-  type NewsLibrary, type NewsLocale, type NewsQueue, type NewsReceipt, type NewsRules, type NewsText,
+  type NewsLibrary, type NewsLocale, type NewsQueue, type NewsReceipt, type NewsRules, type NewsText, type NewsVersion,
 } from '../../../lib/builder/news-contract'
 import { readableSegment } from '../../../lib/site/routes'
 import { isObject, isRevision, numericId } from './transport'
@@ -36,6 +36,14 @@ function photo(value:unknown) {
 function newsText(value:unknown) {
   return isObject(value) && fieldNames.every(name => string(value[name]))
 }
+export function readNewsVersions(body:unknown,library:NewsLibrary,entry:NewsEntry):NewsVersion[]|undefined {
+  if (!isObject(body) || body.siteId!==library.siteId || body.siteRevision!==library.siteRevision ||
+      body.postId!==entry.id || body.baseRevision!==entry.revision || !Array.isArray(body.versions) ||
+      body.versions.length>20 || !body.versions.every(v=>isObject(v) && numericId(v.id) &&
+        string(v.createdAt) && Number.isFinite(Date.parse(v.createdAt)) && newsText(v.text) &&
+        strings(v.omittedAttachments))) return
+  return body.versions
+}
 function rules(value:unknown):value is NewsRules {
   return isObject(value) && (value.category === 'all' || category(value.category)) &&
     (value.order === 'latest' || value.order === 'recommended') && isRevision(value.limit) && value.limit <= 12 &&
@@ -67,6 +75,7 @@ function entry(value:unknown):value is NewsEntry {
   if (task !== undefined && !taskFields(task)) return false
   if (!optionalDeadline(value.publicUntil) || value.canExpire !== undefined && !bool(value.canExpire)) return false
   return [value.withdrawn,value.pending,value.edit,value.translate,value.publish,value.withdraw,value.restore,value.canPublishEnglish].every(bool) &&
+    (value.canRestoreText === undefined || bool(value.canRestoreText)) &&
     (value.liveTranslation === undefined || newsText(value.liveTranslation)) &&
     (value.liveEnglishCoverUrl === undefined || photo(value.liveEnglishCoverUrl)) &&
     (value.coverUrl === undefined || photo(value.coverUrl)) && optional(value.visitorPath) &&

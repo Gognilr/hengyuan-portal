@@ -10,7 +10,7 @@ import { pageRouteEnabled, readablePageSlug, reservedRoots, specialPage, validOr
 import { assertPagePathAvailable, BuilderStoreError } from './store'
 import { paragraphs } from './compile'
 import { appearanceKeys } from './operation-scope'
-import { brandIssues } from './brand-identity'
+import { assignedDesignPack, brandIssues } from './brand-identity'
 import { imageIds, imageIssues, prepareImageWrite, type ImageChange } from './page-images'
 import { recoverDraftRows } from './page-draft-effect'
 import { readSiteImageMap } from './media-picker'
@@ -168,6 +168,7 @@ function normalizeLayout(input: unknown, old: Obj[], restore: boolean, reinserts
 export function pageIssues(page: Obj, site: Obj, locale: Language = 'zh'): Issue[] {
   const r = planLayout({
     layout: rows(page.layout ?? [], 24), enabledModules: record(site.enabledModules), locale,
+    catalogStarter: site.designVersion === 'v1' && site.starterVersion === 1 && site.starterKey === 'catalog',
     pageRole: page.pageRole as 'home'|'standard'|'feature'|'contact',
     leadMode: page.leadMode as 'auto'|'story'|'finder'|'gallery'|'none'|'split',
   })
@@ -276,7 +277,10 @@ export async function pageDraft(
   }
   if ('pageRole' in changes || 'slug' in changes) merged.isHome = changes.isHome = isHome
   const photos = await checkReferences(req, String(site.id), merged, false, site, 'draft',locale)
-  const issues = [...pageIssues(merged, site,locale),...photos]
+  // A three-site design pack cannot opt into the generic catalogue lead via a page edit.
+  const brandedFinder = isHome && merged.leadMode === 'finder' && site.starterKey === 'catalog' &&
+    await assignedDesignPack(req,site)
+  const issues = [...pageIssues(merged, brandedFinder ? {...site,starterKey:undefined} : site,locale),...photos]
   if ('layout' in changes || 'leadMode' in changes) {
     const conflict = issues.find(issue => issue.code === 'LEAD_CONFLICT' || issue.code === 'BAD_PLACEMENT' ||
       issue.code === 'MODULE_OFF' && issue.path !== '/slug' ||

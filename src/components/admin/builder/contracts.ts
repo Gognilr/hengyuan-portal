@@ -196,6 +196,7 @@ export type PageFields = {
 }
 export type PageSnapshot = {
   groupDesign?:boolean
+  starterKey?:Starter
   carbonDesign?:boolean
   ruilaiDesign?:boolean
   positionVersion?: number

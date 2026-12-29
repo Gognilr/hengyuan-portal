@@ -4,7 +4,7 @@
   --accent:#08765d;
   --in:22px;
   --gap:20px;
-  padding: 24px 5cqi;
+  padding: 0 5cqi 24px;
   background:linear-gradient(158deg,#eaf5f1,#f5f8f8 39%,#f2f6f7 80%);
   color:#142c30;
   border-radius:inherit;
@@ -24,8 +24,21 @@
 .content .segment button, .content .tile button {
   border:0; background:none; box-shadow:none; color:var(--accent); font-weight:570; padding:0;
 }
-.title { margin-bottom:22px }
+.title { min-height:95px }
 .title>div { gap:16px }
+.title .context { display:block; flex:1 1 110px }
+.title .context button:first-child {
+  min-block-size:0; gap:7px; font-size:13px; font-weight:400; color:#5e7275;
+  margin-bottom:5px; justify-content:start; max-inline-size:100%; white-space:nowrap;
+}
+.context .wide { display:inline-flex; align-items:center; gap:6px }
+.context b { font-weight:520; color:#345951; overflow:hidden; text-overflow:ellipsis }
+.context svg { color:#8a9e9e }
+.content :is(.context,.segment,.caption) button { position:relative }
+.content :is(.context,.segment,.caption) button::after {
+  content:""; position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%);
+  inline-size:max(44px,100%); block-size:max(44px,100%);
+}
 .bar { margin-bottom:15px }
 .bar>div:last-child { gap:21px }
 .bar select { max-width:min(100%,240px) }
@@ -79,7 +92,10 @@
 .tile button svg { position:absolute; right:10px; bottom:12px }
 .diff { padding:0 var(--in) 16px; gap:8px 20px }
 @container workspace (max-width:1100px) {
-  .content { --in:15px; padding-inline:3cqi }
+  .content { --in:15px; padding-inline:20px }
+  .title { min-height:88px }
+  .title h1 { font-size:24px }
+  .content .segment button { min-height:32px; min-block-size:32px }
   .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; padding-bottom:20px }
   .tile { padding:16px }
   .thumb { width:137px }
@@ -92,14 +108,20 @@
   .bar { margin-bottom:20px }
 }
 @container workspace (max-width:680px) {
-  .content { --gap:14px; --in:12px; padding-block:15px }
-  .content h1 { font-size:23px }
-  .title, .bar { margin-bottom:15px }
-  .wide { display:none }
-  .duo { grid-template-columns:minmax(0,1fr) }
+  .content { --gap:14px; --in:16px; padding:0 16px 18px }
+  .content h1 { font-size:21px }
+  .title { min-height:84px }
+  .title>div { gap:8px }
+  .title .context button:first-child { font-size:12px; gap:4px }
+  .title>div:last-child button { font-size:13px }
+  .title>div:last-child button:last-child { padding-inline:10px; gap:5px }
+  .bar { margin-bottom:15px }
+  .bar > .segment { gap:2px }
+  .wide, .context .wide { display:none }
+  .duo { grid-template-columns:minmax(0,1fr); gap:14px }
   .content .segment button, .bar>div:last-child .segment button { padding:0 9px; font-size:13px }
-  .caption { display:flex; padding:14px 12px; font-size:12px }
-  .content .caption button { margin:0; width:auto; border:0; min-block-size:24px }
+  .caption { display:flex; padding:12px; min-height:0; font-size:12px }
+  .content .caption button { margin:0; width:auto; border:0; min-height:24px; min-block-size:24px }
   .colors { gap:3px; margin:0 }
   .colors i { width:12px; height:12px; border-radius:4px }
   .head { min-height:54px; padding-block:5px }

@@ -72,6 +72,10 @@ export function parseNews(body:Obj):NewsCommand {
     if (new Set(terms).size !== terms.length || terms.some(term=>!hasVisiblePublicationText(term))) fail('FORMAT')
     return {...base,action,translation,terms}
   }
+  if (action === 'restore' && 'versionId' in body) {
+    exact('versionId')
+    return {...base,action,versionId:id(body.versionId)}
+  }
   if (action === 'proof' || action === 'claim' || action === 'restore') {
     exact()
     return {...base,action}

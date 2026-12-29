@@ -211,6 +211,8 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
     const undoable = locale === 'en' ? !!source && !!page.title : projects?.variant === 'gallery'
     const undo = assistant && undoable
       ? await previousAdoption(req, { siteId, pageId, mode: locale === 'en' ? 'translate' : 'revise' }, revision) : undefined
+    const starterKey = layout && !designPack && page.isHome === true && site.designVersion === 'v1' && site.starterVersion === 1
+      ? site.starterKey : undefined
     return { id: pageId, siteId, locale, revision, englishReviewRequired: review === true,
       assistAvailable: assistant && (!undoable || !!undo),
       ...(source && typeof source.title === 'string' && { englishSourceTitle: source.title }),
@@ -219,6 +221,8 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
       ...(page.pageRole === 'contact' && Array.isArray(page.layout) &&
         page.layout.some(block => block?.blockType === 'embeddedForm' && block.hidden !== true) && { embeddedIntake: true }),
       canArrange: arrange, featureChoices: feature.featureChoices,
+      ...(starterKey === 'blank' || starterKey === 'brand' || starterKey === 'catalog' || starterKey === 'services'
+        ? {starterKey} : {}),
       ...(designPack === 'group' && {groupDesign:true}),
       ...(designPack === 'carbon' && {carbonDesign:true}),
       ...(designPack === 'ruilai' && {ruilaiDesign:true}),

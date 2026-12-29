@@ -275,9 +275,19 @@
   .tx-find input::placeholder{color:#717880;opacity:1}
   .tx-find button{flex:none}
   .tx-select{flex-wrap:wrap}
-  .tx-select>span{position:relative;gap:0;padding-inline:0}
-  .tx-select select{display:block;appearance:none;height:100%;width:100%;max-width:22em;min-width:200px;padding:0 48px 0 20px;border:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tx-select .ic{position:absolute;right:17px;pointer-events:none}
+  .tx-select>span{position:relative;min-width:0;max-width:100%}
+  .tx-select>span:before{content:attr(data-label);visibility:hidden;max-width:18em;white-space:nowrap;overflow:hidden}
+  .tx-select select{position:absolute;inset:0;appearance:none;height:100%;width:100%;padding:0 48px 0 20px;border:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tx-select .ic{pointer-events:none}
+  .tx-select b a,.tx-count a{display:block;position:relative}
+  .tx-select b a:before,.tx-count a:before{content:"";position:absolute;left:50%;top:50%;width:100%;height:100%;min-width:44px;min-height:44px;transform:translate(-50%,-50%)}
+  .tx-select b a:focus,.tx-count a:focus,.tx-action a[id^="rd-origin-"]:focus{outline:3px solid var(--red);outline-offset:3px}
+  .tx-item .tx-cover{display:grid;place-items:center;width:100%;isolation:isolate;scroll-margin-block:0}
+  .tx-cover .tx-book{z-index:-1}
+  .tx-item .tx-cover:focus{outline:3px solid var(--ink);outline-offset:-3px}
+  .tx-original b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .tx-original small,.tx-original span{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tx-original span{max-width:78%}
   .tx-current .tx-tbl,.tx-search>article+article{margin-bottom:32px}
   .tx-search>article+article{margin-top:26px}
   .tx-item .tx-pict .ic{width:42%;height:auto;color:#a5b0b9}
@@ -288,13 +298,13 @@
   &[lang="en"] .tx-tech h1{font-size:clamp(38px,4.75vw,84px)}
   &[lang="en"] .tx-tech{min-height:590px;height:auto;padding-block:55px}
   @media(max-width:1099px){
-    .tx-select select{min-width:158px;padding:0 40px 0 17px}
+    .tx-select select{padding:0 40px 0 17px}
     .tx-solid .tx-action{gap:20px}
   }
   @media(max-width:700px){
-    .tx-select>span{min-width:0;flex-basis:26%;padding-inline:0}
+    .tx-select>span{flex-basis:26%}
     .tx-select select{min-width:0;padding:0 21px 0 8px}
-    .tx-select .ic{right:6px;width:12px}
+    .tx-select .ic{width:12px}
     .tx-item .tx-action{flex-wrap:wrap}
     .tx-types article>div{min-width:0}
     .tx-ask>div{min-width:0}

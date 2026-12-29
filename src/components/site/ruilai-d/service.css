@@ -1,4 +1,5 @@
 /* R14 service.css · RD10, RD41–43, RD66–68 */
+.rd-site [data-rd-restored]:focus{outline:3px solid #e72b1b;outline-offset:3px;box-shadow:0 0 0 6px #fff}
 .rd-site .rd-service {
   .sv-code {padding-block:92px;background:linear-gradient(156deg,#fbfcfc,#e3e9ef);display:grid;grid-template-columns:53% 40%;align-items:center;justify-content:space-between}
   .sv-code h1 {font-size:76px;margin:26px 0 20px}

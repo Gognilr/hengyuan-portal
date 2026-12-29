@@ -62,7 +62,10 @@ export function Go({link,children}:{link?:PortalLink;children:ReactNode}) {
 
 // PublicFigure preserves deliberately empty device slots, original dimensions
 // and focal points. Original illustration captions follow the actual crop.
-export function Photo({image,lead,art,slot = true}:{image:BlockBinding['image'];lead?:boolean;art?:string;slot?:boolean}) {
+export function Photo({image,lead,art,slot = true,renditions}:{
+  image:BlockBinding['image'];lead?:boolean;art?:string;slot?:boolean
+  renditions?:{desk:string;phone:string}
+}) {
   const focus = (value?:{focalX?:number;focalY?:number}|null) =>
     value?.focalX != null || value?.focalY != null || undefined
   const placed = !!image && 'tablet' in image
@@ -70,11 +73,18 @@ export function Photo({image,lead,art,slot = true}:{image:BlockBinding['image'];
   const tablet = placed ? image.tablet : desk
   const phone = placed ? image.phone : image?.phone?.src ? image.phone : desk
   const src = art && carbonAsset(art)
+  // Match each resolved default independently. Keep caption and focal-point
+  // checks on the binding, including explicit replacements and empty views.
+  const picture = placed && src && renditions ? {
+    ...(image.src === src ? {...image,src:renditions.desk} : image),
+    tablet:image.tablet?.src === src ? {...image.tablet,src:renditions.desk} : image.tablet,
+    phone:image.phone?.src === src ? {...image.phone,src:renditions.phone} : image.phone,
+  } : image
   return <div className="photo" data-image-slot={slot ? 'media' : undefined}
     data-desk={focus(desk)} data-tablet={focus(tablet)} data-phone={focus(phone)}
     data-desk-art={src && src === desk?.src || undefined}
     data-tablet-art={src && src === tablet?.src || undefined}
     data-phone-art={src && src === phone?.src || undefined}>
-    <PublicFigure image={image} lead={lead}/>
+    <PublicFigure image={picture} lead={lead}/>
   </div>
 }

@@ -20,6 +20,11 @@ type SessionState = {
 }
 const sessions = new WeakMap<object, SessionState>()
 const activeRequests = new WeakSet<PayloadRequest>()
+// The workbench and the native upload route can be in separate Next bundles.
+// Only share completion signals for snapshots on the same SQLite adapter.
+const readKey = Symbol.for('hengyuan-portal.preview-reads')
+const shared = globalThis as typeof globalThis & { [readKey]?: WeakMap<object, Set<Promise<void>>> }
+const snapshots = shared[readKey] ??= new WeakMap<object, Set<Promise<void>>>()
 
 export class BuilderStoreError extends Error {
   constructor(readonly code: 'PATH_TAKEN' | 'STALE' | 'DENIED' | 'RETRY_LATER') {
@@ -65,7 +70,20 @@ export function withBuilderTransaction<T>(req: PayloadRequest, fn: (tx: PayloadR
 // Only the projection reader enters this path. Commands retain the original
 // write transaction and its receipt/rollback checks.
 export function withPreviewRead<T>(req: PayloadRequest, fn: (tx: PayloadRequest) => Promise<T>) {
-  return withSession(req,fn,true)
+  const adapter = req.payload.db
+  const readers = snapshots.get(adapter) ?? new Set<Promise<void>>()
+  snapshots.set(adapter, readers)
+  const done = Promise.withResolvers<void>()
+  readers.add(done.promise)
+  return withSession(req,fn,true).finally(() => {
+    readers.delete(done.promise)
+    done.resolve()
+  })
+}
+
+export function pendingPreviewReads(adapter: object) {
+  const readers = snapshots.get(adapter)
+  if (readers?.size) return Promise.all(readers)
 }
 
 async function withSession<T>(req: PayloadRequest, fn: (tx: PayloadRequest) => Promise<T>, preview:boolean) {

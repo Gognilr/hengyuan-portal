@@ -124,6 +124,8 @@ function Editor(props: StudioProps) {
   const [drawer, setDrawer] = useState<'tree' | 'properties'>()
   const [narrow, setNarrow] = useState(false)
   const [picker, setPicker] = useState<Position>()
+  const [pickerReturn, setPickerReturn] = useState<Position>()
+  const addButton = useRef<HTMLButtonElement>(null)
   const [trial, setTrial] = useState<{ block:EditableBlock; candidateId:string }>()
   const [imageFocus,setImageFocus] = useState<ImageControlsProps['imageFocus']>()
   const [selectedImages,setSelectedImages] = useState<MediaChoice[]>([])
@@ -172,6 +174,7 @@ function Editor(props: StudioProps) {
     untranslated: !fields.title.trim() })
   const live = visible.get(page.id)!
   const canvasData: CanvasData = { site, fields, pages:[...visible.values()], role:live.role,groupDesign:base.groupDesign,carbonDesign:base.carbonDesign,ruilaiDesign:base.ruilaiDesign,
+    starterKey:base.starterKey,
     appearance:props.appearance, images, locale:page.locale, catalogue:catalogue?.data ?? undefined }
   const canPreview = site.permissions.preview && details.permissions?.previewLocales.includes(page.locale) === true
   const showSaved = canPreview && phase === 'clean' && !preview
@@ -225,6 +228,26 @@ function Editor(props: StudioProps) {
     return () => { current = false; clearTimeout(timer) }
   }, [rememberPosition, editable, phase, base.revision, selection])
   useEffect(() => { if (locked || !canArrange) setPicker(undefined) }, [locked,canArrange])
+  // A breakpoint change can unmount the desktop tree while the picker is open.
+  // Keep its actual Add action in the compact tree row until focus moves on;
+  // cancelling the picker should not open a second modal.
+  const compactAdd = narrow && !drawer && !!pickerReturn && pickerReturn !== 'replace'
+  function closePicker() {
+    if (narrow && !drawer && picker === 'replace') setDrawer('properties')
+    setPickerReturn(picker)
+    setPicker(undefined)
+  }
+  useLayoutEffect(() => {
+    if (!pickerReturn) return
+    if (picker || locked || !canArrange) {
+      setPickerReturn(undefined)
+      return
+    }
+    if (pickerReturn === 'replace') {
+      if (document.activeElement !== properties.current?.querySelector('[data-field="replace"]')) setFocus('replace')
+    } else if (addButton.current && document.activeElement !== addButton.current) addButton.current.focus()
+    if (!compactAdd) setPickerReturn(undefined)
+  }, [pickerReturn,compactAdd,picker,locked,canArrange])
   useLayoutEffect(() => {
     const tablet = window.matchMedia(compactScreen)
     const phone = window.matchMedia(phoneScreen)
@@ -345,6 +368,7 @@ function Editor(props: StudioProps) {
     if (locked) return false
     if (next.layout !== fields.layout || next.leadMode !== fields.leadMode) {
       const plan = planLayout({ layout: next.layout, pageRole: live.role, leadMode: next.leadMode, locale:page.locale,
+        catalogStarter:base.starterKey === 'catalog',
         enabledModules: Object.fromEntries(site.modules.map(name => [name, true])) })
       const conflict = plan.issues.find(issue => issue.code === 'LEAD_CONFLICT' || issue.code === 'BAD_PLACEMENT' ||
         issue.code === 'MODULE_OFF')
@@ -530,6 +554,10 @@ function Editor(props: StudioProps) {
     move={delta => move(selected.blockKey, current + delta)}
     copy={() => insert(cloneBlock(selected), 'after', undefined, true)}
     toggle={() => update({ layout: fields.layout.map(row => row === selected ? { ...row, hidden: !row.hidden } : row) })} />
+  const addBlock = canArrange && <button type="button" ref={addButton} aria-label="添加区块"
+    className={s.add} disabled={locked || fields.layout.length >= 24}
+    onBlur={compactAdd ? () => setPickerReturn(undefined) : undefined}
+    onClick={() => setPicker('after')}><Plus size={16} />{home ? '添加楼层' : '添加区块'}</button>
   const tree = <div className={s.pageTree}>
     <div className={s.paneHeading}><h2>{home ? '首页楼层' : '页面章节'}</h2>
       <span>{allowLayout ? fields.layout.length : base.lockedBlocks?.length}</span>
@@ -575,8 +603,7 @@ function Editor(props: StudioProps) {
           </li>)}
         </ol>
       </>}
-    {canArrange && <button type="button" aria-label="添加区块" className={s.add} disabled={locked || fields.layout.length >= 24}
-      onClick={() => setPicker('after')}><Plus size={16} />{home ? '添加楼层' : '添加区块'}</button>}
+    {addBlock}
     {canArrange && (base.groupDesign || base.carbonDesign || base.ruilaiDesign) &&
       <GroupLayoutPicker carbon={base.carbonDesign} ruilai={base.ruilaiDesign} fields={fields} page={live} pages={canvasData.pages} locale={page.locale}
         news={site.modules.includes('news')} procurement={site.modules.includes('procurement')} disabled={locked} apply={edit} />}
@@ -779,6 +806,7 @@ function Editor(props: StudioProps) {
           <button type="button" aria-label="页面" title="页面与区块" onClick={() => setDrawer('tree')}>
             <Layers size={16} />{selected && <span>{current + 1} / {fields.layout.length}</span>}<b>{sectionTitle}</b>
           </button>
+          {compactAdd && addBlock}
           <div className={s.pageLocale}><Languages size={16} />{languagePicker}</div>
         </div>}
       </div>
@@ -850,7 +878,7 @@ function Editor(props: StudioProps) {
       done={id=>{ setOrdinary(undefined); navigate({kind:'page',id,locale:'zh'}) }} />}
     {picker && canArrange && !locked && <BlockPicker data={canvasData} access={{session,request}}
       basis={basis} index={current} start={picker} allowImage={!!props.imagePickerEnabled}
-      apply={insert} close={() => setPicker(undefined)} />}
+      apply={insert} close={closePicker} />}
     {preview && canPreview && <DraftPreview request={request} session={session} site={site} page={live}
       initialLocale={page.locale} initialWidth={viewport} blockKey={selection} expected={preview.expected} carbonDesign={base.carbonDesign} ruilaiDesign={base.ruilaiDesign}
       onCandidate={rememberCandidate} onLocate={locatePreviewIssue} onClose={closePreview} />}

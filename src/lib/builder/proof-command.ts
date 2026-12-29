@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { PayloadRequest } from 'payload'
+import { currentAccount } from '../../access/current'
 import { hasAction, siteIds } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import { hasAsciiControl } from '../ascii-controls'
 import { pageRouteEnabled } from '../site/routes'
-import { CommandError, documentById, fail, fields, id, language, positive, scoped, type Language, type Obj } from './command-utils'
+import { CommandError, documentById, fail, fields, id, language, positive, record, scoped, type Language, type Obj } from './command-utils'
 import { pageCandidate } from './page-preview'
 import { projectPeople } from './project-access'
 import { listRecords, putRecord } from './project-store'
@@ -16,6 +17,7 @@ import { canHandle, canView, capturePage, findProof, issuerValid, matches, proje
 import { summaryText } from './publication-fields'
 import { grantStamp, responsible } from './publication-access'
 import { hasVisiblePublicationText } from './publication-language'
+import { builderSessionScope, sessionMatches } from './session'
 import { getRevision } from './store'
 
 function text(value:unknown,limit:number) {
@@ -181,6 +183,28 @@ async function open(req:PayloadRequest,siteId:string,row:ProofRecord):Promise<Pr
     ...proofTicket(req,siteId,row,candidate)}
 }
 
+async function checkAccess(req:PayloadRequest,siteId:string,data:Proof) {
+  if (!proofRights(req,siteId,data).canOpen || !await scopeAvailable(req,siteId,data) ||
+      !proofRights(req,siteId,data).canOpen) fail('NOT_FOUND')
+}
+
+// Called only after the check snapshot has closed. A revocation or transfer
+// committed during that read must win, even if the old snapshot was valid.
+export async function assertProofCheckCurrent(req:PayloadRequest,siteId:string,result:unknown):Promise<void> {
+  if (req.transactionID || req.signal?.aborted) fail('RETRY_LATER')
+  const reply = record(result)
+  const current = await currentAccount(req)
+  if (!current?._sid || current.id !== req.user?.id) fail('LOGIN')
+  if (reply.siteId !== siteId || reply.actorId !== String(current.id) || reply.role !== current.role ||
+      typeof reply.sessionScope !== 'string') fail('DENIED')
+  req.user = current
+  const row = await findProof(req,siteId,reply.recordId)
+  await checkAccess(req,siteId,row.data)
+  if (row.version < positive(reply.version)) fail('STALE')
+  if (!sessionMatches(builderSessionScope(req.payload.secret,current,current._sid),reply.sessionScope,false)) fail('DENIED')
+  if (req.signal?.aborted) fail('RETRY_LATER')
+}
+
 export async function readProof(req:PayloadRequest,siteId:string,body:Obj):Promise<object> {
   if (body.action==='list') {
     fields(body,['action'])
@@ -191,7 +215,7 @@ export async function readProof(req:PayloadRequest,siteId:string,body:Obj):Promi
     fields(body,['action','recordId'])
     const row = await findProof(req,siteId,body.recordId)
     if (body.action==='open') return open(req,siteId,row)
-    if (!proofRights(req,siteId,row.data).canOpen || !await scopeAvailable(req,siteId,row.data)) fail('NOT_FOUND')
+    await checkAccess(req,siteId,row.data)
     return {siteId,recordId:row.recordId,version:row.version}
   }
   fail('FORMAT')

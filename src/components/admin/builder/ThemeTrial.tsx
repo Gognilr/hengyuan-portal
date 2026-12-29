@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useLayoutEffect, useRef, useState } from 'react'
-import { CheckCircle2, Maximize, Monitor, RotateCcw, Save, Smartphone, Tablet } from 'lucide-react'
+import { CheckCircle2, ChevronRight, Maximize, Monitor, RotateCcw, Save, Smartphone, Tablet } from 'lucide-react'
 import { resolveDesign } from '../../../lib/design/resolve'
 import { themeKeys, themeNames, type BuilderAccess, type Locale, type PageSummary, type SiteContext, type Theme } from './contracts'
 import { deviceHeight, readPreviewDocument, usePagePreview, type PreviewGrant } from './DraftPreview'
@@ -105,20 +105,9 @@ export function ThemeTrial(props: Props) {
 function Trial({ site, pages, onBack, onAdopt, appearance, session, request, locale }: Props & { locale:Locale }) {
   const [view, setView] = useState<View>('home')
   const [theme, setTheme] = useState<Theme>(() => themeKeys.find(key => key !== site.theme) ?? site.theme)
-  const [device, setDevice] = useState<number>()
-  const [natural, setNatural] = useState(1440)
-  const host = useRef<HTMLElement>(null)
-  const width = device ?? natural
-  useLayoutEffect(() => {
-    const el = host.current
-    if (!el) return
-    const measure = () => setNatural(el.clientWidth <= 680 ? Math.max(320,Math.min(390,window.innerWidth)) :
-      el.clientWidth <= 1100 ? 768 : 1440)
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    measure()
-    return () => observer.disconnect()
-  }, [])
+  // A06 compares the desktop composition initially, even when the two
+  // previews are stacked. Only the device selector changes their viewport.
+  const [width, setDevice] = useState<number>(1440)
   const [detail, setDetail] = useState('')
   const [expanded, setExpanded] = useState<Theme>()
   const [left, setLeft] = useState<Report>()
@@ -162,11 +151,17 @@ function Trial({ site, pages, onBack, onAdopt, appearance, session, request, loc
     </section>
   }
   if (preview === 'denied') return <NoAccess />
-  return <section ref={host} className={s.studio} aria-label="主题管理">
+  return <section className={s.studio} aria-label="主题管理">
     <div className={t.content}>
       <div className={t.title}>
-        <div><button type="button" onClick={onBack}>{site.name}</button><h1>主题管理</h1></div>
-        <div>{site.permissions.configure && <EditionPolicy session={session} request={request} siteId={site.id} />}
+        <div className={t.context}>
+          <button type="button" onClick={onBack}>
+            <span className={t.wide}>工作台<ChevronRight size={13} aria-hidden="true" /></span>
+            <b>{site.name}</b><ChevronRight size={13} aria-hidden="true" />页面设计
+          </button>
+          <h1>主题管理</h1>
+        </div>
+        <div>
           {canSave ? <>
           <button type="button" onClick={onBack}>品牌管理</button>
           <button type="button" className={s.primary} disabled={!ready || theme === site.theme}
@@ -186,7 +181,7 @@ function Trial({ site, pages, onBack, onAdopt, appearance, session, request, loc
         <div><span className={t.wide}>并排对比</span>
           <div className={t.segment} role="group" aria-label="预览设备">
             {devices.map(([size, label, Icon]) => <button key={size} type="button" aria-label={label}
-              aria-pressed={width === size || size === 390 && width < 390} onClick={() => setDevice(size)}><Icon size={17} /></button>)}
+              aria-pressed={width === size} onClick={() => setDevice(size)}><Icon size={17} /></button>)}
           </div>
         </div>
       </div>
@@ -217,6 +212,7 @@ function Trial({ site, pages, onBack, onAdopt, appearance, session, request, loc
           {site.published && original?.base && <span>预览原稿 · {themeNames[original.base]} v1</span>}
           <span>本站草稿 v{site.revision} · {themeNames[site.theme]} v1</span>
           <span>试用 · {themeNames[theme]} v1</span>
+          {site.permissions.configure && <EditionPolicy session={session} request={request} siteId={site.id} />}
           {ready && <span>{theme === site.theme ? '主题相同' : '仅更换主题，保留内容、导航和品牌设置'}</span>}
           {issue && <Notice tone="warning">{issue} 已保留原版。<button type="button" onClick={reload}>重新载入</button></Notice>}
         </div>

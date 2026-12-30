@@ -1,0 +1,88 @@
+'use client'
+
+import React, { useState } from 'react'
+import { FileText, Images } from 'lucide-react'
+import { newsCategories, type NewsDraft, type NewsEntry, type NewsLibrary } from '../../../lib/builder/news-contract'
+import type { Editing } from './NewsEditor'
+import { textFields } from './news-reader'
+import type { SaveState } from './news-save'
+import { Dialog } from './ui'
+import n from './news-desk.module.css'
+
+export function NewsCoverPicker({covers,current,url,original,invalid,choose}:{
+  covers:NewsLibrary['covers'];current:NewsDraft['cover'];url?:string;original?:string;invalid:boolean
+  choose:(cover:NewsDraft['cover'])=>void
+}) {
+  const [open,setOpen] = useState(false)
+  const [query,setQuery] = useState('')
+  const options = open ? covers.filter(c=>c.label.toLowerCase().includes(query.trim().toLowerCase())) : []
+  function select(cover:NewsDraft['cover']) {
+    choose(cover)
+    setOpen(false)
+  }
+  return <>
+    {url ? <div className={n.crops}>
+      <div><img src={url} referrerPolicy="no-referrer" alt="封面列表裁切示意"/><small>列表示意 · 16∶9</small></div>
+      <div><img src={url} referrerPolicy="no-referrer" alt="封面手机裁切示意"/><small>手机示意 · 3∶2</small></div>
+    </div> : <span className={n.noCover}><FileText size={18}/>{invalid ? '原封面不可用' : '文字版'}</span>}
+    <button type="button" data-news-field="/cover" aria-haspopup="dialog" onClick={()=>{setQuery('');setOpen(true)}}>
+      <Images size={17}/>{url ? '更换封面图' : '选择封面图'}
+    </button>
+    {open && <Dialog title="选择封面图" size="wide" close={()=>setOpen(false)} cycleFocus>
+      <label>搜索本站图片<input type="search" value={query} onChange={event=>setQuery(event.target.value)}/></label>
+      <div className={n.gallery}>
+        <button type="button" aria-pressed={!current} onClick={()=>select(null)}>
+          {original ? <img src={original} alt="" referrerPolicy="no-referrer"/> : <FileText size={26}/>}
+          {original ? '使用该报道的定稿原图' : '无图，使用文字版'}
+        </button>
+        {options.map(c=><button key={c.id} type="button" aria-pressed={current?.id===c.id && !invalid}
+          onClick={()=>select({id:c.id,revision:c.revision})}>
+          <img src={c.url} loading="lazy" decoding="async" alt="" referrerPolicy="no-referrer"/>
+          <span>{c.label}</span>
+        </button>)}
+      </div>
+      {!options.length && <small>{query ? '没有匹配的图片。' : '本站暂无可选图片。'}</small>}
+    </Dialog>}
+  </>
+}
+
+function inputText({locale,draft,translation,terms}:Editing) {
+  const en = locale === 'en'
+  const text = en ? translation : draft
+  const info = en ? ['锁定术语',terms] : [
+    newsCategories[draft.category],'刊发日　'+draft.publishedAt,'发生日　'+draft.eventDate,'路径标识　'+draft.slug,
+    draft.recommended ? '已推荐' : '未推荐',draft.cover ? '封面图　#'+draft.cover.id+' · v'+draft.cover.revision : '未另选封面',
+  ]
+  return [...Object.entries(textFields).map(([key,label])=>label+'\n'+text[key as keyof typeof text]),...info].join('\n\n')
+}
+
+const labels:Record<SaveState,string> = {
+  saving:'正在保存…',saved:'已保存',failed:'保存失败，输入已保留',unknown:'保存结果待确认，输入已保留',
+  conflict:'版本冲突，输入已保留',unverified:'保存未核实，输入已保留',
+}
+export function DraftStatus({value,state,dirty,editable,readLatest,entry}:{
+  value:Editing;state?:SaveState;dirty:boolean;editable:boolean;entry?:NewsEntry;readLatest?:()=>Promise<NewsEntry|undefined>
+}) {
+  const [compare,setCompare] = useState(false)
+  const [latest,setLatest] = useState<NewsEntry|null>()
+  const warning = state && state !== 'saving' && state !== 'saved'
+  const status = state ? labels[state] : dirty ? '尚未保存' : !editable ? '只读' : entry ? '暂无修改' : '新稿未保存'
+  return <>
+    <span role="status" className={n.saveStatus} data-warning={!!warning || dirty && !state}>{status}</span>
+    {(warning || dirty && readLatest) && <button type="button" onClick={async()=>{
+      setLatest(undefined)
+      setCompare(true)
+      if (readLatest) setLatest(await readLatest() ?? null)
+    }}>{readLatest ? '对比最新稿' : '查看本次输入'}</button>}
+    {compare && <Dialog title={readLatest ? '对比最新稿' : '查看本次输入'} size="wide" close={()=>setCompare(false)} cycleFocus>
+      <p>本次输入保留在当前页面。重新读取前，可先选中并复制需要保留的内容。</p>
+      <div className={readLatest ? n.pair : undefined}>
+        <label>本次输入<textarea rows={13} readOnly value={inputText(value)}/></label>
+        {readLatest && (latest ? <label>最新稿 · v{latest.revision}
+          <textarea rows={13} readOnly value={inputText({...value,draft:latest.draft,
+            translation:latest.translation ?? {title:'',summary:'',content:'',source:''},terms:latest.terms.join('\n')})}/>
+        </label> : <p>{latest === null ? '无法读取最新稿。' : '正在核对最新稿…'}</p>)}
+      </div>
+    </Dialog>}
+  </>
+}

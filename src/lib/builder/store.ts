@@ -18,13 +18,29 @@ type SessionState = {
   claims: Map<string, { inputHash: string; operation: string; receipt?: string }>
   move?: { site: string; owner: string; from: string; to: string; pending: boolean }
 }
-const sessions = new WeakMap<object, SessionState>()
-const activeRequests = new WeakSet<PayloadRequest>()
-// The workbench and the native upload route can be in separate Next bundles.
-// Only share completion signals for snapshots on the same SQLite adapter.
+// Payload can retain its collection hooks when Next reloads the route that
+// started a transaction. Both copies must see the same live SQLite handle.
+// Never identify a transaction by its request ID or by user-supplied data.
+type ActiveSessions = {
+  sessions: WeakMap<object, { adapter: object; state: SessionState }>
+  activeRequests: WeakSet<PayloadRequest>
+}
+const sessionKey = Symbol.for('hengyuan-portal.builder-transactions.v1')
 const readKey = Symbol.for('hengyuan-portal.preview-reads')
-const shared = globalThis as typeof globalThis & { [readKey]?: WeakMap<object, Set<Promise<void>>> }
+const shared = globalThis as typeof globalThis & {
+  [sessionKey]?: ActiveSessions
+  [readKey]?: WeakMap<object, Set<Promise<void>>>
+}
+const { sessions, activeRequests } = shared[sessionKey] ??= {
+  sessions: new WeakMap<object, { adapter: object; state: SessionState }>(),
+  activeRequests: new WeakSet<PayloadRequest>(),
+}
 const snapshots = shared[readKey] ??= new WeakMap<object, Set<Promise<void>>>()
+
+function sessionFor(req: PayloadRequest, tx: object) {
+  const current = sessions.get(tx)
+  return current && current.adapter === req.payload.db ? current.state : undefined
+}
 
 export class BuilderStoreError extends Error {
   constructor(readonly code: 'PATH_TAKEN' | 'STALE' | 'DENIED' | 'RETRY_LATER') {
@@ -112,7 +128,7 @@ async function withSession<T>(req: PayloadRequest, fn: (tx: PayloadRequest) => P
       }) as typeof db : db
       result = await transactionDB.transaction(async tx => {
         entered = true
-        if (req.transactionID || registry[id] || adapter.sessions !== registry ||
+        if (req.transactionID || registry[id] || sessions.has(tx) || adapter.sessions !== registry ||
             req.payload.db !== adapter || adapter.drizzle !== db) retry()
         let poisoned = false
         // Payload Local API uses this parent session for its own CRUD. A child
@@ -125,7 +141,7 @@ async function withSession<T>(req: PayloadRequest, fn: (tx: PayloadRequest) => P
         const entry: RegistryEntry = { db: tx as unknown as RegistryEntry['db'], reject: poison, resolve: poison }
         registry[id] = entry
         req.transactionID = id
-        sessions.set(tx, state)
+        sessions.set(tx, { adapter, state })
         try {
           const value = await fn(req)
           const bound: object = await database(req)
@@ -179,10 +195,10 @@ async function withSession<T>(req: PayloadRequest, fn: (tx: PayloadRequest) => P
 }
 
 export async function isBuilderTransaction(req: PayloadRequest) {
-  return !!req.transactionID && sessions.has(await database(req))
+  return !!req.transactionID && !!sessionFor(req, await database(req))
 }
 export async function isNewBuilderSite(req: PayloadRequest, id: number) {
-  return sessions.get(await database(req))?.created.has(objectKey('site', id)) === true
+  return sessionFor(req, await database(req))?.created.has(objectKey('site', id)) === true
 }
 function actorKey(req: PayloadRequest, key: Key) {
   if (!req.user || String(req.user.id) !== String(key.actorId) ||
@@ -239,7 +255,7 @@ export async function readRequest(req: PayloadRequest, key: Key): Promise<Stored
 export async function beginRequest(req: PayloadRequest, key: Key & {operation: string; inputHash: string}):
   Promise<{ state: 'claimed' | 'ready' | 'pending' | 'conflict'; result?: object }> {
   const db = await database(req)
-  const state = sessions.get(db)
+  const state = sessionFor(req, db)
   if (!state) retry()
   if (isConfigOperation(key.operation)) requireConfigActor(req)
   if (key.operation !== 'sites' && await firstRow(db, sql`SELECT 1 FROM site_intents
@@ -270,7 +286,7 @@ type Completion = {siteId: Id; result: object} |
   {siteId: null; result: {kind: 'assist-config'; receipt: AssistConfigReceipt}}
 export async function completeRequest(req: PayloadRequest, key: Key & Completion) {
   const db = await database(req)
-  const claim = sessions.get(db)?.claims.get(actorKey(req,key))
+  const claim = sessionFor(req, db)?.claims.get(actorKey(req,key))
   if (!claim || claim.receipt != null) retry()
   if (key.siteId === null) {
     requireConfigActor(req)
@@ -311,7 +327,7 @@ export async function getRevision(req: PayloadRequest, kind: Kind, id: Id) {
 
 export async function expectRevision(req: PayloadRequest, kind: Kind, id: Id, revision: number) {
   const db = await database(req)
-  const state = sessions.get(db)
+  const state = sessionFor(req, db)
   if (!state) retry()
   const key = objectKey(kind,id)
   if (state.expected.has(key) || !Number.isSafeInteger(revision) || revision < 1 ||
@@ -321,7 +337,7 @@ export async function expectRevision(req: PayloadRequest, kind: Kind, id: Id, re
 
 export async function recordWrite(req: PayloadRequest, kind: Kind, id: Id, create: boolean, v1: boolean) {
   const db = await database(req)
-  const state = sessions.get(db)
+  const state = sessionFor(req, db)
   const key = objectKey(kind,id)
   const stamp = new Date().toISOString()
   if (create) {
@@ -357,7 +373,7 @@ export async function legacyRouteInventory(req: PayloadRequest, site: Id) {
 // Local to one checked single-page release. Once the page moves, the very
 // same transaction must claim the exact old path or be rolled back.
 export async function expectPageMove(req: PayloadRequest, site: string, page: string, from: string, to: string) {
-  const state = sessions.get(await database(req))
+  const state = sessionFor(req, await database(req))
   if (!state || state.move || !from.startsWith('/') || !to.startsWith('/') ||
       !readableAliasSlug(from.slice(1)) || !validOrdinarySlug(to.slice(1)) ||
       routeCollisionKey(from) === routeCollisionKey(to)) taken()
@@ -365,7 +381,7 @@ export async function expectPageMove(req: PayloadRequest, site: string, page: st
 }
 
 export async function isPendingPageAlias(req: PayloadRequest, site: Id, from: string, to: string) {
-  const move = sessions.get(await database(req))?.move
+  const move = sessionFor(req, await database(req))?.move
   return !!move?.pending && move.site === String(site) && move.from === from && move.to === to
 }
 
@@ -381,7 +397,7 @@ export async function assertPagePathAvailable(req: PayloadRequest, site: Id, pag
   if (current.some(r => (r.path === '/') !== (path === '/')) || !available(routes,owner,path)) taken()
   const previous = publishing && current.find(r => r.source === 'published' && r.path !== path)
   if (previous && hasIncomingAlias(routes,previous.path)) {
-    const move = sessions.get(await database(req,true))?.move
+    const move = sessionFor(req, await database(req,true))?.move
     if (!move || move.owner !== owner || move.site !== String(site) || move.from !== previous.path ||
         move.to !== path || redirectDestination(routes,'',move.from,move.to) !== path) taken()
   }
@@ -410,7 +426,7 @@ export async function claimPath(req: PayloadRequest, site: Id, page: Id, slug: s
   if (!available(routes,owner,path)) taken()
   const key = await reserveRoute(db,site,'page',owner,path)
   const live = routes.find(r => r.source === 'published' && r.owner === owner)
-  const move = sessions.get(db)?.move
+  const move = sessionFor(req, db)?.move
   if (move && move.owner === owner && move.site === String(site)) {
     if (move.to !== path || live?.path !== path || move.pending) stale()
     move.pending = true
@@ -477,7 +493,7 @@ export async function claimRedirect(req: PayloadRequest, site: Id, id: Id,
     const target = redirectDestination(routes,owner,from,to)
     if (!target || !await reachableRedirectTarget(req.payload,site,target,'zh',req)) taken()
     key = await reserveRoute(db,site,'redirect',owner,from)
-    if (moved) delete sessions.get(db)!.move
+    if (moved) delete sessionFor(req, db)!.move
   }
   await db.run(sql`DELETE FROM route_claims WHERE site_id=${String(site)} AND owner_key=${owner}
     AND normalized_key IS NOT ${key}`)

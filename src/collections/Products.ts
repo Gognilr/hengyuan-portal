@@ -8,12 +8,13 @@ import {originalApproval} from '../lib/trust/approval'
 import type { CollectionConfig } from 'payload'
 import {
   enforceTenantSiteHook, tenantOperation,
-  tenantScopedCreate,
   tenantScopedRead,
   tenantVersionRead,
   tenantScopedWrite,
 } from '../access/tenantAccess'
 import { seoFields } from '../fields/seo'
+import { productCreateAccess, productSiteDefault, productSiteOptions, productUpdateAccess } from './product-admin'
+import { productList, productListQuery } from './product-list'
 
 const forProducts = (data: { entryKind?: unknown }) => data?.entryKind !== 'service'
 
@@ -26,6 +27,13 @@ export const Products: CollectionConfig = {
   admin: {
     group: '产品与商务',
     useAsTitle: 'name',
+    formatDocURL: ({ defaultURL, req }) => req.pathname === productList
+      ? defaultURL + '?' + productListQuery(req.searchParams, req.locale ?? 'zh')
+      : defaultURL,
+    components: {
+      views: { list: { Component: './components/admin/ProductList#ProductList' } },
+      edit: { beforeDocumentControls: ['./components/admin/ProductList#ProductListReturn'] },
+    },
     defaultColumns: ['name', 'entryKind', 'site', 'category', 'featured', '_status'],
     description: '选择所属站点和分类，维护名称、简介、用途与展示图。服务无需填写产品规格。',
   },
@@ -36,8 +44,8 @@ export const Products: CollectionConfig = {
   access: {
     readVersions:tenantVersionRead('products'),
     read: tenantScopedRead({ collection:'products', hasDrafts: true }),
-    create: tenantScopedCreate('products'),
-    update: tenantScopedWrite('products'),
+    create: productCreateAccess,
+    update: productUpdateAccess,
     delete: tenantScopedWrite('products', true),
   },
   hooks: {
@@ -70,6 +78,8 @@ export const Products: CollectionConfig = {
                   relationTo: 'sites',
                   label: '所属公司站点',
                   required: true,
+                  defaultValue: productSiteDefault,
+                  filterOptions: productSiteOptions,
                   admin: { width: '34%' },
                 },
                 {

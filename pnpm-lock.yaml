@@ -23,6 +23,9 @@ importers:
       '@payloadcms/translations':
         specifier: 3.94.2
         version: 3.94.2
+      '@payloadcms/ui':
+        specifier: 3.94.2
+        version: 3.94.2(@types/react@19.3.3)(monaco-editor@0.58.0)(next@15.5.29(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(payload@3.94.2(graphql@16.15.0)(typescript@5.9.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
       libsql:
         specifier: 0.4.7
         version: 0.4.7

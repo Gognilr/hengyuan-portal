@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { sql } from '@payloadcms/db-sqlite'
-import type { PayloadRequest } from 'payload'
-import { can, scopes } from '../../access/policy'
+import type { PayloadRequest, Where } from 'payload'
+import { can, positiveId, scopes } from '../../access/policy'
 import { photoManagement, photoTypes, validPhotoText } from './editorial-image'
 import { projectionScope } from './session'
 import { canReadPage, libraryPermissions } from '../site/context'
@@ -12,7 +12,7 @@ import type { DeliveryImageUse } from './delivery-contract'
 import type { SampleImageUse } from './technical-contract'
 import { technicalProjection } from '../site/materials/technical-access'
 import { technicalDraft } from '../site/materials/technical-validation'
-import { moduleEnabled } from '../../access/publicSite'
+import { moduleEnabled, postEnabled } from '../../access/publicSite'
 import { canonical, documentById, fail, fields, positive, record, scoped, type Issue, type Language, type Obj } from './command-utils'
 import {
   addresses, addressKey, hasPlacement, placementsOf, resolveImage, slotLabel, slotsOf, validImageBlock, validPlacement,
@@ -23,6 +23,7 @@ import { omitFields } from './omit-fields'
 import { database, firstRow, getRevision } from './store'
 import { accountImageUsage } from './channel-records'
 import { footageImageUsage } from './footage-records'
+import { hasVisiblePublicationText } from './publication-language'
 
 type Images = ReadonlyMap<number, SiteImageChoice>
 const legacy = ['media','mobileMedia','focalX','focalY','mobileFocalX','mobileFocalY']
@@ -351,6 +352,66 @@ async function deliveryImageUsage(req:PayloadRequest,siteId:string,locale:Langua
   return uses
 }
 
+export type RecordImageUse = {
+  id:number; title:string; kind:'product'|'service'|'news'|'notice'|'page'
+  position:'main'|'cover'|'share'|'stop'; stage:'draft'|'published'; revision:number|null
+  stopIndex?:number
+  englishUnpublished?:true
+}
+
+// The media relationships are shared across languages. Read only the title
+// for the selected locale and never infer a public translation from a cover.
+async function recordImageUsage(req:PayloadRequest,site:Obj,siteId:string,locale:Language,mediaId:number) {
+  const records:RecordImageUse[] = []
+  const grants = (resource:'products'|'posts') => scopes(req.user,'read',resource).filter(scope =>
+    scope.site === +siteId && (!scope.locale || scope.locale === locale) && !scope.newsOnly)
+  const products = grants('products'), posts = grants('posts')
+  const query = (draft:boolean,field:'image'|'coverImage') => {
+    const where:Where = {and:[{site:{equals:+siteId}},{or:[{[field]:{equals:mediaId}},{'seo.ogImage':{equals:mediaId}}]}]}
+    return {...scoped(req,locale),draft,sort:'id',pagination:false,limit:0,where}
+  }
+  const select = {site:true,_status:true,seo:{ogImage:true}} as const
+  // A draft read also returns unchanged published records. Count each stored
+  // position once per actual stage, including references with a missing clock.
+  if (moduleEnabled(site,'products') && products.length) {
+    for (const stage of ['draft','published'] as const) {
+      const result = await req.payload.find({...query(stage==='draft','image'),collection:'products',
+        select:{...select,name:true,entryKind:true,image:true,imageRevision:true}})
+      for (const item of result.docs) {
+        if (item.site!==+siteId || item._status!==stage || !positiveId(item.id) ||
+            !can(req.user,'read',siteId,'products',item.id,locale)) continue
+        const kind = item.entryKind==='service' ? 'service' as const : 'product' as const
+        const row = {kind,stage,id:item.id,title:item.name || '',
+          ...(stage==='published' && locale==='en' && !hasVisiblePublicationText(item.name)
+            ? {englishUnpublished:true as const} : {})}
+        if (item.image===mediaId) records.push({...row,position:'main',
+          revision:positiveId(item.imageRevision) ? item.imageRevision : null})
+        if (item.seo?.ogImage===mediaId) records.push({...row,position:'share',revision:null})
+      }
+    }
+  }
+  // News-translation grants are confined to the translation workspace and
+  // cannot open a native post. Recheck ordinary grants for this exact record.
+  if ((moduleEnabled(site,'news') || moduleEnabled(site,'procurement')) && posts.length) {
+    for (const stage of ['draft','published'] as const) {
+      const result = await req.payload.find({...query(stage==='draft','coverImage'),collection:'posts',
+        select:{...select,title:true,category:true,coverImage:true,coverRevision:true,englishReady:true}})
+      for (const item of result.docs) {
+        if (item.site!==+siteId || item._status!==stage || !positiveId(item.id) ||
+            !postEnabled(site,item.category) || !posts.some(g => !g.objectId || g.objectId===item.id)) continue
+        const kind = item.category==='company_news' || item.category==='industry_news' ? 'news' as const : 'notice' as const
+        const row = {kind,stage,id:item.id,title:item.title || '',
+          ...(stage==='published' && locale==='en' && (item.englishReady===false || !hasVisiblePublicationText(item.title))
+            ? {englishUnpublished:true as const} : {})}
+        if (item.coverImage===mediaId) records.push({...row,position:'cover',
+          revision:positiveId(item.coverRevision) ? item.coverRevision : null})
+        if (item.seo?.ogImage===mediaId) records.push({...row,position:'share',revision:null})
+      }
+    }
+  }
+  return records
+}
+
 export async function imageUsage(req: PayloadRequest, siteId: string, locale: Language, mediaId: number) {
   const site = await documentById(req,'site',siteId)
   if (locale === 'en' && record(site.enabledModules).bilingual !== true) fail('NOT_FOUND')
@@ -365,16 +426,32 @@ export async function imageUsage(req: PayloadRequest, siteId: string, locale: La
   const footage = await footageImageUsage(req,siteId,locale,mediaId)
   const delivery = await deliveryImageUsage(req,siteId,locale,mediaId)
   const samples = moduleEnabled(site,'products') ? await sampleImageUsage(req,siteId,locale,mediaId) : []
+  const records = await recordImageUsage(req,site,siteId,locale,mediaId)
+  const response = {siteId,locale,mediaId,uses,accounts,footage,delivery,samples,records}
   if (!scopes(req.user,'read','pages').some(g => g.site === +siteId && (!g.locale || g.locale === locale))) {
-    return {siteId,locale,mediaId,uses,accounts,footage,delivery,samples}
+    return response
   }
   const editable = new Set<string>()
   for (const draft of [true,false]) {
     const result = await req.payload.find({ ...scoped(req,locale),collection:'pages',draft,sort:'id',pagination:false,limit:0,
       where:{and:[{site:{equals:+siteId}},...(draft ? [] : [{_status:{equals:'published'}}])]},
-      select:{site:true,title:true,slug:true,layout:true,_status:true} })
+      select:{site:true,title:true,slug:true,layout:true,_status:true,seo:{ogImage:true},
+        featureKind:true,coverMedia:true,coverRevision:true,tourStops:{title:true,image:true,imageRevision:true}} })
     for (const page of result.docs) {
       if (String(page.site) !== siteId || !canReadPage(req.user,siteId,page.id,locale)) continue
+      const stage = draft ? 'draft' : 'published'
+      if (page._status===stage) {
+        const row = {id:page.id,title:page.title || '',kind:'page',stage} as const
+        if (page.seo?.ogImage===mediaId) records.push({...row,position:'share',revision:null})
+        if (page.featureKind==='journalIssue' && page.coverMedia===mediaId) {
+          records.push({...row,position:'cover',revision:positiveId(page.coverRevision) ? page.coverRevision : null})
+        }
+        for (const [index,stop] of (page.tourStops ?? []).entries()) {
+          if (stop.image===mediaId) records.push({...row,position:'stop',stopIndex:index+1,
+            title:[page.title,stop.title].filter(Boolean).join(' · '),
+            revision:positiveId(stop.imageRevision) ? stop.imageRevision : null})
+        }
+      }
       const pageId = String(page.id)
       for (const block of layoutOf(record(page))) {
         if (!validSlug(block.blockKey)) continue
@@ -382,7 +459,7 @@ export async function imageUsage(req: PayloadRequest, siteId: string, locale: La
           if (row.media !== mediaId || row.scope === opposite(locale)) continue
           const key = [pageId,block.blockKey,addressKey(row)].join(':')
           if (draft && can(req.user,'edit',siteId,'pages',pageId,locale)) editable.add(key)
-          if (draft && page._status !== 'draft') continue
+          if (page._status !== stage) continue
           const devices = (['desk','tablet','phone'] as const).filter(device => {
             const image = resolveImage(block,row.slot,locale,device)
             return image.media === mediaId && image.scope === row.scope && image.device === row.device
@@ -394,5 +471,5 @@ export async function imageUsage(req: PayloadRequest, siteId: string, locale: La
       }
     }
   }
-  return {siteId,locale,mediaId,uses,accounts,footage,delivery,samples}
+  return response
 }

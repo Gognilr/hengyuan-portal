@@ -19,6 +19,7 @@
     "@payloadcms/next": "3.94.2",
     "@payloadcms/richtext-lexical": "3.94.2",
     "@payloadcms/translations": "3.94.2",
+    "@payloadcms/ui": "3.94.2",
     "libsql": "0.4.7",
     "lucide-react": "0.475.0",
     "next": "15.5.29",

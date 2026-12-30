@@ -190,7 +190,7 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
       group:{scene:template.scene,preview:true}},
     bindings:Object.fromEntries(blocks.map(b => [b.key,groupBinding(template,b,bind(data,layout[b.index],width),width)])),
   },blocks)
-  return <Viewport width={width} actual={actual} label="区块编辑画布" height={height}>
+  return <Viewport width={width} actual={actual} onScale={controls.onScale} label="区块编辑画布" height={height}>
     <Surface width={width} height={height}>{doc => <>
       {createPortal(<div inert>
         <SiteFrame design={design} lang={locale} name={site.name} home="" portal

@@ -128,13 +128,19 @@
 }
 .meta dt { color: var(--studio-muted); }
 .meta dd { font-weight: 500; }
+.library .meta .licenseHint { display: block; color: #854107; margin-block: 4px; }
 .uses, .end { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--studio-line); }
 .uses > div:first-child { margin-bottom: 10px; }
+.coverage { display: block; margin-bottom: 8px; line-height: 1.6; }
 .library .detail .usage {
   display: flex; gap: 8px; align-items: center; font-weight: 450; text-align: start; font-size: 14px;
   padding: 12px 10px; width: 100%; border: none; border-radius: 6px;
 }
-.usage > span { flex: 1; }
+.usage > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.library .detail a.usage { background: var(--studio-chip); color: var(--studio-fg); margin-block: 6px; text-decoration: none; }
+.library .detail a.usage:is(:hover,:focus-visible) { box-shadow: inset 0 0 0 1px var(--studio-brand); }
+.library .detail a.usage small { display: block; margin-top: 3px; }
+.library .detail a.usage small:last-child { color: var(--studio-dark); font-weight: 600; }
 .usage > svg { flex: none; color: var(--studio-muted); }
 .library .detail button.usage[aria-pressed=true] { box-shadow: none; color: #076953; background: #eff9f6; font-weight: 560; }
 .usage[aria-pressed=true] > svg { color: inherit; }

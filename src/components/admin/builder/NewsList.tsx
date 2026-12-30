@@ -142,7 +142,8 @@ export function NewsTasks({queue,focusId,open,locked,claim,defer,navigate}:Queue
       const task = row.task
       return <article className={n.task} key={row.id} data-news-row={row.id} data-highlight={row.id === focusId}>
         <FileText size={18} aria-hidden/>
-        <div><h3>{task.label} · #{row.id}</h3>
+        <div><h3>{task.title || '未命名新闻'} · #{row.id}</h3>
+          <small>{task.locale && (task.locale === 'en' ? '英文 · ' : '中文 · ')}{task.label}</small>
           {task.mine && <small>{[task.until && '延期至 ' + task.until,task.reason].filter(Boolean).join(' · ')}</small>}
         </div>
         {task.mine ? <div className={s.row}>
@@ -161,7 +162,7 @@ export function NewsTasks({queue,focusId,open,locked,claim,defer,navigate}:Queue
         e.preventDefault()
         if (!locked && until && reason.trim()) { defer(selected,until,reason.trim());select(undefined) }
       }}>
-        <strong>{selected.task.label} · #{selected.id}</strong>
+        <strong>{selected.task.title || '未命名新闻'} · #{selected.id} · {selected.task.label}</strong>
         <label>延期至<input type="date" required min={newsDay(Date.now()+86400000)} max={newsDay(Date.now()+90*86400000)}
           value={until} onChange={e => setUntil(e.target.value)}/></label>
         <label>延期原因<textarea required maxLength={500} value={reason} onChange={e => setReason(e.target.value)}/></label>

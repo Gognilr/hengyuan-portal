@@ -51,6 +51,8 @@ export function validNewsSummary(value: unknown, bilingual: boolean): value is N
     (!value.translate || bilingual) && Array.isArray(value.tasks) &&
     value.tasks.every((task): task is NewsSummary['tasks'][number] => isObject(task) && numericId(task.id) &&
       (task.kind === undefined || oneOf(task.kind,'edit','translate','review')) &&
+      (task.title === undefined || text(task.title)) &&
+      (task.locale === undefined || task.locale === 'zh' || bilingual && task.locale === 'en') &&
       (task.time === undefined || text(task.time) && Number.isFinite(Date.parse(task.time))) &&
       text(task.label) && !!task.label.trim() && !hasAsciiControl(task.label)) && uniqueIds(value.tasks)
 }

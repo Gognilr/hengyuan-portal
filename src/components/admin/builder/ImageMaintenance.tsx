@@ -3,6 +3,7 @@ import { History, Upload } from 'lucide-react'
 import type { ManagedSiteImage } from '../../../lib/builder/media-picker'
 import { photoFileType, validPhotoText } from '../../../lib/builder/editorial-image'
 import type { BuilderAccess, BuilderReply, Locale, SiteContext } from './contracts'
+import { imageRestriction } from './image-details'
 import { api, failure, isObject, isRevision, requestKey } from './transport'
 import { Dialog, Notice, useLeaveWarning, useOperation } from './ui'
 import s from './studio.module.css'
@@ -92,6 +93,7 @@ export function ImageUploads(props: Access & {
     setCurrent(next[0].key)
   }
   const file = row?.file
+  const restriction = row && imageRestriction(row.license)
   const invalid = file && (!photoFileType(file.name, file.type) || file.size < 1 || file.size > 10 * 1024 * 1024)
   const valid = row && file && !invalid && (row.requestId || row.confirmed && validPhotoText(row.alt, 160) && licensed(row))
   async function upload() {
@@ -123,9 +125,9 @@ export function ImageUploads(props: Access & {
       <History size={17} />上传记录
     </button>
     <button type="button" disabled={disabled} className={s.primary} onClick={() => setOpen(true)}>
-      <Upload size={17} />上传素材{pending ? '（' + pending + '）' : ''}
+      <Upload size={17} />上传图片{pending ? '（' + pending + '）' : ''}
     </button>
-    {open && <Dialog title="上传素材" close={() => setOpen(false)} busy={busy}>
+    {open && <Dialog title="上传图片" close={() => setOpen(false)} busy={busy}>
       <strong>{site.name} · {locale === 'en' ? '英文' : '中文'} · 本站公开图片</strong>
       {destination && <small>上传后返回{destination}，核对图片和许可后再选用。</small>}
       <label>添加图片
@@ -160,6 +162,8 @@ export function ImageUploads(props: Access & {
         {row.result?.kind === 'reload' ?
           <button type="button" onClick={() => { change({}); reload(); setOpen(false) }}>重新读取素材库</button> :
           <>
+            {!row.requestId && restriction &&
+              <Notice tone="warning">许可范围为“{restriction}”。请先取得本站公开使用许可，或另选图片。</Notice>}
             {!row.requestId && <label className={s.check}>
               <input type="checkbox" checked={row.confirmed} disabled={busy}
                 onChange={e => modify({ confirmed: e.target.checked })} />已确认许可允许本站公开使用这张图片
@@ -191,6 +195,7 @@ export function ImageRights(props: Access & {
   const [problem, setProblem] = useState<Exclude<WriteResult, { kind: 'done' }>>()
   const { run, busy } = useOperation(props)
   const locked = busy || !!retry || problem?.kind === 'reload'
+  const restriction = authorized && imageRestriction(info.license)
   const valid = !!retry || confirmed && (!authorized || licensed(info) && image.status !== 'missing' &&
     (!alt.trim() || validPhotoText(alt, 160)))
   async function save() {
@@ -228,7 +233,7 @@ export function ImageRights(props: Access & {
       <select disabled={locked} value={authorized ? 'yes' : 'no'} onChange={e => {
         setAuthorized(e.target.value === 'yes'); setConfirmed(false); setProblem(undefined)
       }}>
-        {image.status !== 'missing' && <option value="yes">{image.status === 'active' ? '保留授权' : '重新授权'}</option>}
+        {image.status !== 'missing' && <option value="yes">{image.status === 'active' ? '更新公开许可' : '重新授权'}</option>}
         <option value="no">撤回授权</option>
       </select>
     </label>
@@ -237,6 +242,8 @@ export function ImageRights(props: Access & {
         '撤回后原图将不可选用，受影响的页面需更换图片或使用文字。'}
     </Notice>
     {problem && <Notice tone="warning">{problem.message}</Notice>}
+    {!locked && restriction &&
+      <Notice tone="warning">许可范围为“{restriction}”。请先取得并登记公开使用许可，或选择撤回授权。</Notice>}
     {!locked && <label className={s.check}><input type="checkbox" checked={confirmed}
       onChange={e => setConfirmed(e.target.checked)} />{authorized ? '确认当前许可允许本站公开使用' : '确认撤回本站所有位置的授权'}</label>}
     <div className={s.row}>

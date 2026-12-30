@@ -819,7 +819,8 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         backLabel={route.fromBrand ? '品牌与页眉页脚' : backLabel} onReload={() => enter(route)} />
     }
     if (route.kind === 'images') return framed(<ImageLibrary {...access} site={site} locale={locale}
-      position="manage" pageTitle="素材与使用位置" figure={false} close={dashboard} backLabel={backLabel} apply={() => {}}
+      position="manage" pageTitle="图片与使用位置" figure={false} close={dashboard} backLabel={backLabel} apply={() => {}}
+      openLibrary={kind => launch(site.id, { kind }, undefined, locale)}
       onLocale={lang => launch(site.id,{kind:'images'},undefined,lang)}
       locate={(id,lang,key,slot) => edit(id,lang,'/blocks/' + key + '/' + slot)} />)
     const history = (filter: HistoryTarget) => enter({ kind: 'history', filter })

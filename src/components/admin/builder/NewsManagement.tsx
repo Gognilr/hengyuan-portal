@@ -16,6 +16,7 @@ import { createSchedule, ScheduleDesk, type ScheduleTime } from './ReleaseSchedu
 import { StudioFrame, useStudioLeave } from './StudioHeader'
 import { same } from './merge'
 import { baseOf, labels, readNews, readNewsCheck, readNewsQueue, readNewsReceipt, readNewsVersions, type NewsWrite } from './news-reader'
+import { matchesInput, saveFailure, type SaveState } from './news-save'
 import { api, failure, isObject, issuesOf, numericId, requestKey } from './transport'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
 import s from './studio.module.css'
@@ -61,6 +62,7 @@ function Desk(props:Props) {
   const [rules,setRules] = useState<NewsRules>()
   const [review,setReview] = useState<NewsOperation>()
   const [message,setMessage] = useState('')
+  const [saveState,setSaveState] = useState<SaveState>()
   const [error,setError] = useState('')
   const [issues,setIssues] = useState<Issue[]>([])
   const [leave,setLeave] = useState<Leave>()
@@ -82,7 +84,7 @@ function Desk(props:Props) {
   const canPlan = library && (library.publishRules || library.entries.some(row => row.publish))
   useLeaveWarning(!denied && (dirty || !!attempt))
 
-  function resetFeedback() { setMessage('');setError('');setIssues([]);planning.clear() }
+  function resetFeedback() { setMessage('');setSaveState(undefined);setError('');setIssues([]);planning.clear() }
   function report(reply:BuilderReply,allowReturn=false) {
     setIssues(issuesOf(reply.body) ?? [])
     setError(failure(reply.status ? reply : undefined))
@@ -116,15 +118,23 @@ function Desk(props:Props) {
     return versions
   }
   async function load(first=false,destination:NewsListView=view) {
-    resetFeedback()
+    // A failed refresh must leave both the current input and its recovery actions intact.
     if (destination === 'newsTasks') {
-      setView(destination);setLibrary(undefined);setEditor(undefined);setReview(undefined);setRules(undefined)
+      if (destination !== view) {setView(destination);setLibrary(undefined)}
       const tasks = await getQueue()
-      if (tasks) {setQueue(tasks);setAttempt(undefined);setStale(false)}
+      if (!tasks) return
+      if (editor && view === 'newsTasks') {
+        returningTask.current = queue?.entries.find(row => row.id === editor.id)
+        caller.current = null
+      }
+      resetFeedback()
+      setLibrary(undefined);setEditor(undefined);setReview(undefined);setRules(undefined)
+      setQueue(tasks);setAttempt(undefined);setStale(false)
       return
     }
     const next = await getLibrary()
     if (!next) return
+    resetFeedback()
     setView(destination);setQueue(undefined)
     setLibrary(next);setStale(false);setAttempt(undefined);setReview(undefined)
     setEditor(undefined);setRules(undefined)
@@ -141,6 +151,9 @@ function Desk(props:Props) {
   useEffect(() => { void load(true) },[])
   const list = !editor && !rules && !review
   const position = review ?? (editor ? 'entry/' + (editor.id ?? '') + '/' + editor.locale : rules ? 'display' : view)
+  function taskAction(id:string) {
+    return body.current?.querySelector<HTMLButtonElement>('[data-news-row="' + id + '"] button:last-child:enabled')
+  }
   useLayoutEffect(() => {
     if ((!library && !queue) || returningTask.current) return
     if (list && caller.current) {
@@ -149,7 +162,7 @@ function Desk(props:Props) {
       if (target.isConnected && !target.matches(':disabled')) { target.focus();return }
     }
     if (list && view === 'newsTasks' && numericId(focusId)) {
-      const target = body.current?.querySelector<HTMLElement>('[data-news-row="' + focusId + '"] button')
+      const target = taskAction(focusId)
       if (target) { target.focus();return }
     }
     if (!editor?.path || review) heading.current?.focus()
@@ -160,8 +173,7 @@ function Desk(props:Props) {
     if (!previous || busy || !list || view !== 'newsTasks') return
     returningTask.current = undefined
     const row = queue?.entries.find(item => item.id === previous.id)
-    const target = row?.task.mine && row.task.kind === previous.task.kind && row.task.path === previous.task.path &&
-      body.current?.querySelector<HTMLButtonElement>('[data-news-row="' + row.id + '"] button:last-child:enabled')
+    const target = row?.task.mine && row.task.kind === previous.task.kind && row.task.path === previous.task.path && taskAction(row.id)
     if (target) target.focus()
     else heading.current?.focus()
   },[busy,list,view,queue])
@@ -240,13 +252,9 @@ function Desk(props:Props) {
     select(fresh,fresh.task.kind,fresh.task.path)
   }
   function goBack() {
+    if (!review && editor && view === 'newsTasks') { void load();return }
     resetFeedback()
     if (review) setReview(undefined)
-    else if (editor && view === 'newsTasks') {
-      returningTask.current = queue?.entries.find(row => row.id === editor.id)
-      caller.current = null
-      void load()
-    }
     else if (editor && !fromIssue) setEditor(undefined)
     else if (rules) setRules(undefined)
     else onBack()
@@ -280,10 +288,15 @@ function Desk(props:Props) {
     if (lookup ? !attempt || !changesPublic(attempt) : attempt && changesPublic(attempt) && lookupState !== 'retryable') return
     const body:Attempt = attempt ?? {...command,requestId:requestKey()}
     setWaiting(true);setAttempt(body);setLookupState('unknown');resetFeedback()
+    const saving = body.action === 'save' || body.action === 'translate'
+    if (saving) setSaveState('saving')
     try {
       const reply = await run(lookup ? {method:'GET',path:api + '/requests/' + body.requestId} :
         {method:'POST',path,body},lookup,30000)
-      if (!reply) return
+      if (!reply) {
+        if (saving) setSaveState('unknown')
+        return
+      }
       if (reply.status !== 200 || lookup && (!isObject(reply.body) || reply.body.state !== 'ready') || !readNewsReceipt(reply.body,body)) {
         if (changesPublic(body) && (lookup || ![400,409,422].includes(reply.status) || !isObject(reply.body) ||
             typeof reply.body.code !== 'string' || reply.body.code === 'KEY_REUSED')) {
@@ -302,7 +315,11 @@ function Desk(props:Props) {
             return
           }
         }
-        report(reply,body.action === 'publish' && !!entry?.submitted.length && entry.publish)
+        if (saving) {
+          const state = saveFailure(reply)
+          setSaveState(state)
+          report(reply,state === 'failed')
+        } else report(reply,body.action === 'publish' && !!entry?.submitted.length && entry.publish)
         return
       }
       const receipt = reply.body
@@ -322,12 +339,15 @@ function Desk(props:Props) {
       }
       const next = await getLibrary()
       const saved = next?.entries.find(row => row.id === receipt.postId)
-      if (!next || receipt.revision !== (receipt.postId ? saved?.revision : next.rulesRevision)) {
-        setError('已收到操作回执，但未能核对同一版本。请重新读取，勿重复操作。')
+      if (!next || receipt.revision !== (receipt.postId ? saved?.revision : next.rulesRevision) ||
+        saving && (!saved || !matchesInput(body,saved))) {
+        if (saving) setSaveState('unverified')
+        setError('已收到操作回执，但未能核对相同版本和内容。请重新读取，勿重复操作。')
         setStale(true)
         return
       }
       setLibrary(next);setReview(undefined)
+      if (saving) setSaveState('saved')
       if (rules) setRules(next.rules)
       if (saved && editor) setEditor(startEditing(saved,editor.locale === 'en' && saved.translate && !saved.withdrawn ? 'en' : 'zh'))
       setMessage(result[body.action] + ' · v' + receipt.revision + ' · 记录 ' + receipt.eventId)
@@ -338,7 +358,7 @@ function Desk(props:Props) {
     setReview(undefined)
     const locale = (issue.path.startsWith('/en/') || issue.path === '/terms') && entry?.translate ? 'en' : 'zh'
     if (locale !== editor.locale && !dirty) setEditor(startEditing(entry,locale,issue.path))
-    else setEditor({...editor,path:issue.path})
+    else setEditor({...editor,path:issue.path,focusRequest:(editor.focusRequest ?? 0) + 1})
   }
   const display = rules && !editor
   const title = review ? '发布中心' : editor ? editor.locale === 'en' ? '翻译与校对' :
@@ -398,7 +418,8 @@ function Desk(props:Props) {
           library.entries.some(row => row.id === item.objectId && row.publish)) ? () => void inspectPlan(item) : undefined}/>}
       {library && (review ? <NewsReview key={review} {...{site,library,entry,locked,check,write,schedule}} operation={review}
         language={editor?.locale} back={() => ask('back')} change={operation => {resetFeedback();setReview(operation)}}/> :
-        editor ? <NewsEditor {...{library,site,entry,locked,write,backLabel,getVersions}} value={editor} back={() => ask('back')}
+        editor ? <NewsEditor {...{library,site,entry,locked,write,backLabel,getVersions,saveState}} value={editor} back={() => ask('back')}
+          readLatest={entry && stale ? async () => (await getLibrary())?.entries.find(row => row.id === entry.id) : undefined}
           change={next => {resetFeedback();setEditor(next)}} review={mode => {resetFeedback();setReview(mode)}}/> :
         rules && <NewsDisplay library={library} value={rules} locked={locked} dirty={dirty}
           change={next => {resetFeedback();setRules(next)}} open={row => void open(row,'edit')}

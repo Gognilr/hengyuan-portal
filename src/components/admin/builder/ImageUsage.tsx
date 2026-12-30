@@ -3,10 +3,12 @@ import { ChevronRight, CircleCheck, Crop, Images, PanelsTopLeft, ShieldCheck } f
 import type { FootageImageUse } from '../../../lib/builder/footage-contract'
 import type { DeliveryImageUse } from '../../../lib/builder/delivery-contract'
 import type { SampleImageUse } from '../../../lib/builder/technical-contract'
+import type { RecordImageUse } from '../../../lib/builder/page-images'
 import { validGradeCode } from '../../../lib/site/materials/grade-matrix'
 import { validFormKey } from '../../../lib/trust/document-policy'
 import type { BuilderAccess, Locale, SiteContext } from './contracts'
 import { accessLost, api, isObject, isRevision, numericId, validSegment } from './transport'
+import { recordKinds, recordLink, recordPositions, recordUses } from './image-details'
 import { Notice } from './ui'
 import s from './studio.module.css'
 import css from './image-library.module.css'
@@ -50,6 +52,7 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
   const [footage,setFootage] = useState<FootageImageUse[]>([])
   const [delivery,setDelivery] = useState<DeliveryImageUse[]>([])
   const [samples,setSamples] = useState<SampleImageUse[]>([])
+  const [records,setRecords] = useState<RecordImageUse[]>([])
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [picked, setPicked] = useState(-1)
@@ -98,13 +101,16 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
           setFailed(true)
           return
         }
+        const business = isObject(reply.body) && recordUses(reply.body.records)
+        if (!business) { setFailed(true); return }
+        setRecords(business)
         setSamples(items)
         setDelivery(forms)
         setFootage(albums)
         setAccounts(refs)
         setUses(rows)
         setPicked(rows.findIndex(row => row.editable))
-        onCount(id, rows.length + refs.length + albums.length + forms.length + items.length)
+        onCount(id, rows.length + refs.length + albums.length + forms.length + items.length + business.length)
       } catch {
         if (!controller.signal.aborted) setFailed(true)
       } finally { clearTimeout(timer) }
@@ -113,11 +119,24 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
     return () => { controller.abort(); clearTimeout(timer) }
   }, [attempt, id, locale, onAccessLost, onCount, request, siteId])
   const selected = uses?.[picked]
+  const total = (uses?.length ?? 0) + accounts.length + footage.length + delivery.length + samples.length + records.length
   return <section className={css.uses} aria-label="引用位置">
     <div className={s.split}>
-      <h3>引用位置 {uses && <span className={css.count}>{uses.length + accounts.length + footage.length + delivery.length + samples.length}</span>}</h3>
-      <small>仅{site.name} · {locale === 'zh' ? '中文' : '英文'}可见内容</small>
+      <h3>可见引用 {uses && !failed && total > 0 && <span className={css.count}>{total}</span>}</h3>
+      <small>{scope[locale]} · 含共用图位</small>
     </div>
+    <small className={css.coverage}>仅统计{site.name}内有权查看的图位，草稿与已发布记录分别计数。登记的图片可能未在前台显示。
+      其他语言、历史版本、静态链接等未完整核对，请勿据此删除图片。</small>
+    {!failed && records.map(ref => <a key={[ref.kind,ref.id,ref.stage,ref.position,ref.stopIndex].join('/')}
+      href={recordLink(ref,locale)} target="_blank" rel="noopener noreferrer" className={css.usage}>
+      <Images size={16} /><span>{ref.kind==='page' && ref.position==='cover' ? '期刊' : recordKinds[ref.kind]}{recordPositions[ref.position]}
+        {ref.position==='stop' && ' · 点位 '+ref.stopIndex} · {ref.title || '未填'+scope[locale]+'标题'} #{ref.id}
+        <small>{scope[locale]} · 共用图位 · {ref.stage==='draft' ? '草稿' : '已发布记录'}
+          {ref.englishUnpublished && ' · 英文未发布'}
+          {ref.revision ? ' · 图片 v'+ref.revision : ref.position!=='share' && ' · 图片版本未记录'}</small>
+        <small>打开{recordKinds[ref.kind]}档案</small>
+      </span><ChevronRight size={16} />
+    </a>)}
     {!failed && accounts.map((ref,index) => <div className={css.usage} key={index}>
       <ShieldCheck size={16} /><span>官方原码 · {ref.label}
         <small>{ref.position === 'footer' ? '全站页脚' : ref.position.replace('contact:','联系页 #').replace('sidebar:','侧栏 · 页面 #')}
@@ -147,7 +166,7 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
     {failed ? <Notice tone="warning">引用位置读取失败。
       <button type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>重试</button>
     </Notice> : !uses ? <small role="status">正在读取引用位置…</small> :
-      !uses.length && !accounts.length && !footage.length && !delivery.length && !samples.length ? <small>在可见内容中没有找到引用。</small> : uses.map((use, index) => {
+      total===0 ? <small role="status">当前可见范围内未发现引用，无法判断全站使用情况。</small> : uses.map((use, index) => {
         const selected = index === picked
         const text = <><PanelsTopLeft size={16} />
           <span>{use.title || '页面 #' + use.pageId} · {use.label || use.slot}

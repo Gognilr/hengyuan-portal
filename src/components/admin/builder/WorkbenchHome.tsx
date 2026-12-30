@@ -273,15 +273,17 @@ function PersonalTasks({ view, sites, open, all }: {
       const Icon = translating ? Languages : reviewing ? ShieldCheck : SquarePen
       const action = translating ? '补齐翻译' : reviewing ? '去核对' : '去处理'
       const name = taskSiteName(site, sites)
+      const title = (task.title || '未命名新闻') + ' · #' + task.id
+      const status = (task.locale ? language(task.locale) + ' · ' : '') + task.label
       return <article className={s.line} key={site.id + '/' + task.id}>
         <span className={s.ico} data-task={translating ? 'translations' : reviewing ? 'edit' : 'posts'}><Icon size={17} /></span>
-        <div className={s.details}>
-          <h3>{task.label}</h3>
-          <span>{name}</span>
+        <div className={s.taskInfo}>
+          <h3>{title}</h3>
+          <span>{name} · {status}</span>
           {task.time && <time dateTime={task.time}>{stamp(task.time)}</time>}
         </div>
         <button type="button" className={s.todo} onClick={() => open(site,task.id)}
-          aria-label={name + ' · ' + task.label + ' · ' + action}>{action}<ChevronRight size={16} /></button>
+          aria-label={[name,title,status,action].join(' · ')}>{action}<ChevronRight size={16} /></button>
       </article>
     })}
   </section>
@@ -413,10 +415,13 @@ export function WorkbenchHome(view: WorkbenchView) {
           !data.total ? <Empty view={view} /> :
           !current ? <div className={s.empty} role="status">没有符合条件的网站
             <button type="button" className={s.action} onClick={view.reset}>清除筛选</button></div> : <>
-            <section className={s.gallery} aria-label="网站卡片" data-single={!!single}>
-              {data.sites.map(site => <SiteCard key={site.id} site={site} view={view}
-                current={current.id === site.id} actions={actions} />)}
-            </section>
+            <div className={s.overview} data-single={!!single}>
+              <section className={s.gallery} aria-label="网站卡片" data-single={!!single}>
+                {data.sites.map(site => <SiteCard key={site.id} site={site} view={view}
+                  current={current.id === site.id} actions={actions} />)}
+              </section>
+              {single && <CommonTasks view={view} site={current} actions={actions} />}
+            </div>
             {pages > 1 && <nav className={s.pager} aria-label="网站分页">
               <span role="status">共 {data.matched} 站 · 第 {data.page} / {pages} 页</span>
               <button type="button" disabled={data.page <= 1} onClick={() => view.update({ page: data.page - 1 })}>
@@ -424,7 +429,7 @@ export function WorkbenchHome(view: WorkbenchView) {
               <button type="button" disabled={data.page >= pages} onClick={() => view.update({ page: data.page + 1 })}>
                 下一页<ChevronRight size={16} /></button>
             </nav>}
-            <CommonTasks view={view} site={current} actions={actions} />
+            {!single && <CommonTasks view={view} site={current} actions={actions} />}
             {panels?.W05}
             <div className={s.lower}>
               {personal || <RecentWork view={view} />}

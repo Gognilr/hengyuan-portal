@@ -4,7 +4,7 @@ import { can, hasAction } from '../../access/policy'
 import { fail, scoped } from './command-utils'
 import { permittedPhotos } from './editorial-image'
 import { readSiteImageMap } from './media-picker'
-import { defaultNewsRules, type NewsLibrary, type NewsQueue, type NewsSummary } from './news-contract'
+import { defaultNewsRules, newsCategories, type NewsLibrary, type NewsLocale, type NewsQueue, type NewsSummary } from './news-contract'
 import { newsDisplay } from './news-display-store'
 import { newsContext, newsEntry, taskOf, type NewsContext } from './news-state'
 import { database, firstRow } from './store'
@@ -19,7 +19,13 @@ function queue(req:PayloadRequest,ctx:NewsContext):NewsQueue {
     (can(req.user,'translate',siteId,'posts') || stories.some(r=>can(req.user,'translate',siteId,'posts',r.post.id)))
   const entries = stories.flatMap(row=>{
     const task = taskOf(req.user,String(req.user!.id),ctx,row)
-    return task ? [{id:String(row.post.id),revision:row.revision,task}] : []
+    if (!task) return []
+    // Only project the title of a readable story with an actionable task.
+    const locale:NewsLocale = task.kind === 'translate' || task.path.startsWith('/en/') ? 'en' : 'zh'
+    const heading = locale === 'en' ? row.work.translation.title.trim() : ''
+    const title = (heading || row.draft.title.trim()).replace(/\s+/gu,' ') ||
+      ['未命名' + newsCategories[row.draft.category],row.draft.publishedAt].filter(Boolean).join(' · ')
+    return [{id:String(row.post.id),revision:row.revision,task:{...task,locale,title}}]
   })
   return {siteId,siteRevision,entries,translate}
 }
@@ -34,7 +40,8 @@ export async function newsSummary(req:PayloadRequest,siteId:string):Promise<News
   const {stories,create,design,publishRules} = ctx
   const {entries,translate} = queue(req,ctx)
   const times = new Map(stories.map(row=>[String(row.post.id),row.work.changedAt ?? row.post.updatedAt]))
-  const tasks = entries.map(({id,task})=>({id,label:task.label,kind:task.kind,time:times.get(id)}))
+  const tasks = entries.map(({id,task})=>({id,label:task.label,kind:task.kind,time:times.get(id),
+    title:task.title,locale:task.locale}))
   return {create,translate,design:design || publishRules,tasks,
     drafts:stories.some(row=>newsEntry(req,ctx,row).pending)}
 }

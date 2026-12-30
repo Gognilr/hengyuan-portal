@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Contact, Ellipsis, Eye, EyeOff, GripVertical, Image as ImageIcon, Languages, Layers,
-  Maximize, Monitor, Move, PanelsTopLeft, Plus, Redo2, Save, Smartphone, Tablet, Type, Undo2 } from 'lucide-react'
+  Maximize, Monitor, Move, PanelLeft, PanelRight, PanelsTopLeft, Plus, Redo2, Save, Smartphone, Tablet, Type, Undo2 } from 'lucide-react'
 import { canCheckRelease, language, type BuilderAccess, type EditableBlock, type MediaChoice,
   type Locale, type PageFields, type PageSnapshot, type PageSummary, type ReadPage,
   type SiteContext } from './contracts'
@@ -118,6 +118,9 @@ function Editor(props: StudioProps) {
   const [viewport, setViewport] = useState(1440)
   const manualWidth = useRef(false)
   const [actual, setActual] = useState(false)
+  const [scale,setScale] = useState<number>()
+  const [showTree,setShowTree] = useState(true)
+  const [showInspector,setShowInspector] = useState(true)
   const [outlines, setOutlines] = useState(true)
   const [sizing, setSizing] = useState(false)
   const placementId = React.useId()
@@ -263,6 +266,10 @@ function Editor(props: StudioProps) {
   }, [])
   useLayoutEffect(() => {
     if (!focus) return
+    if (!narrow && !showInspector) {
+      setShowInspector(true)
+      return
+    }
     const image = /^(?:media|locations\.(?:left|right)\.media)\/(?:zh|en|shared)\/(?:common|desk|tablet|phone)$/.test(focus)
     function focusField() {
       const controls = Array.from(properties.current?.querySelectorAll<HTMLElement>('[data-field]') ?? [])
@@ -287,7 +294,7 @@ function Editor(props: StudioProps) {
       return () => cancelAnimationFrame(next)
     }
     focusField()
-  }, [focus, drawer])
+  }, [focus, drawer, narrow, showInspector])
   useEffect(() => {
     if (props.focusPath) locate(props.focusPath)
     // The host remounts on a new deep link, page, language or account.
@@ -744,6 +751,7 @@ function Editor(props: StudioProps) {
   </div>
 
   return <section className={`${s.studio} ${s.pageStudio}`} aria-label="页面工作室" ref={root}
+    data-tree={showTree} data-inspector={showInspector}
     onCompositionStart={() => queue.compose(true)}
     onCompositionEnd={() => queue.compose(false)}
     onKeyDown={event => {
@@ -763,7 +771,19 @@ function Editor(props: StudioProps) {
             title={site.name + ' / ' + pageTitle} aria-label={'返回' + (props.returnLabel ?? '工作台或切换站点')}>
             <span>{props.returnLabel ?? '工作台'} / </span><b>{site.name}</b> / <span>{pageTitle}</span>
           </button>
-          <h1>页面编辑</h1>
+          <div className={s.paneSwitch}>
+            <h1>页面编辑</h1>
+            {!narrow && <>
+              <button type="button" aria-label="页面与区块侧栏" aria-expanded={showTree}
+                title={showTree ? '收起页面与区块' : '展开页面与区块'} onClick={() => setShowTree(!showTree)}>
+                <PanelLeft size={18} />
+              </button>
+              <button type="button" aria-label="属性侧栏" aria-expanded={showInspector}
+                title={showInspector ? '收起属性' : '展开属性'} onClick={() => setShowInspector(!showInspector)}>
+                <PanelRight size={18} />
+              </button>
+            </>}
+          </div>
         </div>
         <div className={s.pageOps}>
           {!narrow && release}
@@ -797,9 +817,12 @@ function Editor(props: StudioProps) {
               onClick={() => changeWidth(width)}><Icon size={17} /></button>)}
           </div>
           <div className={s.zoomTools}>
-            <button type="button" onClick={() => setSizing(true)} title="编辑画布宽度与轮廓" aria-haspopup="dialog">{viewport} px</button>
-            <button type="button" title={actual ? '适应画布' : '实际大小'} aria-label="100%" aria-pressed={actual}
-              onClick={() => setActual(!actual)}><Maximize size={16} /></button>
+            <button type="button" onClick={() => setSizing(true)} title="设备宽度与轮廓" aria-haspopup="dialog">{viewport} px</button>
+            <button type="button" title={actual ? '适应画布' : '按实际大小显示'} aria-pressed={actual}
+              aria-label={'显示比例 ' + (scale ? Math.round(scale*100) + '%' : '待测量') + (actual ? '，适应画布' : '，切换到 100%')}
+              onClick={() => setActual(!actual)}>
+              <Maximize size={15} />{scale ? Math.round(scale*100) + '%' : '—'}
+            </button>
           </div>
         </div>
         {narrow && <div className={s.blockJump}>
@@ -830,13 +853,13 @@ function Editor(props: StudioProps) {
       </Notice>}
     </div>
     <div className={s.editor} data-narrow={narrow}>
-      {!narrow && <aside className={s.leftPane}>{tree}</aside>}
+      {!narrow && <aside hidden={!showTree} className={s.leftPane}>{tree}</aside>}
       <div className={s.artboard} tabIndex={-1} ref={canvas}>
         <div className={s.stage}>
           <div className={s.canvasSpace}>
             {preview ? <div aria-hidden="true" /> : showSaved ? (
               typeof grant === 'object' ? <CanvasFrame key={[grant.candidateId,grant.expiresAt,grant.carbonView,grant.ruilaiView].join(':')} grant={grant} width={viewport}
-                {...{ actual, outlines, selection, bookmark, locate, reload }} layout={allowLayout ? fields.layout : []} locale={page.locale} /> :
+                {...{ actual, outlines, selection, bookmark, locate, reload }} onScale={setScale} layout={allowLayout ? fields.layout : []} locale={page.locale} /> :
               grant === 'waiting' ? <p role="status">正在读取已保存的页面…</p> :
               stale ? <Notice tone="warning">页面或关联内容已更新，请重新读取后再核对。
                 <button type="button" onClick={() => navigate({ kind:'page', id:page.id, locale:page.locale,
@@ -846,7 +869,7 @@ function Editor(props: StudioProps) {
                 <button type="button" onClick={reload}>重新获取</button>
               </Notice>
             ) : allowLayout ? <LiveCanvas data={canvasData} width={viewport} locale={page.locale}
-              layout={fields.layout} {...{ actual, outlines, selection, bookmark, locate }} />
+              layout={fields.layout} onScale={setScale} {...{ actual, outlines, selection, bookmark, locate }} />
               : <Notice>原布局只读，可在获准的设备预览中查看。</Notice>}
           </div>
           <div className={s.blockBar}>
@@ -862,7 +885,7 @@ function Editor(props: StudioProps) {
           </div>
         </div>
       </div>
-      {!narrow && <aside className={s.rightPane}>{inspector}</aside>}
+      {!narrow && <aside hidden={!showInspector} className={s.rightPane}>{inspector}</aside>}
     </div>
     {sizing && <Dialog title="编辑画布宽度与轮廓" close={() => setSizing(false)}>
       <DeviceSize value={viewport} onChange={changeWidth} label="编辑画布宽度" />

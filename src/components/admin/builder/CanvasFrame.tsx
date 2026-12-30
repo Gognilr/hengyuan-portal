@@ -18,6 +18,7 @@ type Props = {
   grant: PreviewGrant
   width: number
   actual: boolean
+  onScale?: (scale:number) => void
   outlines: boolean
   layout: EditableBlock[]
   locale: Locale
@@ -41,7 +42,7 @@ export function CanvasFrame(props: Props) {
   if (page === null) return <Notice tone="warning">
     此次画布预览已失效。<button type="button" onClick={reload}>重新获取</button>
   </Notice>
-  return <Viewport width={width} actual={actual} label="区块编辑画布" height={height}>
+  return <Viewport width={width} actual={actual} onScale={props.onScale} label="区块编辑画布" height={height}>
     {!page && <p role="status" style={{ position:'absolute', inset:24 }}>正在读取已保存的页面…</p>}
     <iframe className={s.frame} title="已保存的页面画布" width={width} height={height}
       src={grant.path} sandbox="allow-same-origin" referrerPolicy="no-referrer"

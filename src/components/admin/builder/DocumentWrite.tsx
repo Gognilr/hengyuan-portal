@@ -38,13 +38,13 @@ export function readDocuments(value:unknown,siteId:string):value is DocumentLibr
 
 export type Decision = { action:'upload' } | { action:'save'; draft:DocumentDraft; entry?:DocumentItem; previous?:DocumentItem } |
   { action:'approve'|'withdraw'|'restore'; entry:DocumentItem }
-type Receipt = DocumentReceipt | { siteId:string; mediaId:number }
+type Receipt = DocumentReceipt | { siteId:string; mediaId:number; fileName:string; description:string; size:number }
 type Props = BuilderAccess & {
   decision:Decision; library:DocumentLibrary; name:string; path:string
   done:(library:DocumentLibrary,receipt:Receipt) => void
   close:(stale:boolean) => void
 }
-const actions = { save:'保存登记',approve:'核对并核准',withdraw:'撤回此版',restore:'恢复为待核资料',upload:'上传原件' }
+const actions = { save:'保存登记',approve:'核对并核准',withdraw:'撤回此版',restore:'恢复为待核资料',upload:'上传 PDF 原件' }
 
 function prepare(decision:Decision,file:File | undefined,alt:string,reason:string):FormData | DocumentCommand {
   const requestId = requestKey()
@@ -73,7 +73,13 @@ function prepare(decision:Decision,file:File | undefined,alt:string,reason:strin
 
 function receiptOf(body:unknown,siteId:string,write:FormData | DocumentCommand):Receipt | undefined {
   if (!isObject(body) || body.siteId !== siteId) return
-  if (write instanceof FormData) return isRevision(body.mediaId) ? { siteId,mediaId:body.mediaId } : undefined
+  if (write instanceof FormData) {
+    const file = write.get('file'), description = write.get('alt')
+    if (!isRevision(body.mediaId) || !file || typeof file === 'string' || typeof description !== 'string') return
+    // The library stores the description, not the local filename. Keep the
+    // latter only on this receipt, including when retrying the result read.
+    return {siteId,mediaId:body.mediaId,fileName:file.name,description,size:file.size}
+  }
   if (!isRevision(body.id) || !isRevision(body.revision)) return
   if (write.action === 'restore' || write.id === null) {
     if (body.revision !== 1 || body.id === write.id || write.action === 'save' && body.id === write.previousId) return
@@ -81,8 +87,12 @@ function receiptOf(body:unknown,siteId:string,write:FormData | DocumentCommand):
   return { siteId,id:body.id,revision:body.revision }
 }
 
-function matches(library:DocumentLibrary,receipt:Receipt,decision:Decision) {
-  if ('mediaId' in receipt) return library.files.some(item => item.id === receipt.mediaId)
+function matches(library:DocumentLibrary,receipt:Receipt,decision:Decision,before:DocumentLibrary) {
+  if ('mediaId' in receipt) {
+    if (before.files.some(item => item.id === receipt.mediaId)) return false
+    const files = library.files.filter(item => item.id === receipt.mediaId)
+    return files.length === 1 && files[0].size === receipt.size && files[0].name === receipt.description
+  }
   const saved = library.entries.find(item => item.id === receipt.id)
   if (!saved || saved.revision !== receipt.revision) return false
   if (decision.action === 'approve') return saved.state === 'approved' && saved.digest === decision.entry.digest
@@ -142,7 +152,7 @@ export function DocumentWrite(props:Props) {
       setMessage('已收到回执，尚未读到最新资料。请重新读取结果。')
       return
     }
-    if (!matches(reply.body,saved,decision)) {
+    if (!matches(reply.body,saved,decision,library)) {
       setStale(true)
       setMessage('回执与本站最新资料不一致，请返回并重新读取后核对。')
       return

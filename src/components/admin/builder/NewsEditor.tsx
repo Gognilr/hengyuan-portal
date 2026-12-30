@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useLayoutEffect, useRef, useState } from 'react'
-import { Eye, FileText, Languages, Save } from 'lucide-react'
+import { Eye, Languages, Save } from 'lucide-react'
 import {
   emptyNewsText, newNews, newsCategories, newsSummaryText, newsTranslationLabels,
   type NewsDraft, type NewsEntry, type NewsLibrary, type NewsLocale, type NewsOperation, type NewsText, type NewsVersion,
@@ -17,13 +17,15 @@ import { same } from './merge'
 import {
   articleLink, baseOf, coverFor, fieldNames, names, statusOf, textFields, type NewsWrite,
 } from './news-reader'
+import { DraftStatus, NewsCoverPicker } from './NewsDraftTools'
+import type { SaveState } from './news-save'
 import { Dialog, Notice } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
 import n from './news-desk.module.css'
 
 export type Editing = {
-  id?:string; locale:NewsLocale; draft:NewsDraft; translation:NewsText; terms:string; path?:string
+  id?:string; locale:NewsLocale; draft:NewsDraft; translation:NewsText; terms:string; path?:string; focusRequest?:number
 }
 export function startEditing(entry?:NewsEntry,locale:NewsLocale='zh',path?:string):Editing {
   return {id:entry?.id,locale,path,draft:entry?.draft ?? newNews(),
@@ -39,6 +41,7 @@ type Props = {
   change:(value:Editing) => void; write:(command:NewsWrite) => void
   review:(operation:NewsOperation) => void; back:() => void; backLabel:string
   getVersions:()=>Promise<NewsVersion[]|undefined>
+  saveState?:SaveState; readLatest?:()=>Promise<NewsEntry|undefined>
 }
 type ArticleProps = {
   site:SiteContext; text:NewsText; date:string; eventDate?:string; locale:NewsLocale; cover?:string
@@ -76,19 +79,22 @@ export function NewsPreviewDialog(props:ArticleProps & {close:() => void; live?:
   </Dialog>
 }
 
-function CopyField({name,value,change,locale,readonly}:{
-  name:keyof NewsText; value:string; change:(value:string) => void; locale:NewsLocale; readonly:boolean
+const articleFields = ['title','content','summary'] as const
+const writingOrder = [...articleFields,'source'] as const
+
+function CopyField({name,value,change,locale,readonly,summary}:{
+  name:keyof NewsText; value:string; change:(value:string) => void; locale:NewsLocale; readonly:boolean; summary?:string
 }) {
   const label = (locale === 'en' ? '英文' : '') + textFields[name]
   const attr = {'data-news-field':'/' + locale + '/' + name,value,readOnly:readonly,lang:locale,
     onChange:(e:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement>) => change(e.target.value)}
   return <label>{label}
     {name === 'summary' || name === 'content' ? <textarea {...attr} rows={name === 'content' ? 12 : 3}
-      placeholder={name === 'summary' ? '留空时取正文前 120 个字' : undefined}/> : <input {...attr}/>}
+      placeholder={name === 'summary' ? summary || '留空时取正文前 120 个字' : name === 'content' ? '在这里撰写正文，按回车分段' : undefined}/> : <input {...attr}/>}
   </label>
 }
 
-export function NewsEditor({library,site,entry,value,locked,change,write,review,back,backLabel,getVersions}:Props) {
+export function NewsEditor({library,site,entry,value,locked,change,write,review,back,backLabel,getVersions,saveState,readLatest}:Props) {
   const {draft,translation,locale} = value
   const en = locale === 'en'
   const dirty = editingChanged(value,entry)
@@ -130,7 +136,7 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
     if (details) details.open = true
     input?.focus()
   }
-  useLayoutEffect(() => { locate(value.path) },[value.path,locale])
+  useLayoutEffect(() => { locate(value.path) },[value.path,value.focusRequest,locale])
   useLayoutEffect(() => {
     // Loading history disables the opener. Saving also disables the title
     // until the updated draft has been read back.
@@ -161,6 +167,36 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
   const returnedEnglish = returned?.path.startsWith('/en/')
   const displayTranslation = library.bilingual && entry?.translate && !entry.withdrawn
   return <div className={s.stack} ref={root}>
+    <div className={n.bar} role="group" aria-label="稿件操作">
+      <DraftStatus {...{value,entry,dirty,editable,readLatest}} state={saveState}/>
+      <button type="button" data-return onClick={back} disabled={locked}>{backLabel}</button>
+      <button type="button" onClick={() => setPreview(true)} disabled={locked}>
+        <Eye size={16}/>访客预览
+      </button>
+      {displayTranslation && <button type="button" onClick={() => switchLanguage(en ? 'zh' : 'en')} disabled={locked || dirty}>
+        <Languages size={16}/>{en ? '返回原稿' : '翻译与校对'}
+      </button>}
+      {entry?.withdraw && !!entry.published.length && !entry.withdrawn && !dirty &&
+        <button type="button" className={s.danger} disabled={locked} onClick={() => review('withdraw')}>撤回整稿</button>}
+      {entry?.restore && entry.withdrawn &&
+        <button type="button" className={s.primary} disabled={locked} onClick={() => setRestore(true)}>恢复为草稿</button>}
+      {entry?.canRestoreText && !en && <button type="button" ref={historyButton} disabled={locked || dirty} onClick={async()=>{
+        const versions=await getVersions()
+        if (versions) {
+          returnFocus.current = 'history'
+          setHistory({versions})
+        }
+      }}>历史版本</button>}
+      {entry && canReview && !proofReady && !confirmSource && <button type="button" className={s.primary} disabled={locked}
+        onClick={() => review(entry.publish ? 'publish' : 'submit')}>{entry.publish ? '检查并发布' : '提交核对'}</button>}
+      {proofReady && <button type="button" className={s.primary} disabled={locked || !!missing.length} onClick={() => setProof(true)}>
+        标记校对完毕
+      </button>}
+      {editable && <button type="button" className={s.primary}
+        disabled={locked || !(dirty || confirmSource) || (en ? invalidTerms : invalidCover)} onClick={save}>
+        <Save size={16}/>{en ? confirmSource ? '按当前原文保存译文' : '保存译文' : '保存草稿'}
+      </button>}
+    </div>
     {returned && returnedName && <Notice tone="warning">
       <strong>{returnedEnglish ? '英文' : '中文'}{textFields[returnedName]}已退回 · v{entry?.revision}</strong>
       <p>{returned.reason}</p><small>退回时的值　{(returnedEnglish ? entry?.translation : entry?.draft)?.[returnedName] || '（空）'}</small>
@@ -179,7 +215,7 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
         </div>
       </div>
       <fieldset disabled={locked} className={n.translation}>
-        {fieldNames.map(name => {
+        {writingOrder.map(name => {
           const before = entry.original?.[name]
           const changed = before !== undefined && draft[name] !== before
           return <div className={n.pair} key={name}>
@@ -187,6 +223,7 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
               {changed && <div className={n.previous}><strong>上次对照的原文</strong><p>{before || '（空）'}</p></div>}
             </div>
             <CopyField locale={locale} name={name} value={translation[name]} readonly={!editable}
+              summary={name === 'summary' && !translation.summary ? newsSummaryText(translation) : undefined}
               change={next => change({...value,translation:{...translation,[name]:next}})}/>
           </div>
         })}
@@ -213,68 +250,66 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
     </section> : <div className={a.layout}>
       <section className={a.panel}>
         <div className={a.head}><h2>中文原稿</h2>
+          <label className={n.category}>本站栏目<select value={draft.category} disabled={locked || !editable} data-news-field="/category"
+              onChange={e => patch({category:e.target.value as NewsDraft['category']})}>
+              {Object.entries(newsCategories).map(([key,name]) => <option key={key} value={key}>{name}</option>)}
+            </select></label>
           {entry && <small>v{entry.revision} · {statusOf(entry)}</small>}
         </div>
         <fieldset disabled={locked} className={n.copy}>
-          {stories && editable && !entry && <label>{edition} D · 原报道
-            <select value={original?.slug ?? ''} onChange={event => {
-              const story = stories.find(item => item.slug === event.target.value)
-              if (library.ruilaiDesign) {
-                const previous = ruilaiStoryOrigin(article)
-                const selected = ruilaiStories.find(item=>item.slug===event.target.value)
-                const value = (key:'title'|'summary'|'content'|'eventDate'|'publishedAt') =>
-                  !draft[key] || draft[key]===previous?.[key] ? selected?.[key] ?? '' : draft[key]
-                patch({slug:selected?.slug ?? '',source:selected?.source ?? '',category:'company_news',
-                  title:value('title'),summary:value('summary'),content:value('content'),
-                  eventDate:value('eventDate'),publishedAt:value('publishedAt')})
-                return
-              }
-              if (story) patch({slug:story.slug,source:story.source,
-                title:!draft.title || draft.title === original?.title ? story.title : draft.title})
-              else if (original) patch({slug:'',source:'',title:draft.title === original.title ? '' : draft.title})
-            }}>
-              <option value="">自行编写</option>
-              {stories.map(story => <option key={story.slug} value={story.slug}>{story.title}</option>)}
-            </select>
-            <small>{library.ruilaiDesign ? '选用原报道会带入可用的原文、日期和来源。' : '选用原报道会填写文章地址和来源。'}请逐项核对正文、日期、来源和配图，首次保存后文章地址固定。</small>
-          </label>}
-          <label>本站栏目<select value={draft.category} disabled={!editable} data-news-field="/category"
-            onChange={e => patch({category:e.target.value as NewsDraft['category']})}>
-            {Object.entries(newsCategories).map(([key,name]) => <option key={key} value={key}>{name}</option>)}
-          </select></label>
-          {fieldNames.map(name => <CopyField key={name} locale={locale} name={name} value={draft[name]} readonly={!editable}
+          {articleFields.map(name => <CopyField key={name} locale={locale} name={name} value={draft[name]} readonly={!editable}
+            summary={name === 'summary' && !draft.summary ? newsSummaryText(draft) : undefined}
             change={next => patch({[name]:next})}/>)}
-          <div className={n.pair}>
-            <label>发生日（选填）<input type="date" data-news-field="/eventDate" readOnly={!editable}
-              value={draft.eventDate} onChange={e => patch({eventDate:e.target.value})}/></label>
-            <label>刊发日<input type="date" data-news-field="/publishedAt" readOnly={!editable}
-              value={draft.publishedAt} onChange={e => patch({publishedAt:e.target.value})}/></label>
-          </div>
-          <small>提交前请填写标题、正文、来源和刊发日。发生日单独记录。</small>
-          <details><summary>文章地址</summary>
-            <label>路径标识<input data-news-field="/slug" value={draft.slug} readOnly={!!entry || !editable} placeholder="首次保存时自动生成"
-              onChange={e => patch({slug:e.target.value})}/></label>
-          </details>
+          <small>摘要留空时，保存将自动提取正文前 120 个字。</small>
         </fieldset>
       </section>
       <div className={s.stack}>
         <section className={a.panel}>
-          <div className={a.head}><h2>封面与推荐</h2></div>
+          <div className={a.head}><h2>封面与刊发</h2></div>
           <fieldset className={n.copy} disabled={locked || !editable}>
-            {coverUrl ? <img className={n.cover} src={coverUrl} alt="" referrerPolicy="no-referrer"/> :
-              <span className={s.row}><FileText size={18}/>文字版</span>}
-            <label>封面图<select value={invalidCover ? 'invalid' : draft.cover?.id ?? ''} data-news-field="/cover" onChange={e => {
-              const choice = library.covers.find(c => String(c.id) === e.target.value)
-              patch({cover:choice ? {id:choice.id,revision:choice.revision} : null})
-            }}>
-              <option value="">{artwork ? '使用该报道的定稿原图' : '无图，使用文字版'}</option>
-              {invalidCover && <option value="invalid" disabled>原封面不可用</option>}
-              {library.covers.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
-            </select></label>
-            {artwork && <small>当前文章地址和来源对应{edition} D 原报道。可另选本站图片，改用其他来源后不再带入定稿原图。</small>}
+            <NewsCoverPicker covers={library.covers} current={draft.cover} url={coverUrl} original={artwork?.src}
+              invalid={invalidCover} choose={next => patch({cover:next})}/>
+            {artwork && <small>当前文章地址和来源对应{edition}原报道。可另选本站图片，改用其他来源后不再带入定稿原图。</small>}
             {invalidCover && editable && <Notice tone="warning">原封面已变更或失效，请重选或改用文字版。</Notice>}
             <label className={s.check}><input type="checkbox" checked={draft.recommended} data-news-field="/recommended"
               onChange={e => patch({recommended:e.target.checked})}/>推荐这篇新闻</label>
+          </fieldset>
+          <fieldset className={n.copy} disabled={locked}>
+            {stories && editable && !entry && <details><summary>引用已有报道</summary>
+              <label>{edition}原报道
+                <select value={original?.slug ?? ''} onChange={event => {
+                  const story = stories.find(item => item.slug === event.target.value)
+                  if (library.ruilaiDesign) {
+                    const previous = ruilaiStoryOrigin(article)
+                    const selected = ruilaiStories.find(item=>item.slug===event.target.value)
+                    const value = (key:'title'|'summary'|'content'|'eventDate'|'publishedAt') =>
+                      !draft[key] || draft[key]===previous?.[key] ? selected?.[key] ?? '' : draft[key]
+                    patch({slug:selected?.slug ?? '',source:selected?.source ?? '',category:'company_news',
+                      title:value('title'),summary:value('summary'),content:value('content'),
+                      eventDate:value('eventDate'),publishedAt:value('publishedAt')})
+                    return
+                  }
+                  if (story) patch({slug:story.slug,source:story.source,
+                    title:!draft.title || draft.title === original?.title ? story.title : draft.title})
+                  else if (original) patch({slug:'',source:'',title:draft.title === original.title ? '' : draft.title})
+                }}>
+                  <option value="">自行编写</option>
+                  {stories.map(story => <option key={story.slug} value={story.slug}>{story.title}</option>)}
+                </select>
+                <small>{library.ruilaiDesign ? '选用原报道会带入可用的原文、日期和来源。' : '选用原报道会填写文章地址和来源。'}请逐项核对正文、日期、来源和配图，首次保存后文章地址固定。</small>
+              </label></details>}
+            <CopyField locale={locale} name="source" value={draft.source} readonly={!editable} change={source => patch({source})}/>
+            <div className={n.pair}>
+              <label>发生日（选填）<input type="date" data-news-field="/eventDate" readOnly={!editable}
+                value={draft.eventDate} onChange={e => patch({eventDate:e.target.value})}/></label>
+              <label>刊发日<input type="date" data-news-field="/publishedAt" readOnly={!editable}
+                value={draft.publishedAt} onChange={e => patch({publishedAt:e.target.value})}/></label>
+            </div>
+            <small>提交前请填写标题、正文、来源和刊发日。发生日单独记录。</small>
+            <details><summary>文章地址</summary>
+              <label>路径标识<input data-news-field="/slug" value={draft.slug} readOnly={!!entry || !editable} placeholder="首次保存时自动生成"
+                onChange={e => patch({slug:e.target.value})}/></label>
+            </details>
           </fieldset>
         </section>
         <details className={a.panel + ' ' + n.impact} open>
@@ -297,35 +332,6 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
         </details>
       </div>
     </div>}
-    <div className={n.bar}>
-      <button type="button" onClick={back} disabled={locked}>{backLabel}</button>
-      <button type="button" onClick={() => setPreview(true)} disabled={locked}>
-        <Eye size={16}/>访客预览
-      </button>
-      {displayTranslation && <button type="button" onClick={() => switchLanguage(en ? 'zh' : 'en')} disabled={locked || dirty}>
-        <Languages size={16}/>{en ? '返回原稿' : '翻译与校对'}
-      </button>}
-      {entry?.withdraw && !!entry.published.length && !entry.withdrawn && !dirty &&
-        <button type="button" className={s.danger} disabled={locked} onClick={() => review('withdraw')}>撤回整稿</button>}
-      {entry?.restore && entry.withdrawn &&
-        <button type="button" className={s.primary} disabled={locked} onClick={() => setRestore(true)}>恢复为草稿</button>}
-      {entry?.canRestoreText && !en && <button type="button" ref={historyButton} disabled={locked || dirty} onClick={async()=>{
-        const versions=await getVersions()
-        if (versions) {
-          returnFocus.current = 'history'
-          setHistory({versions})
-        }
-      }}>历史版本</button>}
-      {entry && canReview && !proofReady && !confirmSource && <button type="button" className={s.primary} disabled={locked}
-        onClick={() => review(entry.publish ? 'publish' : 'submit')}>{entry.publish ? '检查并发布' : '提交核对'}</button>}
-      {proofReady && <button type="button" className={s.primary} disabled={locked || !!missing.length} onClick={() => setProof(true)}>
-        标记校对完毕
-      </button>}
-      {editable && (dirty || confirmSource || !entry) && <button type="button" className={s.primary}
-        disabled={locked || !(dirty || confirmSource) || (en ? invalidTerms : invalidCover)} onClick={save}>
-        <Save size={16}/>{en ? confirmSource ? '按当前原文保存译文' : '保存译文' : '保存草稿'}
-      </button>}
-    </div>
     {preview && <NewsPreviewDialog site={site} text={en ? translation : draft} date={draft.publishedAt} eventDate={draft.eventDate} locale={locale}
       cover={coverUrl} close={() => setPreview(false)}/>}
     {history && <Dialog title="恢复中文原稿" close={()=>setHistory(undefined)} cycleFocus>

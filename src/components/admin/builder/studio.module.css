@@ -510,6 +510,16 @@
   gap: 12px;
 }
 .pageStudio .pageHeading h1 { font-size: 26px; font-weight: 660; line-height: 1.34; letter-spacing: -.5px; }
+.paneSwitch { display: flex; gap: 6px; align-items: center; }
+.pageStudio .paneSwitch button { padding: 6px; width: 34px; min-height: 34px; border-radius: 7px; }
+.pageStudio .paneSwitch button[aria-expanded=true] { color: #076951; background: #e7f6ef; }
+.editor > aside[hidden] { display: none; }
+@media (min-width: 1101px) {
+  .pageStudio[data-tree=false] { --panes: minmax(0,1fr) 295px; }
+  .pageStudio[data-inspector=false] { --panes: 218px minmax(0,1fr); }
+  .pageStudio[data-tree=false][data-inspector=false] { --panes: minmax(0,1fr); }
+  .pageStudio[data-tree=false] .canvasTools { grid-column: 1; }
+}
 .pageStudio .crumbs {
   min-height: 0;
   padding: 0;
@@ -678,7 +688,12 @@
 }
 .toolLine { min-height: var(--toolbar-height); padding-inline: var(--edge); gap: 8px; }
 .historyTools, .zoomTools { gap: 8px; }
-.zoomTools { width: 138px; justify-content: end; color: var(--studio-muted); }
+.zoomTools { flex: none; justify-content: end; color: var(--studio-muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 430px) {
+  .zoomTools svg { display: none; }
+  .pageStudio .toolLine { padding-inline: 5px; gap: 3px; }
+  .pageStudio .historyTools { margin-inline-start: 0; }
+}
 .pageStudio :is(.canvasTools, .blockBar) button {
   min-inline-size: 0;
   min-block-size: 0;

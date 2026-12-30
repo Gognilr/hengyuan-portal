@@ -178,8 +178,9 @@ export function DeviceSize({ value, onChange, label = '预览宽度' }: {
 }
 
 /** Layout the content at the chosen size. Scale its box as well as its paint. */
-export function Viewport({ width, actual, children, height, label }: {
+export function Viewport({ width, actual, children, height, label, onScale }: {
   width: number; actual: boolean; children: ReactNode; height?: number; label: string
+  onScale?: (scale:number) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -199,6 +200,9 @@ export function Viewport({ width, actual, children, height, label }: {
     return () => observer.disconnect()
   }, [width, height])
   const scale = actual || !available ? 1 : Math.min(1, available / width)
+  useLayoutEffect(() => {
+    if (available) onScale?.(scale)
+  }, [scale, available, onScale])
   return <div ref={host} className={s.viewport} aria-label={label} role="region" tabIndex={0}>
     <div style={{ width: Math.ceil(width * scale), height: Math.ceil(natural * scale) }} className={s.viewportBox}>
       <div ref={content} className={s.viewportContent} style={{

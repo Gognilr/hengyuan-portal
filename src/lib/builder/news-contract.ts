@@ -1,7 +1,8 @@
 // Shared with the studio and the public news section. No private workflow data in visitor DTOs.
 export type NewsView = 'news' | 'writeNews' | 'translations' | 'newsTasks' | 'newsDisplay'
 export type NewsSummary = {
-  create:boolean; translate:boolean; design:boolean; tasks:{id:string;label:string;kind?:NewsTask['kind'];time?:string}[]; drafts:boolean
+  create:boolean; translate:boolean; design:boolean; drafts:boolean
+  tasks:{id:string;label:string;kind?:NewsTask['kind'];time?:string;title?:string;locale?:NewsLocale}[]
 }
 export type NewsCategory = 'company_news' | 'industry_news'
 export const newsCategories = {company_news:'公司新闻',industry_news:'国际与行业动态'} as const
@@ -38,6 +39,7 @@ export type NewsTranslation = 'missing'|'changed'|'pending'|'checked'
 export const newsTranslationLabels = {missing:'未译',changed:'原文变更',pending:'待校',checked:'已核'} as const
 export type NewsTask = {
   label:string; kind:'edit'|'translate'|'review'; path:string; mine:boolean; until?:string; reason?:string
+  title?:string; locale?:NewsLocale
 }
 export type NewsQueueEntry = {id:string;revision:number;task:NewsTask}
 export type NewsQueue = {siteId:string;siteRevision:number;entries:NewsQueueEntry[];translate:boolean}

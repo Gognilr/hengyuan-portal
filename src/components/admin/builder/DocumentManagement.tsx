@@ -94,16 +94,25 @@ function Desk(props:Props) {
     else select(undefined)
   }
   function upload() { decide({ action:'upload' }) }
-  function refreshAfterUpload(next:DocumentLibrary) {
-    if (!selected) return
+  function refreshAfterUpload(next:DocumentLibrary,mediaId:number,fileName:string) {
+    const file = next.files.find(item => item.id === mediaId)
+    const uploaded = '已上传本站私有文件 #' + mediaId + ' ' + fileName + '。'
+    if (!selected) return setNotice(uploaded + '可在“登记用文件”中按编号查看。')
     const source = entry ?? previous
     const fresh = next.entries.find(row => row.id === source?.id)
     if ((source && (!fresh || source.revision !== fresh.revision)) ||
-        (entry ? !fresh?.canEdit : !next.canCreate)) {
+        (entry && (!fresh?.canEdit || fresh.state !== 'pending')) || !next.canCreate || !file) {
       setStale(true)
-      return
+      return setNotice(uploaded + '登记状态有变化，未关联。')
     }
-    select({ ...selected,entry:entry && fresh,previous:previous && fresh })
+    const current = { ...selected,entry:entry && fresh,previous:previous && fresh }
+    if (selected.draft.accessMode === 'description' || selected.draft.fileId !== null) {
+      select(current)
+      return setNotice(uploaded + (selected.draft.accessMode === 'description'
+        ? '当前仅公开说明，未关联原件。' : '已保留原选择。如需更换，请在“本站登记用文件”中选择新文件。'))
+    }
+    select({ ...current,draft:{ ...selected.draft,fileId:mediaId },dirty:true })
+    setNotice(uploaded + '已选入当前登记，尚未保存。')
   }
   const expiredNow = entry && expired(entry,now)
   const canApprove = entry && !entry.blockers.length && !expiredNow &&
@@ -122,7 +131,7 @@ function Desk(props:Props) {
           <h1 ref={heading} className={d.deskTitle} tabIndex={-1}>{selected ? previous ? '上新版' : entry ? '资料详情' : '新建资料' : '资料与文件版本'}</h1>
         </div>
         {!selected && library && <div className={s.row}>
-          {library.canUpload && <button type="button" disabled={locked} onClick={upload}><Upload size={17}/>上传原件</button>}
+          {library.canUpload && <button type="button" disabled={locked} onClick={upload}><Upload size={17}/>上传 PDF 原件</button>}
           {library.canCreate && <button type="button" disabled={locked} className={s.primary}
             onClick={e => open(undefined,e.currentTarget)}><Plus size={18}/>新建资料</button>}
         </div>}
@@ -191,8 +200,7 @@ function Desk(props:Props) {
           decide(undefined)
           setLibrary(next)
           if ('mediaId' in receipt) {
-            refreshAfterUpload(next)
-            setNotice('已上传本站私有文件 #' + receipt.mediaId + '。登记时请从文件清单选择。')
+            refreshAfterUpload(next,receipt.mediaId,receipt.fileName)
           } else {
             const saved = next.entries.find(row => row.id === receipt.id)!
             select({ entry:saved,draft:saved.draft,dirty:false })

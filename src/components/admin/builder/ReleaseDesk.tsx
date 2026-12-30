@@ -5,6 +5,7 @@ import type { ReleaseChange, ReleaseDesk, ReleaseEvent, ReleaseField, ReleaseRul
 import { canCheckRelease, canOpenReleases, canPublish, language, type BuilderAccess, type Locale, type PageSummary, type PublishScope, type SiteContext } from './contracts'
 import { changeStates, fieldName, reviewReceipt, scopeLabels, validReleaseDesk } from './release-view'
 import { useReleaseRequest } from './ReleaseRequest'
+import { ReleaseFields } from './ReleaseFields'
 import { ScheduleDesk } from './ReleaseSchedule'
 import { useStudioLeave } from './StudioHeader'
 import { api, isRevision, numericId } from './transport'
@@ -37,11 +38,11 @@ const labels:Record<string,string> = {
 const targetName = (id:string,pages:PageSummary[]) => pages.find(page => page.id === id)?.title || '页面 ' + id
 const timeLabel = (time:string) => Number.isFinite(Date.parse(time)) ?
   new Date(time).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}) : '时间未注明'
-function RecordedFields({fields,path}:{fields:ReleaseField[];path?:string}) {
-  return <ul className={a.changes}>{fields.map((field,index) => <li key={field.path + index}>
-    <strong>{path === field.path && '退回修改 · '}{field.kind === 'page' && '页面 ' + field.id + ' · '}{fieldName(field)}</strong>
-    <del>{field.before || '未填写'}</del><span>{field.after || '清空'}</span>
-  </li>)}</ul>
+function RecordDetails({summary,children}:{summary:React.ReactNode; children:React.ReactNode}) {
+  const [opened,setOpened] = useState(false)
+  return <details onToggle={e => setOpened(e.currentTarget.open)}>
+    <summary>{summary}</summary>{opened && children}
+  </details>
 }
 
 export function ReleaseDeskPanel(props:Props) {
@@ -94,12 +95,13 @@ export function ReleaseDeskPanel(props:Props) {
           {change.reviewedBy && ' · 核对人 ' + change.reviewedBy} · {timeLabel(change.updatedAt)} · 事件 {change.eventId}</small>
         {change.state === 'returned' && <Notice tone="warning">退回修改　{field ? fieldName(field) : '原字段已不可用，请重新核对当前草稿。'}</Notice>}
         {change.stale && <Notice tone="warning">基础版本已变化，请重新检查。</Notice>}
-        <details><summary>查看提交时的 {change.fields.length} 处差异</summary>
-          <RecordedFields fields={change.fields} path={change.path} />
+        <RecordDetails summary={'查看提交时的 ' + change.fields.length + ' 处差异'}>
+          <ReleaseFields fields={change.fields} scope={change.scope} path={change.path} recorded
+            name={item => item.kind === 'site' ? '站点设置' : targetName(item.id,pages)} />
           <small>提交时的版本　{Object.entries(change.revisions).map(([key,version]) => key + ' · v' + version).join('、')}</small>
           {change.dependencies && Object.keys(change.dependencies).length > 0 && <small>关联版本　{Object.entries(change.dependencies)
             .map(([key,version]) => key + ' · v' + version).join('、')}</small>}
-        </details>
+        </RecordDetails>
         <div className={s.row}>
           {current && !change.stale && (change.canReview || change.canPublish) && canCheckRelease(site,change.scope,pages,pageId) &&
             <button type="button" className={s.primary} disabled={locked} onClick={() => open(change.scope,pageId,change.changeId)}>
@@ -295,14 +297,14 @@ function Audit(props:Props) {
     </header>
     <div className={a.body}>
       {!shown?.length && <p>已读取的记录中没有匹配项。</p>}
-      {shown?.map(event => <details key={event.eventId}>
-        <summary>{timeLabel(event.time)} · {event.kind === 'site' ? site.name : targetName(event.id,pages)} · {event.scope && scopeLabels[event.scope]}
-          {' '}{Object.hasOwn(labels,event.action) ? labels[event.action] : event.action} · 操作人 {event.actorId || '原记录未注明'}</summary>
+      {shown?.map(event => <RecordDetails key={event.eventId} summary={<>{timeLabel(event.time)} · {event.kind === 'site' ? site.name : targetName(event.id,pages)} · {event.scope && scopeLabels[event.scope]}
+          {' '}{Object.hasOwn(labels,event.action) ? labels[event.action] : event.action} · 操作人 {event.actorId || '原记录未注明'}</>}>
         <small>事件 {event.eventId} · 请求 {event.requestId || '原记录未注明'}{event.changeId && ' · 变更单 ' + event.changeId}</small>
         <p>操作前 {event.fromRev ?? '未注明'}　操作后 {event.toRev ?? '未注明'}</p>
-        {event.fields?.length ? <RecordedFields fields={event.fields} /> :
+        {event.fields?.length ? <ReleaseFields fields={event.fields} scope={event.scope} recorded
+          name={item => item.kind === 'site' ? '站点设置' : targetName(item.id,pages)} /> :
           <small>{event.paths.join('、') || '未记录可查看的字段差异。'}</small>}
-      </details>)}
+      </RecordDetails>)}
       {events.some(event => event.missing) && <Notice tone="warning">部分记录不完整，无法据此确认全部变更。</Notice>}
       {message && <Notice tone="warning">{message}</Notice>}
       {next && <button type="button" disabled={busy} onClick={() => void more()}>读取更早的记录</button>}

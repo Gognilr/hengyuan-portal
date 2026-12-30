@@ -110,8 +110,12 @@ export function DocumentFields({ value,library,change,upload,disabled,originalId
           originalId && <option value={originalId}>已关联的原件 #{originalId}</option>}
       </select></label>
       <div className={s.row}>
-        {library.canUpload && library.canCreate && <button type="button" onClick={upload}><Upload size={16}/>上传原件</button>}
-        <small>{library.canCreate ? '上传后仍需选择。只有单独核准的公开原件可供下载。' : '当前授权仅可保留或解除已有原件关联。'}</small>
+        {library.canUpload && library.canCreate && <button type="button" onClick={upload}><Upload size={16}/>上传 PDF 原件</button>}
+        <small>{!library.canCreate ? '当前授权仅可保留或解除已有原件关联。' :
+          value.accessMode === 'description' ? '只公开说明，上传的文件不会关联到本登记。' :
+          !library.canUpload ? '请从本站登记用文件中选择原件。' :
+          value.fileId !== null ? '上传新文件将保留当前选择，如需更换请手动选择。' : '上传后自动选入当前登记，仍需保存。'}
+          只有单独核准的公开原件可供下载。</small>
       </div>
       {missing && <Notice tone="warning">请重新选择本站文件，或取消关联后再登记。</Notice>}
       {value.accessMode === 'description' && value.fileId && <Notice tone="warning">只公开说明时，请先取消原件关联。</Notice>}

@@ -9,6 +9,7 @@ import { language, type BuilderAccess, type BuilderRequest, type Locale, type Me
 import { accessLost, api, isObject, isRevision, numericId } from './transport'
 import { ImageRights, ImageUploads } from './ImageMaintenance'
 import { ImageUsage, type LocateImage } from './ImageUsage'
+import { imagePermission, imageStatuses as statuses } from './image-details'
 import { useStudioLeave } from './StudioHeader'
 import { Dialog, NoAccess, Notice, useOperation } from './ui'
 import s from './studio.module.css'
@@ -32,10 +33,10 @@ type ImageProps = BuilderAccess & {
   close: () => void
   apply: (image: MediaChoice, alt: string, extraKeys?: string[]) => void
   locate?: LocateImage
+  openLibrary?: (kind: 'documents' | 'footage') => void
   onLocale?: (locale: Locale) => void
 }
-const positionNames = { insert: '新增图片与题注', default: '通用图', desk: '电脑图', tablet: '平板图', phone: '手机图', manage: '媒体素材中心' }
-const statuses = { active: '已授权', expired: '已过期', unlicensed: '待授权', revoked: '已撤回', missing: '原图缺失' }
+const positionNames = { insert: '新增图片与题注', default: '通用图', desk: '电脑图', tablet: '平板图', phone: '手机图', manage: '图片与使用位置' }
 const mediaRoot = '/api/media/file/'
 
 function safeSource(src: unknown, type: MediaChoice['mimeType']) {
@@ -187,11 +188,18 @@ function Picker(props: ImageProps & { selection: string }) {
             aria-label={site.name + '，返回' + backLabel}>{siteLabel}</button>
           <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />业务与内容
         </nav>
-        <h1>媒体素材中心</h1>
+        <h1>{positionNames.manage}</h1>
       </div> : <div>
         <strong>{site.name} / {props.pageTitle} · {language(locale)} · {label}</strong>
         <small>当前图片 {numberOf(current)}</small>
       </div>}
+      {manage && props.openLibrary && (site.permissions.documents || site.permissions.footage) &&
+        <nav className={css.ops} aria-label="本站其他素材">
+          {site.permissions.documents && <button type="button" disabled={checking}
+            onClick={() => leave(() => props.openLibrary?.('documents'))}>资料与 PDF</button>}
+          {site.permissions.footage && <button type="button" disabled={checking}
+            onClick={() => leave(() => props.openLibrary?.('footage'))}>相册与视频</button>}
+        </nav>}
       {site.permissions.upload && <ImageUploads {...{ site, session, request, locale }} disabled={checking} onPending={setPending}
         destination={manage ? undefined : props.pageTitle + ' · ' + label}
         reload={(id, revision) => reset(1, id, id ? '已上传 #' + id + '，请核对后再选用。' : '',
@@ -216,7 +224,7 @@ function Picker(props: ImageProps & { selection: string }) {
       </div>
     </Dialog>}
   </div>
-  return manage ? <section className={s.studio + ' ' + css.library + ' ' + css.standalone} aria-label="媒体素材中心">{content}</section> :
+  return manage ? <section className={s.studio + ' ' + css.library + ' ' + css.standalone} aria-label={positionNames.manage}>{content}</section> :
     <Dialog title="选择本站图片" close={close} size="wide">
       <div className={css.library} data-picker="true">{content}</div>
     </Dialog>
@@ -326,7 +334,7 @@ function Gallery(props: GalleryProps) {
           </span>
           <span className={css.caption}>
             <strong title={info.label}>{info.label}</strong>
-            <span>{counts[info.id] !== undefined ? <><LinkIcon size={13} />{counts[info.id]}</> :
+            <span>{counts[info.id] > 0 ? <><LinkIcon size={13} />可见 {counts[info.id]}</> :
               current === info.id ? '当前图' : '#' + info.id}</span>
           </span>
         </button>)}
@@ -380,6 +388,7 @@ function Details(props: GalleryProps & {
   const valid = !props.pending && ready && !broken && image && confirmed && (!props.shared || validPhotoText(image.alt, 160)) &&
     (!needsAlt || validPhotoText(alt, 160))
   const destination = props.positionLabel || positionNames[position]
+  const permission = imagePermission(info.status,info.license)
   const targetCount = extra.length + 1
   useEffect(() => () => setChecking(false), [setChecking])
   async function accept() {
@@ -416,16 +425,18 @@ function Details(props: GalleryProps & {
         <img className={css.large} src={image.src} alt={image.alt} referrerPolicy="no-referrer" onError={markBroken} />
       </Dialog>}
     </div> : <Notice tone="warning">{broken ? '图片预览失败，请重新读取或另选图片。' :
-      info.status === 'missing' ? '原文件不可用。请另行上传，并到引用位置更换。' : '此图暂不可用，请核对许可或到引用位置更换。'}</Notice>}
+      permission.hint}</Notice>}
     <div className={css.name}>
       <h2>{info.label}</h2>
-      <span data-active={!!image}>{statuses[info.status]}</span>
+      <span data-active={!!image && !permission.hint}>{permission.label}</span>
     </div>
     <small>{image && dimensions(image) + ' · '}#{info.id} · 版本 {info.revision}</small>
     <dl className={css.meta}>
-      <dt>用途</dt><dd>本站页面配图</dd>
+      <dt>类别</dt><dd>本站图片</dd>
       <dt>来源</dt><dd>{info.source || '未记录'}</dd>
-      <dt>许可</dt><dd>{info.license || '未记录'}</dd>
+      <dt>许可</dt><dd>{info.license || '未记录'}
+        {image && permission.hint && <small className={css.licenseHint}>{permission.hint}</small>}
+      </dd>
       <dt>失效</dt><dd>{info.expiresAt ? new Date(info.expiresAt).toLocaleString('zh-CN') : '未设期限'}</dd>
       <dt>图注</dt><dd>{info.alt || '未填写替代文字'}</dd>
     </dl>

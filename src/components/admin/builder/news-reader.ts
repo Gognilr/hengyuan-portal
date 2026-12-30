@@ -52,6 +52,7 @@ function rules(value:unknown):value is NewsRules {
 }
 function taskFields(task:unknown) {
   return isObject(task) && string(task.label) && string(task.path) &&
+    optional(task.title) && (task.locale === undefined || task.locale === 'zh' || task.locale === 'en') &&
     bool(task.mine) && optional(task.until) && optional(task.reason) &&
     (task.kind === 'edit' || task.kind === 'translate' || task.kind === 'review')
 }

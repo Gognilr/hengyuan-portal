@@ -11,6 +11,7 @@ import {
 import { api, failure, isObject, isRevision, issuesOf, numericId, publicationReceipt, requestKey, targetKey } from './transport'
 import { PublicationRecovery } from './PublicationRecovery'
 import { useReleaseRequest } from './ReleaseRequest'
+import { ReleaseFields } from './ReleaseFields'
 import { createSchedule, ScheduleDialog, scheduleTime, type ScheduleTime } from './ReleaseSchedule'
 import { useRestorePreview } from './RestorePreview'
 import { changeStates, fieldName, reviewReceipt, validLocales, validReleaseCheck, type ReviewAction } from './release-view'
@@ -378,18 +379,9 @@ function Publication(props: PublishProps) {
     </section>}
     {!navigation && <section className={c.compare} aria-label="本次发布字段">
       <div className={c.heading}><div><h2>发布前后对照</h2><span className={c.count}>{release.fields.length} 处修改</span></div></div>
-      <div className={c.matrix} role="table" aria-label="逐字段对比">
-        <div className={c.record + ' ' + n.field} role="row">
-          <b role="columnheader">字段</b><span role="columnheader">当前公开</span><strong role="columnheader">本次草稿</strong>
-        </div>
-        {release.fields.map((field,index) => <div key={field.path + index} className={c.record + ' ' + n.field} role="row">
-          <b role="rowheader">
-            {scope === 'first' && <small>{targets.find(t => targetKey(t) === targetKey(field))?.name}</small>}
-            {fieldName(field)}
-          </b>
-          <span role="cell">{field.before || '未填写'}</span><strong role="cell">{field.after || '清空'}</strong>
-        </div>)}
-      </div>
+      {!!release.fields.length && <ReleaseFields key={release.expiresAt} scope={scope} fields={release.fields}
+        name={field => field.kind === 'site' ? '站点设置' :
+          targets.find(t => targetKey(t) === targetKey(field))?.name || '页面 ' + field.id} />}
       {!release.fields.length && <p className={c.pending}>未取得可列出的字段改动。</p>}
     </section>}
     {Object.keys(release.dependencies).length > 0 && <details className={n.versions}>

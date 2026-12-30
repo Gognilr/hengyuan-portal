@@ -53,7 +53,7 @@ export function DocumentList({ library,now,open }: {
       <div className={a.head}>
         <div className={c.search}><Search size={16} aria-hidden/>
           <input type="search" aria-label={files ? '搜索登记用文件' : '搜索资料或旧链'}
-            placeholder={files ? '搜索文件名或编号' : '搜索标题、编号、版次或旧链'}
+            placeholder={files ? '搜索原件说明或编号' : '搜索标题、编号、版次或旧链'}
             value={files ? fileQuery : query} onChange={e => (files ? setFileQuery : setQuery)(e.target.value)}/>
         </div>
         {!files && <div className={s.row}>

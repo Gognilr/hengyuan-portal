@@ -60,7 +60,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
     if (studio && p[key]) add(key,channelTitles[key],() => open(id,key))
   }
   if (studio && (p.upload || p.edit)) {
-    add('images', p.upload ? '上传素材' : '素材与使用位置', () => open(id, 'images', site.readLocale))
+    add('images', p.upload ? '上传图片' : '图片与使用位置', () => open(id, 'images', site.readLocale))
   } else if (native.media) collection('images', '素材库', 'media')
   if (studio && p.footage) add('footage','相册与视频',() => open(id,'footage'))
   if (studio && p.documents) add('documents','资料与文件版本',() => open(id,'documents'))

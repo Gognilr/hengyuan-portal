@@ -6,6 +6,7 @@ export type GroupSection = {
   key:string
   title:string
   body?:string
+  showcase?:import('./showcase').Showcase
   asset?:string
   alt?:string
   to?:string

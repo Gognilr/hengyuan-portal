@@ -7,6 +7,8 @@ import { availableEffects, motionOptions, resolveBlockMotion } from '../../../li
 import type { BuilderTransport, EditableBlock, Locale, PageSummary, Session, SiteContext } from './contracts'
 import { requestKey } from './transport'
 import { Dialog, Notice } from './ui'
+import { DisplayFields } from './DisplayFields'
+import { displays, type DisplayChoices } from '../../../lib/design/showcase'
 import { ImageControls, type ImageControlsProps } from './ImageControls'
 import { CatalogueFields } from './CatalogueDisplay'
 import type { useCatalogueSource } from './catalogue-source'
@@ -17,6 +19,7 @@ export function supported(block: EditableBlock) {
   return block.version === 1 && editableVariant(block.blockType,block.variant)
 }
 export function blockName(block: EditableBlock) {
+  if (block.showcase) return displays[block.showcase.kind]
   if (block.blockType === 'contentList' && block.source === 'products') return '产品与服务展示'
   return registeredType(block.blockType) ? blockRegistry[block.blockType].label : '历史区块'
 }
@@ -51,6 +54,7 @@ type InspectorProps = ImageControlsProps & {
   motionReady: boolean
   catalogue?: ReturnType<typeof useCatalogueSource>
   leadGallery?: boolean
+  displayChoices?:DisplayChoices
 }
 
 export function BlockActions({ index, count, hidden, move, copy, toggle, description }: {
@@ -92,7 +96,9 @@ export function BlockInspector(props: InspectorProps) {
       {type !== 'contentList' && <label>{type === 'mediaFigure' ? '题注' : '正文'}
         <textarea data-field="body" rows={type === 'richText' ? 8 : 4} value={block.body ?? ''} maxLength={textLimit}
           onChange={e => patch({ body: e.target.value }, 'body')} /></label>}
-      {type === 'intro' && block.variant !== 'locations' && <label>站内目标
+      {type==='intro' && canArrange && block.variant!=='locations' &&
+        <DisplayFields block={block} layout={props.layout ?? []} choices={props.displayChoices} modules={site.modules} patch={patch}/>}
+      {type === 'intro' && block.variant !== 'locations' && !block.showcase?.article && <label>站内目标
         <select data-field="targetPageId" value={block.targetPageId ?? ''} onChange={e => patch({ targetPageId: Number(e.target.value) || null })}>
           <option value="">不设置</option>
           <PageOptions pages={pages} target={block.targetPageId} />
@@ -118,7 +124,7 @@ export function BlockInspector(props: InspectorProps) {
         onChange={e => patch(e.target.value === 'locations' ? {variant:'locations',
           locations:[{key:'left',title:{}},{key:'right',title:{}}]} : { variant: e.target.value })}>
         {blockRegistry[type].variants.filter(v => v !== 'locations' || block.variant === v ||
-          (props.page.role === 'home' && !index && props.canEditShared && !block.targetPageId &&
+          (!block.showcase && props.page.role === 'home' && !index && props.canEditShared && !block.targetPageId &&
             (!block.motion?.key || block.motion.key === 'off') && !placementsOf(block).some(hasPlacement)))
           .map(v => <option value={v} key={v}>{variants[v] ?? v}</option>)}
       </select></label>}

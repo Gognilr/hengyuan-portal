@@ -4,7 +4,7 @@ import type { Locale } from './contracts'
 import { isObject, isRevision } from './transport'
 
 export const recordKinds = {product:'产品',service:'服务',news:'新闻',notice:'公告',page:'页面'}
-export const recordPositions = {main:'主图',cover:'封面',share:'分享图',stop:'导览图'}
+export const recordPositions = {main:'主图',cover:'封面',body:'正文配图',share:'分享图',stop:'导览图'}
 
 export function recordUses(input:unknown):RecordImageUse[]|undefined {
   if (Array.isArray(input) && input.every((item):item is RecordImageUse => isObject(item) &&
@@ -12,6 +12,7 @@ export function recordUses(input:unknown):RecordImageUse[]|undefined {
     typeof item.kind==='string' && Object.hasOwn(recordKinds,item.kind) &&
     (item.position==='share' || item.position==='main' && (item.kind==='product' || item.kind==='service') ||
       item.position==='cover' && (item.kind==='news' || item.kind==='notice' || item.kind==='page') ||
+      item.position==='body' && item.kind==='news' ||
       item.position==='stop' && item.kind==='page' && isRevision(item.stopIndex)) &&
     (item.revision===null || isRevision(item.revision)) &&
     (item.stage==='draft' || item.stage==='published') &&

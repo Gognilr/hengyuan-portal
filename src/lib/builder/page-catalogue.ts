@@ -4,6 +4,7 @@ import { can, positiveId, scopes } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import type { Product } from '../../payload-types'
 import { planLayout } from '../design/registry'
+import { displayFor } from '../design/showcase'
 import { records, words } from '../design/text'
 import { catalogueTree, catalogueView, selectCatalogue, type CatalogueView, type CatalogueItem, type CatalogueCategory } from '../site/catalogue-contract'
 import { technicalProjection } from '../site/materials/technical-access'
@@ -155,6 +156,7 @@ export async function readCatalogueDisplay(req: PayloadRequest, site: Obj, page:
   const categories = await readCategories(req,siteId,locale)
   const {docs} = await req.payload.find({ ...productQuery(req,siteId,locale),context:{...technicalProjection},
     select:{...productIdentity,updatedAt:true,summary:true,entryKind:true,featured:true,category:true,
+      catalogueOrder:true,featuredOrder:true,
       seriesCode:true,grades:true,specMatrix:true,technicalData:true,image:true,imageRevision:true,
       focalX:true,focalY:true,mobileFocalX:true,mobileFocalY:true} })
   const products = eligible(docs,req,siteId,locale)
@@ -166,6 +168,7 @@ export async function readCatalogueDisplay(req: PayloadRequest, site: Obj, page:
     id:row.id, name:row.name, summary:words(row.summary), entryKind:row.entryKind ?? 'product',
     category:positiveId(row.category) && allowed.has(row.category) ? row.category : null,
     featured:row.featured === true, updatedAt:row.updatedAt, image:covers.get(row.id),
+    catalogueOrder:row.catalogueOrder, featuredOrder:row.featuredOrder,
     applications:(row.applications ?? []).map(item => ({id:item.id,label:words(item.label)})),
     fact:firstFact(row,locale), code:row.entryKind === 'service' ? '' : words(row.seriesCode), references:[] as string[],
     documentCount:documents ? documents.get(row.id) ?? 0 : undefined,
@@ -198,6 +201,11 @@ async function recommendationPages(req:PayloadRequest,live:Obj,locale:Language,
       for (const ref of target.relatedProducts ?? []) if (positiveId(ref)) used.add(ref)
       const plan = planLayout({layout:target.layout ?? [],pageRole:target.pageRole,locale,enabledModules:{products:true}})
       for (const block of plan.blocks) {
+        const display=displayFor(block)
+        if (display?.kind==='samples') {
+          for (const row of selectCatalogue(rows,[],{kind:'product',featuredOnly:true},locale).slice(0,display.sampleLimit??5)) used.add(row.id)
+          continue
+        }
         const featured = block.type === 'featuredProducts'
         if (!featured && (block.type !== 'contentList' || block.fields.source !== 'products')) continue
         const view = featured ? {featuredOnly:true} : catalogueView(block.fields.catalogView)
@@ -217,7 +225,8 @@ export async function technicalRecommendations(req:PayloadRequest,live:Obj,local
   // Explicit page relationships are still resolved against authorized products.
   if (!can(req.user,'read',site,'products',undefined,locale)) return recommendationPages(req,live,locale,[],[])
   const {docs} = await req.payload.find({...productQuery(req,site,locale),
-    select:{...productIdentity,updatedAt:true,entryKind:true,featured:true,category:true}})
+    select:{...productIdentity,updatedAt:true,entryKind:true,featured:true,category:true,
+      catalogueOrder:true,featuredOrder:true}})
   return recommendationPages(req,live,locale,eligible(docs,req,site,locale),await readCategories(req,site,locale))
 }
 

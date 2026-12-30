@@ -715,6 +715,7 @@ export interface Page {
             hidden?: boolean | null;
             title: string;
             body?: string | null;
+            showcase?: import('./lib/design/showcase').Showcase | null;
             imageSlots?:
               | {
                   [k: string]: unknown;
@@ -922,8 +923,23 @@ export interface Product {
    */
   slug: string;
   featured?: boolean | null;
+  /**
+   * 数字小的排在前面。留空排在已编号的档案之后。
+   */
+  catalogueOrder?: number | null;
+  /**
+   * 数字小的优先展示。同序或留空时沿用目录顺序。
+   */
+  featuredOrder?: number | null;
+  /**
+   * 仅适用于产品。可不填简介，发布时须选择本站有效的展示图。
+   */
+  cataloguePhotoOnly?: boolean | null;
   subtitle?: string | null;
-  summary: string;
+  /**
+   * 普通产品和服务发布时必填。
+   */
+  summary?: string | null;
   /**
    * 请选择本站已授权图片。图片失效后只展示文字。
    */
@@ -1304,6 +1320,7 @@ export interface Inquiry {
   phone: string;
   email?: string | null;
   productInterest?: string | null;
+  companyAddress?: string | null;
   quantityOrBudget?: string | null;
   sourcePage?: string | null;
   assignedTo?: number | null;
@@ -2430,6 +2447,7 @@ export interface PagesSelect<T extends boolean = true> {
               hidden?: T;
               title?: T;
               body?: T;
+              showcase?: T;
               imageSlots?: T;
               media?: T;
               mobileMedia?: T;
@@ -2605,6 +2623,9 @@ export interface ProductsSelect<T extends boolean = true> {
   name?: T;
   slug?: T;
   featured?: T;
+  catalogueOrder?: T;
+  featuredOrder?: T;
+  cataloguePhotoOnly?: T;
   subtitle?: T;
   summary?: T;
   image?: T;
@@ -2821,6 +2842,7 @@ export interface InquiriesSelect<T extends boolean = true> {
   phone?: T;
   email?: T;
   productInterest?: T;
+  companyAddress?: T;
   quantityOrBudget?: T;
   sourcePage?: T;
   assignedTo?: T;

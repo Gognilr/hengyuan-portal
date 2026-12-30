@@ -35,7 +35,7 @@ export class DraftRows {
       const prior = sameBlock(base, block)
       const { id, items, ...rest } = block
       const clear = Object.fromEntries((['body','title','alt','targetPageId','media','mobileMedia',
-        'mobileFocalX','mobileFocalY','catalogView'] as const)
+        'mobileFocalX','mobileFocalY','catalogView','showcase'] as const)
         .filter(k => prior?.[k] != null && rest[k] === undefined).map(k => [k, null]))
       const children = items?.map(({id, localKey, ...item}) => {
         const kept = prior?.items?.find(p => p.localKey === localKey)

@@ -1,4 +1,6 @@
 import React, { type ReactNode } from 'react'
+import { groupDisplays, editorial } from '../../lib/design/showcase'
+import { Panel } from './showcase/Panel'
 import { planLayout } from '../../lib/design/registry'
 import type { BlockBinding, Locale, PortalPageProps, PortalSite } from '../../lib/design/public-model'
 import { resolveDesign } from '../../lib/design/resolve'
@@ -40,16 +42,16 @@ export function PortalFrame({ lang, site, children, imageLead = false, homeAppli
 }) {
   const design = resolveDesign(site)
   if (design.kind !== 'v1') return null
-  if (site.identity?.key === 'ruilai') return <RuilaiFrame site={site} lang={lang} design={design}
+  if (!site.fullCover && site.identity?.key === 'ruilai') return <RuilaiFrame site={site} lang={lang} design={design}
     homeApplications={homeApplications}>{children}</RuilaiFrame>
-  if (site.identity?.key === 'carbon') return <CarbonFrame site={site} lang={lang} design={design}>{children}</CarbonFrame>
+  if (!site.fullCover && site.identity?.key === 'carbon') return <CarbonFrame site={site} lang={lang} design={design}>{children}</CarbonFrame>
   const tools = site.enabledModules?.bilingual === true && visibleLink(site.alternate) ? [site.alternate] : []
   const scope = site.searchScope
   const links = site.identity?.key === 'group' ? site.groupLinks : undefined
   const search = site.enabledModules?.search === true && validSearchScope(scope) &&
     site.home === '/sites/' + scope + (lang === 'en' ? '?lang=en' : '')
     ? <SiteSearch scope={scope} lang={lang} group={site.identity?.key === 'group' ? (site.navigation ?? []) : undefined} /> : undefined
-  return <SiteFrame design={design} lang={lang} portal name={site.name} shortName={site.shortName ?? undefined}
+  return <SiteFrame design={design} lang={lang} portal fullCover={site.fullCover} name={site.name} shortName={site.shortName ?? undefined}
     starter={starter} shellSettings={site.shell} tagline={site.tagline}
     imageLead={imageLead} identity={site.identity} home={site.home} homeDisabledReason={site.homeDisabledReason}
     navigation={site.navigation}
@@ -148,7 +150,12 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
       if (galleryStart === 0 && figures[0] === firstStill) priorityStill = firstStill.key
     }
   }
+  const displays=groupDisplays(plan.blocks,bindingOf,plan.leadKey)
   function renderBlock(block: typeof plan.blocks[number], index: number) {
+    const display=displays.groups.get(block.key)
+    if (display) return <Panel key={block.key} {...display} lang={lang} contact={site.contact}
+      carbon={site.identity?.key==='carbon'} preview={site.displayMode==='preview'}/>
+    if (displays.used.has(block.key)) return null
     const isLead = !!hasLead && index === 0
     const mode = isLead || (index === 0 && leadMode === 'gallery' && block.type === 'contentList') ? leadMode : undefined
     return <PortalBlock key={block.key} design={design} block={block} lang={lang}
@@ -235,6 +242,9 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
   const sidebar = page.pageRole === 'home' ? undefined : site.channels?.sidebar
   const contact = page.pageRole === 'contact' ? site.channels?.contact : undefined
   const separateLead = !!sidebar?.length && hasLead && !page.directory && !page.comparison
+  const editorialPage=Array.from(displays.groups.values()).some(g=>editorial(g.main.view.kind))
+  const current = site.navigation?.find(n=>n.current||n.children?.some(c=>c.current))
+  const siblings = current?.children ?? []
   const content = <>
     {page.directory && <Directory data={page.directory} lang={lang} />}
     {page.comparison && site.enabledModules?.products === true &&
@@ -258,7 +268,13 @@ export function PortalPage({ lang, site, page, bindings = {}, formFor, children,
   </>
   return <PortalFrame lang={lang} site={site} imageLead={imageLead} starter={starter}>
     {page.pageRole === 'contact' && contactPanels}
-    {crumbs && crumbs.length > 0 && <nav className="hyb-wrap hyp-crumbs" aria-label={en ? 'Breadcrumbs' : '面包屑'}>
+    {editorialPage && <div className="hy-ed"><div className="ed-page"><div className="ed-sub">
+      <div className="ed-trail">{validLink(home)&&<><a href={home.href}>{home.label}</a><i>/</i></>}{current?.label||page.title}</div>
+      {siblings.length>1 && <nav className="ed-tabs" aria-label={en?'In this section':'栏目内导航'}>
+        {siblings.filter(validLink).map(row=><a key={row.href} href={row.href} aria-current={row.current?'page':undefined}>{row.label}</a>)}
+      </nav>}
+    </div></div></div>}
+    {!editorialPage && crumbs && crumbs.length > 0 && <nav className="hyb-wrap hyp-crumbs" aria-label={en ? 'Breadcrumbs' : '面包屑'}>
       {crumbs.map((item, i) => <a key={i} href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a>)}
     </nav>}
     {page.notice && <p role="status" className="hyb-wrap hyp-notice">{page.notice}</p>}

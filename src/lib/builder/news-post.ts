@@ -4,7 +4,8 @@ import { can } from '../../access/policy'
 import { withStudioAction } from '../../access/tenantAccess'
 import { scheduledExecution } from '../../access/scheduled'
 import { fail, scoped, type Obj } from './command-utils'
-import { readSiteImage } from './media-picker'
+import { readSiteImage, readSiteImageMap } from './media-picker'
+import { withPosterText } from './news-poster'
 import { emptyNewsText, type NewsDraft, type NewsLocale, type NewsText, type NewsVersion } from './news-contract'
 import { ensureNewsPath } from './news-release'
 import { draftOf, newsContext, storyById, textOf, type NewsContext, type Story } from './news-state'
@@ -27,6 +28,11 @@ export async function saveNewsDraft(req:PayloadRequest,ctx:NewsContext,draft:New
   await ensureNewsPath(req,siteId,draft.slug,row?.post.id)
   if (draft.cover && (await readSiteImage(req,siteId,'zh',draft.cover.id))?.revision!==draft.cover.revision)
     fail('INVALID_PLAN','/cover','封面已失效或版本变化，请重新选择，也可改用无图稿。')
+  if (draft.body?.images.length) {
+    const choices = await readSiteImageMap(req,siteId,'zh',new Set(draft.body.images.map(item=>item.id)))
+    if (draft.body.images.some(item=>choices.get(item.id)?.revision!==item.revision))
+      fail('INVALID_PLAN','/zh/body','正文配图已失效或更换版本，请重新选择。')
+  }
   const changes:Obj = {...localized(draft),category:draft.category,slug:draft.slug,
     publishedAt:date(draft.publishedAt),eventDate:date(draft.eventDate),recommended:draft.recommended,
     coverImage:draft.cover?.id ?? null,coverRevision:draft.cover?.revision ?? null,
@@ -37,7 +43,7 @@ export async function saveNewsDraft(req:PayloadRequest,ctx:NewsContext,draft:New
     : await req.payload.create({...base,data:{...changes,site:+siteId,_status:'draft'}})
   const saved = await getPost(req,siteId,result.id,'zh',true)
   const live = await getPost(req,siteId,result.id,'zh',false)
-  if (row && row.post.id!==result.id || saved._status!=='draft' || !isDeepStrictEqual(draftOf(saved),draft) ||
+  if (row && row.post.id!==result.id || saved._status!=='draft' || !isDeepStrictEqual(draftOf(saved,draft.body),draft) ||
       (row?.live ? !isDeepStrictEqual(live,row.live) : live._status==='published'))
     fail('STALE','/draft','保存后的稿件与本次修改不一致，已取消。')
   return String(saved.id)
@@ -77,7 +83,7 @@ export async function restorePost(req:PayloadRequest,ctx:NewsContext,row:Story,v
     id:row.post.id,overrideLock:false,draft:true,data:{...(selected && localized(selected.text)),_status:'draft'}}))
   const restored = await getPost(req,ctx.siteId,row.post.id,'zh',true)
   const live=await getPost(req,ctx.siteId,row.post.id,'zh',false)
-  if (restored._status!=='draft' || !isDeepStrictEqual(draftOf(restored),{...row.draft,...selected?.text}) ||
+  if (restored._status!=='draft' || !isDeepStrictEqual(draftOf(restored,row.work.body),{...row.draft,...selected?.text}) ||
       !isDeepStrictEqual(restored.attachments ?? [],row.post.attachments ?? []) ||
       (row.live ? !isDeepStrictEqual(live,row.live) : live._status==='published')) fail('RETRY_LATER')
   delete row.work.withdrawn
@@ -95,7 +101,9 @@ export async function releasePost(req:PayloadRequest,ctx:NewsContext,row:Story,l
     await withStudioAction(req,'withdraw',()=>req.payload.update({...base,locale:'zh',draft:false,
       unpublishAllLocales:true,data:{_status:'draft'}}))
     const saved = await getPost(req,siteId,post.id,'zh',false)
-    if (saved._status!=='draft' || !isDeepStrictEqual(draftOf(saved),row.draft)) fail('RETRY_LATER')
+    if (saved._status!=='draft' || !isDeepStrictEqual(draftOf(saved,work.body),row.draft)) fail('RETRY_LATER')
+    delete work.liveBody
+    delete work.liveBodyAt
     work.withdrawn = true
     delete work.proof
   } else {
@@ -111,15 +119,21 @@ export async function releasePost(req:PayloadRequest,ctx:NewsContext,row:Story,l
           await req.payload.update({...base,locale:'en',draft:true,data:{...localized(retained),_status:'draft'}})
         }
       }
-      await req.payload.update({...base,locale:english?'en':'zh',draft:false,data:{
+      const publish = () => req.payload.update({...base,locale:english?'en':'zh',draft:false,data:{
         ...(english && localized(work.translation)),englishReady:english || keepEnglish,publicUntil,_status:'published',
       }})
+      if (work.body?.kind==='poster' && work.body.images.length) await withPosterText(req,post.id,publish)
+      else await publish()
     })
     const zh = await getPost(req,siteId,post.id,'zh',false)
-    if (zh._status!=='published' || (zh.publicUntil ?? null)!==publicUntil || !isDeepStrictEqual(draftOf(zh),row.draft) ||
+    if (zh._status!=='published' || (zh.publicUntil ?? null)!==publicUntil || !isDeepStrictEqual(draftOf(zh,work.body),row.draft) ||
         zh.englishReady!==(english || keepEnglish) || !isDeepStrictEqual(zh.attachments ?? [],post.attachments ?? []))
       fail('STALE','/draft','发布后的中文或共享字段与核对内容不一致。')
     if (locales.includes('zh')) work.liveSource = work.source
+    if (work.body) {
+      work.liveBody=work.body
+      work.liveBodyAt=zh.updatedAt
+    }
     if (ctx.bilingual) {
       const en = await getPost(req,siteId,post.id,'en',false)
       const expected = english ? work.translation : keepEnglish ? textOf(row.liveEn) : emptyNewsText()

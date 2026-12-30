@@ -8,6 +8,7 @@ import {
 } from '../access/tenantAccess'
 import { seoFields } from '../fields/seo'
 import { protectNewsChange, protectNewsDelete } from '../access/news'
+import { validateNewsText } from '../lib/builder/news-poster'
 import { bulletinRead, maskBulletin } from '../access/bulletins'
 import { bulletinProjection } from '../lib/site/bulletins'
 import { protectMarketChange, protectMarketDelete } from '../lib/builder/market-guard'
@@ -112,6 +113,7 @@ export const Posts: CollectionConfig = {
             {
               name: 'summary',
               type: 'textarea',
+              validate: validateNewsText,
               label: '导语 / 摘要',
               required: true,
               localized: true,
@@ -119,6 +121,7 @@ export const Posts: CollectionConfig = {
             {
               name: 'content',
               type: 'textarea',
+              validate: validateNewsText,
               label: '正文内容（支持空行分段）',
               required: true,
               localized: true,

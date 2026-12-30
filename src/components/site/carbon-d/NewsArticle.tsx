@@ -23,6 +23,7 @@ import { BackIcon, newsFilters, NewsMeta, NewsNote, NewsSurface, NewsTitle, News
 type Notice = Awaited<ReturnType<typeof readIndustryNotice>>
 type Props = {
   site:Site;lang:Locale;post:Post;sp:SearchParams;cover?:PortalImage;notice:Notice
+  figures?:ReactNode;hasFigures?:boolean
 }
 type Article = Props & {
   back:string;files:ReactNode;body:ReactNode;archived:boolean;links?:CarbonLinks
@@ -65,10 +66,10 @@ function Relations({notice,site,lang}:Props) {
   </div>
 }
 
-function Story({lang,site,post,links,back,body,files,cover,next}:Article & {next?:{title:string;href:string}}) {
+function Story({lang,site,post,links,back,body,files,cover,next,hasFigures}:Article & {next?:{title:string;href:string}}) {
   const en = lang === 'en'
   const original = post.category === 'company_news' ? carbonStoryOrigin(post) : undefined
-  const image = post.category === 'company_news' ? carbonStoryCover(post,lang,cover) : cover
+  const image = !hasFigures && post.category === 'company_news' ? carbonStoryCover(post,lang,cover) : cover
   const green = original?.scene === 'CD72'
   const smart = original?.scene === 'CD30'
   const route = green ? 'Green Manufacturing' : smart ? 'Smart Manufacturing'
@@ -190,6 +191,7 @@ export async function CarbonNewsArticle(props:Props) {
   const body = !archived && <>
     {summary && <p>{summary}</p>}
     {readingLines(post.content).map((line,i) => <p key={i}>{line.text}</p>)}
+    {props.figures}
   </>
   const attachments = moduleEnabled(site,'downloads') && window.files && Array.isArray(post.attachments)
     ? post.attachments.filter(file => file.id && hasOriginal(file.originalApproval)) : []

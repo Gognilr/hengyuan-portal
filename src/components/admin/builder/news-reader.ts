@@ -1,6 +1,6 @@
 import { hasAsciiControl } from '../../../lib/ascii-controls'
 import {
-  newsCategories, newsTranslationLabels, type NewsCheck, type NewsCommand, type NewsEntry,
+  maxNewsImages, newsCategories, newsTranslationLabels, type NewsCheck, type NewsCommand, type NewsEntry,
   type NewsLibrary, type NewsLocale, type NewsQueue, type NewsReceipt, type NewsRules, type NewsText, type NewsVersion,
 } from '../../../lib/builder/news-contract'
 import { readableSegment } from '../../../lib/site/routes'
@@ -36,6 +36,11 @@ function photo(value:unknown) {
 function newsText(value:unknown) {
   return isObject(value) && fieldNames.every(name => string(value[name]))
 }
+function newsBody(value:unknown) {
+  return value===undefined || isObject(value) && (value.kind==='poster' || value.kind==='article') &&
+    string(value.originalUrl) && Array.isArray(value.images) && value.images.length<=maxNewsImages &&
+    value.images.every(img=>isObject(img) && isRevision(img.id) && isRevision(img.revision) && string(img.caption))
+}
 export function readNewsVersions(body:unknown,library:NewsLibrary,entry:NewsEntry):NewsVersion[]|undefined {
   if (!isObject(body) || body.siteId!==library.siteId || body.siteRevision!==library.siteRevision ||
       body.postId!==entry.id || body.baseRevision!==entry.revision || !Array.isArray(body.versions) ||
@@ -66,11 +71,11 @@ export function readNewsQueue(body:unknown,siteId:string):body is NewsQueue {
 function entry(value:unknown):value is NewsEntry {
   if (!isObject(value) || !numericId(value.id) || !isRevision(value.revision)) return false
   const {draft,live,task,returned,translationState} = value
-  if (!isObject(draft) || !newsText(draft) || !category(draft.category) || !string(draft.slug) ||
+  if (!isObject(draft) || !newsText(draft) || !newsBody(draft.body) || !category(draft.category) || !string(draft.slug) ||
       !string(draft.publishedAt) || !string(draft.eventDate) || !bool(draft.recommended) ||
       !(draft.cover === null || isObject(draft.cover) && isRevision(draft.cover.id) && revision(draft.cover.revision))) return false
   if (live !== undefined && (!isObject(live) || live.id !== value.id || !category(live.category) ||
-      !newsText(live) || !string(live.publishedAt) || !optional(live.eventDate) ||
+      !newsText(live) || !newsBody(live.body) || !string(live.publishedAt) || !optional(live.eventDate) ||
       !optionalDeadline(live.publicUntil) ||
       live.coverUrl !== undefined && !photo(live.coverUrl))) return false
   if (task !== undefined && !taskFields(task)) return false

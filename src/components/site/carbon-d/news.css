@@ -26,6 +26,12 @@
   .c-meta em{height:1px;width:32px;background:#918771}
   .corp .c-feature h2{font-size:clamp(28px,3.2vw,60px);line-height:1.58;margin:25px 0 38px}
   .c-journal>.flex{margin-bottom:41px;gap:12px;flex-wrap:wrap}
+  .c-story-search{display:flex;align-items:center;gap:8px;max-width:100%;border-bottom:var(--rule);font-size:16px}
+  .c-story-search input{min-width:0;width:15em;flex:1;background:none;border:0;font:inherit;color:inherit}
+  .c-story-search a{white-space:nowrap}
+  .c-story-search button{width:44px;height:44px;display:grid;place-items:center;cursor:pointer}
+  .c-story-search .ic{width:20px;height:20px}
+  .c-press article img{filter:none}
   .c-journal .row{font-size:16px;gap:23px;border-bottom:var(--rule);padding:10px 0}
   .c-journal .row .ic{width:16px}
   .c-journal article{display:grid;grid-template-columns:22% 1fr auto;align-items:center;gap:44px;padding-block:32px;border-top:var(--rule)}

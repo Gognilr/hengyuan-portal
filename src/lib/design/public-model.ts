@@ -40,6 +40,10 @@ export interface PortalItem {
   anchor?: string
 }
 export interface BlockBinding {
+  citation?:{label:string;href:string}
+  highlights?:readonly Omit<import('../builder/enterprise-contract').PublicFact,'id'|'order'>[]
+  departments?:readonly import('../intake/contract').ContactCard[]
+  samples?:readonly PortalItem[]
   categories?: readonly PortalLink[]
   /** Only public, approved references; absence is not an instruction to fall back to the raw ID/URL. */
   image?: PortalImage | PlacedImage | null
@@ -101,6 +105,8 @@ export interface PortalComparison {
   }[]
 }
 export interface PortalSite extends DesignInput {
+  displayMode?:'preview'|'live'
+  fullCover?:boolean
   starterKey?: 'blank' | 'brand' | 'catalog' | 'services'
   tagline?: string
   name: string

@@ -507,10 +507,10 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
     typeof input === 'object' && input !== null && 'scope' in input && input.scope === 'appearance'
   const proofCheck = sitePost && parts.length === 4 && parts[2] === 'proof' && parts[3] === 'read' &&
     typeof input === 'object' && input !== null && 'action' in input && input.action === 'check'
-  // Signing a studio preview only reads the draft. Its snapshot must finish
-  // before a later position write, just like the editor's page projections.
+  // The catalogue inspector opens alongside the page preview. Both read
+  // the draft and must finish before a subsequent editor write.
   const pageRead = (method === 'GET' && parts[0] === 'sites' && parts[2] === 'pages' &&
-    (parts.length === 4 || parts.length === 5)) ||
+    (parts.length === 4 || parts.length === 5 || (parts.length === 6 && parts[4] === 'catalogue'))) ||
     (method === 'POST' && parts.length === 3 && parts[0] === 'pages' && parts[2] === 'preview') ||
     (method === 'POST' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'position-receipt')
   // Keep actor, grants and list projections in one read snapshot. Match the
@@ -526,9 +526,12 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
   // Returning to the workbench can overlap a position write. Only the TLS
   // summary joins the editor readers. Certificate commands keep their writer.
   const tlsOverview = method === 'GET' && parts.length === 3 && parts[0] === 'sites' && parts[2] === 'tls'
+  // Only the channel review is a projection. Submit and publish keep the writer.
+  const channelRead = method === 'GET' && parts.length === 4 && parts[0] === 'sites' &&
+    parts[2] === 'channels' && (parts[3] === 'links' || parts[3] === 'accounts')
   const position = method === 'PATCH' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'position'
   const draftWrite = method === 'PATCH' && parts.length === 3 && parts[0] === 'pages' && parts[2] === 'draft'
-  const editorRead = pageRead || galleryRead || proofCheck || tlsOverview ||
+  const editorRead = pageRead || galleryRead || proofCheck || tlsOverview || channelRead ||
     (appearanceRecovery && parts[2] === 'restore-preview')
   const editorWrite = position || draftWrite || galleryWrite || (appearanceRecovery && parts[2] === 'restore')
   const transaction = editorRead || editorWrite ? editorTransaction(editorRead)

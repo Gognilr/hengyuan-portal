@@ -1,5 +1,7 @@
 @import "./builder-primitives/primitives.css";
 @import "./news.css";
+@import "./showcase/display.css";
+@import "./showcase/editorial.css";
 @import "./carbon-d/carbon.css";
 @import "./carbon-d/navigation.css";
 @import "./carbon-d/resources.css";

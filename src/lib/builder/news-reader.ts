@@ -61,7 +61,8 @@ export async function readNews(req:PayloadRequest,siteId:string):Promise<NewsLib
   const {siteRevision,bilingual,create,design,publishRules,stories} = ctx
   const entries = stories.map(row=>newsEntry(req,ctx,row))
   const ids = new Set<number>()
-  for (const {post,live} of stories) {
+  for (const {post,live,work} of stories) {
+    for (const image of [...work.body?.images ?? [],...work.liveBody?.images ?? []]) ids.add(image.id)
     if (typeof post.coverImage === 'number') ids.add(post.coverImage)
     if (typeof live?.coverImage === 'number') ids.add(live.coverImage)
   }

@@ -3,7 +3,7 @@ import { can, scopes, siteIds } from '../../access/policy'
 import type { ChannelOwner } from './channel-access'
 import { documentById, fail, fields, id, key, language, positive, record, signature,
   type Language, type Obj, type Reply } from './command-utils'
-import { enterpriseDraft, enterpriseWarning, type EnterpriseCommand, type EnterpriseDraft,
+import { enterpriseDraft, enterpriseWarning, factMetric, metricDisplay, type EnterpriseCommand, type EnterpriseDraft,
   type EnterpriseKind, type EnterpriseLibrary } from './enterprise-contract'
 import { enterpriseOptions, enterpriseOwner, enterpriseRows, storeEnterprise, type RecordValue } from './enterprise-records'
 import { readSiteImageMap } from './media-picker'
@@ -44,8 +44,11 @@ export async function readEnterprise(req:PayloadRequest,siteId:string,kind:Enter
       if (value.draft.image) images.add(value.draft.image.id)
       library.entries.push({id,version,locale,draft:value.draft,publishedVersion:value.live?.version ?? null,
         ...(value.originalId && can(req.user,'read',siteId,kind,value.originalId,'zh') && {originalId:value.originalId}),
-        history:editions(value).map(release => ({version:release.version,title:release.draft.title,
-          pageId:release.draft.pageId,publishedAt:release.publishedAt})),
+        history:editions(value).map(release => {
+          const metric = factMetric(release.draft)
+          return {version:release.version,title:release.draft.title,pageId:release.draft.pageId,
+            publishedAt:release.publishedAt,...(metric && {display:metricDisplay(metric)})}
+        }),
         canEdit:allowed('edit'),canPublish:allowed('publish'),canWithdraw:allowed('withdraw'),canRestore:allowed('restore')})
     }
     options.images = [...(await readSiteImageMap(req,siteId,locale,images)).values()]
@@ -75,6 +78,7 @@ function command(input:Obj,kind:EnterpriseKind):EnterpriseCommand {
 
 async function checkReferences(req:PayloadRequest,owner:ChannelOwner,locale:Language,draft:EnterpriseDraft,publish:boolean) {
   const options = await enterpriseOptions(req.payload,owner,locale,{
+    factsOnly:!!factMetric(draft),
     products:draft.type === 'unit' && draft.businesses.some(line => !!line.productId),
     sites:draft.type === 'unit' && !!draft.targetSiteId,
   },req)
@@ -95,7 +99,8 @@ async function change(req:PayloadRequest,owner:ChannelOwner,kind:EnterpriseKind,
     if (cmd.originalId) {
       if (!can(req.user,'read',owner.id,kind,cmd.originalId,'zh')) fail('NOT_FOUND')
       const [source] = await enterpriseRows(db,owner,kind,cmd.originalId)
-      if (source?.locale !== 'zh' || source.value.draft.type !== cmd.draft.type) fail('NOT_FOUND')
+      if (source?.locale !== 'zh' || source.value.draft.type !== cmd.draft.type ||
+          factMetric(source.value.draft)?.key !== factMetric(cmd.draft)?.key) fail('NOT_FOUND')
     }
     await checkReferences(req,owner,locale,cmd.draft,false)
     return storeEnterprise(db,owner,kind,locale,{draft:cmd.draft,originalId:cmd.originalId,

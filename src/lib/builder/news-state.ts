@@ -6,13 +6,15 @@ import { can, positiveId, scopes } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import { readableSegment } from '../site/routes'
 import { documentById, fail, id, positive, scoped, type Obj } from './command-utils'
-import { newsDay, newsTranslationLabels, type NewsDraft, type NewsEntry, type NewsLocale,
+import { newsDay, newsTranslationLabels, type NewsBody, type NewsDraft, type NewsEntry, type NewsLocale,
   type NewsTask, type NewsText, type NewsTranslation } from './news-contract'
 import { grantStamp, responsible } from './publication-access'
+import { parseNewsBody } from './news-input'
 import { database, getRevision } from './store'
 
 type Signature = {actor:string;stamp:string}
 export type Work = {
+  body?:NewsBody; liveBody?:NewsBody; liveBodyAt?:string
   changedAt?:string
   source:number; liveSource?:number; original?:NewsText; translation:NewsText; terms:string[]; basedOn?:number
   proof?:Signature & {source:number}; withdrawn?:boolean; returned?:{path:string;reason:string}
@@ -30,9 +32,9 @@ export type NewsContext = {
 export const textOf = (row?:Post):NewsText => ({
   title:row?.title ?? '',summary:row?.summary ?? '',content:row?.content ?? '',source:row?.newsSource ?? '',
 })
-export function draftOf(row:Post):NewsDraft {
+export function draftOf(row:Post,body?:NewsBody):NewsDraft {
   if (row.category !== 'company_news' && row.category !== 'industry_news') fail('NOT_FOUND')
-  return {...textOf(row),category:row.category,slug:row.slug ?? '',publishedAt:row.publishedAt?.slice(0,10) ?? '',
+  return {...textOf(row),...(body && {body}),category:row.category,slug:row.slug ?? '',publishedAt:row.publishedAt?.slice(0,10) ?? '',
     eventDate:row.eventDate?.slice(0,10) ?? '',recommended:row.recommended === true,
     cover:positiveId(row.coverImage) ? {id:row.coverImage,revision:row.coverRevision ?? 0} : null}
 }
@@ -122,14 +124,16 @@ export async function newsContext(req:PayloadRequest,siteId:string):Promise<News
     const liveEn = live && localized?._status === 'published' && localized.englishReady !== false &&
       localized.title?.trim() ? localized : undefined
     const currentEn = translations?.get(postId)
-    const draft = draftOf(post)
     const work:Work = item.content ? JSON.parse(item.content) : {
       source:1,translation:textOf(currentEn),terms:[],...(currentEn?.title && {original:textOf(live ?? post),basedOn:1}),
     }
     if (!positiveId(work.source) || !Array.isArray(work.terms) || !work.translation) fail('RETRY_LATER')
+    if (work.body) work.body=parseNewsBody(work.body)
+    if (work.liveBody) work.liveBody=parseNewsBody(work.liveBody)
+    const draft = draftOf(post,work.body)
     const sameSource = !!live && (live.publicUntil==null || Date.parse(live.publicUntil)>Date.now()) &&
       (work.liveSource ?? 1)===work.source &&
-      isDeepStrictEqual(draft,draftOf(live)) && (live.coverImageUrl ?? '') === (post.coverImageUrl ?? '') &&
+      isDeepStrictEqual(draft,draftOf(live,work.liveBody)) && (live.coverImageUrl ?? '') === (post.coverImageUrl ?? '') &&
       isDeepStrictEqual(live.attachments ?? [],post.attachments ?? []) && isDeepStrictEqual(live.seo,post.seo)
     const proof = work.proof
     const state:NewsTranslation = !Object.values(work.translation).some(v=>v.trim()) ? 'missing' :
@@ -159,7 +163,8 @@ export function newsEntry(req:PayloadRequest,ctx:NewsContext,row:Story):NewsEntr
   const en = bilingual && {translation:work.translation,translationState:state,original:work.original,
     ...(liveEn && {liveTranslation:textOf(liveEn)})}
   return {id:String(post.id),revision:row.revision,draft, ...en,terms:bilingual ? work.terms : [],
-    ...(live && {live:{id:String(post.id),...textOf(live),category:live.category,publishedAt:live.publishedAt ?? '',
+    ...(live && {live:{id:String(post.id),...textOf(live),...(work.liveBody && {body:work.liveBody}),
+      category:live.category,publishedAt:live.publishedAt ?? '',
       eventDate:live.eventDate?.slice(0,10),recommended:live.recommended,publicUntil:live.publicUntil ?? undefined},
       ...(active && (!live.publicUntil || Date.parse(live.publicUntil)>Date.now()) &&
         readableSegment(live.slug) && {visitorPath:visitorPath(ctx,row)})}),

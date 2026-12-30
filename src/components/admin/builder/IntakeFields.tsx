@@ -12,12 +12,12 @@ export function ContactFields({ row, configure, change }: {
 }) {
   const fields = [
     ['department','部门名称',100,'text'], ['purpose','业务分工',160,'text'],
-    ['phone','公开电话',40,'tel'], ['email','公开邮箱',254,'email'],
+    ['phone','公开电话',40,'tel'], ['fax','传真',40,'tel'], ['email','公开邮箱',254,'email'],
     ['hours','服务时间',120,'text'], ['address','联系地址',240,'text'], ['external','外部渠道',1024,'url'],
   ] as const
   return <>
     {fields.map(([key, label, maxLength, type]) => <label key={key}>{label}
-      <input type={type} value={row[key]} maxLength={maxLength} autoComplete="off"
+      <input type={type} value={row[key] ?? ''} maxLength={maxLength} autoComplete="off"
         onChange={event => change({ ...row, [key]: event.target.value, verified: false })} />
       {key === 'external' && <small>仅填写已核准、无查询参数的 HTTPS 地址。</small>}
     </label>)}

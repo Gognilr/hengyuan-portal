@@ -63,7 +63,7 @@ async function approvedLinks(payload:Payload, site:Obj, lang:Language, req?:Payl
 
 // An approved external URL only grants that URL. Even an exact domain match
 // cannot create a typed site destination or authorize the reverse direction.
-export async function linkedDestinations(payload:Payload, site:Obj, lang:Language, req?:PayloadRequest) {
+export async function approvedDestinations(payload:Payload, site:Obj, lang:Language, req?:PayloadRequest) {
   const sources = await approvedLinks(payload,site,'zh',req)
   const translations = lang === 'en' && sources ? await approvedLinks(payload,site,'en',req) : undefined
   const choices:Destination[] = []
@@ -76,8 +76,13 @@ export async function linkedDestinations(payload:Payload, site:Obj, lang:Languag
     if ([...url.searchParams.keys()].some(k => /^(?:grant|preview|previewToken|token|secret|signature|sig|draft|accessToken)$/i.test(k))) continue
     choices.push({targetKind:'external',linkId:row.id,href:row.href,title:localized.label,published:true})
   }
-  choices.push(...await outgoingSites(payload,String(site.id),site.slug,lang,req))
   return {choices,revision:sources?.revision}
+}
+
+export async function linkedDestinations(payload:Payload, site:Obj, lang:Language, req?:PayloadRequest) {
+  const {choices,revision}=await approvedDestinations(payload,site,lang,req)
+  choices.push(...await outgoingSites(payload,String(site.id),site.slug,lang,req))
+  return {choices,revision}
 }
 
 export async function publicAnchors(payload:Payload, site:Obj, lang:Language, req?:PayloadRequest) {

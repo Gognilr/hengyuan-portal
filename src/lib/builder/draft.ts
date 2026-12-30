@@ -5,6 +5,8 @@ import { editableVariant, planLayout } from '../design/registry'
 import { resolveBlockMotion } from '../motion/options'
 import { resolveDesign } from '../design/resolve'
 import { moduleKeys } from '../site/context'
+import { validateDisplayChanges } from './display-options'
+import { displayOf } from '../design/showcase'
 import { catalogueView } from '../site/catalogue-contract'
 import { pageRouteEnabled, readablePageSlug, reservedRoots, specialPage, validOrdinarySlug, validSlug } from '../site/routes'
 import { assertPagePathAvailable, BuilderStoreError } from './store'
@@ -144,6 +146,10 @@ function normalizeLayout(input: unknown, old: Obj[], restore: boolean, reinserts
         row.catalogView = view
       } else if (prior?.catalogView != null) row.catalogView = null
     }
+    if (row.showcase!=null && (type!=='intro' || row.variant==='locations' || !displayOf(row.showcase))) {
+      fail('INVALID_PLAN','/layout/'+index+'/showcase','请检查区段的展示方式、资料和栏目引用。')
+    }
+    if (!restore && prior?.showcase!=null && !Object.hasOwn(row,'showcase')) row.showcase=prior.showcase
     short(row.title, type === 'contactInfo' || type === 'contentList' ? 80 : 120)
     short(row.alt, 160)
     if (type === 'richText') {
@@ -229,6 +235,7 @@ export async function pageDraft(
     }
     imageChanges = await prepareImageWrite(req,site,page,next,locale,restore,imageBasis,!contentOnly,recovered)
     if (contentOnly) requireContentOnly(previous, next)
+    if (!restore) await validateDisplayChanges(req,site,locale,next,previous)
     await validateCatalogueViews(req,site,next,locale,previous)
     changes.layout = next
   }

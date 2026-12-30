@@ -31,7 +31,7 @@ export async function clearBatch(req: PayloadRequest, site: number, rows: Expire
           phone='',email=NULL,qualifications='已清理',internal_notes=NULL,review_note=NULL,updated_at=${now}
           WHERE site_id=${site} AND id=${row.record_id} RETURNING id`)
       : row.kind === 'inquiry' || row.kind === 'career'
-      ? await firstRow(db,sql`UPDATE inquiries SET contact_name='已清理',company_name=NULL,
+      ? await firstRow(db,sql`UPDATE inquiries SET contact_name='已清理',company_name=NULL,company_address=NULL,
           phone='',email=NULL,product_interest=NULL,quantity_or_budget=NULL,source_page=NULL,
           message='已清理',selection=NULL,attachment_note=NULL,public_reply=NULL,internal_notes=NULL,
           updated_at=${now} WHERE site_id=${site} AND id=${row.record_id} AND category=${row.kind}

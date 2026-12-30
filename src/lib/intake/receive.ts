@@ -48,7 +48,7 @@ function customInput(body: Obj, form: CustomForm) {
 async function businessInput(req: PayloadRequest, site: number, body: Obj, view: PublicIntake, source: string) {
   fields(body,['siteSlug','siteId','category','sourcePage','intake','contactName','phone','message','selection',...view.optional])
   if (!validTextFields(body,{contactName:120,phone:40,message:8000,companyName:200,
-      email:160,productInterest:240,quantityOrBudget:160,sourcePage:500})) fail('FORMAT')
+      email:160,companyAddress:240,productInterest:240,quantityOrBudget:160,sourcePage:500})) fail('FORMAT')
   const contactName = clean(body.contactName), phone = clean(body.phone), message = clean(body.message)
   if (!contactName || !telephone(phone) || !message || (body.email && !email(clean(body.email)))) fail('FORMAT')
   const selection = body.selection === undefined ? null : await inquirySelection(req.payload,site,body.selection,req)

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { Building2, CalendarDays, FileText, Languages, Plus, Search } from 'lucide-react'
 import {
-  enterpriseLabels, unitCategories, type EnterpriseCommand, type EnterpriseDraft, type EnterpriseEntry,
+  enterpriseLabels, factMetric, metricDisplay, unitCategories, type EnterpriseCommand, type EnterpriseDraft, type EnterpriseEntry,
   type EnterpriseKind, type EnterpriseLibrary, type EnterpriseReceipt,
 } from '../../../lib/builder/enterprise-contract'
 import { language, type BuilderAccess, type Locale, type SiteContext } from './contracts'
@@ -91,15 +91,18 @@ function Board(props:Props) {
   const rows = entries.filter(entry => {
     if (entry.locale !== options?.locale || pending && entry.publishedVersion === entry.version) return false
     const d = entry.draft
+    const metric = factMetric(d)
     if (category && (d.type === 'unit' ? d.category : d.type) !== category) return false
     const detail = d.type === 'unit' ? [d.location,d.group,...d.businesses.flatMap(b => [b.name,b.contact])] :
-      d.type === 'culture' ? d.principles : d.type === 'milestone' ? [d.period] : []
+      d.type === 'culture' ? d.principles : d.type === 'milestone' ? [d.period] :
+      metric ? [metric.key,metricDisplay(metric),metric.scope] : []
     return [d.title,d.source,...detail].some(value => value.toLowerCase().includes(query))
   })
   function open(entry?:EnterpriseEntry,original?:EnterpriseEntry) {
     const current = entry ? library?.options.find(o => o.locale === entry.locale) : original ? english : options
     if (!current) return
-    const type = entry?.draft.type ?? original?.draft.type ?? (unit ? 'unit' : category || 'intro') as EnterpriseDraft['type']
+    const type = entry?.draft.type ?? original?.draft.type ?? (unit ? 'unit' :
+      !current.pages.length || category === 'fact' ? 'metric' : (category || 'intro') as EnterpriseDraft['type'])
     select({entry,type,options:current,original:original ?? entries.find(row => row.id === entry?.originalId)})
     setReceipt('')
   }
@@ -109,14 +112,15 @@ function Board(props:Props) {
         <div><small>工作台　/　{site.name}　/　内容管理</small><h1>{title}</h1></div>
         <div className={s.row}>
           <button type="button" onClick={onBack}>{backLabel}</button>
-          {library?.canCreate && <button type="button" className={s.primary} disabled={!options?.pages.length}
+          {library?.canCreate && <button type="button" className={s.primary} disabled={!options || unit && !options.pages.length}
             onClick={() => open()}><Plus size={18}/>{unit ? '新建单位' : '新建资料'}</button>}
         </div>
       </div>
       {receipt && <Notice tone="success">{receipt}</Notice>}
       {failed ? <Notice tone="warning">未能读取{title}。<button type="button" onClick={reload}>重新读取</button></Notice> :
         !library || !options ? <p role="status" aria-busy="true">正在读取{site.name}的{title}…</p> : <>
-          {!options.pages.length && <Notice>请先发布本站对应语言的展示页面。</Notice>}
+          {!options.pages.length && <Notice>{unit ? '请先发布本站对应语言的展示页面。' :
+            '可以先填写共享数据。图文资料需要先发布对应语言的展示页面。'}</Notice>}
           <div className={c.layout}>
             <section className={a.panel}>
               <div className={a.body}>
@@ -139,7 +143,7 @@ function Board(props:Props) {
             <section className={a.panel}>
               <div className={a.head}>
                 <div className={c.search}><Search size={17} aria-hidden/>
-                  <input type="search" placeholder={unit ? '搜索单位、业务或地点' : '搜索标题、方针或出处'}
+                  <input type="search" placeholder={unit ? '搜索单位、业务或地点' : '搜索标题、数据、方针或出处'}
                     aria-label="搜索资料" value={search} onChange={event => setSearch(event.target.value)}/></div>
                 <label className={s.check}><input type="checkbox" checked={pending}
                   onChange={event => setPending(event.target.checked)}/>仅看草稿</label>
@@ -147,14 +151,16 @@ function Board(props:Props) {
               <div className={c.labels}><span>{unit ? '单位与分类' : '标题与栏目'}</span><span>语言</span><span>状态</span><span>操作</span></div>
               {rows.map(entry => {
                 const draft = entry.draft
+                const metric = factMetric(draft)
                 const picture = options.images.find(i => i.id === draft.image?.id && i.revision === draft.image?.revision)
                 const other = entries.find(row => entry.locale === 'zh' ? row.originalId === entry.id : row.id === entry.originalId)
-                const translate = entry.locale === 'zh' && english && !other && library.canCreate && !!english.pages.length
+                const translate = entry.locale === 'zh' && english && !other && library.canCreate && (!!metric || !!english.pages.length)
                 return <div key={entry.id} className={c.item}>
                   <div className={c.identity}>
                     <span>{picture ? <img className={e.photo} src={picture.src} alt=""/> :
                       unit ? <Building2 size={24}/> : <FileText size={24}/>}</span>
                     <div><strong>{draft.title}</strong>
+                      {metric && <small>共享数据 · {metricDisplay(metric)}</small>}
                       <small>{draft.type === 'unit' ? unitCategories[draft.category] : enterpriseLabels[draft.type]}
                         {' · #' + entry.id + ' · 版本 ' + entry.version}</small>
                     </div>

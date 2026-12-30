@@ -1,13 +1,14 @@
 import { resolveImage, slotsOf, validImageBlock } from '../builder/image-slots'
 import { resolveBlockMotion, type MotionConfig } from '../motion/options'
 import { catalogueView } from '../site/catalogue-contract'
+import { displayOf, hasItems } from './showcase'
 import { readingLines, record, words } from './text'
 
 const roles = ['home', 'standard', 'contact', 'feature'] as const
 const leadModes = ['auto', 'story', 'finder', 'split', 'gallery', 'none'] as const
 export type PageRole = typeof roles[number]
 export type LeadMode = typeof leadModes[number]
-export type Dependency = 'media' | 'pages' | 'products' | 'news' | 'procurement' | 'customForms' | 'certificates' | 'footprint'
+export type Dependency = 'media' | 'pages' | 'products' | 'news' | 'procurement' | 'customForms' | 'certificates' | 'footprint' | 'careers'
 export type LayoutIssue = { path: string; code: string; message: string; severity: 'error' | 'warning' }
 export type LayoutRequest = {
   layout: readonly unknown[]
@@ -30,7 +31,7 @@ function describe<K extends string>(
 
 /** Safe to give to the editor. Fields describe controls, not permission to write arbitrary properties. */
 export const blockRegistry = {
-  intro: describe('intro', '引言', ['text', 'split', 'locations'], ['title', 'body', 'media', 'targetPageId', 'locations', 'imageSlots'], '无图按文字排版'),
+  intro: describe('intro', '引言', ['text', 'split', 'locations'], ['title', 'body', 'media', 'targetPageId', 'locations', 'imageSlots', 'showcase'], '无图按文字排版'),
   richText: describe('richText', '正文', ['reading'], ['title', 'body'], '不输出空段落'),
   mediaFigure: describe('mediaFigure', '图片与题注', ['wide', 'portrait'], ['media', 'alt', 'body', 'imageSlots'], '撤图保留核准题注'),
   contentList: describe('contentList', '内容索引', ['rows', 'gallery'], ['title', 'source', 'limit', 'items', 'catalogView'], '推荐收起，目录提供重置'),
@@ -149,7 +150,43 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
       report(path + '/catalogView', 'FORMAT', '产品与服务的展示规则无效，请核对来源和筛选条件。')
       continue
     }
+    const show = displayOf(f.showcase)
+    if (f.showcase!=null && (!show || type!=='intro' || f.variant==='locations')) {
+      report(path+'/showcase','FORMAT','该区段的展示方式或引用无效。')
+      continue
+    }
     if (f.hidden === true) continue
+    const required = show?.kind==='hiring' ? 'careers' : show?.kind==='notices'||show?.kind==='tenders' ? 'procurement' :
+      show?.destination
+    if (required) {
+      if (!enabled(required)) { report(path+'/showcase','MODULE_OFF','请启用对应的业务模块或更换展示方式。'); continue }
+      dependencies.add(required)
+    }
+    if(show?.kind==='matrix') {
+      const matrix=show.matrix
+      if(!matrix?.rows.length || matrix.columns.some(c=>!c.trim()) ||
+          new Set(matrix.columns.map(c=>c.trim())).size!==matrix.columns.length ||
+          matrix.rows.some(row=>!row.name.trim()||!row.values.some(v=>v.trim()))) {
+        report(path+'/showcase','FORMAT','请填写互不重复的列名、指标名和对应数据。')
+        continue
+      }
+    }
+    if (show?.kind==='samples') {
+      if (!enabled('products')) { report(path+'/showcase','MODULE_OFF','请先开启产品与服务。'); continue }
+      dependencies.add('products')
+    }
+    if (show?.article) {
+      if (!enabled('news')) report(path+'/showcase','MODULE_OFF','请先开启新闻模块或解除关联。')
+      else dependencies.add('news')
+    }
+    if (show?.kind==='item') {
+      const parent = request.layout.map(record).find(b=>b?.blockKey===show.parent)
+      if (parent?.blockType!=='intro' || !hasItems(displayOf(parent.showcase)?.kind)) {
+        report(path+'/showcase','BAD_REFERENCE','请先移除关联内容项或将它们移到其他相册、流程或图文专题中。')
+        continue
+      }
+      if (parent.hidden===true) continue
+    }
     if (!descriptor.roles.includes(pageRole)) {
       report(path + '/blockType', 'BAD_PLACEMENT', '受理表单仅可放在联系页。')
       continue

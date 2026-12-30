@@ -135,6 +135,7 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
       {live ? elapsed && entry?.live ? '已到期，停止公开' : '此语言尚未公开' : '撤回后停止展示'}
     </span>
     return <div className={r.mini} data-phone={phone}><NewsArticle site={site} locale={locale} text={text}
+      body={live ? entry.live?.body : entry.draft.body} covers={library.covers}
       date={live ? entry.live?.publishedAt.slice(0,10) ?? '' : entry.draft.publishedAt}
       eventDate={live ? liveDate : entry.draft.eventDate}
       cover={cover(live)}/></div>
@@ -238,6 +239,7 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
       </section>
     </div>
     {expanded && expandedText && entry && <NewsPreviewDialog site={site} text={expandedText} locale={locale}
+      body={expanded==='current' ? entry.live?.body : entry.draft.body} covers={library.covers}
       live={expanded === 'current'} date={expanded === 'current' ? entry.live?.publishedAt.slice(0,10) ?? '' : entry.draft.publishedAt}
       eventDate={expanded === 'current' ? liveDate : entry.draft.eventDate}
       cover={cover(expanded === 'current')} close={() => setExpanded(undefined)}/>}
@@ -257,6 +259,7 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
         {locales.flatMap(lang => fieldNames.map(name => <option key={lang + name} value={'/' + lang + '/' + name}>
           {languageName(lang)}{textFields[name]}
         </option>))}
+        {locales.includes('zh') && <option value="/zh/body">稿件类型、正文配图及原文链接</option>}
       </select></label>
       <label>退回原因<textarea value={reason} maxLength={500} onChange={e => setReason(e.target.value)}/></label>
       <button type="button" className={s.primary} disabled={locked || !reason.trim()} onClick={() => {

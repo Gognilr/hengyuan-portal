@@ -45,6 +45,8 @@ function block(slug: string, label: string, variants: string[], content: Field[]
 export const builderBlocks: Block[] = [
   block('intro', '导语', ['text', 'split', 'locations'], [
     plain('title', '标题', 120, true), plain('body', '正文', 600), ...image(),
+    { name:'showcase', label:'展示与资料引用', type:'json', localized:true, admin:{hidden:true},
+      access:{read:({req})=>req.payloadAPI==='local'} },
     { name: 'locations', label: '两地位置', type: 'json', admin: { hidden: true },
       access: { read: ({ req }) => req.payloadAPI === 'local' } },
     { name: 'targetPageId', label: '目标页面', type: 'relationship', relationTo: 'pages' },

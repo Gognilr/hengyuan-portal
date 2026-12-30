@@ -56,10 +56,14 @@ function unique(keys: string[]) {
 
 export function parseContacts(raw: unknown): ContactEntry[] {
   const contacts = list(raw).map(item => {
-    const c = fields(item,['key','department','purpose','phone','address','hours','email','external','locale','verified'])
+    const c = fields(item,['key','department','purpose','phone','fax','address','hours','email','external','locale','verified'])
     const key = value(c.key,48,true), locale = language(c.locale), verified = flag(c.verified)
     const phone = value(c.phone,40), email = value(c.email,254), external = value(c.external,1024)
     const address = value(c.address,240)
+    const fax = value(c.fax===undefined ? '' : c.fax,40)
+    if (fax && (!/^\+?[0-9 ()-]+$/.test(fax) || fax.replace(/\D/g,'').length<3)) {
+      fail('FORMAT','/items','请核对传真号码。')
+    }
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(key) ||
         (phone && (!/^\+?[0-9 ()-]+$/.test(phone) || phone.replace(/\D/g,'').length < 3)) ||
         (email && !/^[^\s<>@?&#]+@[^\s<>@?&#]+\.[^\s<>@?&#]+$/u.test(email)) ||
@@ -68,7 +72,7 @@ export function parseContacts(raw: unknown): ContactEntry[] {
       fail('FORMAT','/items','请核对部门标识、公开电话、电邮、地址及不带参数的 HTTPS 去向。')
     }
     return { key, locale, verified, department:value(c.department,100,verified),purpose:value(c.purpose,160,verified),
-      phone,email,external,address,hours:value(c.hours,120) }
+      phone,...(fax && {fax}),email,external,address,hours:value(c.hours,120) }
   })
   unique(contacts.map(c => c.locale + '/' + c.key))
   return contacts

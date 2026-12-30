@@ -35,7 +35,7 @@ export function changesBetween(before: PageFields, after: PageFields) {
 const blockLabels: Partial<Record<keyof EditableBlock, string>> = {
   body: '正文', title: '标题', variant: '版式', hidden: '是否隐藏', media: '配图', alt: '替代文字',
   items: '手工条目', targetPageId: '目标页面', source: '来源', limit: '数量', motion: '动效', locations:'两地名称与目标',
-  catalogView: '产品与服务展示规则',
+  showcase:'展示与资料引用', catalogView: '产品与服务展示规则',
   tone: '色调', density: '密度', focalX: '横向焦点', focalY: '纵向焦点',
   mobileFocalX: '手机横向焦点', mobileFocalY: '手机纵向焦点', mobileMedia: '手机配图',
 }

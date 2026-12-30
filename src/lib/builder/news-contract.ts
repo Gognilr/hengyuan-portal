@@ -8,8 +8,15 @@ export type NewsCategory = 'company_news' | 'industry_news'
 export const newsCategories = {company_news:'公司新闻',industry_news:'国际与行业动态'} as const
 export type NewsLocale = 'zh'|'en'
 export type NewsText = {title:string;summary:string;content:string;source:string}
+export const maxNewsImages = 24
+export type NewsBody = {
+  kind:'article'|'poster'
+  originalUrl:string
+  images:{id:number;revision:number;caption:string}[]
+}
 export type NewsVersion = {id:string;createdAt:string;text:NewsText;omittedAttachments:string[]}
 export type NewsDraft = NewsText & {
+  body?:NewsBody
   category:NewsCategory; slug:string; publishedAt:string; eventDate:string; recommended:boolean
   cover:{id:number;revision:number}|null
 }
@@ -44,7 +51,7 @@ export type NewsTask = {
 export type NewsQueueEntry = {id:string;revision:number;task:NewsTask}
 export type NewsQueue = {siteId:string;siteRevision:number;entries:NewsQueueEntry[];translate:boolean}
 export type NewsEntry = {
-  id:string; revision:number; draft:NewsDraft; live?:NewsPreview & NewsText & {eventDate?:string;publicUntil?:string}; coverUrl?:string; visitorPath?:string
+  id:string; revision:number; draft:NewsDraft; live?:NewsPreview & NewsText & {eventDate?:string;publicUntil?:string;body?:NewsBody}; coverUrl?:string; visitorPath?:string
   canExpire?:boolean; publicUntil?:string
   liveTranslation?:NewsText; liveEnglishCoverUrl?:string; canPublishEnglish:boolean
   translation?:NewsText; original?:NewsText; terms:string[]; translationState?:NewsTranslation

@@ -76,8 +76,12 @@ async function edit(req:PayloadRequest,ctx:NewsContext,row:Story,cmd:NewsCommand
     return
   }
   if (cmd.action==='save') {
+    if (work.body && !cmd.draft.body) fail('STALE','/zh/body','请刷新编辑器后再保存，以保留原稿配图。')
     await saveNewsDraft(req,ctx,cmd.draft,row)
-    fixReturned(work,'zh',row.draft,cmd.draft)
+    if (work.returned?.path==='/zh/body') {
+      if (!isDeepStrictEqual(work.body,cmd.draft.body)) delete work.returned
+    } else fixReturned(work,'zh',row.draft,cmd.draft)
+    if (cmd.draft.body) work.body=cmd.draft.body
     if (!isDeepStrictEqual(row.draft,cmd.draft)) {
       work.source++
       delete work.proof
@@ -146,7 +150,7 @@ async function mutate(req:PayloadRequest,ctx:NewsContext,cmd:NewsCommand,right:R
     if (!row) {
       if (cmd.action!=='save' || !ctx.create) fail('DENIED')
       postId = await saveNewsDraft(req,ctx,cmd.draft)
-      work = {source:1,terms:[],translation:emptyNewsText()}
+      work = {source:1,terms:[],translation:emptyNewsText(),...(cmd.draft.body && {body:cmd.draft.body})}
     } else {
       work = row.work
       if (cmd.action==='submit') {

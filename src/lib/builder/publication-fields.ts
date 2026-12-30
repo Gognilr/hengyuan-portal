@@ -5,6 +5,7 @@ import { spaceAsciiControls } from '../ascii-controls'
 import { isBrandIdentity } from '../design/brand-contract'
 import { readingLines, record, records } from '../design/text'
 import { canReadPage } from '../site/context'
+import { displayOf, displays } from '../design/showcase'
 import { catalogueKeys, catalogueLabels, catalogueView, readCatalogueTerms } from '../site/catalogue-contract'
 import { readablePageSlug, validSlug } from '../site/routes'
 import { scoped, type Language, type Obj } from './command-utils'
@@ -169,6 +170,11 @@ function project(scope:Scope, doc:Obj, locale:Language, references?:HistoryRefer
     add(root + '/order',heading + '位置',i+1)
     add(root + '/blockType',heading + '类型',row.blockType,'shared',blocks[row.blockType])
     group(root,heading,row,{title:'标题',alt:'替代文字'},true)
+    const view = displayOf(local(row.showcase))
+    if (view) add(root+'/showcase',heading+'展示与资料引用',view,locale,
+      [displays[view.kind],view.eyebrow,view.button,view.caption,view.facts?.join('、'),view.contacts?.join('、'),
+        view.sampleLimit && '精选 '+view.sampleLimit+' 条',view.splitAt && '第 '+view.splitAt+' 字后换行',view.initial && '默认第 '+view.initial+' 项',
+        view.article && '关联稿件 '+view.article,view.parent].filter(Boolean).join(' · '))
     const body = local(row.body)
     add(root + '/body',heading + '正文',body,locale,summaryText(typeof body === 'string'
       ? body : readingLines(body).map(line => line.text).join('\n')))

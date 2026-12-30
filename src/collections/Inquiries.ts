@@ -136,6 +136,7 @@ export const Inquiries: CollectionConfig = {
         },
       ],
     },
+    { name:'companyAddress', type:'text', label:'公司地址', maxLength:240, access:{update:immutableUnlessSuper} },
     {
       type: 'row',
       fields: [

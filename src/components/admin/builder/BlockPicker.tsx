@@ -5,6 +5,7 @@ import { blockRegistry, editableType, editableTypes, planLayout, type BlockType,
 import type { BuilderAccess, EditableBlock, MediaChoice } from './contracts'
 import { blockTitle, variants } from './BlockInspector'
 import { chosenImage } from './ImageControls'
+import { DisplayFields } from './DisplayFields'
 import { ImageLibrary } from './ImageLibrary'
 import { BlockExample, type CanvasData } from './LiveCanvas'
 import { same } from './merge'
@@ -17,7 +18,7 @@ import c from './block-picker.module.css'
 export type Position = 'before' | 'after' | 'replace'
 const categories = { intro:'图文', richText:'图文', contentList:'列表', mediaFigure:'媒体', contactInfo:'业务' }
 const hints = {
-  intro:'可选配图和站内入口', richText:'正文段落和小标题', contentList:'按本站页面或已启用的业务来源展示',
+  intro:'主视觉、精选产品、相册、流程、图文专题、共享数据和部门联系', richText:'正文段落和小标题', contentList:'按本站页面或已启用的业务来源展示',
   mediaFigure:'需要本站图片和替代文字', contactInfo:'仅展示联系说明，不添加受理表单',
 }
 
@@ -152,6 +153,8 @@ export function BlockPicker({ data, access, basis, index, start, allowImage, app
           <textarea rows={3} value={block.body ?? ''} maxLength={type === 'richText' ? 6000 : type === 'mediaFigure' ? 240 : 600}
             onChange={event => setDraft({ ...draft, body:event.target.value })} />
         </label>}
+        {type==='intro' && block.variant!=='locations' && <DisplayFields block={block} layout={fields.layout}
+          modules={site.modules} choices={data.displayChoices} patch={patch=>setDraft({...draft,...patch})}/>}
         {type === 'contentList' && !replace && <label>内容来源
           <select value={block.source} onChange={event => setDraft({ ...draft, source:event.target.value as EditableBlock['source'] })}>
             <option value="pages">本站页面</option>

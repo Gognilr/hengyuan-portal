@@ -109,6 +109,8 @@ export type CatalogueItem = {
   entryKind?: CatalogueKind | null
   category?: unknown
   featured?: boolean | null
+  catalogueOrder?: number | null
+  featuredOrder?: number | null
   updatedAt?: string | null
   applications?: {id?:string|null;label?:string|null}[] | null
 }
@@ -154,6 +156,11 @@ export function catalogueTree<T extends CatalogueCategory>(categories: readonly 
   return result
 }
 
+function compareOrder(a?: number | null, b?: number | null) {
+  if (a == null || b == null) return Number(a == null) - Number(b == null)
+  return a - b
+}
+
 /** Receives the complete authorized owner set before any limit, search or
  * paging. Keep the original records and never rewrite a slug, column or ID. */
 export function selectCatalogue<T extends CatalogueItem>(rows: readonly T[], categories: readonly CatalogueCategory[],
@@ -167,8 +174,17 @@ export function selectCatalogue<T extends CatalogueItem>(rows: readonly T[], cat
     (!view.featuredOnly || row.featured === true) &&
     (!view.categoryId || category(row)?.path.some(parent => Number(parent.id) === view.categoryId)) &&
     (application.state !== 'selected' || row.applications?.some(item => words(item.label) === application.label)))
-  if (!view.order) return selected
-  if (view.order === 'recommended') return selected.sort((a,b) => Number(b.featured === true) - Number(a.featured === true))
+  // Preserve source order (normally name, id) for unnumbered or tied rows.
+  // Never apply a previous home position to an entry no longer featured.
+  if (!view.order || view.order === 'recommended') return selected.sort((a,b) => {
+    if (view.featuredOnly || view.order === 'recommended') {
+      const priority = Number(b.featured === true) - Number(a.featured === true)
+      if (priority) return priority
+      const position = a.featured && compareOrder(a.featuredOrder,b.featuredOrder)
+      if (position) return position
+    }
+    return compareOrder(a.catalogueOrder,b.catalogueOrder)
+  })
   const collator = new Intl.Collator(lang,{numeric:true})
   return selected.sort((a,b) => {
     const name = collator.compare(words(a.name),words(b.name))

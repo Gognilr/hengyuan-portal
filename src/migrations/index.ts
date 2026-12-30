@@ -31,6 +31,10 @@ import * as editions from './20261227_004500_qy45_editions';
 import * as projects from './20261227_004600_qy46_projects';
 import * as domains from './20261227_004700_qy47_domains';
 
+import * as productShowcase from './20261230_100000_product_showcase'
+import * as inquiryAddress from './20261230_102000_inquiry_address'
+import * as pageShowcase from './20261230_101000_page_showcase'
+
 export const migrations = [
   {
     up: migration_20261209_101516_g0_initial.up,
@@ -82,4 +86,7 @@ export const migrations = [
   { up: editions.up, down: editions.down, name: '20261227_004500_qy45_editions' },
   { up: projects.up, down: projects.down, name: '20261227_004600_qy46_projects' },
   { up: domains.up, down: domains.down, name: '20261227_004700_qy47_domains' },
+  { up: productShowcase.up, down: productShowcase.down, name: '20261230_100000_product_showcase' },
+  { up: pageShowcase.up, down: pageShowcase.down, name: '20261230_101000_page_showcase' },
+  { up: inquiryAddress.up, down: inquiryAddress.down, name: '20261230_102000_inquiry_address' },
 ];

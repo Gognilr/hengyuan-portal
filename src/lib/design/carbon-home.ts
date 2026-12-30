@@ -64,8 +64,8 @@ function home(opening:Opening, en = false):GroupTemplate {
         asset:'C-M21', alt:t('山东临邑生产基地全景','Panorama of the Linyi production base in Shandong'),
         to:'plant', label:t('走进生产基地','Visit the plant')},
       {key:'cd-stats', title:t('山东省德州市临邑县','Linyi County, Dezhou, Shandong'),
-        body:t('2021|年|公司成立\n1208|亩|公司占地面积\n30|万吨 / 年|针状焦装置规模',
-          '2021||Founded\n1208|mu|Site area\n300,000|t/y|Needle coke unit')},
+        body:t('2021|年|公司成立\n1208|亩|公司占地面积\n18|万吨 / 年|针状焦装置规模',
+          '2021||Founded\n1208|mu|Site area\n180,000|t/y|Needle coke unit')},
       {key:'cd-news', title:t('恒源纪事','Latest news'), news:3},
     ],
   }

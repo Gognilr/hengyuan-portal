@@ -5,11 +5,12 @@ import { currentAccount } from '../../access/current'
 import { privateMediaDir } from '../../access/mediaStorage'
 import { can, positiveId } from '../../access/policy'
 import { hasAsciiControl } from '../ascii-controls'
-import { permittedPhotos, photoProjection } from '../builder/editorial-image'
+import { permittedPhotos, photoProjection, validPhotoText } from '../builder/editorial-image'
 import { availableSiteImage, siteImageCandidate, siteImageSelect } from '../builder/media-picker'
 import { database, firstRow } from '../builder/store'
 import { relId } from '../trust/records'
 import { readableSegment } from './routes'
+import { usesCataloguePhoto, validDisplayOrder } from './product-display'
 
 function invalid(message: string): never { throw new APIError(message, 422) }
 function idOf(value: unknown) {
@@ -26,7 +27,7 @@ async function requireCategory(req: PayloadRequest, site: number, id: unknown, c
 
 // Preserve the outer product language and request even when the media lookup
 // needs a single locale. Use the same licence, purpose and original as the gallery.
-async function imageVersion(req: PayloadRequest, site: number, id: number) {
+async function imageVersion(req: PayloadRequest, site: number, id: number, requireAlt: boolean) {
   const { context, locale, fallbackLocale } = req
   try {
     const { docs } = await req.payload.find({
@@ -38,6 +39,9 @@ async function imageVersion(req: PayloadRequest, site: number, id: number) {
     })
     const file = docs[0]
     const candidate = file?.id === id && siteImageCandidate(file, String(site), locale === 'en' ? 'en' : 'zh')
+    if (candidate && requireAlt && !validPhotoText(candidate.choice.alt,160)) {
+      invalid('请为原图补充当前语言的图片说明，再发布产品。')
+    }
     if (candidate) return (await availableSiteImage(privateMediaDir(), candidate))?.revision
   } finally {
     Object.assign(req, { context, locale, fallbackLocale })
@@ -62,6 +66,13 @@ export const guardCatalogEntry: CollectionBeforeChangeHook = async ({ req, data,
   if (next.entryKind != null && next.entryKind !== 'service' && next.entryKind !== 'product') {
     invalid('请选择产品或服务。')
   }
+  if (!validDisplayOrder(next.catalogueOrder) || !validDisplayOrder(next.featuredOrder)) {
+    invalid('目录顺序和首页精选顺序请填写非负整数或留空。')
+  }
+  if (next.cataloguePhotoOnly != null && typeof next.cataloguePhotoOnly !== 'boolean') {
+    invalid('请核对产品的原图展示选项。')
+  }
+  const verifyPhoto = usesCataloguePhoto(next) && next._status !== 'draft'
   if (!before) {
     data.entryKind = next.entryKind ?? 'product'
     if (data.entryKind === 'service') data.sdsAvailable = false
@@ -77,6 +88,7 @@ export const guardCatalogEntry: CollectionBeforeChangeHook = async ({ req, data,
   const id = idOf(next.image)
   const previous = idOf(before?.image)
   if (next.image == null) {
+    if (verifyPhoto) invalid('仅有名称与原图的产品须选择本站已授权的展示图后再发布。')
     if (previous != null || next.imageRevision != null) data.imageRevision = null
     if (previous != null) for (const field of axes) data[field] = null
     return data
@@ -88,10 +100,10 @@ export const guardCatalogEntry: CollectionBeforeChangeHook = async ({ req, data,
   // expired placement or pin an unversioned legacy image to a different file.
   const unchanged = previous === id && supplied === prior &&
     axes.every(field => (next[field] ?? null) === (before?.[field] ?? null))
-  if (unchanged && !req.context.isRestoringVersion) return data
-  const revision = await imageVersion(req, site, id)
+  if (unchanged && !req.context.isRestoringVersion && !verifyPhoto) return data
+  const revision = await imageVersion(req, site, id, verifyPhoto)
   const legacyRestore = req.context.isRestoringVersion && supplied == null
-  if (!revision || (supplied != null && supplied !== revision) ||
+  if (!revision || (verifyPhoto && legacyRestore) || (supplied != null && supplied !== revision) ||
       (!legacyRestore && previous === id && prior != null && supplied == null)) {
     invalid('图片已更改或不可用，请重新选择本站已授权图片，或移除展示图。')
   }

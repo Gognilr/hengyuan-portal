@@ -6,7 +6,7 @@ import { isObject, isRevision } from './transport'
 
 export const modeLabels = { info: '仅说明', open: '开放受理', paused: '暂停受理' }
 const optionalLabels: Record<string, string> = {
-  companyName: '单位名称', email: '电子邮箱', quantityOrBudget: '数量或预算', productInterest: '意向产品',
+  companyName: '单位名称', companyAddress: '公司地址', email: '电子邮箱', quantityOrBudget: '数量或预算', productInterest: '意向产品',
   attachmentNote: '简历名称或作品集链接（仅文字）',
 }
 export function optionalLabel(kind: IntakeKind, key: string) {
@@ -27,7 +27,7 @@ function isPosition(row: unknown): row is IntakePosition {
 }
 function isContact(row: unknown): row is ContactEntry {
   return isObject(row) && language(row.locale) && text(row.key) && !!row.key && typeof row.verified === 'boolean' &&
-    [row.department, row.purpose, row.phone, row.email, row.address, row.hours, row.external].every(text)
+    (row.fax===undefined || text(row.fax)) && [row.department, row.purpose, row.phone, row.email, row.address, row.hours, row.external].every(text)
 }
 function isRoute(row: unknown): row is IntakeRoute {
   if (!isObject(row) || !text(row.placement) || !row.placement) return false
@@ -85,6 +85,8 @@ export function routeIssue(row: IntakeRoute, settings: IntakeSettings) {
 }
 export function contactIssue(row: ContactEntry) {
   if (!row.department.trim()) return '请填写部门名称。'
+  if (row.fax?.trim() && (!/^\+?[0-9 ()-]+$/.test(row.fax.trim()) || row.fax.replace(/\D/g,'').length<3))
+    return '请核对传真号码。'
   if (row.verified && (!row.purpose.trim() || ![row.phone, row.email, row.address, row.external].some(value => value.trim()))) {
     return '核准公开前，请填写分工说明和至少一种联系方式。'
   }

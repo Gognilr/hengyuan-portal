@@ -17,7 +17,8 @@ import { detailPath, field, listingHref, pagination, type SearchParams } from '.
 
 type Category = CatalogueCategory & {site?: unknown; slug?: string}
 type Product = Material & { _status?: string; site?: unknown; category?: Category | number | string | null; originalApproval?: unknown
-  entryKind?: CatalogueKind | null; featured?: boolean | null; updatedAt?: string | null }
+  entryKind?: CatalogueKind | null; featured?: boolean | null; updatedAt?: string | null
+  catalogueOrder?: number | null; featuredOrder?: number | null }
 type Target = Awaited<ReturnType<typeof readIndustryCatalogue>>[number]
 type Entry = Omit<Product,'category'> & {category:Category | null; target?:Target; searchTerms:string[]}
 
@@ -46,7 +47,8 @@ function catalogueEntries(products:Product[],siteId:string | number,path:string,
       // A change of kind preserves the stored product data. Obsolete grades
       // and series must also disappear from the service's search index.
       const item = target?.formKey ? {id:row.id,slug:row.slug,name:target.title,entryKind:row.entryKind,
-        featured:row.featured,updatedAt:row.updatedAt} : row.entryKind === 'service'
+        featured:row.featured,catalogueOrder:row.catalogueOrder,featuredOrder:row.featuredOrder,
+        updatedAt:row.updatedAt} : row.entryKind === 'service'
         ? {...row,seriesCode:undefined,grades:undefined,specMatrix:undefined} : row
       entries.push({...item,category,target,searchTerms})
     }

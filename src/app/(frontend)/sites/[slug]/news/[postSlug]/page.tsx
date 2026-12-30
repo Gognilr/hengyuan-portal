@@ -6,10 +6,17 @@ import { industryImage, readIndustryNotice } from '@/lib/site/industry-read'
 import { listHref } from '@/lib/site/routes'
 import { newsCategory, newsDate } from '@/lib/site/news'
 import { bulletinPolicy, bulletinWindow } from '@/lib/site/bulletins'
+import {EditionArticle} from '@/components/site/showcase/EditionNews'
+import {PortalFrame} from '@/components/site/PortalPage'
+import {getPublicSiteShell} from '@/lib/site/queries'
 import { field } from '@/components/site/operation-paths'
 import { words } from '@/lib/design/text'
 import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { NewsStory } from '@/components/site/NewsStory'
+import { NewsBody } from '@/components/site/NewsBody'
+import { publicNewsBody } from '@/lib/site/news-body'
+import { getPayload } from 'payload'
+import config from '@payload-config'
 import { groupArchiveUnavailable, GroupNewsArticle } from '@/components/site/group-d/NewsArticle'
 import { CarbonNewsArticle } from '@/components/site/carbon-d/NewsArticle'
 import { RuilaiNewsArticle, ruilaiNewsUnavailable } from '@/components/site/ruilai-d/NewsArticle'
@@ -98,15 +105,19 @@ export default async function PostDetailPage({
   const site = await getSiteBySlug(slug, lang)
   if (!site) notFound()
 
-  const {post,cover:newsCover} = await publicArticle(site.id,postSlug,lang)
+  const {post,cover:listingCover} = await publicArticle(site.id,postSlug,lang)
   if (!post || !postEnabled(site, post.category)) notFound()
   const isNews = newsCategory(post.category)
   const policy = bulletinPolicy(post.bulletin)
   const notice = isNews ? null : await readIndustryNotice(site,post,lang)
   const window = bulletinWindow(post,lang)
   if (!window || (policy && (!notice || !!notice.archived !== window.archived))) notFound()
-  if (site.designVersion === 'v1' && site.identity?.key === 'carbon') {
-    return <CarbonNewsArticle site={site} lang={lang} post={post} sp={sp} cover={newsCover} notice={notice}/>
+  const body = isNews && !window.archived ? await publicNewsBody(await getPayload({config}),site.id,post,lang) : undefined
+  const figures = body && <NewsBody body={body} lang={lang}/>
+  const newsCover = body?.kind==='poster' || body?.images.some(item=>item.src===listingCover?.src) ? undefined : listingCover
+  if (!isNews && site.designVersion === 'v1' && site.identity?.key === 'carbon') {
+    return <CarbonNewsArticle site={site} lang={lang} post={post} sp={sp} cover={newsCover} notice={notice}
+      figures={figures} hasFigures={!!body?.images.length || body?.kind==='poster'}/>
   }
   const summary = window.archived ? undefined : post.summary
   const tab = isNews ? 'news' : post.category
@@ -141,20 +152,29 @@ export default async function PostDetailPage({
         siteSlug={site.slug} lang={lang} attachment={att.id} label={att.title} version={policy?.revision} />
     ))}
   </div>
+  if (isNews && site.designVersion==='v1') {
+    const shell=lang==='zh'?await getPublicSiteShell(slug,lang,'/news/'+post.slug):null
+    if (shell?.fullCover&&shell.enabledModules?.news) return <PortalFrame lang={lang} site={shell}>
+      <EditionArticle site={shell} siteId={site.id} path={'/sites/'+slug+'/news'} sp={sp} post={post} body={body}
+        cover={newsCover} downloads={downloads}/>
+    </PortalFrame>
+    if (site.identity?.key==='carbon') return <CarbonNewsArticle site={site} lang={lang} post={post} sp={sp}
+      cover={newsCover} notice={notice} figures={figures} hasFigures={!!body?.images.length || body?.kind==='poster'}/>
+  }
   const detail = {id:post.id,revision:post.updatedAt,filters}
   if (site.designVersion === 'v1' && site.identity?.key === 'ruilai') {
     return <RuilaiNewsArticle site={site} lang={lang} post={post} sp={sp} cover={newsCover} notice={notice}>
-      {downloads}
+      {figures}{downloads}
     </RuilaiNewsArticle>
   }
   if (isNews && group) {
     return <GroupNewsArticle site={site} lang={lang} post={post} filters={filters} backHref={backHref}
-      cover={groupStoryCover(post,lang,newsCover)}>{downloads}</GroupNewsArticle>
+      cover={body?.images.length ? newsCover : groupStoryCover(post,lang,newsCover)}>{figures}{downloads}</GroupNewsArticle>
   }
   if (isNews && site.designVersion === 'v1' && site.identity?.key) {
     return <PublicModuleFrame site={site} lang={lang} path={'/news/' + post.slug} detail={detail}>
       <NewsStory brand={site.identity.key} company={site.shortName || site.name} slug={site.slug}
-        lang={lang} post={post} backHref={backHref} cover={newsCover}>{downloads}</NewsStory>
+        lang={lang} post={post} backHref={backHref} cover={newsCover}>{figures}{downloads}</NewsStory>
     </PublicModuleFrame>
   }
   const cover = post.coverImage
@@ -209,6 +229,7 @@ export default async function PostDetailPage({
           {paragraphs.map((p, idx) => (
             <p key={idx}>{p}</p>
           ))}
+          {figures}
         </div>
         {attachments.length > 0 && (
           <div

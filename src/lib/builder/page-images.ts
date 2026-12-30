@@ -354,7 +354,7 @@ async function deliveryImageUsage(req:PayloadRequest,siteId:string,locale:Langua
 
 export type RecordImageUse = {
   id:number; title:string; kind:'product'|'service'|'news'|'notice'|'page'
-  position:'main'|'cover'|'share'|'stop'; stage:'draft'|'published'; revision:number|null
+  position:'main'|'cover'|'body'|'share'|'stop'; stage:'draft'|'published'; revision:number|null
   stopIndex?:number
   englishUnpublished?:true
 }
@@ -366,8 +366,10 @@ async function recordImageUsage(req:PayloadRequest,site:Obj,siteId:string,locale
   const grants = (resource:'products'|'posts') => scopes(req.user,'read',resource).filter(scope =>
     scope.site === +siteId && (!scope.locale || scope.locale === locale) && !scope.newsOnly)
   const products = grants('products'), posts = grants('posts')
-  const query = (draft:boolean,field:'image'|'coverImage') => {
-    const where:Where = {and:[{site:{equals:+siteId}},{or:[{[field]:{equals:mediaId}},{'seo.ogImage':{equals:mediaId}}]}]}
+  const query = (draft:boolean,field:'image'|'coverImage',bodyIds:number[]=[]) => {
+    const uses:Where[]=[{[field]:{equals:mediaId}},{'seo.ogImage':{equals:mediaId}}]
+    if (bodyIds.length) uses.push({id:{in:bodyIds}})
+    const where:Where = {and:[{site:{equals:+siteId}},{or:uses}]}
     return {...scoped(req,locale),draft,sort:'id',pagination:false,limit:0,where}
   }
   const select = {site:true,_status:true,seo:{ogImage:true}} as const
@@ -394,7 +396,13 @@ async function recordImageUsage(req:PayloadRequest,site:Obj,siteId:string,locale
   // cannot open a native post. Recheck ordinary grants for this exact record.
   if ((moduleEnabled(site,'news') || moduleEnabled(site,'procurement')) && posts.length) {
     for (const stage of ['draft','published'] as const) {
-      const result = await req.payload.find({...query(stage==='draft','coverImage'),collection:'posts',
+      const hits=moduleEnabled(site,'news') ? await (await database(req,true)).all<{id:number;revision:number}>(sql`
+        SELECT p.id,json_extract(i.value,'$.revision') revision
+        FROM news_records r JOIN posts p ON r.record_key='post/'||p.id,
+          json_each(r.content,${stage==='draft' ? '$.body.images':'$.liveBody.images'}) i
+        WHERE r.site_id=${siteId} AND p.site_id=${+siteId} AND json_extract(i.value,'$.id')=${mediaId}`) : []
+      const bodyImages = new Map(hits.map(row=>[row.id,row.revision]))
+      const result = await req.payload.find({...query(stage==='draft','coverImage',[...bodyImages.keys()]),collection:'posts',
         select:{...select,title:true,category:true,coverImage:true,coverRevision:true,englishReady:true}})
       for (const item of result.docs) {
         if (item.site!==+siteId || item._status!==stage || !positiveId(item.id) ||
@@ -405,6 +413,8 @@ async function recordImageUsage(req:PayloadRequest,site:Obj,siteId:string,locale
             ? {englishUnpublished:true as const} : {})}
         if (item.coverImage===mediaId) records.push({...row,position:'cover',
           revision:positiveId(item.coverRevision) ? item.coverRevision : null})
+        const revision = bodyImages.get(item.id)
+        if (kind==='news' && positiveId(revision)) records.push({...row,position:'body',revision})
         if (item.seo?.ogImage===mediaId) records.push({...row,position:'share',revision:null})
       }
     }

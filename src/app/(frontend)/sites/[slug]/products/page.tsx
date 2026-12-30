@@ -1,3 +1,4 @@
+import {EditionProducts} from '@/components/site/showcase/EditionProducts'
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -72,6 +73,12 @@ export default async function SiteProductsPage({ params, searchParams }: SiteReq
   const targets = inventory && await readIndustryCatalogue(site,lang,inventory.products)
   const data = inventory && catalogue(site.id, inventory.categories, inventory.products, path, sp,targets ?? [],lang)
   const copy = catalogueTerms(site,lang,data?.hasServices)
+  if (site.designVersion==='v1'&&!en&&hasProducts&&!data?.hasServices&&!moduleEnabled(site,'prices')) {
+    const shell=await getPublicSiteShell(slug,lang,'/products')
+    if(shell?.fullCover&&shell.enabledModules?.products) return <PortalFrame lang={lang} site={shell}>
+      <EditionProducts owner={site} site={shell} sp={sp} title={copy.title}/>
+    </PortalFrame>
+  }
   if (site.identity?.key==='ruilai' && site.designVersion==='v1') {
     const shell = await getPublicSiteShell(slug,lang,'/products')
     if (shell?.identity?.key!=='ruilai' || !shell.ruilaiLinks) notFound()

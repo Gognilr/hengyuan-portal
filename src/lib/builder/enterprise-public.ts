@@ -2,9 +2,27 @@ import type { Payload, PayloadRequest } from 'payload'
 import { database } from './store'
 import { positiveId } from '../../access/policy'
 import type { Language } from './command-utils'
-import type { BusinessLine, EnterpriseChoice, EnterpriseDraft, UnitDraft } from './enterprise-contract'
-import { enterpriseOptions, enterpriseOwner, enterpriseReleases } from './enterprise-records'
+import type { BusinessLine, EnterpriseChoice, EnterpriseDraft, PublicFact, UnitDraft } from './enterprise-contract'
+import { enterpriseOptions, enterpriseOwner, enterpriseReleases, enterpriseSite, releasedFacts } from './enterprise-records'
 import { publicImages } from './footage-public'
+export type { PublicFact } from './enterprise-contract'
+
+// Page editing, preview and public pages all reference the same confirmed
+// release. A page editor cannot use this projection to inspect working copies.
+export async function publishedFacts(payload:Payload,site:number,locale:Language,req?:PayloadRequest):Promise<PublicFact[]> {
+  if (!positiveId(site) || locale !== 'zh' && locale !== 'en' || req && req.payload !== payload) return []
+  try {
+    const db = req ? await database(req,true) : payload.db.drizzle
+    const owner = await enterpriseOwner(db,String(site))
+    if (!await enterpriseSite(payload,owner,locale,req)) return []
+    const facts = await releasedFacts(db,owner,locale)
+    if (!facts.length) return []
+    const latest = await enterpriseOwner(db,String(site))
+    return latest.active && latest.owner === owner.owner && latest.updated === owner.updated ? facts : []
+  } catch {
+    return []
+  }
+}
 
 type Article = {
   id:number; title:string; body:string

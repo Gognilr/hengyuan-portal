@@ -5,7 +5,7 @@ import { documentById, fail, fields, key, positive, record, scoped, type Languag
 import { readRequest } from './store'
 
 const rows = (value: unknown): Obj[] => Array.isArray(value) ? value.map(record) : []
-const translations = ['title','body','alt'] as const
+const translations = ['title','body','alt','showcase'] as const
 const tree = (page: Obj) => rows(page.layout).flatMap(block => [
   { block, row: block, child: false },
   ...rows(block.items).map(row => ({ block, row, child: true })),

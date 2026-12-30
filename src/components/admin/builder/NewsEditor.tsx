@@ -17,7 +17,7 @@ import { same } from './merge'
 import {
   articleLink, baseOf, coverFor, fieldNames, names, statusOf, textFields, type NewsWrite,
 } from './news-reader'
-import { DraftStatus, NewsCoverPicker } from './NewsDraftTools'
+import { DraftStatus, NewsBodyEditor, NewsCoverPicker } from './NewsDraftTools'
 import type { SaveState } from './news-save'
 import { Dialog, Notice } from './ui'
 import s from './studio.module.css'
@@ -44,22 +44,30 @@ type Props = {
   saveState?:SaveState; readLatest?:()=>Promise<NewsEntry|undefined>
 }
 type ArticleProps = {
+  body?:NewsDraft['body'];covers:NewsLibrary['covers']
   site:SiteContext; text:NewsText; date:string; eventDate?:string; locale:NewsLocale; cover?:string
 }
-export function NewsArticle({site,text,date,eventDate,locale,cover}:ArticleProps) {
+export function NewsArticle({site,text,date,eventDate,locale,cover,body,covers}:ArticleProps) {
   const design = resolveDesign({designVersion:'v1',themeVersion:1,theme:site.theme})
   const surface = design.kind === 'v1' ? design.surfaces[design.tone] : undefined
   const summary = newsSummaryText(text)
+  const figures = body?.images.map(img=>({...img,image:covers.find(c=>c.id===img.id && c.revision===img.revision)}))
   return <article className={n.visitor} lang={locale} style={{background:surface?.paper,color:surface?.ink}}>
     <header>
       <p>{[newsDate(date),text.source].filter(Boolean).join(' · ')}</p>
       {text.title && <h2>{text.title}</h2>}
       {summary && <p>{summary}</p>}
     </header>
-    {cover && <img src={cover} alt="" referrerPolicy="no-referrer"/>}
+    {cover && body?.kind!=='poster' && !figures?.some(img=>img.image?.url===cover) &&
+      <img src={cover} alt="" referrerPolicy="no-referrer"/>}
     <section>
       {newsDate(eventDate) && <p>{locale === 'en' ? 'Event date: ' : '活动日期：'}{newsDate(eventDate)}</p>}
       {text.content.split(/\n+/).filter(p => p.trim()).map((paragraph,i) => <p key={i}>{paragraph}</p>)}
+      {figures?.map(({id,image,caption})=><figure key={id}>
+        {image ? <img src={image.url} alt={image.label} referrerPolicy="no-referrer"/> : <span>配图不可用</span>}
+        {image && caption && locale==='zh' && <figcaption>{caption}</figcaption>}
+      </figure>)}
+      {body?.originalUrl && <p>{locale==='en' ? 'Original article' : '查看原文'}　{body.originalUrl}</p>}
     </section>
   </article>
 }
@@ -204,6 +212,7 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
         onClick={() => en === returnedEnglish ? locate(returned.path) : switchLanguage(returnedEnglish ? 'en' : 'zh')}>定位问题</button>}
     </Notice>}
     {entry && submitted && <Notice>{names(entry.submitted)}已提交核对，核对结束前暂不能修改。</Notice>}
+    {returned?.path==='/zh/body' && <Notice tone="warning">配图或原文链接已退回 · {returned.reason}</Notice>}
     {entry?.withdrawn && <Notice>已撤回，恢复后仅生成草稿，须重新核对和发布。</Notice>}
     {en && entry ? <section className={a.panel}>
       <div className={a.head}>
@@ -260,7 +269,9 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
           {articleFields.map(name => <CopyField key={name} locale={locale} name={name} value={draft[name]} readonly={!editable}
             summary={name === 'summary' && !draft.summary ? newsSummaryText(draft) : undefined}
             change={next => patch({[name]:next})}/>)}
-          <small>摘要留空时，保存将自动提取正文前 120 个字。</small>
+        </fieldset>
+        <fieldset className={n.copy} disabled={locked || !editable}>
+          <NewsBodyEditor body={draft.body} covers={library.covers} update={body=>patch({body})}/>
         </fieldset>
       </section>
       <div className={s.stack}>
@@ -305,7 +316,8 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
               <label>刊发日<input type="date" data-news-field="/publishedAt" readOnly={!editable}
                 value={draft.publishedAt} onChange={e => patch({publishedAt:e.target.value})}/></label>
             </div>
-            <small>提交前请填写标题、正文、来源和刊发日。发生日单独记录。</small>
+            <small>{draft.body?.kind==='poster' ? '请先选好海报，填写标题、来源和刊发日。'
+              : '提交前请填写标题、正文、来源和刊发日。'}发生日单独记录。</small>
             <details><summary>文章地址</summary>
               <label>路径标识<input data-news-field="/slug" value={draft.slug} readOnly={!!entry || !editable} placeholder="首次保存时自动生成"
                 onChange={e => patch({slug:e.target.value})}/></label>
@@ -333,7 +345,7 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
       </div>
     </div>}
     {preview && <NewsPreviewDialog site={site} text={en ? translation : draft} date={draft.publishedAt} eventDate={draft.eventDate} locale={locale}
-      cover={coverUrl} close={() => setPreview(false)}/>}
+      body={draft.body} covers={library.covers} cover={coverUrl} close={() => setPreview(false)}/>}
     {history && <Dialog title="恢复中文原稿" close={()=>setHistory(undefined)} cycleFocus>
       <strong>{draft.title}</strong>
       {!history.versions.length ? <p>没有内容不同的历史版本。</p> : <>
@@ -354,7 +366,7 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
             历史附件不随原稿恢复，已撤回或失效的文件仍不可下载。请重新核准后使用。
             <ul>{selected.omittedAttachments.map((title,i)=><li key={i}>{title}</li>)}</ul>
           </Notice>}
-          <p>仅将以上中文内容恢复为新草稿。当前公开版、附件和封面保持不变，译文需重新核对。</p>
+          <p>仅将以上中文文字恢复为新草稿。当前公开版、稿件类型、原文链接、附件、配图和封面保持不变，译文需重新核对。</p>
         </>}
       </>}
       <div className={s.row}>

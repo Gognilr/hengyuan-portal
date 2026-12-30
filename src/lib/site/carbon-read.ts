@@ -1,21 +1,12 @@
-import { cache } from 'react'
-import { getPayload, type Payload, type PayloadRequest } from 'payload'
-import config from '@payload-config'
+import type { Payload, PayloadRequest } from 'payload'
 import { moduleEnabled } from '../../access/publicSite'
 import type { Site } from '../../payload-types'
 import type { Locale, PortalMenu, PortalSite } from '../design/public-model'
 import type { CarbonFeature, CarbonLinks, CarbonRecord } from '../../components/site/carbon-d/model'
 import { applicationPair, columnUse, type Use } from '../../components/site/carbon-d/detail-model'
 import { categoryDesigns } from '../../components/site/carbon-d/catalogue-copy'
-import { catalogueTree } from './catalogue-contract'
-import { addressableProducts, productPath } from './product-routes'
-import { productCovers } from './product-covers'
-import { technicalTables } from './materials/technical-projection'
-import { publishedTechnical } from './materials/technical-read'
-import { technicalDraft } from './materials/technical-validation'
-import { technicalProjection } from './materials/technical-access'
+import { productShowcase } from './product-showcase'
 import { pageRouteEnabled, validSlug } from './routes'
-import { relId } from '../trust/records'
 import { hasVisiblePublicationText } from '../builder/publication-language'
 import { planLayout } from '../design/registry'
 import { carbonLayout } from '../design/carbon-layout'
@@ -29,54 +20,20 @@ export type CarbonDirectory = {records:CarbonRecord[]; categories:NonNullable<Ca
 type CarbonCategory = CarbonDirectory['categories'][number]
 const empty = ():CarbonDirectory => ({records:[],categories:[]})
 
-// Request-local sharing only. Never read from the studio queue, populate raw
-// relationships, or expose product technicalData to the client.
-const catalogue = cache(async (site:number,slug:string,lang:Locale,withDocuments:boolean,preview?:PayloadRequest):Promise<CarbonDirectory> => {
-  const payload = preview?.payload ?? await getPayload({config})
-  const base = {overrideAccess:false,draft:false,locale:lang,fallbackLocale:false,depth:0,
-    limit:0,pagination:false,context:{publicSiteScope:site},
-    ...(preview?.transactionID && {req:{transactionID:preview.transactionID}})} as const
-  const root = '/sites/' + slug
-  const [groups,products] = await Promise.all([
-    payload.find({...base,collection:'product-categories',where:{site:{equals:site}},
-      sort:['sortOrder','id'],select:{site:true,name:true,slug:true,parentId:true,sortOrder:true}}),
-    payload.find({...base,collection:'products',context:{...base.context,...technicalProjection},
-      where:{and:[{site:{equals:site}},{_status:{equals:'published'}}]},sort:['name','id'],
-      select:{site:true,_status:true,slug:true,name:true,updatedAt:true,category:true,entryKind:true,
-        image:true,imageRevision:true,focalX:true,focalY:true,mobileFocalX:true,mobileFocalY:true,
-        grades:true,applications:true,technicalData:true}}),
-  ])
-  const tree = catalogueTree(groups.docs.filter(g=>g.site===site && validSlug(g.slug) && hasVisiblePublicationText(g.name)))
-  const ordered = Array.from(tree.values(),v=>v.category)
-  const categoryHref = (key:string) => root+'/products?'+(lang==='en'?'lang=en&':'')+'category='+encodeURIComponent(key)
-  const labels = new Map<string,string|null>()
-  for (const group of ordered) labels.set(group.slug,labels.has(group.slug) ? null : group.name)
-  const categories:CarbonCategory[] = categoryDesigns(lang).map(item=>({
-    slug:item.slug,label:labels.get(item.slug) ?? item.label,href:categoryHref(item.slug),
-  }))
-  for (const [key,label] of labels) {
-    if (label && !categories.some(c=>c.slug===key)) categories.push({slug:key,label,href:categoryHref(key)})
-  }
-  const rows = addressableProducts(products.docs,site).filter(p=>hasVisiblePublicationText(p.name) && p.entryKind!=='service')
-  const covers = preview ? undefined : await productCovers(payload,site,lang,rows)
-  const records = await Promise.all(rows.map(async row=>{
-    const technical = preview ? {sheets:technicalTables(row,lang),samples:[]} : await publishedTechnical(payload,site,lang,row)
-    const source:unknown = row.technicalData
-    const documents = withDocuments && technical && technicalDraft(source)
-      ? source.references.flatMap(ref=>ref.kind==='document' && technical.sheets.some(s=>s.id===ref.sheetId)
-        ? [{id:ref.targetId,sheet:ref.sheetId,version:ref.version,fixed:ref.fixed}] : []) : undefined
-    return {id:row.id,revision:row.updatedAt,name:row.name,slug:row.slug,
-      href:root+productPath(row.slug)+(lang==='en'?'?lang=en':''),image:covers?.get(row.id),
-      category:tree.get(Number(relId(row.category)))?.category.slug,technical,documents}
-  }))
-  return {records,categories}
-})
-
-export function carbonDirectory(site:Owner,lang:Locale,preview?:PayloadRequest) {
+// Only the historical design owns its fixed category captions. General page
+// blocks get exactly the authorized records and categories from the archive.
+export async function carbonDirectory(site:Owner,lang:Locale,preview?:PayloadRequest):Promise<CarbonDirectory> {
   if (site.designVersion!=='v1' || site.identity?.key!=='carbon' || site.siteStatus!=='active' ||
       site._status!=='published' || !validSlug(site.slug) || !moduleEnabled(site,'products') ||
-      (lang==='en' && !moduleEnabled(site,'bilingual'))) return Promise.resolve(empty())
-  return catalogue(site.id,site.slug,lang,!preview && moduleEnabled(site,'downloads'),preview)
+      (lang==='en' && !moduleEnabled(site,'bilingual'))) return empty()
+  const current = await productShowcase(site,lang,preview,undefined,true)
+  const bySlug = new Map(current.categories.map(row=>[row.slug,row]))
+  const categories:CarbonCategory[] = categoryDesigns(lang).map(item=>bySlug.get(item.slug) ?? ({
+    slug:item.slug,label:item.label,href:preview ? '' : '/sites/'+site.slug+'/products?'+
+      (lang==='en'?'lang=en&':'')+'category='+encodeURIComponent(item.slug),
+  }))
+  for (const row of current.categories) if (!categories.some(c=>c.slug===row.slug)) categories.push(row)
+  return {records:current.records,categories}
 }
 
 export function carbonSheetHref(href:string,sheet:string,columns:string[]) {

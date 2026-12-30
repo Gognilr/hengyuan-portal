@@ -77,7 +77,7 @@ function drawerIndustry(item: MenuItem, lang: 'zh'|'en') {
 
 export function SiteFrame({ design, lang, name, shortName, home, homeDisabledReason, navigation = [], footerLinks = [],
   footerText, children, identity, contact, registration, filingPending, channels, tools = [], searchControl, portal = false,
-  imageLead = false, groupLinks, starter, shellSettings, tagline }: Pick<PortalSite,'identity' | 'contact' | 'registration' | 'filingPending' | 'channels' | 'groupLinks' | 'tagline'> & {
+  imageLead = false, fullCover, groupLinks, starter, shellSettings, tagline }: Pick<PortalSite,'identity' | 'contact' | 'registration' | 'filingPending' | 'channels' | 'groupLinks' | 'tagline'> & {
   design: DesignV1
   starter?: PortalSite['starterKey']
   shellSettings?: PortalSite['shell']
@@ -94,21 +94,22 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
   searchControl?: ReactNode
   portal?: boolean
   imageLead?: boolean
+  fullCover?:boolean
   children: ReactNode
 }) {
   const { shell } = design
-  const themed = portal && !identity?.key && starter
+  const themed = !fullCover && portal && !identity?.key && starter
   const plain = themed === 'blank'
   const themedHead = themed && shell.header === (design.theme === 'editorial-gallery' ? 'masthead' : 'top')
   const themedFoot = themed && !plain && (record(shellSettings)?.footer == null || shell.footer === 'directory')
   const links = navigation.filter(visibleMenu)
   const footer = !groupLinks && (themedFoot || shell.footer === 'directory') ? footerLinks.filter(visibleMenu) : []
   const utilities = tools.filter(usable)
-  const brand = shortName?.trim() || name.trim()
+  const brand = fullCover ? name.trim() : shortName?.trim() || name.trim()
   const menuLabel = lang === 'zh' ? '导航' : 'Navigation'
   const pack = identity?.key && brandAssets[identity.key]
-  const contactItem = identity?.key && identity.key !== 'group' ? links.find(item => item.contact && !item.children?.length) : undefined
-  const header = shell.header === 'overlay' && !imageLead ||
+  const contactItem = !fullCover && identity?.key && identity.key !== 'group' ? links.find(item => item.contact && !item.children?.length) : undefined
+  const header = fullCover ? 'top' : shell.header === 'overlay' && !imageLead ||
     pack && (shell.header === 'rail' || shell.header === 'masthead') ? 'top' : shell.header
   const contacts = contactLines(groupLinks ? {phone:contact?.phone} : contact)
   const showMain = !!(groupLinks || footer.length || contacts.address || identity?.footer || channels?.footer.length)
@@ -160,7 +161,7 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
   return (
     <div className={portal ? 'hyb-frame hyp-portal' : 'hyb-frame'} lang={lang === 'zh' ? 'zh-CN' : 'en'}
       data-starter={themed || undefined} id={themed ? 'hyb-top' : undefined}
-      data-theme={design.theme} data-header={header} data-brand={identity?.key} data-font={shell.fontPreset}
+      data-theme={design.theme} data-full-cover={fullCover||undefined} data-header={header} data-brand={identity?.key} data-font={shell.fontPreset}
       data-density={shell.density} style={colors(design.surfaces[design.tone])}>
       {themed && <StarterLinkReturn />}
       <a className="hyb-skip" href="#hyb-main">{lang === 'zh' ? '跳至正文' : 'Skip to content'}</a>
@@ -179,7 +180,7 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
       {showFooter && (
         <footer id="site-footer" tabIndex={-1} className={channels ? 'hyb-foot hyb-channel-footer' : 'hyb-foot'}
           data-footer={shell.footer} data-starter-footer={themedFoot || undefined} data-group-footer={groupLinks ? true : undefined}>
-          {pack && !groupLinks && contacts.hasActions && <div className="hyb-contact-band"><div className="hyb-wrap">
+          {!fullCover && pack && !groupLinks && contacts.hasActions && <div className="hyb-contact-band"><div className="hyb-wrap">
             <span>{lang === 'zh' ? '联系我们' : 'Contact us'}</span>
             <div>{contacts.actions}</div>
             {pack.wordmark && <strong aria-hidden="true">{pack.wordmark}<i>.</i></strong>}

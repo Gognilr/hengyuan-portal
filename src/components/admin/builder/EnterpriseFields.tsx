@@ -1,21 +1,53 @@
 import React from 'react'
 import { ImagePlus, Plus } from 'lucide-react'
 import {
-  enterpriseLabels, enterpriseLimits as limits, unitCategories, type BusinessLine, type EnterpriseChoice,
-  type EnterpriseDraft, type EnterpriseOptions, type UnitDraft,
+  enterpriseLabels, enterpriseLimits as limits, factMetric, metricDisplay, metricLimits,
+  unitCategories, type BusinessLine, type EnterpriseChoice, type EnterpriseDraft,
+  type EnterpriseOptions, type FactMetric, type UnitDraft,
 } from '../../../lib/builder/enterprise-contract'
+import { requestKey } from './transport'
 import e from './enterprise.module.css'
 import s from './studio.module.css'
 
-export function initialEnterprise(type:EnterpriseDraft['type'],options:EnterpriseOptions):EnterpriseDraft {
+export function initialEnterprise(type:EnterpriseDraft['type'] | 'metric',options:EnterpriseOptions,original?:FactMetric):EnterpriseDraft {
   const pages = options.pages.filter(page => type !== 'culture' || !page.home)
   const common = {title:'',body:'',source:'',edition:'',confirmed:false,order:0,image:null,
     pageId:pages.length === 1 ? pages[0].id : 0}
+  if (type === 'metric' || original) return {...common,type:'fact',pageId:null,metric:{
+    key:original?.key ?? 'data-' + requestKey(),prefix:'',value:original?.value ?? '',suffix:'',unit:'',scope:'',
+  }}
   if (type === 'unit') return {...common,type,unitType:'',category:'other',group:'',location:'',
     detailPageId:null,targetSiteId:null,businesses:[]}
   if (type === 'culture') return {...common,type,principles:[''],homePageId:options.pages.find(p => p.home)?.id ?? null}
   if (type === 'milestone') return {...common,type,period:''}
   return {...common,type}
+}
+
+function MetricFields({metric,fixed,edit}:{metric:FactMetric; fixed:boolean; edit:(value:FactMetric) => void}) {
+  const input = (key:keyof FactMetric,label:string,placeholder?:string) => <label>{label}
+    <input value={metric[key]} maxLength={metricLimits[key]} placeholder={placeholder}
+      inputMode={key === 'value' ? 'decimal' : undefined} readOnly={key === 'key' && fixed}
+      onChange={event => edit({...metric,[key]:event.target.value})}/>
+  </label>
+  return <section className={e.line}>
+    <div className={s.split}>
+      <h3>共享数据</h3>
+      <output aria-label="数值预览">{metric.value && metricDisplay(metric)}</output>
+    </div>
+    <div className={e.fields}>
+      {input('value','数值','保留原文精度')}
+      {input('unit','计量单位','按原文填写')}
+      {input('prefix','数值前的文字（选填）','如“约”')}
+      {input('suffix','数值后的文字（选填）','如“余”“多”')}
+    </div>
+    {input('scope','公开统计口径（选填）','如统计时间或适用范围')}
+    <small>发布后，在本站同语言的页面中按标题选择。再次发布时，所有引用位置同步更新。</small>
+    <details>
+      <summary>引用标识</summary>
+      {input('key','站内唯一标识')}
+      <small>{fixed ? '标识已经固定。' : '已自动生成。如需指定标识，请在首次保存前修改。'}</small>
+    </details>
+  </section>
 }
 
 function Choice({label,empty,choices,value,change}:{
@@ -94,6 +126,7 @@ export function EnterpriseFields({draft,options,fixed,update,chooseImage}:{
   chooseImage:() => void
 }) {
   const unit = draft.type === 'unit'
+  const metric = factMetric(draft)
   const image = options.images.find(item => item.id === draft.image?.id && item.revision === draft.image?.revision)
   const pages = options.pages.filter(page => draft.type !== 'culture' || !page.home)
   const homes = options.pages.filter(page => page.home)
@@ -102,18 +135,20 @@ export function EnterpriseFields({draft,options,fixed,update,chooseImage}:{
   }
   return <>
     <div className={e.fields}>
-      {!unit && <label>资料类型<select disabled={fixed} value={draft.type} onChange={event => {
-        const next = initialEnterprise(event.target.value as EnterpriseDraft['type'],options)
+      {!unit && <label>资料类型<select disabled={fixed} value={metric ? 'metric' : draft.type} onChange={event => {
+        const next = initialEnterprise(event.target.value as EnterpriseDraft['type'] | 'metric',options)
         const {title,body,order,source,edition,image} = draft
-        update({...next,title,body,order,source,edition,image,pageId:draft.pageId})
+        if (next.type === 'fact' && next.metric) update({...next,title,order,source,edition})
+        else update({...next,title,body,order,source,edition,image,pageId:draft.pageId ?? next.pageId ?? 0})
       }}>
         {Object.entries(enterpriseLabels).filter(([key]) => key !== 'unit').map(([key,label]) =>
-          <option key={key} value={key}>{label}</option>)}
+          <option key={key} value={key}>{key === 'fact' ? label + ' · 图文' : label}</option>)}
+        <option value="metric" disabled={!!draft.body || !!draft.image}>企业事实 · 共享数据</option>
       </select></label>}
       <label>{unit ? '单位展示名' : '标题'}<input value={draft.title} maxLength={limits.title}
         onChange={event => change({title:event.target.value})}/></label>
-      <Choice label={draft.type === 'culture' ? '文化页' : '展示页面'} choices={pages} empty="选择已公开的本站页面"
-        value={draft.pageId} change={pageId => change({pageId:pageId ?? 0})}/>
+      {!metric && <Choice label={draft.type === 'culture' ? '文化页' : '展示页面'} choices={pages} empty="选择已公开的本站页面"
+        value={draft.pageId} change={pageId => change({pageId:pageId ?? 0})}/>}
       <label>显示顺序<input type="number" min="0" max={limits.order} step="1" value={draft.order}
         onChange={event => change({order:Number(event.target.value)})}/></label>
       {draft.type === 'milestone' && <label>事件时间<input value={draft.period} maxLength={60}
@@ -140,6 +175,7 @@ export function EnterpriseFields({draft,options,fixed,update,chooseImage}:{
         change={homePageId => change({homePageId})}/>
       <small>首页与文化页共用这一份方针，正文与配图仅在文化页展示。四组方针在手机上分两行。</small>
     </section>}
+    {metric ? <MetricFields metric={metric} fixed={fixed} edit={metric => change({metric})}/> : <>
     <label>{unit ? '单位说明' : '公开正文'}
       <textarea rows={6} maxLength={limits.body} value={draft.body} onChange={event => change({body:event.target.value})}/>
     </label>
@@ -149,6 +185,7 @@ export function EnterpriseFields({draft,options,fixed,update,chooseImage}:{
       {draft.image && <button type="button" onClick={() => change({image:null})}>移除配图</button>}
       {draft.image && <small>{image ? image.label + ' · 版本 ' + image.revision : '配图暂不可用或版本已更新'}</small>}
     </div>
+    </>}
     {unit && <UnitFields draft={draft} options={options} change={change}/>}
     <div className={e.fields}>
       <label>事实出处<input value={draft.source} maxLength={limits.source}

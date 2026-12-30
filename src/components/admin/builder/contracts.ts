@@ -178,6 +178,7 @@ export type EditableBlock = {
   density?: 'inherit' | 'normal' | 'airy' | 'compact'
   motion?: Motion
   source?: 'manual' | 'pages' | 'products' | 'news' | 'procurement'
+  showcase?: import('../../../lib/design/showcase').Showcase | null
   catalogView?: import('../../../lib/site/catalogue-contract').CatalogueView | null
   limit?: number
   items?: { id?: string; localKey?: string; label?: string | null; pageId: number }[]
@@ -195,6 +196,7 @@ export type PageFields = {
   layout: EditableBlock[]
 }
 export type PageSnapshot = {
+  displayChoices?:import('../../../lib/design/showcase').DisplayChoices
   groupDesign?:boolean
   starterKey?:Starter
   carbonDesign?:boolean

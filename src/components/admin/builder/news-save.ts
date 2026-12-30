@@ -30,5 +30,7 @@ export function matchesInput(command:Extract<NewsWrite,{action:'save'|'translate
   }
   const {draft} = command
   const slug = !command.postId && !draft.slug ? saved.draft.slug : draft.slug
-  return !!slug && same({...draft,...normalized(draft),slug},saved.draft)
+  const body = draft.body && {...draft.body,originalUrl:draft.body.originalUrl.trim(),
+    images:draft.body.images.map(img=>({...img,caption:img.caption.trim()}))}
+  return !!slug && same({...draft,...normalized(draft),...(body && {body}),slug},saved.draft)
 }

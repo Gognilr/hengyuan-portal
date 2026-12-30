@@ -12,9 +12,10 @@ const published = {site:7,_status:'published'}
 const anode = {...published,id:17,name:'负极材料',image:20,imageRevision:1}
 const story = {...published,id:31,title:'新工厂',category:'company_news',coverImage:20,coverRevision:2}
 
-function fixture(grants:Grant[], options:{products?:boolean; news?:boolean; procurement?:boolean}={}) {
+function fixture(grants:Grant[], options:{products?:boolean; news?:boolean; procurement?:boolean}={},bodyIds:number[]=[]) {
   const calls:string[] = []
   const payload = {
+    db:{drizzle:{all:async()=>bodyIds.map(id=>({id,revision:5}))}},
     findByID:async () => ({id:7,designVersion:'v1',enabledModules:{
       bilingual:true,products:true,news:true,procurement:false,...options,
     }}),
@@ -69,6 +70,14 @@ test('image #20 includes the exact product and news cover even without page perm
   assert.equal(recordUses([{...result.records[0],id:'17'}]),undefined)
   assert.equal(recordUses([{...result.records[0],kind:'unknown'}]),undefined)
   assert.equal(recordUses(undefined),undefined)
+})
+
+test('正文配图使用位置遵守稿件授权，不能越站或混入公告',async ()=>{
+  const view=fixture([{...post,objectId:33}],{},[31,32,33,34])
+  const {records}=await view.read()
+  assert.deepEqual(records,[{id:33,title:story.title,kind:'news',position:'body',revision:5,stage:'published'}])
+  assert.deepEqual(recordUses(records),records)
+  assert.equal(recordUses([{...records[0],kind:'notice'}]),undefined)
 })
 
 test('image usage respects site, language, module and record scope without translating a shared cover into a public English story',async () => {

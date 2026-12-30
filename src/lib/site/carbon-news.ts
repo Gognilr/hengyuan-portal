@@ -10,6 +10,7 @@ import { getNewsCovers, getPostBySlug, getSitePosts } from '../portal-data'
 import { bulletinPolicy, bulletinWindow, eligibleBulletins } from './bulletins'
 import { carbonStoryCover, carbonStoryOrigin } from './carbon-stories'
 import { newsCategory, newsDate, newsLabel, visiblePost } from './news'
+import { publicNewsMatches } from './news-body'
 import { newsPage } from './operation-lists'
 
 export type CarbonNewsRow = Pick<Post,'id'|'site'|'category'|'slug'|'title'|'publishedAt'|'updatedAt'|'_status'|
@@ -109,9 +110,11 @@ export async function carbonListing(site:Site,lang:Locale,rows:readonly CarbonNe
   const section = all.filter(row => tab === 'news' ? newsCategory(row.category) : row.category === tab)
   const years = [...new Set(section.map(row => words(row.publishedAt).slice(0,4))
     .filter(y => /^\d{4}$/.test(y)))].sort().reverse()
-  const query = q.toLowerCase()
+  const query = moduleEnabled(site,'search') ? q.trim().toLowerCase() : ''
+  const stories = tab==='news' && query ? await publicNewsMatches(await getPayload({config}),site.id,lang,query,section) : undefined
   const matches = section.filter(row => {
     if (year && row.publishedAt?.slice(0,4) !== year) return false
+    if (tab==='news') return !stories || stories.has(row.id)
     if (tab !== 'procurement') return true
     if (kind && (bulletinWindow(row,lang)?.archived ||
         (kind === 'result') !== (row.procurementStage === 'awarded'))) return false

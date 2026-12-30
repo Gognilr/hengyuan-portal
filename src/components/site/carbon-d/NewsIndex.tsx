@@ -35,7 +35,8 @@ async function listing({site,lang,path,rows,tab,sp,shell}:Props) {
 type Listing = Awaited<ReturnType<typeof listing>>
 
 function Stories({data}:{data:Listing}) {
-  const {en,lang,lead,entries,empty,pages,years,path,filters} = data
+  const {en,lang,lead,entries,empty,pages,years,path,filters,search} = data
+  const label=en ? 'Search news titles and text' : '搜索新闻标题和正文'
   return <>
     {lead && <section className="c-feature pad" id={lead.id}>
       {lead.image && <div><PublicFigure image={lead.image} lead/></div>}
@@ -47,6 +48,14 @@ function Stories({data}:{data:Listing}) {
     <section className="pad c-sec c-journal">
       <div className="flex">
         <h2>{en ? 'Hengyuan stories' : '恒源纪事'}</h2>
+        {search && <form className="c-story-search" role="search" method="get" action={path}>
+          {en && <input type="hidden" name="lang" value="en"/>}
+          <input type="hidden" name="tab" value="news"/>
+          {filters.year && <input type="hidden" name="year" value={filters.year}/>}
+          <input type="search" name="q" defaultValue={filters.q} maxLength={128} placeholder={label} aria-label={label}/>
+          <button type="submit" aria-label={en ? 'Search' : '搜索'}><Icon name="search"/></button>
+          {filters.q && <a href={listingHref(path,lang,{...filters,q:''})}>{en ? 'Clear' : '清除'}</a>}
+        </form>}
         <NewsFilter label={en ? 'Publication year' : '刊发年份'} current={filters.year}
           choices={[{key:'',label:en ? 'All years' : '全部年份'},...years.map(year => ({key:year,label:year}))]}
           href={year => listingHref(path,lang,{...filters,year})}/>
@@ -57,7 +66,8 @@ function Stories({data}:{data:Listing}) {
           <h3><a href={href}>{row.title}</a></h3></div>
         <Icon name="go"/>
       </article>)}
-      {!entries.length && !lead && <p role="status">{empty}</p>}
+      {!entries.length && !lead && <p role="status">{filters.q && !data.overflow
+        ? en ? 'No matching stories.' : '没有找到匹配的新闻。' : empty}</p>}
       {pages}
     </section>
   </>

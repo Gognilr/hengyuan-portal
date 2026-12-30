@@ -1,3 +1,4 @@
+import {EditionNews} from '@/components/site/showcase/EditionNews'
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -80,6 +81,12 @@ export default async function SiteNewsPage({ params, searchParams }: SiteRequest
     q:brand === 'ruilai' && moduleEnabled(site,'search') ? field(sp.q) : '' }
   const posts = await getSitePosts(site.id, lang)
   const available = posts.filter(row => words(row.title) && detailPath(path,row.slug))
+  if (site.designVersion==='v1'&&!en&&news&&(!requested||requested==='news')) {
+    const shell=await getPublicSiteShell(slug,lang,'/news')
+    if(shell?.fullCover&&shell.enabledModules?.news) return <PortalFrame lang={lang} site={shell}>
+      <EditionNews site={shell} siteId={site.id} path={path} sp={sp} all={available}/>
+    </PortalFrame>
+  }
   if (site.designVersion === 'v1' && site.identity?.key === 'ruilai') {
     if (!news && ['media','publications','videos'].includes(requested)) notFound()
     const shell = await getPublicSiteShell(site.slug,lang,'/news')

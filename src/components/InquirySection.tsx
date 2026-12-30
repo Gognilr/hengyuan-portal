@@ -15,6 +15,7 @@ interface InquirySectionProps {
   intake: VisitorIntake
   lang: LocaleCode
   presentation?: ModulePresentation
+  messageMode?:boolean
   defaultProductInterest?: string
   selection?: MaterialSelection & { formKey?: string }
   sourcePage: string
@@ -25,6 +26,7 @@ const fields = [
   ['companyName', '所属企业 / 单位名称', 'Company / organization', 'text', 200, false],
   ['phone', '联系电话', 'Phone / mobile', 'tel', 40, true],
   ['email', '电子邮箱', 'Business email', 'email', 160, false],
+  ['companyAddress', '公司地址', 'Company address', 'text', 240, false],
   ['productInterest', '意向产品与牌号', 'Product and grade of interest', 'text', 240, false],
   ['quantityOrBudget', '预计采购量 / 交付要求', 'Estimated volume / delivery', 'text', 160, false],
   ['message', '具体技术指标需求或询价说明', 'Technical requirements or inquiry details', 'textarea', 8000, true],
@@ -38,7 +40,7 @@ export function InquirySection(props: InquirySectionProps) {
 }
 
 function BusinessInquiry({
-  site, lang, intake, presentation, defaultProductInterest = '', sourcePage, selection,
+  site, lang, intake, presentation, messageMode, defaultProductInterest = '', sourcePage, selection,
 }: InquirySectionProps) {
   const en = lang === 'en'
   const tokens = presentation ?? getThemeTokens(site.theme)
@@ -134,7 +136,7 @@ function BusinessInquiry({
               : <form onSubmit={submit} className="space-y-5">
                 <fieldset className="min-w-0 space-y-5" disabled={submission.locked}>
                   <legend className={intakeStyles.category + ' border-b mb-6 font-semibold'} style={{ borderColor }}>
-                    {en ? 'Commercial inquiry' : '商务询价 / 申样'}
+                    {messageMode?(en?'Leave a message':'合作留言'):en ? 'Commercial inquiry' : '商务询价 / 申样'}
                   </legend>
                   {selection && <p>{en ? 'Current selection' : '当前选材'} · {defaultProductInterest}</p>}
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -148,7 +150,7 @@ function BusinessInquiry({
                       }
                       return <div key={name} className={type === 'textarea' ? 'sm:col-span-2' : ''}>
                         <label htmlFor={id} className="block text-[12px] font-semibold uppercase tracking-wider mb-2"
-                          style={{ color: mutedText }}>{en ? english : zh}{required && ' *'}</label>
+                          style={{ color: mutedText }}>{messageMode&&name==='message'?(en?'Message':'留言'):en ? english : zh}{required && ' *'}</label>
                         {type === 'textarea' ? <textarea {...common} rows={4} /> : <input {...common} type={type} />}
                       </div>
                     })}

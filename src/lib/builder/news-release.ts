@@ -37,7 +37,7 @@ export async function ensureNewsPath(req:PayloadRequest,site:string,slug:string,
 
 export function proofread(row:Story) {
   const {work} = row
-  completeText(work.translation,'en')
+  completeText(work.translation,'en',work.body)
   if (work.basedOn!==work.source || !isDeepStrictEqual(work.original,textOf(row.post)))
     fail('STALE','/en/title','原文有变化，请逐项对照并保存译文。')
   for (const term of work.terms) {
@@ -52,12 +52,16 @@ async function references(req:PayloadRequest,ctx:NewsContext,row:Story,locales:N
   await ensureNewsPath(req,siteId,draft.slug,post.id)
   const refs:unknown[] = []
   let expiry = Infinity
-  if (draft.cover) {
-    const {id,revision} = draft.cover
-    for (const locale of locales) {
-      const image = (await publicImages(req.payload,+siteId,locale,[id])).get(id)
-      if (!image || image.revision !== revision || !validPhotoText(image.alt,160))
-        fail('PUBLISH_BLOCKED','/cover','封面不可用、缺少对应语言的说明或已换版，请重选或使用无图稿。')
+  const photos = [...draft.cover ? [draft.cover] : [],...draft.body?.images ?? []]
+  for (const locale of locales) {
+    const images = await publicImages(req.payload,+siteId,locale,[...new Set(photos.map(item=>item.id))],req)
+    for (const photo of photos) {
+      const {id,revision} = photo
+      const image = images.get(id)
+      if (!image || image.revision !== revision || !validPhotoText(image.alt,160)) {
+        if (photo===draft.cover) fail('PUBLISH_BLOCKED','/cover','封面不可用、缺少对应语言的说明或已换版，请重选或使用无图稿。')
+        fail('PUBLISH_BLOCKED','/zh/body','正文配图不可用、缺少对应语言的说明或已换版，请重新选择。')
+      }
       if (image.expiresAt) expiry = Math.min(expiry,Date.parse(image.expiresAt))
       refs.push([locale,id,revision,image.alt,image.expiresAt])
     }
@@ -137,6 +141,14 @@ function postFields(row:Story,locales:NewsLocale[],withdraw:boolean,keepEnglish:
     field('/eventDate','发生日',live?.eventDate?.slice(0,10) ?? '',withdraw ? '' : draft.eventDate)
     field('/recommended','推荐',yes(live?.recommended),yes(!withdraw && draft.recommended))
     field('/cover','封面',cover(live,'zh'),withdraw ? '' : cover(post,'zh'))
+    if (work.liveBody || draft.body) {
+      const describe = (body:typeof draft.body)=>body?.images.map((row,i)=>
+        [String(i+1)+'. #'+row.id+' · v'+row.revision,row.caption].filter(Boolean).join('　')).join('\n') ?? ''
+      const kind = (body:typeof draft.body)=>body?.kind==='poster' ? '海报稿' : '图文稿'
+      field('/body/kind','稿件类型',live ? kind(work.liveBody) : '',withdraw ? '' : kind(draft.body))
+      field('/zh/body','正文配图',describe(work.liveBody),withdraw ? '' : describe(draft.body))
+      field('/body/originalUrl','原文链接',work.liveBody?.originalUrl ?? '',withdraw ? '' : draft.body?.originalUrl ?? '')
+    }
     field('/slug','网址标识',live?.slug ?? '',withdraw ? '' : draft.slug)
   }
   const attachments = (p?:typeof post)=>(p?.attachments ?? []).map(a=>[a.title,a.originalApproval?.revision].join(' · ')).join('\n')
@@ -189,7 +201,7 @@ export async function reviewNews(req:PayloadRequest,ctx:NewsContext,cmd:ReleaseI
       if (work.submission && (op!=='publish' || !isDeepStrictEqual(locales,work.submission.locales))) fail('STALE')
       if (work.returned && locales.some(l=>work.returned?.path.startsWith('/'+l+'/')))
         fail('PUBLISH_BLOCKED',work.returned.path,'请先处理退回的字段。')
-      completeText(draft,'zh')
+      completeText(draft,'zh',draft.body)
       if (!draft.publishedAt) fail('PUBLISH_BLOCKED','/publishedAt','请填写刊发日期。')
       if (!locales.includes('zh') && !row.sameSource)
         fail('PUBLISH_BLOCKED','/locales','中文稿尚未公开或有更改，请先核对中文。')
@@ -225,6 +237,7 @@ export async function reviewNews(req:PayloadRequest,ctx:NewsContext,cmd:ReleaseI
     ...(ctx.bilingual && {other:await newsIndex(req,siteId,lang==='zh'?'en':'zh')})}
   const basis = releaseDigest(req,{siteId,siteRevision,target,locales,fields,refs,query,
     ...(row && {post:row.post,live:row.live,liveEn:row.liveEn,currentEn:row.currentEn,source:row.work.source,
+      ...(row.work.body && {body:row.work.body}),...(row.work.liveBody && {liveBody:row.work.liveBody}),
       ...(locales.includes('en') && {proof:row.work.proof,terms:row.work.terms})})})
   const submission = row?.work.submission
   const proof = row?.work.proof

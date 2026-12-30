@@ -7,7 +7,8 @@ import { addressableProducts, productPath } from '../site/product-routes'
 import { encodeRouteSlug, pageRouteEnabled, validSlug } from '../site/routes'
 import { channelOwner, type ChannelDB, type ChannelOwner } from './channel-access'
 import { fail, language, positive, type Language } from './command-utils'
-import { enterpriseDraft, type EnterpriseDraft, type EnterpriseKind, type EnterpriseOptions } from './enterprise-contract'
+import { enterpriseDraft, factMetric, metricDisplay, type EnterpriseDraft, type EnterpriseKind,
+  type EnterpriseOptions, type PublicFact } from './enterprise-contract'
 import { linkedDestinations, localizedHref } from './navigation-destinations'
 import { hasVisiblePublicationText } from './publication-language'
 import { firstRow } from './store'
@@ -42,10 +43,19 @@ export async function enterpriseRows(db:ChannelDB,owner:ChannelOwner,kind:Enterp
 export async function storeEnterprise(db:ChannelDB,owner:ChannelOwner,kind:EnterpriseKind,locale:Language,
   value:RecordValue,before?:Stored) {
   const siteId = String(owner.id)
+  const factKey = factMetric(value.draft)?.key
+  if (before && factMetric(before.value.draft)?.key !== factKey)
+    fail('INVALID_PLAN','/draft/metric/key','共享数据的标识和类型已固定，请为其他数据新建记录。')
   const content = JSON.stringify({owner:owner.owner,value:{...value,originalId:before?.value.originalId ?? value.originalId}})
   const available = value.originalId
-    ? sql`WHERE NOT EXISTS (SELECT 1 FROM site_enterprise_records WHERE ${scope(owner,kind)}
+    ? sql`AND NOT EXISTS (SELECT 1 FROM site_enterprise_records WHERE ${scope(owner,kind)}
         AND locale=${locale} AND json_extract(content,'$.value.originalId')=${value.originalId})`
+    : sql``
+  // Reserve the key with the first draft, including after withdrawal. A later
+  // record must not silently take over existing page references.
+  const reserve = factKey
+    ? sql`AND NOT EXISTS (SELECT 1 FROM site_enterprise_records WHERE ${scope(owner,kind)}
+        AND locale=${locale} AND json_extract(content,'$.value.draft.metric.key')=${factKey})`
     : sql``
   // One live policy owns both the home lead and the culture article for a
   // given language. Drafting a replacement never displaces that release.
@@ -58,7 +68,9 @@ export async function storeEnterprise(db:ChannelDB,owner:ChannelOwner,kind:Enter
         WHERE ${scope(owner,kind)} AND locale=${locale} AND id=${before.id} AND version=${before.version}
         ${unique} RETURNING id,version`
     : sql`INSERT INTO site_enterprise_records (site_id,locale,kind,content,version)
-        SELECT ${siteId},${locale},${kind},${content},1 ${available} RETURNING id,version`)
+        SELECT ${siteId},${locale},${kind},${content},1 WHERE 1 ${available} ${reserve} RETURNING id,version`)
+  if (!result && !before && factKey)
+    fail('INVALID_PLAN','/draft/metric/key','该标识或译文已存在，请编辑原记录，或为新数据更换标识。')
   if (!result && !before && value.originalId) fail('STALE','/originalId','该原稿已有译文，请重新读取。')
   if (!result || !positiveId(result.id) || result.version !== (before?.version ?? 0)+1)
     fail('STALE','/version',value.draft.type === 'culture' ? '请核对版本。同一语种仅可发布一份方针，请更新原记录或先撤回旧版。' : '资料已更新，请重新读取。')
@@ -86,12 +98,31 @@ export async function enterpriseReleases(db:ChannelDB,owner:ChannelOwner,locale:
   })
 }
 
-// All references are identified by ID. Resolve from public rows with no
-// authenticated user, preview state or implicit translation fallback.
-export async function enterpriseOptions(payload:Payload,owner:ChannelOwner,locale:Language,
-  include:{ products:boolean; sites:boolean },req?:PayloadRequest):Promise<EnterpriseOptions> {
-  const result:EnterpriseOptions = {locale,pages:[],sites:[],products:[],images:[]}
-  if (!owner.active || !validSlug(owner.slug)) return result
+export async function releasedFacts(db:ChannelDB,owner:ChannelOwner,locale:Language):Promise<PublicFact[]> {
+  if (!owner.active) return []
+  const rows = await db.all<{id:number;live:string}>(sql`
+    SELECT id,json_extract(content,'$.value.live') AS live FROM site_enterprise_records
+    WHERE ${scope(owner,'profiles')} AND locale=${locale} AND json_extract(content,'$.value.live.draft.type')='fact'
+      AND json_extract(content,'$.value.live.draft.confirmed')=1
+      AND json_extract(content,'$.value.live.draft.metric.key')=json_extract(content,'$.value.draft.metric.key')
+    ORDER BY json_extract(content,'$.value.live.draft.order'),id`)
+  const unique = new Map<string,PublicFact | null>()
+  for (const {id,live} of rows) {
+    const {draft,version}:Edition = JSON.parse(live)
+    if (!positiveId(id) || !positiveId(version) || !enterpriseDraft(draft,'profiles') ||
+        !draft.confirmed || !draft.source || !draft.edition) continue
+    const m = factMetric(draft)
+    if (!m) continue
+    unique.set(m.key,unique.has(m.key) ? null : {
+      id,title:draft.title,order:draft.order,...m,display:metricDisplay(m),
+    })
+  }
+  return [...unique.values()].filter((item):item is PublicFact => !!item)
+}
+
+// Resolve from public rows with no authenticated user or implicit translation fallback.
+export async function enterpriseSite(payload:Payload,owner:ChannelOwner,locale:Language,req?:PayloadRequest) {
+  if (!owner.active || !validSlug(owner.slug)) return
   const base = { ...(req?.transactionID && {req:{transactionID:req.transactionID}}),context:{publicSiteScope:owner.id},
     locale,depth:0,draft:false,overrideAccess:false,fallbackLocale:false } as const
   const { docs:[site] } = await payload.find({...base,collection:'sites',limit:1,
@@ -101,7 +132,18 @@ export async function enterpriseOptions(payload:Payload,owner:ChannelOwner,local
   if (!site || site.id !== owner.id || site.slug !== owner.slug || site.updatedAt !== owner.updated ||
       site._status !== 'published' || site.siteStatus !== 'active' || resolveDesign(site).kind !== 'v1' ||
       locale === 'en' && (!moduleEnabled(site,'bilingual') || !hasVisiblePublicationText(site.name) ||
-        !hasVisiblePublicationText(site.shortName))) return result
+        !hasVisiblePublicationText(site.shortName))) return
+  return {site,base}
+}
+
+export async function enterpriseOptions(payload:Payload,owner:ChannelOwner,locale:Language,
+  include:{ products:boolean; sites:boolean; factsOnly?:boolean },req?:PayloadRequest):Promise<EnterpriseOptions> {
+  const result:EnterpriseOptions = {locale,pages:[],sites:[],products:[],images:[]}
+  const current = await enterpriseSite(payload,owner,locale,req)
+  if (!current) return result
+  result.siteAvailable = true
+  if (include.factsOnly) return result
+  const {site,base} = current
   const {docs} = await payload.find({...base,collection:'pages',limit:0,pagination:false,sort:'id',
     select:{site:true,title:true,_status:true,slug:true,pageRole:true,isHome:true},
     where:{and:[{site:{equals:owner.id}},{_status:{equals:'published'}}]}})

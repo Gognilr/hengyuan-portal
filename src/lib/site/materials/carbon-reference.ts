@@ -22,6 +22,8 @@ export const carbonSamplePhotos = new Map([
   ['15','9e9e0b08169da77fbaf0b07a851c0a28f046e4fa9f787a6f562b9b221e323b11'],
   ['13','12d9e82afaace2dae6cd13db67f73acc4547402ed66f2104c8a2f14290ee6f80'],
   ['11','06cf5ea27c5967793d824d47cdb3fe56e080fe4186b16731dff77178da3a4a26'],
+  // Original /SALE/PRODUCT/zzj2/ list pairs 12.html and 20250425023154244.jpg.
+  ['12','a75817a10e609c81b434e208ece0b2db4faa6ee86784661705a0a2991dac5178'],
   ['10','2322c5907d9a0b733bf8ef915bac77095df957f5da3baba9229bf635667e7da6'],
 ])
 export function carbonReference(applications:{id:string;label:TechnicalText}[],english:boolean,
@@ -38,12 +40,11 @@ export function carbonReference(applications:{id:string;label:TechnicalText}[],e
     id:'r14-'+id,code,version:'',scope:text(),condition:text(zh,en),specimen:text(),source,conflict:false,
   }))
   // Original catalogue labels, not a grade, test specimen size or batch.
-  // The general photo of calcined coke has no specific 1–11.2 attribution.
   const samples = [
     ['15','接头焦','Nipple coke','','',''],
     ['13','煅前电极焦','Green electrode coke','煅前','Before calcination',''],
-    ['11','煅后电极焦','Calcined electrode coke','煅后','After calcination','0–1'],
-    ['12','煅后电极焦','Calcined electrode coke','煅后','After calcination','1–11.2'],
+    ['12','煅后电极焦','Calcined electrode coke','煅后','After calcination','1-11.2'],
+    ['11','煅后电极焦','Calcined electrode coke','煅后','After calcination','0-1'],
     ['10','煅后电极焦','Calcined electrode coke','煅后','After calcination','＞11.2'],
   ].map(([key,zh,en,processing,processEn,particleSize])=>{
     const photo = photos?.get(key)

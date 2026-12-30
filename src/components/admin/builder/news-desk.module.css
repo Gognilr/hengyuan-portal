@@ -138,6 +138,16 @@
 .crops img,.gallery img { width:100%; display:block; object-fit:cover; aspect-ratio:16/9; border-radius:6px; }
 .crops > :last-child img { aspect-ratio:3/2; }
 .crops small { margin-top:5px; }
+.bodyFigure { display:grid; grid-template-columns:minmax(80px,22%) 1fr; gap:10px 16px; padding-block:14px; border-top:1px solid var(--studio-line); }
+.bodyFigure > img { display:block; width:100%; max-height:150px; grid-row:span 2; object-fit:contain; }
+.bodyFigure > label { min-width:0; }
+.bodyFigure > div { grid-column:2; flex-wrap:wrap; }
+.visitor figure { margin:22px auto; }
+.visitor figcaption { margin-top:8px; text-align:center; font-size:.9em; }
+@container workspace (max-width:600px) {
+  .bodyFigure { grid-template-columns:minmax(0,1fr); }
+  .bodyFigure > div { grid-column:auto; }
+}
 .gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(156px,100%),1fr)); gap:12px; }
 .desk .gallery button { flex-direction:column; padding:9px; white-space:normal; gap:8px; }
 .desk .gallery button[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--studio-brand); }

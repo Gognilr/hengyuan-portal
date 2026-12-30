@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { hasAsciiControl } from '../ascii-controls'
 import { readableSegment, validSlug } from '../site/routes'
 import { fail, fields, id, language, positive, record, type Obj } from './command-utils'
-import { emptyNewsText, newNews, newsDay, newsSummaryText,
+import { emptyNewsText, maxNewsImages, newNews, newsDay, newsSummaryText, type NewsBody,
   type NewsCommand, type NewsDraft, type NewsLocale, type NewsText } from './news-contract'
 import { parseRules } from './news-display-store'
 import { hasVisiblePublicationText } from './publication-language'
+import { publicWebAddress } from './channel-links'
 
 function plain(value:unknown,max:number,path:string,multiline=false) {
   if (typeof value !== 'string') fail('FORMAT',path,'请使用纯文本。')
@@ -26,21 +27,39 @@ function textFields(input:Obj,locale:NewsLocale):NewsText {
     source:plain(input.source,300,prefix+'source'),content:plain(input.content,60000,prefix+'content',true)}
   return {...text,summary:newsSummaryText(text)}
 }
-export function completeText(text:NewsText,locale:NewsLocale) {
+export function parseNewsBody(value:unknown):NewsBody {
+  const data = fields(value,['kind','originalUrl','images'])
+  const {kind} = data
+  if (kind!=='poster' && kind!=='article' || !Array.isArray(data.images) || data.images.length>maxNewsImages)
+    fail('FORMAT','/zh/body','请核对稿件类型和图片数量。')
+  const originalUrl = plain(data.originalUrl,2048,'/zh/body')
+  if (originalUrl && !publicWebAddress(originalUrl)) fail('FORMAT','/zh/body','请填写有效的公开原文网址。')
+  const images = data.images.map(item=>{
+    const image = fields(item,['id','revision','caption'])
+    return {id:positive(image.id),revision:positive(image.revision),caption:plain(image.caption,200,'/zh/body')}
+  })
+  if (new Set(images.map(row=>row.id)).size!==images.length) fail('FORMAT','/zh/body','同一张正文配图只能选用一次。')
+  return {kind,originalUrl,images}
+}
+export function completeText(text:NewsText,locale:NewsLocale,body?:NewsBody) {
+  const poster = body?.kind==='poster'
+  if (poster && !body.images.length) fail('PUBLISH_BLOCKED','/zh/body','海报稿至少要有一张正文图片。')
   const labels = {title:'标题',summary:'摘要',content:'正文',source:'来源'}
   for (const key of Object.keys(labels) as (keyof NewsText)[]) {
+    if (poster && (key==='summary' || key==='content') && !text[key]) continue
     if (!hasVisiblePublicationText(text[key])) fail('PUBLISH_BLOCKED','/'+locale+'/'+key,
       '请填写'+(locale==='en'?'英文':'中文')+labels[key]+'。')
   }
 }
 function parseDraft(value:unknown,create:boolean):NewsDraft {
-  const input = fields(value,Object.keys(newNews()))
+  const input = fields(value,[...Object.keys(newNews()),'body'])
   const {category,recommended,cover} = input
   const slug = create && input.slug === '' ? 'news-'+randomUUID() : input.slug
   if (!readableSegment(slug) || create && !validSlug(slug)) fail('INVALID_PLAN','/slug','请用小写字母、数字和短横线填写网址标识。')
   if (typeof recommended !== 'boolean' || category !== 'company_news' && category !== 'industry_news') fail('FORMAT')
   const image = cover===null ? null : fields(cover,['id','revision'])
-  return {...textFields(input,'zh'),category,slug,recommended,publishedAt:day(input.publishedAt,'/publishedAt'),
+  return {...textFields(input,'zh'),...('body' in input && {body:parseNewsBody(input.body)}),
+    category,slug,recommended,publishedAt:day(input.publishedAt,'/publishedAt'),
     eventDate:day(input.eventDate,'/eventDate'),cover:image && {id:positive(image.id),revision:positive(image.revision)}}
 }
 function reason(value:unknown) {
@@ -88,7 +107,8 @@ export function parseNews(body:Obj):NewsCommand {
   }
   if (action === 'return') {
     exact('path','reason')
-    if (typeof body.path !== 'string' || !/^\/(zh|en)\/(title|summary|content|source)$/.test(body.path)) fail('FORMAT')
+    if (typeof body.path !== 'string' || !/^\/(zh|en)\/(title|summary|content|source)$/.test(body.path) &&
+      body.path!=='/zh/body') fail('FORMAT')
     return {...base,action,path:body.path,reason:reason(body.reason)}
   }
   if (action === 'rules') {

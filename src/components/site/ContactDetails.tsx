@@ -42,6 +42,7 @@ function Department({ card, lang }: { card: ContactCard; lang: Locale }) {
     <small>{purpose}</small>
     {phone && <a className={s.phone} href={'tel:' + phone.replace(/[ ()-]/g, '')}
       aria-label={(en ? 'Call ' : '致电') + department + ' ' + phone}>{phone}</a>}
+    {card.fax && <p>{en?'Fax ':'传真 '}{card.fax}</p>}
     {hours && <p>{hours}</p>}
     {address && <p>{address}</p>}
     {email && <a href={'mailto:' + encodeURIComponent(email).replace('%40', '@')}>{email}</a>}

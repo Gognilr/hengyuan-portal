@@ -3,6 +3,7 @@ import { can } from '../../access/policy'
 import { validSlug } from '../site/routes'
 import { catalogueView } from '../site/catalogue-contract'
 import { editableVariant, type EditableType } from '../design/registry'
+import { displayOf } from '../design/showcase'
 import { paragraphs } from './compile'
 import { editableLocations, validImageBlock } from './image-slots'
 import { fail, record, type Obj } from './command-utils'
@@ -29,7 +30,7 @@ export function editableText(body: unknown) {
 export const shared = ['id','blockName','blockKey','blockType','version','variant','hidden','tone','density','motion']
 const mediaFields = ['media','mobileMedia','focalX','focalY','mobileFocalX','mobileFocalY','imageSlots']
 export const byType: Record<string, string[]> = {
-  intro: ['title','body','targetPageId','locations',...mediaFields],
+  intro: ['title','body','targetPageId','locations','showcase',...mediaFields],
   mediaFigure: ['alt','body',...mediaFields],
   richText: ['title','body'],
   contactInfo: ['title','body'],
@@ -39,7 +40,7 @@ export const byType: Record<string, string[]> = {
 // Check structure independently of content, also for callers bypassing the UI.
 function structure(rows: Obj[]) {
   return rows.map(row => ({
-    ...Object.fromEntries([...shared, 'source', 'limit', 'catalogView'].filter(k => k !== 'blockName' && row[k] != null)
+    ...Object.fromEntries([...shared, 'source', 'limit', 'catalogView', 'showcase'].filter(k => k !== 'blockName' && row[k] != null)
       .map(k => [k, row[k]])),
     items: Array.isArray(row.items) ? row.items.map(item => record(item).id) : [],
   }))
@@ -77,7 +78,7 @@ export function editableLayout(input: unknown) {
   for (const raw of input) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
     const row = record(raw)
-    const { motion, items, body, imageSlots, locations, catalogView, blockName: _label, ...scalar } = row
+    const { motion, items, body, imageSlots, locations, catalogView, showcase, blockName: _label, ...scalar } = row
     if (typeof row.blockType !== 'string' || !Object.hasOwn(byType, row.blockType) ||
         !identity(row.id) || (_label != null && typeof _label !== 'string')) return
     const keys = new Set([...shared, ...byType[row.blockType]])
@@ -86,6 +87,10 @@ export function editableLayout(input: unknown) {
         !validSlug(next.blockKey) || seen.has(next.blockKey) || next.version !== 1 ||
         !editableVariant(next.blockType, next.variant) || typeof next.hidden !== 'boolean') return
     seen.add(next.blockKey)
+    if (showcase != null) {
+      if (!keys.has('showcase') || row.variant==='locations' || !displayOf(showcase)) return
+      next.showcase = showcase
+    }
     if (catalogView != null) {
       const view = catalogueView(catalogView)
       if (!keys.has('catalogView') || row.source !== 'products' || !view) return

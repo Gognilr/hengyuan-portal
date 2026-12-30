@@ -8,6 +8,11 @@ import { rankNews, type NewsRules } from '../builder/news-contract'
 import { publicNewsRules } from '../builder/news-display-store'
 import config from '@payload-config'
 import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PortalSearch, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
+import { displayFor, pickKeys, publicDisplay, editorial, usesContacts } from '../design/showcase'
+import { displayDepartments } from '../builder/display-options'
+import { publishedFacts } from '../builder/enterprise-public'
+import { productShowcase } from './product-showcase'
+import { publicContacts } from '../intake/public'
 import { planLayout } from '../design/registry'
 import { ruilaiLayout } from '../design/ruilai-layout'
 import { ruilaiLinks } from './ruilai-read'
@@ -17,9 +22,10 @@ import { groupBinding, groupLayout, groupPageMatches } from '../design/group-lay
 import { enterprisePreview, publishedEnterprise } from '../builder/enterprise-public'
 import { resolveDesign } from '../design/resolve'
 import { record, records, words } from '../design/text'
-import { getSiteBySlug, getSitePage } from '../portal-data'
+import { getSiteBySlug, getSitePage, getSiteJobs } from '../portal-data'
 import { relId } from '../trust/records'
 import { canReadPage, expandModules } from './context'
+import { approvedDestinations } from '../builder/navigation-destinations'
 import { visitorMenu } from './public-navigation'
 import { encodeRouteSlug, pageRouteEnabled, readablePageSlug, routeEnabled, validSlug } from './routes'
 import { publicModulePath } from './module-path'
@@ -53,7 +59,7 @@ function dimensions(width: unknown, height: unknown) {
       typeof height !== 'number' || !Number.isSafeInteger(height) || height < 1) return {}
   return { width, height }
 }
-const publicFields = ['blockType','blockKey','version','variant','motion','tone','density','title','body','source','limit']
+const publicFields = ['blockType','blockKey','version','variant','motion','tone','density','title','body','source','limit','showcase']
 
 type View = ReturnType<typeof resolveImage>
 type Selection = {
@@ -96,7 +102,8 @@ function placedImage(selection: Selection, media: ReadonlyMap<number, ImageView>
 /** Never hand raw nested relationships or user-supplied URLs to a client. The new
  * v1 compiler emits five native block types. Legacy content remains on its own route. */
 function fields(input: Row) {
-  return Object.fromEntries(publicFields.filter(k => input[k] != null).map(k => [k,input[k]]))
+  return Object.fromEntries(publicFields.filter(k => input[k] != null).map(k =>
+    [k,k==='showcase' ? publicDisplay(input[k]) : input[k]]))
 }
 
 type ProjectedSite = Site & Pick<PortalSite,'identity'|'registration'|'filingPending'>
@@ -422,7 +429,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     // An exact duplicate with a missing translation is still ambiguous.
     const {docs} = await payload.find({...products,collection:'products',where:permitted,
       sort:['name','id'],limit:0,pagination:false,select:{site:true,slug:true,name:true,_status:true,updatedAt:true,
-        applications:true,summary:true,entryKind:true,featured:true,category:true,
+        applications:true,summary:true,entryKind:true,featured:true,catalogueOrder:true,featuredOrder:true,category:true,
         ...(plan.finderIndexKey && {seriesCode:true as const}),
         image:true,imageRevision:true,focalX:true,focalY:true,mobileFocalX:true,mobileFocalY:true,
         ...(finderEnabled && visitor && {forms:{key:true as const,name:true as const}})}})
@@ -485,11 +492,36 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       }
     }
   }
+  // Resolve shared references once per site and language. All placements use
+  // the same immutable projection. Only selected rows enter the page model.
+  const shows = plan.blocks.flatMap(b=>displayFor(b) ?? [])
+  const facts = shows.some(s=>s.facts?.length) ? await publishedFacts(payload,site.id,lang,req) : []
+  const departments = shows.some(s=>usesContacts(s.kind)) ?
+    req ? await displayDepartments(req,{...site},lang) : await publicContacts(site.id,lang) : []
+  const sampleLimit = Math.max(0,...shows.map(s=>s.kind==='samples' ? s.sampleLimit??5 : 0))
+  const showcase = sampleLimit>0 && enabledModules.products && (!visitor || visitor.enabledModules?.products===true)
+    ? await productShowcase(visitor ?? site,lang,req,media,false,sampleLimit) : undefined
+  const featured = showcase?.featured ?? []
+  const sources=shows.some(s=>s.citation) && (visitor || req)
+    ? await approvedDestinations(payload,{id:site.id,slug:site.slug},lang,req) : undefined
+  if(req && sources) referencesUsed.push(['sources',sources.revision,sources.choices.map(r=>[r.linkId,r.href])])
+  const articleIds = new Set(shows.flatMap(s=>s.article ? [s.article] : []))
+  const articles = new Map<number,PortalMenu>()
   let newsRules:NewsRules|undefined
+  const notices:Record<'notices'|'tenders',PortalItem[]>={notices:[],tenders:[]}
+  const needBulletins=shows.some(s=>s.kind==='notices'||s.kind==='tenders')
+  const openJobs:PortalItem[]=[]
+  if (!req && !overlay && shows.some(s=>s.kind==='hiring') && visitor?.enabledModules?.careers && enabledModules.careers) {
+    for (const row of await getSiteJobs(site.id,lang)) {
+      if (row.status!=='open'||row.isExpired||!(Date.parse(row.deadline)>Date.now())||
+          row.opensAt && !(Date.parse(row.opensAt)<=Date.now())) continue
+      openJobs.push({title:row.title,href:href('/careers')+(lang==='en'?'&':'?')+'job='+row.id})
+    }
+  }
   const publicNotices:PortalItem[] = []
   for (const topic of ['news','procurement'] as const) {
     const disclosures = template?.scene === 'GD47' && topic === 'procurement'
-    if (!enabledModules[topic] || (!listLimits[topic] && !disclosures)) continue
+    if (!enabledModules[topic] || (!listLimits[topic] && !disclosures && !(needBulletins && topic==='procurement') && !(topic==='news' && articleIds.size))) continue
     const posts = listScope('posts')
     if (!posts) continue
     const categories = topic === 'news' ? ['company_news','industry_news'] : ['procurement','disclosure']
@@ -500,6 +532,16 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     const candidates = !visitor && topic === 'procurement' ? eligibleBulletins(docs,site.id,lang) : docs
     const rows = candidates.filter(post => visiblePost(post,site.id,lang) && categories.includes(post.category) &&
       (visitor || req && can(req.user,'read',site.id,'posts',post.id,lang)))
+    if (needBulletins && topic==='procurement') {
+      for(const row of rows) {
+        const key=row.category==='disclosure'?'notices':'tenders'
+        if(bulletinWindow(row,lang)?.archived || notices[key].length>=12) continue
+        notices[key].push({title:row.title,date:newsDate(row.publishedAt),
+          ...(!req && !overlay && visitor ? {href:href('/news/'+encodeURIComponent(row.slug))} : {disabledReason})})
+        if(req) referencesUsed.push(['notice',row.id,row.updatedAt])
+      }
+      if(!listLimits[topic]&&!disclosures) continue
+    }
     if (disclosures) {
       for (const row of rows) {
         if (row.category !== 'disclosure') continue
@@ -511,6 +553,12 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       if (!listLimits[topic]) continue
     }
     if (topic === 'news') {
+      for (const row of rows) if (articleIds.has(row.id)) {
+        const target = !req && !overlay && visitor ? {href:href('/news/'+encodeURIComponent(row.slug))} : {href:'',disabledReason}
+        articles.set(row.id,{label:row.title,...target})
+        if (req) referencesUsed.push(['related-news',row.id,row.updatedAt])
+      }
+      if (!listLimits[topic]) continue
       newsRules = await publicNewsRules(payload,site.id,req)
       if (req) referencesUsed.push(['news-rules',newsRules ?? null])
     }
@@ -549,7 +597,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   }
   const menu = await visitorMenu({payload,site:{...site},slug,lang,path,pageId:page.id,req,
     visitor:visitor ? {...visitor} : null,navigation,contacts:contactPages,disabledReason,action,preview:!!overlay})
-  const groupMenu = template || carbonTemplate || ruilaiTemplate ? menu.flatMap(row => [row,...row.children]) : []
+  const groupMenu = template || carbonTemplate || ruilaiTemplate || shows.length ? menu.flatMap(row => [row,...row.children]) : []
   function menuTarget(target:string) {
     const item = groupMenu.find(row => !row.disabledReason && !row.approvedExternal &&
       row.href === href('/'+encodeRouteSlug(target)))
@@ -603,6 +651,49 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         message:lang === 'en' ? 'No public items are available yet.' : '当前列表尚无可公开访问的内容。',
       }
     }
+    const show = displayFor(b)
+    if (show) {
+      if (show.facts?.length) out.highlights=pickKeys(show.facts,facts).map(({key,title,prefix,value,unit,suffix,scope,display})=>
+        ({key,title,prefix,value,unit,suffix,scope,display}))
+      if(show.citation && !req && !overlay) {
+        const source=sources?.choices.find(r=>r.linkId===show.citation)
+        if(source) out.citation={label:source.title,href:source.href}
+      }
+      if(show.kind==='tenders'||show.kind==='notices') {
+        out.items=notices[show.kind]
+        if(notices[show.kind].length && !req && !overlay && visitor?.enabledModules?.procurement) out.secondary={
+          label:lang==='en'?'All notices':'全部公告及归档',href:href('/news')+(lang==='en'?'&':'?')+
+            'tab='+(show.kind==='tenders'?'procurement':'disclosure')}
+      }
+      if(show.kind==='hiring') out.items=openJobs
+      if(show.destination) {
+        const to=show.destination
+        const labels={products:['产品目录','Products'],news:['新闻中心','News'],careers:['人才招聘','Careers']}
+        out.action=enabledModules[to] && visitor?.enabledModules?.[to] ?
+          {label:labels[show.destination][lang==='en'?1:0],...(!req&&!overlay?
+            {href:href('/'+to)}:
+            {href:'',disabledReason})} : undefined
+      }
+      if (usesContacts(show.kind)) out.departments=show.contacts?.length ? pickKeys(show.contacts,departments) : departments
+      if (show.article) out.action=articles.get(show.article)
+      if (out.action && show.button?.trim()) out.action={...out.action,label:show.button.trim()}
+      if ((req || overlay) && out.action) out.action={label:out.action.label,href:'',disabledReason}
+      if (show.kind==='samples') out.samples=featured.slice(0,show.sampleLimit??5).map(row=>({
+        title:row.name,summary:row.summary,seriesCode:row.seriesCode,
+        image:row.sample?.image ?? row.image,caption:row.sample?.particleSize,
+        ...(!req && !overlay ? {href:row.href} : {disabledReason}),
+      }))
+      if (req) referencesUsed.push(['display',b.key,out.highlights ?? [],out.departments ?? [],
+        show.kind==='samples' ? featured.map(p=>[p.id,p.revision]) : []])
+    }
+    if (shows.length && f.source==='news') out.secondary=menuTarget('news')
+    if (show?.kind==='samples' && !show.article && !out.action) out.action=menuTarget('products')
+    if (show?.kind==='aside') {
+      const tender = groupMenu.find(row=>!row.approvedExternal && !row.disabledReason &&
+        row.href===href('/news')+(lang==='en'?'&':'?')+'tab=procurement')
+      if (tender && tender.href!==out.action?.href && !req && !overlay) out.secondary={label:tender.label,href:tender.href}
+    }
+    if ((req || overlay) && shows.length && out.items) out.items=out.items.map(row=>({...row,href:'',disabledReason}))
     if (template?.scene === 'GD47' && b.key === 'gd47-lead') out.items = publicNotices
     const selectedTemplate = template ?? carbonTemplate ?? ruilaiTemplate
     bindings[b.key] = selectedTemplate ? groupBinding(selectedTemplate,b,out,undefined,menuTarget) : out
@@ -665,7 +756,13 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const groupLinks = site.identity?.key === 'group' && !req && !overlay
     ? await publicGroupLinks(payload,site,lang,path,template?.scene) : undefined
   const ruilai = ruilaiTemplate && {scene:ruilaiTemplate.scene,preview:!!(preview || overlay)}
-  const carbonSite = site.identity?.key === 'carbon'
+  const homeLayout=moduleList && !errorShell && visitor && lang==='zh'
+    ? await getSitePage(site.id,'home',lang,undefined,slug,true) : null
+  const siteEdition=homeLayout?.isHome && homeLayout._status==='published' && homeLayout.pageRole==='home'
+    ? planLayout({layout:homeLayout.layout??[],pageRole:'home',locale:lang,enabledModules,leadMode:homeLayout.leadMode??'auto'}) : null
+  const fullCover = (!!plan.leadKey && shows.length>0 && displayFor(plan.blocks[0])?.kind==='cover') ||
+    shows.some(s=>editorial(s.kind)) || !!(siteEdition?.leadKey && !siteEdition.issues.length && displayFor(siteEdition.blocks[0])?.kind==='cover')
+  const carbonSite = !fullCover && site.identity?.key === 'carbon'
   const directory = carbonSite && visitor && enabledModules.products && visitor.enabledModules?.products === true &&
     (!req || carbonTemplate?.slug==='home') ? await carbonDirectory({...visitor,identity:site.identity},lang,req) : {records:[],categories:[]}
   const links = carbonSite && !req && !overlay
@@ -678,7 +775,11 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   }
   const carbon = carbonTemplate && {scene:carbonTemplate.scene,preview:!!(preview || overlay),
     feature:feature && (req || overlay ? {...feature,href:'',samples:[]} : feature)}
-  return result({lang,site:{...chrome,alternate,...(destinations && {ruilaiLinks:destinations}),...(groupLinks && {groupLinks}),...(links && {carbonLinks:links})},
+  const coverNavigation = fullCover && showcase && !req && !overlay ? menu.map(row=>{
+    if (row.approvedExternal || row.disabledReason || row.href!==href('/products') || row.children?.length) return row
+    return {...row,children:showcase.categories.slice(0,8).map(({href,label})=>({href,label}))}
+  }) : menu
+  return result({lang,site:{...chrome,navigation:coverNavigation,alternate,...((fullCover || shows.length>0) && {fullCover,displayMode:req || overlay ? 'preview' as const : 'live' as const}),...(destinations && {ruilaiLinks:destinations}),...(groupLinks && {groupLinks}),...(links && {carbonLinks:links})},
     page:{title:words(page.title),breadcrumbs,pageRole:page.pageRole,leadMode:page.leadMode??'auto',layout,
       ...(group && {group}),...(carbon && {carbon}),...(ruilai && {ruilai}),
       ...(finder && {finder}),description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings})

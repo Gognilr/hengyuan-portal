@@ -2,6 +2,7 @@ import type { BuilderTransport, Enterprise, HistoryVersion, LifecycleData, Local
 import { moduleNames, themeNames } from './contracts'
 import { accessLost, api, isObject, isRevision, makeTransport, numericId, validSegment } from './transport'
 import { readablePageSlug, readableSegment } from '../../../lib/site/routes'
+import { displayOf } from '../../../lib/design/showcase'
 import { catalogueView } from '../../../lib/site/catalogue-contract'
 import { openPublicationJournal, publicationSiteIds, type PublicationJournal } from './publication-journal'
 import { taskKeys, type TaskKey } from '../../../lib/builder/workbench-contract'
@@ -301,6 +302,7 @@ function isSnapshot(value: unknown): value is PageSnapshot {
     if (!isObject(b) || !text(b.blockKey) || !validSegment(b.blockKey) || keys.has(b.blockKey) ||
         !acceptId(b.id) || !editableVariant(b.blockType,b.variant) || !editableLocations(b) ||
         !text(b.variant) || b.version !== 1 || typeof b.hidden !== 'boolean' || !validImageBlock(b) ||
+        b.showcase!=null && (b.blockType!=='intro'||b.variant==='locations'||!displayOf(b.showcase)) ||
         b.catalogView != null && (b.blockType !== 'contentList' || b.source !== 'products' ||
           !value.canReadCatalogue || !catalogueView(b.catalogView)) ||
         Array.isArray(b.imageSlots) && !b.imageSlots.every(row => validPlacement(row,true)) ||

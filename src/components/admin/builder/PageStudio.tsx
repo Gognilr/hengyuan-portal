@@ -169,14 +169,15 @@ function Editor(props: StudioProps) {
   const allowLayout = base.editableLayout && fields.layout.every(supported)
   const canArrange = editable && allowLayout && base.canArrange === true
   const catalogue = useCatalogueSource(props,base,canArrange && !locked && site.modules.includes('products') &&
-    selected?.blockType === 'contentList' && selected.source === 'products')
+    (selected?.blockType === 'contentList' && selected.source === 'products' ||
+      fields.layout.some(b=>b.showcase?.kind==='samples'&&!b.hidden)))
   const manager = site.permissions.configure
   const visible = new Map(pages.map(p => [p.id, p]))
   visible.set(page.id, { ...details, role: fields.pageRole ?? details.role, title: fields.title,
     slug: fields.slug, revision: base.revision, draft: details.draft || base.revision > details.revision,
     untranslated: !fields.title.trim() })
   const live = visible.get(page.id)!
-  const canvasData: CanvasData = { site, fields, pages:[...visible.values()], role:live.role,groupDesign:base.groupDesign,carbonDesign:base.carbonDesign,ruilaiDesign:base.ruilaiDesign,
+  const canvasData: CanvasData = { displayChoices:base.displayChoices, site, fields, pages:[...visible.values()], role:live.role,groupDesign:base.groupDesign,carbonDesign:base.carbonDesign,ruilaiDesign:base.ruilaiDesign,
     starterKey:base.starterKey,
     appearance:props.appearance, images, locale:page.locale, catalogue:catalogue?.data ?? undefined }
   const canPreview = site.permissions.preview && details.permissions?.previewLocales.includes(page.locale) === true
@@ -377,7 +378,7 @@ function Editor(props: StudioProps) {
       const plan = planLayout({ layout: next.layout, pageRole: live.role, leadMode: next.leadMode, locale:page.locale,
         catalogStarter:base.starterKey === 'catalog',
         enabledModules: Object.fromEntries(site.modules.map(name => [name, true])) })
-      const conflict = plan.issues.find(issue => issue.code === 'LEAD_CONFLICT' || issue.code === 'BAD_PLACEMENT' ||
+      const conflict = plan.issues.find(issue => issue.code==='BAD_REFERENCE' && issue.path.endsWith('/showcase') || issue.code === 'LEAD_CONFLICT' || issue.code === 'BAD_PLACEMENT' ||
         issue.code === 'MODULE_OFF')
       if (conflict) {
         setPlacement(conflict.message)
@@ -611,8 +612,9 @@ function Editor(props: StudioProps) {
         </ol>
       </>}
     {addBlock}
-    {canArrange && (base.groupDesign || base.carbonDesign || base.ruilaiDesign) &&
-      <GroupLayoutPicker carbon={base.carbonDesign} ruilai={base.ruilaiDesign} fields={fields} page={live} pages={canvasData.pages} locale={page.locale}
+    {canArrange &&
+      <GroupLayoutPicker brand={base.groupDesign ? 'group' : base.carbonDesign ? 'carbon' : base.ruilaiDesign ? 'ruilai' : undefined}
+        modules={site.modules} name={site.name} carbon={base.carbonDesign} ruilai={base.ruilaiDesign} fields={fields} page={live} pages={canvasData.pages} locale={page.locale}
         news={site.modules.includes('news')} procurement={site.modules.includes('procurement')} disabled={locked} apply={edit} />}
     <details className={s.pagesMenu} open={!allowLayout || !fields.layout.length}>
       <summary><PanelsTopLeft size={16} />页面与导航</summary>
@@ -664,7 +666,7 @@ function Editor(props: StudioProps) {
         <button type="button" onClick={() => setFocus(selected.variant === 'locations' ? 'locations.left.media' : 'alt')}>图片</button>}
     </div>}
     <fieldset disabled={locked} className={s.stack}>
-      {selected && allowLayout ? <BlockInspector key={selected.blockKey} block={selected} canArrange={canArrange} page={live} pages={[...visible.values()]}
+      {selected && allowLayout ? <BlockInspector displayChoices={base.displayChoices} key={selected.blockKey} block={selected} canArrange={canArrange} page={live} pages={[...visible.values()]}
         {...{basis,images,imageFocus,replaceImages}} layout={fields.layout} canEditShared={base.canEditShared === true}
         groupDesign={base.groupDesign} carbonDesign={base.carbonDesign} ruilaiDesign={base.ruilaiDesign}
         catalogue={catalogue} leadGallery={fields.leadMode === 'gallery' && fields.layout.find(row => !row.hidden) === selected}

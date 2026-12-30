@@ -70,6 +70,10 @@ function fileClient(config: Options['client']) {
   const shared = open()
   shared.transaction = async (mode?: TransactionMode) => {
     if (shared.closed) throw fault('CLIENT_CLOSED')
+    if (process.platform==='win32') {
+      const { windowsTransaction }=await import('./windows-transaction')
+      return windowsTransaction(fileURLToPath(config.url),mode)
+    }
     const owner = open()
     const transaction = await owner.transaction(mode).catch(error => {
       try { owner.close() }

@@ -51,7 +51,7 @@ type Summary = {
 export type RecordRow = Summary & {
   snapshot:string|null; notes:string|null; reply:string|null; internal:string|null; submission:string|null
   contact:string|null; company:string|null; email:string|null; phone:string|null; message:string|null
-  product:string|null; quantity:string|null; selection:string|null; attachmentNote:string|null
+  companyAddress?:string|null; product:string|null; quantity:string|null; selection:string|null; attachmentNote:string|null
   creditCode:string; supplyCategory:keyof typeof supplyCategories; qualifications:string; reviewNote:string|null
 }
 const pageSize = 20
@@ -184,7 +184,7 @@ export async function caseRow(desk:Desk,id:number):Promise<RecordRow> {
         r.credit_code AS creditCode,r.supply_category AS supplyCategory,r.qualifications,r.review_note AS reviewNote,
         NULL AS reply`
     : sql`r.contact_name AS contact,r.company_name AS company,r.phone,r.email,r.message,r.internal_notes AS internal,
-        r.product_interest AS product,r.quantity_or_budget AS quantity,r.selection,r.attachment_note AS attachmentNote,
+        r.company_address AS companyAddress,r.product_interest AS product,r.quantity_or_budget AS quantity,r.selection,r.attachment_note AS attachmentNote,
         r.public_reply AS reply`
   const db = await database(desk.req,true)
   const row = await firstRow<RecordRow>(db,sql`SELECT ${columns},${extra},c.snapshot,c.notes
@@ -273,6 +273,7 @@ function originalFields(desk:Desk,row:RecordRow) {
     add('核心资质、体系证号及代表业绩',row.qualifications)
   } else {
     add('联系人',row.contact); add('单位',row.company); add('电话',row.phone); add('邮箱',row.email)
+    add('公司地址',row.companyAddress)
     add('意向产品',row.product); add('预计采购量',row.quantity); add('需求说明',row.message)
     const selected = row.selection && JSON.parse(row.selection)
     if (selected) {

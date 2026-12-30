@@ -10,3 +10,5 @@ media/
 *.log
 # Next.js recreates its own route and image declarations during typegen and build.
 /next-env.d.ts
+# Original three-site capture kept locally for reference.
+/恒源三站数据-20261229.zip

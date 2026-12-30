@@ -22,6 +22,7 @@ export function Phone({value,preview=false}:{value?:string;preview?:boolean}) {
 export function Channel({card}:{card:ContactCard}) {
   return <>
     <Phone value={card.phone}/>
+    {card.fax && <p>传真 {card.fax}</p>}
     {card.email && <a href={'mailto:'+encodeURIComponent(card.email).replace('%40','@')}>{card.email}</a>}
     {card.external && <a href={card.external} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
       前往站外渠道 · {new URL(card.external).hostname}

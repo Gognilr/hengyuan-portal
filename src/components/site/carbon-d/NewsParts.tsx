@@ -9,7 +9,7 @@ export function newsFilters(tab:CarbonNewsTab,sp:SearchParams,search:boolean):Ca
   const year = field(sp.year)
   const kind = field(sp.kind)
   return {tab,year:/^\d{4}$/.test(year) ? year : '',
-    q:tab === 'procurement' && search ? field(sp.q) : '',
+    q:tab !== 'disclosure' && search ? field(sp.q) : '',
     kind:tab === 'procurement' && (kind === 'notice' || kind === 'result') ? kind : ''}
 }
 

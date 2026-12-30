@@ -6,6 +6,7 @@ export type ContactCard = {
   department: string
   purpose: string
   phone: string
+  fax?: string
   address: string
   hours: string
   email: string
@@ -14,7 +15,7 @@ export type ContactCard = {
 export type ContactEntry = ContactCard & { locale: Locale; verified: boolean }
 // Reserved contact fragments have their own approval and recipient policy.
 export const protectedContact = (key:string) => key==='complaint' || key==='report'
-export const optionalFields = ['companyName', 'email', 'quantityOrBudget', 'productInterest'] as const
+export const optionalFields = ['companyName', 'email', 'companyAddress', 'quantityOrBudget', 'productInterest'] as const
 export type IntakeKind = 'inquiry' | 'form' | 'career' | 'supplier'
 export const maxApplicationBytes = 2 * 1024 * 1024
 export const maxApplicationBase64 = Math.ceil(maxApplicationBytes / 3) * 4

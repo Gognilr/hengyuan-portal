@@ -1,3 +1,4 @@
+import { displayChoices } from './display-options'
 import { projectFeature } from './page-feature'
 import { canReadCatalogue, readCatalogueDisplay } from './page-catalogue'
 import { omitFields } from './omit-fields'
@@ -220,6 +221,7 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
       ...(edit && { positionVersion: await positionVersion(req, siteId, pageId, locale) }),
       ...(page.pageRole === 'contact' && Array.isArray(page.layout) &&
         page.layout.some(block => block?.blockType === 'embeddedForm' && block.hidden !== true) && { embeddedIntake: true }),
+      ...(layout && arrange && {displayChoices:await displayChoices(req,site,locale)}),
       canArrange: arrange, featureChoices: feature.featureChoices,
       ...(starterKey === 'blank' || starterKey === 'brand' || starterKey === 'catalog' || starterKey === 'services'
         ? {starterKey} : {}),

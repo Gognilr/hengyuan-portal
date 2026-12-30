@@ -21,6 +21,9 @@ import { modulePresentation } from '@/lib/design/module-presentation'
 import { usesComparison } from '@/lib/builder/legacy'
 import {OriginalDownload} from '@/components/OriginalDownload'
 import { hasOriginal } from '@/lib/trust/records'
+import {EditionProducts} from '@/components/site/showcase/EditionProducts'
+import {PortalFrame} from '@/components/site/PortalPage'
+import {getPublicSiteShell} from '@/lib/site/queries'
 import React from 'react'
 import { QuoteLedger } from '@/components/site/QuoteLedger'
 import type { PublicQuote } from '@/lib/trust/quotes'
@@ -105,6 +108,14 @@ export default async function ProductDetailPage({
     sp.form === undefined ? readProductCover(site,product,lang) : undefined,
   ])
   if (!industry) notFound()
+  if (site.designVersion==='v1'&&lang==='zh'&&!service&&product.cataloguePhotoOnly===true&&
+      sp.form===undefined&&!industry.technical?.sheets.length&&!industry.technical?.samples.length&&
+      !site.enabledModules.prices&&!product.forms?.length&&!product.grades?.length&&!product.tdsFile&&!product.specMatrix?.length&&!product.highlights?.length) {
+    const shell=await getPublicSiteShell(slug,lang,productPath(key)!)
+    if(shell?.fullCover&&shell.enabledModules?.products) return <PortalFrame lang={lang} site={shell}>
+      <EditionProducts owner={site} site={shell} sp={sp} slug={key} title={copy.title}/>
+    </PortalFrame>
+  }
 
   const presentation = modulePresentation(site)
   const tokens = presentation ?? getThemeTokens(site.theme)
@@ -279,7 +290,7 @@ export default async function ProductDetailPage({
   return (
     <PublicModuleFrame site={site} lang={lang} path={path} detail={detail}
       publicHeading={{
-        title: product.name, summary: product.subtitle || product.summary,
+        title: product.name, summary: product.subtitle || product.summary || undefined,
         eyebrow: [product.seriesCode, product.standardCode].filter(Boolean).join(' · '),
         crumbs: [{ label: copy.title, href: backHref }],
       }}
@@ -289,7 +300,7 @@ export default async function ProductDetailPage({
           lang={lang}
           eyebrow={[product.seriesCode,product.standardCode || (lang === 'en' ? 'INDUSTRIAL SPECIFICATION' : '工业技术规格')].filter(Boolean).join(' · ')}
           title={product.name}
-          summary={product.subtitle || product.summary}
+          summary={product.subtitle || product.summary || undefined}
           imageUrl={imgSrc}
           breadcrumbs={[
             {

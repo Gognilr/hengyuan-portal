@@ -9,7 +9,7 @@ import config from '@payload-config'
 export async function POST(req: Request) {
   try {
     const body = await readJson(req,32768,true)
-    if(!body || !validTextFields(body,{siteSlug:128,contactName:120,companyName:200,phone:40,email:160,productInterest:240,quantityOrBudget:160,sourcePage:500,attachmentNote:200,message:8000,creditCode:64,qualifications:8000,supplyCategory:64,category:32})) return invalid()
+    if(!body || !validTextFields(body,{siteSlug:128,contactName:120,companyName:200,phone:40,email:160,companyAddress:240,productInterest:240,quantityOrBudget:160,sourcePage:500,attachmentNote:200,message:8000,creditCode:64,qualifications:8000,supplyCategory:64,category:32})) return invalid()
     const { siteSlug, siteId, category = 'inquiry', contactName, phone, message } = body
     // Protected submissions must use their own approved channel and consent.
     if (category !== 'inquiry' && category !== 'career') return invalid()

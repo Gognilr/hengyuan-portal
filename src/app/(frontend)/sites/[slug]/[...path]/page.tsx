@@ -36,6 +36,7 @@ import {
   siteSwitches, getAllSites,
   getSiteBySlug,
   getSitePage,
+  getProductBySlug,
   getSiteProducts,
   parseLocale,
 } from '@/lib/portal-data'
@@ -172,6 +173,11 @@ export default async function CustomSiteSubpage({
       description:contactSummary(props.page.description) } : props.page
     const channel = contact && !checklist && canReceive ? await publicIntake(site.id, lang, 'page:' + props.publicPageId) : null
     const intake = channel && visitorIntake(channel)
+    const message=props.site.fullCover&&records(props.page.layout).some(b=>b.hidden!==true&&
+      b.blockType==='intro'&&(b.showcase as {kind?:string}|undefined)?.kind==='message')
+    const interest=props.site.fullCover&&intake?.open&&intake.kind==='inquiry'&&
+      intake.optional.includes('productInterest')&&site.enabledModules.products&&typeof sp.product==='string'
+      ? (await getProductBySlug(site.id,sp.product,lang,true))?.name : undefined
     const embedded = records(props.page.layout).find(block => block.blockType === 'embeddedForm')
     const presentation = modulePresentation(site)
     const enterprise = props.page.group ? undefined :
@@ -284,10 +290,10 @@ export default async function CustomSiteSubpage({
         {!journal && !carbonBody && !ruilaiBody && rdScene!=='RD19' && roleContent}
         {enterprise?.content}
         {!journal && <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />}
-        {!servicePage && !carbonContact && !rdChecklist && scope && <ContactDetails site={site} lang={lang}
+        {!servicePage && !carbonContact && !rdChecklist && !props.site.fullCover && scope && <ContactDetails site={site} lang={lang}
           brand={props.site.identity?.key} query={sp} scope={scope} hidePlanner={rdContact}/>}
         {!embedded && intake?.kind === 'inquiry' && <InquirySection intake={intake} site={inquirySite(site)}
-          lang={lang} presentation={presentation} sourcePage={sourcePage} />}
+          lang={lang} presentation={presentation} sourcePage={sourcePage} messageMode={message} defaultProductInterest={interest} />}
       </PortalPage>
     </div>
   }

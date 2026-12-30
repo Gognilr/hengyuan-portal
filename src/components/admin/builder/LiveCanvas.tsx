@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
+import { groupDisplays, pickKeys, usesContacts } from '../../../lib/design/showcase'
+import { Panel } from '../../site/showcase/Panel'
 import { planLayout } from '../../../lib/design/registry'
 import { resolveDesign } from '../../../lib/design/resolve'
 import type { BlockBinding, PlacedImage } from '../../../lib/design/public-model'
@@ -26,6 +28,7 @@ import { Viewport } from './ui'
 import s from './studio.module.css'
 
 export type CanvasData = {
+  displayChoices?:import('../../../lib/design/showcase').DisplayChoices
   starterKey?:Starter
   groupDesign?:boolean
   carbonDesign?:boolean
@@ -51,7 +54,7 @@ function siteStyles() {
     for (const rule of Array.from(source.cssRules)) {
       if (rule instanceof CSSImportRule) {
         if (rule.styleSheet) collect(rule.styleSheet)
-      } else if (/\.hy[bpn]-|--hy-|\.gd-|\.rd-|\.carbon-d|\.cd-|font-family:\s*["']?(?:ns|song)\b/.test(rule.cssText)) rules.push(rule.cssText)
+      } else if (/\.hy[bpn]-|\.hy-display|--hy-|IndustrySC|\.gd-|\.rd-|\.carbon-d|\.cd-|font-family:\s*["']?(?:ns|song)\b/.test(rule.cssText)) rules.push(rule.cssText)
     }
   }
   for (const source of Array.from(document.styleSheets)) {
@@ -112,7 +115,19 @@ function bind(data: CanvasData, block: EditableBlock, width: number): BlockBindi
     return { locations }
   }
   if (block.blockType === 'intro' || block.blockType === 'mediaFigure') {
-    return { image:picture('media'), action:action(block.targetPageId) }
+    const view=block.showcase
+    const source=data.displayChoices
+    const story=view?.article && source?.articles.find(a=>a.id===view.article)
+    const catalogue=data.catalogue
+    const samples=view?.kind==='samples' && catalogue?.siteId===site.id && catalogue.locale===locale
+      ? catalogueRows(catalogue,{...block,blockType:'contentList',source:'products',catalogView:{kind:'product',featuredOnly:true},limit:view.sampleLimit??5})
+        .map(row=>({title:row.name,image:row.image,summary:row.summary})) : undefined
+    return {image:picture('media'),samples,highlights:pickKeys(view?.facts,source?.facts??[]),
+      departments:view && usesContacts(view.kind) ? view.contacts?.length ? pickKeys(view.contacts,source?.contacts??[]) : source?.contacts : undefined,
+      action:view?.article ? story ? {label:story.title,href:'',disabledReason:'编辑画布内不跳转'} : undefined : action(block.targetPageId)}
+  }
+  if (block.source==='news' && data.displayChoices && data.fields.layout.some(b=>b.showcase?.kind==='aside')) {
+    return {items:data.displayChoices.articles.slice(0,block.limit).map(a=>({title:a.title,disabledReason:'编辑画布内不跳转'}))}
   }
   if (block.blockType !== 'contentList') return {}
   if (block.source === 'manual') return { items:block.items?.flatMap(row =>
@@ -175,6 +190,10 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
   if (design.kind !== 'v1') return <p>当前主题版本无法在画布编辑。</p>
   const projection = plan(data,layout)
   const { blocks, leadKey, finderIndexKey } = projection
+  const displays=groupDisplays(blocks,key=>{
+    const row=layout.find(b=>b.blockKey===key)
+    return row ? bind(data,row,width) : {}
+  },leadKey)
   const initialItem = finderIndexKey ? bind(data,layout[blocks[1].index],width).items?.[0] : undefined
   const mode = fields.leadMode
   const template = data.groupDesign && leadKey && mode !== 'finder'
@@ -194,6 +213,7 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
     <Surface width={width} height={height}>{doc => <>
       {createPortal(<div inert>
         <SiteFrame design={design} lang={locale} name={site.name} home="" portal
+          fullCover={!!leadKey && displays.groups.get(leadKey)?.main.view.kind==='cover'}
           starter={data.starterKey} shellSettings={data.appearance?.shell}>
           {!leadKey && <header className="hyb-wrap hyp-title">
             {fields.pageHero?.eyebrow && <p className="hyp-eyebrow" data-page-field="pageHero.eyebrow">{fields.pageHero.eyebrow}</p>}
@@ -218,6 +238,9 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
           {group?.content}
           {(group?.remaining ?? blocks).map(view => {
             if ((carbon ?? ruilai)?.sections.some(section=>section.key===view.key)) return null
+            const panel=displays.groups.get(view.key)
+            if (panel) return <Panel key={view.key} {...panel} lang={locale} carbon={data.carbonDesign} still preview selected={controls.selection}/>
+            if (displays.used.has(view.key)) return null
             const block = layout[view.index]
             const binding = bind(data, block, width)
             const lead = view.key === leadKey

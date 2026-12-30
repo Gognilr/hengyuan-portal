@@ -2,6 +2,8 @@ import React, { useState } from 'react'
 import { groupPageMatches, groupTemplates } from '../../../lib/design/group-layout'
 import { ruilaiPageMatches, ruilaiTemplates } from '../../../lib/design/ruilai-layout'
 import { carbonPageMatches, carbonTemplates } from '../../../lib/design/carbon-layout'
+import { sectionTemplates } from '../../../lib/design/section-templates'
+import { industryTemplate } from '../../../lib/design/industry-template'
 import type { GroupSection, GroupTemplate } from '../../../lib/design/group-template'
 import type { EditableBlock, Locale, PageFields, PageSummary } from './contracts'
 import s from './studio.module.css'
@@ -10,6 +12,9 @@ const homeLabels:Record<string,string> = {RD01:'完整首页',RD03:'英文首页
   GD19:'实景 · 碳材料研发',GD20:'实景 · 海运现场',GD21:'英文首页'}
 
 type Options = {
+  brand?:import('../../../lib/design/brand-assets').BrandKey
+  modules?:readonly string[]
+  name?:string
   fields:PageFields
   page:PageSummary
   pages:PageSummary[]
@@ -24,6 +29,9 @@ type Options = {
 
 // Resolve hints just once to readable records. After insertion the ordinary
 // inspector owns target IDs, locations and the language/device overrides.
+function pageRolePreservesForm(options:Options,template:GroupTemplate) {
+  return options.page.role==='contact' && template.scene.startsWith('section-')
+}
 function draft(template:GroupTemplate,options:Options,targets:Map<string,number>) {
   const {fields,locale,news} = options
   const missing = new Set<string>()
@@ -53,6 +61,8 @@ function draft(template:GroupTemplate,options:Options,targets:Map<string,number>
     }
     const intro:EditableBlock = {...common,blockType:'intro',variant:section.locations ? 'locations' : 'split',
       body:section.body ?? '',imageSlots:previous?.imageSlots ?? []}
+    if (section.showcase) intro.showcase=previous?.showcase?.kind===section.showcase.kind
+      ? previous.showcase : section.showcase
     if (section.locations) {
       intro.locations = section.locations.map((city,i) => {
         const key = i === 0 ? 'left' : 'right'
@@ -81,6 +91,7 @@ function draft(template:GroupTemplate,options:Options,targets:Map<string,number>
   if (locale==='zh' && (options.carbon && template.scene==='CD71' || options.ruilai && template.scene==='RD18')) {
     layout.push(...fields.layout.filter(row=>row.blockType==='embeddedForm'))
   }
+  if (pageRolePreservesForm(options,template)) layout.push(...fields.layout.filter(row=>row.blockType==='embeddedForm'))
   const next:PageFields = {...fields,layout,title:template.title,leadMode:locale === 'en' ? fields.leadMode : 'auto',
     ...(options.page.role !== 'home' && {pageHero:{eyebrow:template.eyebrow ?? '',summary:template.description ?? ''}})}
   return {next,missing:[...missing]}
@@ -89,9 +100,13 @@ function draft(template:GroupTemplate,options:Options,targets:Map<string,number>
 export function GroupLayoutPicker(options:Options) {
   const {fields,locale,page,pages,disabled,apply} = options
   const matches = options.ruilai ? ruilaiPageMatches : options.carbon ? carbonPageMatches : groupPageMatches
-  const choices = (options.ruilai ? ruilaiTemplates : options.carbon ? carbonTemplates : groupTemplates).filter(item => item.lang === locale &&
+  const choices:GroupTemplate[] = (options.modules && !options.brand ? [] : options.ruilai ? ruilaiTemplates : options.carbon ? carbonTemplates : groupTemplates).filter(item => item.lang === locale &&
     matches(item,page.slug,page.role) && (!['CD32','RD11'].includes(item.scene) || options.procurement) &&
     (locale === 'zh' || item.sections[0]?.key === fields.layout[0]?.blockKey))
+  if (page.role!=='home' && locale==='zh' && options.modules)
+    choices.unshift(...sectionTemplates(fields.title,options.modules,page.role))
+  if (page.role==='home' && locale==='zh' && options.modules && options.name)
+    choices.unshift(industryTemplate(options.name,options.modules,options.brand))
   const [selected,select] = useState('')
   const [confirmed,confirm] = useState(false)
   const [overrides,assign] = useState<Record<string,string>>({})
@@ -104,29 +119,31 @@ export function GroupLayoutPicker(options:Options) {
     if (available.some(p => p.id === id)) targets.set(slug,Number(id))
     else targets.delete(slug)
   }
-  const result = choice && draft(choice,options,targets)
+  const universal=choice?.scene==='industry'||choice?.scene.startsWith('section-')
+  const result = choice && draft(universal ? {...choice,title:fields.title || choice.title} : choice,options,targets)
   const unmatched = new Set([...(result?.missing ?? []),...Object.keys(overrides)])
   const otherTargets = [...unmatched].filter(slug => !choice?.sections[0]?.locations?.some(city => city.to === slug))
   const cities = result?.next.layout[0]?.locations
   const needsCity = cities && (!cities[0]?.targetPageId || !cities[1]?.targetPageId ||
     cities[0].targetPageId === cities[1].targetPageId)
   return <details className={s.group}>
-    <summary>{options.ruilai ? '瑞来' : options.carbon ? '碳材' : '股份'} D · 选用定稿版式</summary>
+    <summary>{options.modules ? '选用页面版式' : (options.ruilai ? '瑞来' : options.carbon ? '碳材' : '股份')+' D · 选用定稿版式'}</summary>
     <label>页面样稿
       <select value={selected} disabled={disabled} onChange={event => {
         select(event.target.value);confirm(false);assign({})
       }}>
         <option value="">选择当前语言的样稿</option>
-        {choices.map(item => <option key={item.scene} value={item.scene}>{item.scene} · {homeLabels[item.scene] ?? item.title}</option>)}
+        {choices.map(item => <option key={item.scene} value={item.scene}>{item.scene==='industry' ? '工业展示 · 全幅图文与业务栏目' : item.scene.startsWith('section-') ? item.title : item.scene+' · '+(homeLabels[item.scene] ?? item.title)}</option>)}
       </select>
     </label>
     {choice && result && <>
-      <small>R14 · {result.next.layout.length} 个区段。保留当前页面地址。素材可在对应区段的图片位置替换。</small>
-      {options.carbon && choice.slug==='home' && <small>分类、样品和指标取自本站已发布的产品与技术表。请在产品与服务中维护。</small>}
+      {universal ? <small>按已启用的模块组合，可逐项移动、增删或隐藏。请在各区段选择本站素材、已发布企业数据和链接。产品、新闻与部门沿用原管理入口。</small> :
+        <small>R14 · {result.next.layout.length} 个区段。保留当前页面地址。素材可在对应区段的图片位置替换。</small>}
+      {!universal && options.carbon && choice.slug==='home' && <small>分类、样品和指标取自本站已发布的产品与技术表。请在产品与服务中维护。</small>}
       {options.carbon && ['CD32','CD71','CD68'].includes(choice.scene) &&
         <small>请在渠道、表单与隐私中维护本站受理方式。咨询清单仅供本机整理。</small>}
       {options.ruilai && <small>在产品档案中分别维护交付形态、包装、资料和供应状态。已产出不代表可供。</small>}
-      {choice.slug === 'home' && !options.carbon && !options.ruilai && <small>新闻、招聘和联络入口随本站已发布的栏目与服务渠道更新。</small>}
+      {!universal && choice.slug === 'home' && !options.carbon && !options.ruilai && <small>新闻、招聘和联络入口随本站已发布的栏目与服务渠道更新。</small>}
       {locale === 'zh' && choice.sections[0].locations?.map((city,index) => {
         const existing = fields.layout.find(b => b.blockKey === choice.sections[0].key)?.locations
           ?.find(row => row.key === (index === 0 ? 'left' : 'right'))?.targetPageId

@@ -1,5 +1,6 @@
 import { validateProductFacts } from '../lib/site/industry-guards'
 import { guardCatalogEntry, selectedImageRevision } from '../lib/site/catalog-guards'
+import { validateProductSummary } from '../lib/site/product-display'
 import { guardProductAddress, indexProductAddress, releaseProductAddress } from '../lib/site/product-claims'
 import { gradeFields, supplyField } from '../fields/industry'
 import { deliveryFields, guardDelivery } from '../lib/builder/delivery-guard'
@@ -34,7 +35,7 @@ export const Products: CollectionConfig = {
       views: { list: { Component: './components/admin/ProductList#ProductList' } },
       edit: { beforeDocumentControls: ['./components/admin/ProductList#ProductListReturn'] },
     },
-    defaultColumns: ['name', 'entryKind', 'site', 'category', 'featured', '_status'],
+    defaultColumns: ['name', 'entryKind', 'site', 'category', 'catalogueOrder', 'featured', 'featuredOrder', '_status'],
     description: '选择所属站点和分类，维护名称、简介、用途与展示图。服务无需填写产品规格。',
   },
   versions: {
@@ -132,6 +133,33 @@ export const Products: CollectionConfig = {
               ],
             },
             {
+              type: 'row',
+              fields: [
+                {
+                  name: 'catalogueOrder',
+                  label: '目录顺序',
+                  type: 'number',
+                  min: 0,
+                  admin: { width: '33%', step: 1, description: '数字小的排在前面。留空排在已编号的档案之后。' },
+                },
+                {
+                  name: 'featuredOrder',
+                  label: '首页精选顺序',
+                  type: 'number',
+                  min: 0,
+                  admin: { width: '33%', step: 1, condition: data => !!data?.featured,
+                    description: '数字小的优先展示。同序或留空时沿用目录顺序。' },
+                },
+                {
+                  name: 'cataloguePhotoOnly',
+                  type: 'checkbox',
+                  label: '原目录仅有名称与图片',
+                  admin: { width: '34%', condition: forProducts,
+                    description: '仅适用于产品。可不填简介，发布时须选择本站有效的展示图。' },
+                },
+              ],
+            },
+            {
               name: 'subtitle',
               type: 'text',
               label: '一句话介绍',
@@ -141,7 +169,8 @@ export const Products: CollectionConfig = {
               name: 'summary',
               type: 'textarea',
               label: '简介',
-              required: true,
+              validate: (value, { data }) => validateProductSummary(value, data),
+              admin: { description: '普通产品和服务发布时必填。' },
               localized: true,
             },
             {

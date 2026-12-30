@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import {
-  enterpriseDraft, enterpriseLabels, enterpriseWarning, type EnterpriseCommand, type EnterpriseDraft,
+  enterpriseDraft, enterpriseLabels, enterpriseWarning, factMetric, metricDisplay, metricWarning,
+  type EnterpriseCommand, type EnterpriseDraft,
   type EnterpriseEntry, type EnterpriseKind, type EnterpriseLibrary, type EnterpriseOptions, type EnterpriseReceipt,
 } from '../../../lib/builder/enterprise-contract'
 import { language, type BuilderAccess, type MediaChoice, type SiteContext } from './contracts'
@@ -20,7 +21,8 @@ export function readEnterprise(value:unknown,site:SiteContext,kind:EnterpriseKin
   const choice = (v:unknown) => isObject(v) && isRevision(v.id) && typeof v.title === 'string' && typeof v.href === 'string'
   for (const item of value.options) {
     if (!isObject(item) || item.locale !== 'zh' && item.locale !== 'en' || !site.locales.includes(item.locale) ||
-        locales.has(item.locale) || !Array.isArray(item.pages) ||
+        locales.has(item.locale) || item.siteAvailable !== undefined && typeof item.siteAvailable !== 'boolean' ||
+        !Array.isArray(item.pages) ||
         !item.pages.every(p => choice(p) && isObject(p) && typeof p.home === 'boolean') ||
         !Array.isArray(item.sites) || !item.sites.every(choice) || !Array.isArray(item.products) ||
         !item.products.every(choice) || !Array.isArray(item.images) ||
@@ -33,7 +35,8 @@ export function readEnterprise(value:unknown,site:SiteContext,kind:EnterpriseKin
         typeof entry.locale !== 'string' || !locales.has(entry.locale) || !enterpriseDraft(entry.draft,kind) ||
         entry.publishedVersion !== null && !isRevision(entry.publishedVersion) ||
         entry.originalId !== undefined && !isRevision(entry.originalId) || !Array.isArray(entry.history) ||
-        !entry.history.every(row => isObject(row) && isRevision(row.version) && isRevision(row.pageId) &&
+        !entry.history.every(row => isObject(row) && isRevision(row.version) &&
+          (row.pageId === null ? typeof row.display === 'string' : isRevision(row.pageId)) &&
           typeof row.title === 'string' && typeof row.publishedAt === 'string') ||
         ![entry.canEdit,entry.canPublish,entry.canWithdraw,entry.canRestore].every(v => typeof v === 'boolean')) return false
     ids.add(entry.id)
@@ -46,11 +49,12 @@ function confirmed(row:EnterpriseEntry,command:EnterpriseCommand) {
     (!command.originalId || row.originalId === command.originalId)
   if (command.action === 'publish') return row.publishedVersion === row.version
   if (command.action === 'withdraw') return row.publishedVersion === null
+  const metric = factMetric(row.draft)
   return command.action === 'restore' && row.history.some(h => h.version === command.restoreVersion &&
-    h.title === row.draft.title && h.pageId === row.draft.pageId)
+    h.title === row.draft.title && h.pageId === row.draft.pageId && (!metric || h.display === metricDisplay(metric)))
 }
 
-export type EnterpriseSelection = {options:EnterpriseOptions; type:EnterpriseDraft['type']; entry?:EnterpriseEntry;
+export type EnterpriseSelection = {options:EnterpriseOptions; type:EnterpriseDraft['type'] | 'metric'; entry?:EnterpriseEntry;
   original?:EnterpriseEntry}
 type Props = EnterpriseSelection & BuilderAccess & {
   site:SiteContext; kind:EnterpriseKind; close:() => void; reload:() => void
@@ -61,8 +65,10 @@ const actions = {save:'保存草稿',publish:'核准并发布',withdraw:'撤回�
 export function EnterpriseEditor(props:Props) {
   const {site,kind,entry,options,original,request,session,close,done} = props
   const {locale} = options
-  const [initial] = useState(() => entry?.draft ?? initialEnterprise(props.type,options))
+  const originalMetric = original && factMetric(original.draft)
+  const [initial] = useState(() => entry?.draft ?? initialEnterprise(props.type,options,originalMetric))
   const [draft,update] = useState(initial)
+  const metric = factMetric(draft)
   const [picker,setPicker] = useState(false)
   const [photo,setPhoto] = useState<MediaChoice>()
   const [pending,setPending] = useState<EnterpriseCommand>()
@@ -76,12 +82,14 @@ export function EnterpriseEditor(props:Props) {
   const locked = !!pending || busy || stale
   const editable = !entry || entry.canEdit
   const current = photo ? {...options,images:[photo,...options.images.filter(i => i.id !== photo.id)]} : options
-  const warning = !enterpriseDraft(draft,kind) ? '请核对标题、必填文字、展示页面和排序。' : enterpriseWarning(draft,current,false)
+  const warning = !enterpriseDraft(draft,kind) ? metric
+    ? metricWarning(metric) ?? '请核对标题、来源和排序。'
+    : '请核对标题、必填文字、展示页面和排序。' : enterpriseWarning(draft,current,false)
   const blocked = warning || enterpriseWarning(draft,current,true)
   useLeaveWarning(!denied && (!!pending || changed))
   if (denied) return <NoAccess />
   const path = enterprisePath(site,kind)
-  const label = enterpriseLabels[draft.type]
+  const label = metric ? '企业事实 · 共享数据' : enterpriseLabels[draft.type]
   const destination = options.pages.find(page => page.id === draft.pageId)
   const title = [site.name,language(locale),label,entry && '版本 ' + entry.version].filter(Boolean).join(' · ')
   const base = () => ({requestId:requestKey(),locale,id:entry?.id ?? null,version:entry?.version ?? 0})
@@ -131,6 +139,7 @@ export function EnterpriseEditor(props:Props) {
     {original && <details className={e.original} open={!entry}>
       <summary>中文原稿 · #{original.id} · {original.draft.title}</summary>
       <p>{original.draft.body}</p>
+      {originalMetric && <p>{metricDisplay(originalMetric)}　{originalMetric.scope}</p>}
       {original.draft.type === 'culture' && <p>{original.draft.principles.join('、')}</p>}
       {original.draft.type === 'milestone' && <p>{original.draft.period}</p>}
       {original.draft.type === 'unit' && original.draft.businesses.map((line,index) =>
@@ -144,7 +153,7 @@ export function EnterpriseEditor(props:Props) {
     {!!entry?.history.length && <details className={e.original}>
       <summary>发布记录 · {entry.history.length} 版</summary>
       {entry.history.map(row => <div className={s.split} key={row.version}>
-        <span>版本 {row.version} · {row.title} · {new Date(row.publishedAt).toLocaleString('zh-CN')}
+        <span>版本 {row.version} · {row.title}{row.display && ' · ' + row.display} · {new Date(row.publishedAt).toLocaleString('zh-CN')}
           {entry.publishedVersion === row.version && ' · 公开中'}</span>
         {entry.canRestore && <button type="button" disabled={locked || changed}
           onClick={() => decide({...base(),action:'restore',id:entry.id,restoreVersion:row.version})}>
@@ -179,7 +188,9 @@ export function EnterpriseEditor(props:Props) {
     {decision && <Dialog title={actions[decision.action]} close={() => decide(undefined)}>
       <p>{title}</p>
       {decision.action === 'restore' ? <p>版本 {decision.restoreVersion} 将替换现有草稿，公开版不变。</p> :
-        decision.action === 'withdraw' ? <p>撤回当前公开的版本 {entry?.publishedVersion}，保留工作室记录。所属页面和关联资源不受影响。</p> :
+        decision.action === 'withdraw' ? <p>撤回当前公开的版本 {entry?.publishedVersion}，保留工作室记录。
+          {metric ? '本站引用该数据的页面将停止展示该项。' : '所属页面和关联资源不受影响。'}</p> :
+          metric ? <p>将“{draft.title}”更新为“{metricDisplay(metric)}”。本站引用该数据的同语言页面将同步更新。</p> :
           <p>将“{draft.title}”发布到“{destination?.title}”。
             {draft.type === 'culture' && draft.homePageId && '本站首页首屏将同步更新方针。'}
             {draft.type === 'unit' && '请逐项核对业务与咨询去向。'}</p>}

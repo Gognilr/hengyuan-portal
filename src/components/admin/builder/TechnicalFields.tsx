@@ -69,14 +69,23 @@ export function SampleFields({product,draft,change,disabled,english,site,request
         }}><Plus size={16}/>登记样品</button>
       </div>
       <small>粒度照录原文，未标单位请保留原样。试验条件在检测方法中维护。批次记录仅供内部核对。</small>
-      {samples.map(item => {
+      {samples.length > 0 && <small>首页按顺序选用当前语言首个可公开的样品。若各粒度单独建档，请在产品档案设置首页精选顺序。</small>}
+      {samples.map((item, index) => {
         const key = item.sheetId || item.columnId ? JSON.stringify([item.sheetId,item.columnId]) : ''
         return <details key={item.id} className={s.group} open={expanded === item.id} onToggle={event => {
           if (event.currentTarget.open) expand(item.id)
           else expand(id => id === item.id ? undefined : id)
         }}>
-          <summary>{item.name.zh || '新样品'}　{item.processing.zh}　{item.particleSize}</summary>
+          <summary>{index === 0 && '首选 · '}{item.name.zh || '新样品'}　{item.processing.zh}　{item.particleSize}</summary>
           <div className={s.stack}>
+            {samples.length > 1 && <div className={s.row}>
+              <button type="button" disabled={!index}
+                onClick={() => change({...draft,samples:[item,...samples.filter(row => row.id !== item.id)]})}>设为首选样品</button>
+              <button type="button" disabled={!index}
+                onClick={() => change({...draft,samples:moved(samples,index,-1)})}>上移</button>
+              <button type="button" disabled={index === samples.length - 1}
+                onClick={() => change({...draft,samples:moved(samples,index,1)})}>下移</button>
+            </div>}
             <small>样品标识　{item.id}</small>
             <LocalText label="样品名称" value={item.name} english={english} change={name => update(item.id,{name})}/>
             <LocalText label="加工状态" value={item.processing} english={english} change={processing => update(item.id,{processing})}/>

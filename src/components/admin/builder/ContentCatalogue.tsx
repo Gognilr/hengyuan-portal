@@ -54,7 +54,7 @@ function ProductImage({ siteId, locale, request, current, select }: {
     setPhotos(undefined)
     setError('')
     request({ method: 'POST', path: api + '/sites/' + siteId + '/images/search',
-      body: { locale, page: String(page) } }, controller.signal).then(reply => {
+      body: { locale, page: String(page), query: '' } }, controller.signal).then(reply => {
       if (controller.signal.aborted) return
       const images = reply.status === 200 && readImagePage(reply.body, siteId, locale, page)
       if (images) setPhotos(images)

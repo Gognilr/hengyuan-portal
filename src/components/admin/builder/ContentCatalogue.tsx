@@ -53,8 +53,8 @@ function ProductImage({ siteId, locale, request, current, select }: {
     const controller = new AbortController()
     setPhotos(undefined)
     setError('')
-    request({ method: 'POST', path: api + '/sites/' + siteId + '/images/search',
-      body: { locale, page: String(page), query: '' } }, controller.signal).then(reply => {
+    request({ method: 'GET', path: api + '/sites/' + siteId + '/images/' + locale + '/' + page },
+      controller.signal).then(reply => {
       if (controller.signal.aborted) return
       const images = reply.status === 200 && readImagePage(reply.body, siteId, locale, page)
       if (images) setPhotos(images)

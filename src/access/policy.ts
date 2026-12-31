@@ -114,7 +114,11 @@ export function creatorEligible(user: unknown) {
 
 // A settings command can use the existing, narrowly scoped site save/review
 // checks without ever adding content or site grants to the account policy.
-const settingsActors = new WeakMap<object, number>()
+// A freshly revalidated actor can pass between the command and Payload hooks
+// compiled into another Next entry point. Never match on a user ID.
+const actorKey = Symbol.for('hengyuan-portal.settings-actors.v1')
+const actorRegistry = globalThis as typeof globalThis & { [actorKey]?: WeakMap<object, number> }
+const settingsActors = actorRegistry[actorKey] ??= new WeakMap<object, number>()
 export function bindSettingsActor(actor: object, site: number) {
   settingsActors.set(actor, site)
   return () => settingsActors.delete(actor)

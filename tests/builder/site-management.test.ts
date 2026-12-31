@@ -26,6 +26,17 @@ await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
   const { assignNewSite, creationOwner } = await import('../../src/lib/builder/site-lifecycle')
   const { bindFounder } = await import('../../src/access/accounts')
   const { currentAccount } = await import('../../src/access/current')
+  // A production cold start can initialize Payload via a different Next
+  // entry point than the one later serving the builder command.
+  const hookModule = (name: string) => import(new URL('../../src/access/' + name + '.ts?hook', import.meta.url).href)
+  const hooks: typeof import('../../src/access/current') = await hookModule('current')
+  const policy: typeof import('../../src/access/policy') = await hookModule('policy')
+  const access: typeof import('../../src/access/tenantAccess') = await hookModule('tenantAccess')
+  const { withSiteSettings } = await import('../../src/access/current')
+  const { withStudioAction } = await import('../../src/access/tenantAccess')
+  assert.notEqual(hooks.currentAccount, currentAccount)
+  assert.notEqual(policy.siteIds, siteIds)
+  assert.notEqual(access.withStudioAction, withStudioAction)
   const { withBuilderTransaction, expectRevision } = await import('../../src/lib/builder/store')
   const { runBuilderCommand } = await import('../../src/lib/builder/commands')
   const first = { email:'owner@example.invalid', password:randomBytes(24).toString('hex') }
@@ -55,6 +66,23 @@ await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
     await expectRevision(req,'site',siteId,1)
     await db.update({collection:'sites',id:+siteId,req,overrideAccess:false,draft:false,locale:'zh',
       data:{siteStatus:'active',_status:'published'}})
+  })
+  await withBuilderTransaction(await request(), async req => {
+    const otherRequest = await request()
+    let captured: unknown
+    await withSiteSettings(req, siteId, async () => {
+      captured = await hooks.currentAccount(req)
+      assert.deepEqual(policy.siteIds(captured), [+siteId])
+      assert.deepEqual(policy.siteIds(req.user), [+siteId])
+      assert.deepEqual(policy.siteIds(await hooks.currentAccount(otherRequest)), [])
+      await withStudioAction(req, 'restore', async () => {
+        assert.equal(access.isRestoreAction(req), true)
+        assert.equal(access.isRestoreAction(otherRequest), false)
+      })
+      assert.equal(access.isRestoreAction(req), false)
+    })
+    assert.deepEqual(policy.siteIds(captured), [])
+    assert.deepEqual(policy.siteIds(await hooks.currentAccount(req)), [])
   })
   const bootstrap = await runBuilderCommand(await request(),'GET',['workbench'],null,null)
   const scope = bootstrap.body.sessionScope

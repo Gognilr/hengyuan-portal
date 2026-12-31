@@ -29,9 +29,14 @@ export function validSession(session: NonNullable<User['sessions']>[number], pol
 // account, session and transaction. Nested Payload reads and hooks recheck
 // that same identity. Native APIs, scheduled jobs and other requests have
 // no access to this request-local scope.
-const settingsScopes = new WeakMap<PayloadRequest, {
+type SettingsScope = {
   site: number; actor: number; sid: string; transaction: PayloadRequest['transactionID']; clear: (() => void)[]
-}>()
+}
+// Next can load the Payload hooks and the builder through separate bundles.
+// Share only the registry, still keyed by the exact live request object.
+const settingsKey = Symbol.for('hengyuan-portal.settings-requests.v1')
+const settingsRegistry = globalThis as typeof globalThis & { [settingsKey]?: WeakMap<PayloadRequest, SettingsScope> }
+const settingsScopes = settingsRegistry[settingsKey] ??= new WeakMap<PayloadRequest, SettingsScope>()
 export async function withSiteSettings<T>(req: PayloadRequest, siteId: string, run: () => Promise<T>) {
   const original = req.user
   if (!isPlatformSuperAdmin(original)) return run()

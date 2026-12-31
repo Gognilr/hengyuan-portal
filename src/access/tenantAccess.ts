@@ -13,7 +13,11 @@ export const platformAccess = (action: Action): Access => async ({ req }) => has
 export const platformField = (action: Action): FieldAccess => async ({ req }) => hasPlatform(await currentAccount(req), action)
 
 type StudioAction = 'publish' | 'withdraw' | 'restore' | 'directory'
-const commands = new WeakMap<PayloadRequest, StudioAction>()
+// Payload may have initialized in the visitor route before the builder.
+// Its hooks must see the command on the same request for the duration of fn.
+const commandKey = Symbol.for('hengyuan-portal.studio-actions.v1')
+const commandRegistry = globalThis as typeof globalThis & { [commandKey]?: WeakMap<PayloadRequest, StudioAction> }
+const commands = commandRegistry[commandKey] ??= new WeakMap<PayloadRequest, StudioAction>()
 export const isDirectoryAction = (req: PayloadRequest) => commands.get(req) === 'directory'
 export const isRestoreAction = (req: PayloadRequest) => commands.get(req) === 'restore'
 export const isWithdrawAction = (req: PayloadRequest) => commands.get(req) === 'withdraw'

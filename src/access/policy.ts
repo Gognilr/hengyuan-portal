@@ -111,10 +111,25 @@ export const active = (grant: GrantInput, now = Date.now()) => !grant.expiresAt 
 export function creatorEligible(user: unknown) {
   return !!user && typeof user === 'object' && 'role' in user && user.role === 'super_admin'
 }
+
+// A settings command can use the existing, narrowly scoped site save/review
+// checks without ever adding content or site grants to the account policy.
+const settingsActors = new WeakMap<object, number>()
+export function bindSettingsActor(actor: object, site: number) {
+  settingsActors.set(actor, site)
+  return () => settingsActors.delete(actor)
+}
 export function effectiveGrants(user: unknown) {
   const { grants, frozen } = accountPolicy(user)
   const now = Date.now()
-  return frozen ? [] : grants.filter(g => active(g, now) && (g.duty !== 'creator' || creatorEligible(user)))
+  if (frozen) return []
+  const result = grants.filter(g => active(g, now) && (g.duty !== 'creator' || creatorEligible(user)))
+  const site = user && typeof user === 'object' && settingsActors.get(user)
+  if (site && positiveId(site)) {
+    result.push({id:'settings-configure',site,resource:'sites',duty:'site_admin',actions:['configure']},
+      {id:'settings-apply',site,resource:'sites',duty:'publisher',actions:['publish']})
+  }
+  return result
 }
 export function siteIds(user: unknown): number[] {
   return [...new Set(effectiveGrants(user).flatMap(g => g.site ? [g.site] : []))]

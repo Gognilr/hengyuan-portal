@@ -482,3 +482,5 @@
   .sitecard[data-current=false] { grid-template-columns: minmax(0,32%) minmax(0,1fr); gap: 2px 9px; }
   .pager button { padding-inline: 8px; }
 }
+.home.activity { min-height: 0; background: transparent; padding: 0; }
+.activity .lower:empty { display: none; }

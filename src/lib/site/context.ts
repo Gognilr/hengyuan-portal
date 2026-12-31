@@ -1,4 +1,5 @@
 import { can, hasPlatform, scopes, siteHistoryAccess, siteIds } from '../../access/policy'
+import { isPlatformSuperAdmin } from '../../access/site-management'
 import { moduleEnabled, type Module } from '../../access/publicSite'
 import { moduleKeys } from './module-catalog'
 export { moduleKeys } from './module-catalog'
@@ -53,6 +54,7 @@ export function studioSites(user: unknown) {
 
 export function studioPlatform(user: unknown) {
   return {
+    superAdmin: isPlatformSuperAdmin(user), accounts: hasPlatform(user, 'accounts') || hasPlatform(user, 'security'),
     create: hasPlatform(user, 'site.create'), lifecycle: hasPlatform(user, 'site.lifecycle'),
     directory: hasPlatform(user, 'directory'),
     editions: hasPlatform(user, 'editions'), fleet: hasPlatform(user, 'fleet'),

@@ -96,12 +96,12 @@ export function StudioHeader({ leave }: { leave: Leave }) {
         }}>{label}</button>
     }
     return <>
-      {item('网站总览', overview, area === 'overview')}
+      {item('网站', overview, area === 'overview')}
       {item('页面设计', design, area === 'design')}
       {item('业务与内容', content, area === 'content')}
       {item('审核发布', releases, area === 'releases')}
       {item('网站设置', settings)}
-      {item('平台管理', platform, area === 'platform')}
+      {item('平台设置', platform, area === 'platform')}
     </>
   }
   return <div className={c.center + ' ' + s.bar}>

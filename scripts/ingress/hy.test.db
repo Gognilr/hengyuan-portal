@@ -1,0 +1,9 @@
+$ORIGIN hy.test.
+$TTL 5
+@ IN SOA ns.hy.test. hostmaster.hy.test. ( 1 5 5 300 5 )
+@ IN NS ns.hy.test.
+ns IN A 10.212.79.53
+hyshjt IN A 10.212.79.10
+sdrlxc IN A 10.212.79.10
+hytcl IN A 10.212.79.10
+www.hyshjt IN A 10.212.79.10

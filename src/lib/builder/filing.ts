@@ -11,6 +11,7 @@ import { emptyFiling, filingInputs, filingKeys, miitQuery, validFiling, type Fil
 import { availableSiteImage, readSiteImage, siteImageCandidate, siteImageSelect, type SiteImageChoice } from './media-picker'
 import { omitFields } from './omit-fields'
 import { database, firstRow } from './store'
+import { filingHost } from '../ingress/ledger'
 
 export type PublicFiling = {
   icp?: { number: string; href: string }
@@ -42,7 +43,7 @@ function bindingName(name: unknown) {
 
 // Bind the registration to the current ownership, including a transfer back to a
 // former enterprise. A pending domain request is never a verified domain.
-async function binding(db: DB, site: Obj): Promise<Binding> {
+async function binding(db: DB, site: Obj, publishedHost?: string): Promise<Binding> {
   if (!positiveId(site.id)) fail('NOT_FOUND')
   const key = String(site.id)
   const row = await firstRow<{ enterprise: string | null; organizer: string | null; transfer: number }>(db,sql`
@@ -54,7 +55,8 @@ async function binding(db: DB, site: Obj): Promise<Binding> {
   if (!row) fail('NOT_FOUND')
   const siteName = bindingName(site.name)
   return { siteId:site.id, siteName, enterpriseId:row.enterprise, transfer:row.transfer,
-    organizer:row.enterprise == null ? siteName : bindingName(row.organizer), domain:domain(site.domain) }
+    organizer:row.enterprise == null ? siteName : bindingName(row.organizer),
+    domain:domain(site.domain) || await filingHost(site.id,row.transfer,publishedHost) }
 }
 
 function stored(value: unknown): Stored | undefined {
@@ -210,11 +212,12 @@ async function publishedStatus(payload: Payload, siteId: number, host: string,
       JOIN sites_locales l ON l._parent_id=s.id AND l._locale='zh'
       WHERE s.id=${siteId} AND s.site_status='active' AND s._status='published' AND s.filing IS NOT NULL
       ${expected ? sql`` : sql`AND s.design_version='v1'`}`)
-  if (!live || live.id !== siteId || live.domain !== host || (expected && (live.updatedAt !== expected.updatedAt ||
+  if (!live || live.id !== siteId || (expected && (live.updatedAt !== expected.updatedAt ||
       (expected.slug !== undefined && expected.slug !== live.slug)))) return
   let entry: unknown
   try { entry = JSON.parse(live.filing) } catch { return }
-  const at = await binding(db,live)
+  const at = await binding(db,live,host)
+  if (at.domain!==host) return
   return inspect(payload,db,at,entry,preview?.req,preview?.media)
 }
 
@@ -227,9 +230,10 @@ export async function publicDomainFiling(payload: Payload, siteId: number, host:
 export async function publicFiling(payload: Payload, site: {
   id:number; domain?:string | null; filing?:unknown; updatedAt?:unknown; slug?:unknown
 }, preview?: { req:PayloadRequest; media:Map<number,SiteImageChoice> }): Promise<PublicFiling | undefined> {
-  if (typeof site.updatedAt !== 'string' || !site.domain) return
+  const host=site.domain || (process.env.PORTAL_INGRESS_DIR && stored(site.filing)?.domain)
+  if (typeof site.updatedAt !== 'string' || !host) return
   const { updatedAt, slug } = site
-  return (await publishedStatus(payload,site.id,site.domain,{ updatedAt,slug },preview))?.visible
+  return (await publishedStatus(payload,site.id,host,{ updatedAt,slug },preview))?.visible
 }
 
 // Called only after the page's signed preview and membership checks. Show only

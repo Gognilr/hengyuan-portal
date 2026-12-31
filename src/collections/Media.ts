@@ -2,7 +2,7 @@ import { APIError, isolateObjectProperty, type Access, type CollectionConfig, ty
 import { currentAccount } from '../access/current'
 import { attachmentIds, editorialMediaFilter } from '../access/inbox'
 import { privateMediaDir } from '../access/mediaStorage'
-import { can, positiveId, scopes } from '../access/policy'
+import { can, hasPlatform, positiveId, scopes } from '../access/policy'
 import { liveSite } from '../access/publicSite'
 import { mediaReadFilters } from '../access/tenantAccess'
 import type { Media as MediaRecord } from '../payload-types'
@@ -51,7 +51,11 @@ const mediaRead: Access = async ({ req, id, isReadingStaticFile, data }) => {
       const manage = !isReadingStaticFile && req.context.photoManagement === photoManagement.photoManagement
       editorial.push(manage ? { or:upload } : { and:[otherMedia,{ or:upload }] })
     }
-  } else {
+  }
+  // Live home thumbnails are served in the signed-in browser. Give a
+  // platform operator only the same published static images as a visitor,
+  // without adding any media-library, editing or private attachment grants.
+  if (!user || (isReadingStaticFile && hasPlatform(user,'site.lifecycle'))) {
     const { docs } = await req.payload.find({
       collection: 'sites', where: liveSite, req, depth: 0, pagination: false, limit: 0,
       select: { slug: true }, overrideAccess: true,

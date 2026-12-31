@@ -85,7 +85,7 @@ function LegacyNotice({ person }: { person: AccountRow }) {
   if (!person.legacyRole) return null
   return <Notice warn>
     旧角色为{legacy[person.legacyRole] || person.legacyRole}。当前按下列范围兼容，首次调整会保存逐站授权。
-    {person.legacyRole === 'super_admin' && '仅保留平台职责，私件需另行授权。'}
+    {person.legacyRole === 'super_admin' && '有效超级管理员可直接管理全部网站配置，内容发布和私件按实际授权控制。'}
     {person.legacyRole === 'site_admin' && '人员管理和业务收件需另行授权。'}
     {person.legacyRole === 'site_editor' && '仅限页面、新闻和产品，发布与上传需另行授权。'}
   </Notice>

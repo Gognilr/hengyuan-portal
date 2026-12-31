@@ -24,7 +24,6 @@ import type { DiscoveryTarget } from '../../../lib/discovery/contract'
 import type { DeskQueue } from '../../../lib/intake/desk-contract'
 import { ProtectedDesk } from './ProtectedDesk'
 import type { ProtectedQueue } from '../../../lib/intake/protected-contract'
-import { LifecycleCenter } from './LifecycleCenter'
 import { EditionDesk, type EditionSection } from './EditionDesk'
 import { CreateSiteWizard } from './CreateSiteWizard'
 import { AssistantConfig } from './AssistantConfig'
@@ -143,12 +142,11 @@ type Scene =
   | { kind: 'failed'; retry: () => void }
   | { kind: 'proofUnavailable'; access: BuilderAccess }
   | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[]; initial?: WorkbenchQuery
-      startAction?: LandingAction; returnPoint: Awaited<ReturnType<typeof bootstrap>>['returnPoint'] }
+      startAction?: LandingAction; startPlatform?: boolean; startDomains?: boolean; returnPoint: Awaited<ReturnType<typeof bootstrap>>['returnPoint'] }
   | { kind: 'intake'; access: BuilderAccess; site: WorkbenchSite; view: IntakeView | ProtectedQueue
       focus?: { placement:string; locale:Locale } }
   | { kind:'discovery'; access:BuilderAccess; site:WorkbenchSite; point?:DiscoveryPoint }
   | { kind: 'wizard'; access: BuilderAccess; enterpriseId?: string; copySiteId?: string; fromConfig?: boolean }
-  | { kind: 'lifecycle'; access: BuilderAccess; addEnterprise?: boolean }
   | { kind: 'editions'; access: BuilderAccess; section: EditionSection; jobId?:string }
   | { kind: 'example'; access: BuilderAccess }
   | { kind: 'assistConfig'; access: BuilderAccess }
@@ -214,7 +212,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     previous.close()
     if (cursor.current === previous) cursor.current = undefined
   }, [])
-  const home = useCallback(async function refresh(created?: CreationReceipt | 'lifecycle' | 'enterprise' | 'wizard' | 'tryAssist', copySiteId?: string) {
+  const home = useCallback(async function refresh(created?: CreationReceipt | 'platform' | 'domains' | 'wizard' | 'tryAssist', copySiteId?: string, enterpriseId?: string) {
     const signal = load()
     discovery.current = undefined
     try {
@@ -245,7 +243,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         expire()
         if (signal.aborted) return
       }
-      const management = start.platform.lifecycle && typeof created === 'string'
+      const management = start.platform.lifecycle && (created === 'wizard' || created === 'tryAssist')
         ? await readManagement(start.request, signal) : undefined
       if (signal.aborted) return
       const access: BuilderAccess = {
@@ -267,11 +265,8 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         return setScreen({ kind:'site', access, book:{site,pages:[]},
           location:{siteId:site.id,locale:'zh',route:{kind:'proof'}} })
       }
-      if ((created === 'lifecycle' || created === 'enterprise') && management) {
-        return setScreen({ kind: 'lifecycle', access, addEnterprise: created === 'enterprise' })
-      }
       if ((created === 'wizard' || created === 'tryAssist') && start.platform.create) {
-        return setScreen({ kind: 'wizard', access, copySiteId, fromConfig: created === 'tryAssist' && start.platform.assistant })
+        return setScreen({ kind: 'wizard', access, copySiteId, enterpriseId, fromConfig: created === 'tryAssist' && start.platform.assistant })
       }
       if (typeof created === 'object') {
         // Founding a site changes the actor's grants inside the transaction.
@@ -289,11 +284,11 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         selectedSite.current = hint.siteId
       }
       setScreen({ kind: 'dashboard', access, sites: start.sites, initial: returnTo.current,
-        startAction: target?.action, returnPoint: start.returnPoint })
+        startAction: target?.action, startPlatform: created === 'platform', startDomains: created === 'domains', returnPoint: start.returnPoint })
     } catch (error) {
       if (signal.aborted) return
       if (error instanceof AccessChanged) deny()
-      else setScreen({ kind: 'failed', retry: () => void refresh(created, copySiteId) })
+      else setScreen({ kind: 'failed', retry: () => void refresh(created, copySiteId, enterpriseId) })
     }
   }, [actorId, role, load, deny, finishPosition])
   useEffect(() => {
@@ -547,7 +542,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     const from = screen.kind === 'site' ? screen.location.from : undefined
     const originLabel = from?.route.kind === 'project' ? '项目概览与交付' : from?.route.kind === 'settings' ? '站点设置' :
       from?.route.kind === 'releases' ? '发布中心' : origin?.point.section && discoveryTitles[origin.point.section]
-    const backLabel = originLabel ?? (returnTo.current?.size === 5 ? '多站中心' : '工作台')
+    const backLabel = originLabel ?? '网站'
     const dashboard = () => {
       if (activeScope.current !== access.session.scopeKey) return
       if (from) return void open(access,from)
@@ -572,9 +567,6 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     if (screen.kind === 'assistConfig' && configAccess) return <AssistantConfig access={access}
       enabled={assistSwitch} onChange={setAssistActive} onBack={dashboard}
       onTry={create ? () => void home('tryAssist') : undefined} />
-    if (screen.kind === 'lifecycle') return <LifecycleCenter {...access} onBack={dashboard} addEnterprise={screen.addEnterprise}
-      onRefresh={() => void home('lifecycle')}
-      onCreate={create ? enterpriseId => setScreen({ kind: 'wizard', access, enterpriseId }) : undefined} />
     if (screen.kind === 'editions') return <EditionDesk {...access} initial={screen.section} initialJobId={screen.jobId}
       onBack={dashboard} onPreview={(editionJobId,siteId,pageId,language,blockKey) =>
         launch(siteId,{kind:'preview',editionJobId,blockKey},pageId,language)}
@@ -651,14 +643,15 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         selectedSite.current = site.id
         setScreen({ kind: 'intake', access, site, view })
       }}
-      onManage={access.session.platform?.lifecycle ? add => void home(add ? 'enterprise' : 'lifecycle') : undefined}
+      startPlatform={screen.startPlatform} startDomains={screen.startDomains}
+      onCreateFor={create ? enterpriseId => void home('wizard', undefined, enterpriseId) : undefined}
       tools={<>
         {access.session.platform?.editions && <button type="button"
           onClick={() => setScreen({ kind:'editions', access, section:'catalog' })}>模块、主题与模板发行</button>}
         {access.session.platform?.fleet && <button type="button"
           onClick={() => setScreen({ kind:'editions', access, section:'jobs' })}>资源与批量作业</button>}
         {configAccess && <button type="button" onClick={() => setScreen({ kind: 'assistConfig', access })}>
-          平台管理 · 模型与接口
+          模型与接口
         </button>}
       </>}
       receipts={!!access.session.publications?.list().length && <PublicationInbox {...access} sites={screen.sites} refresh={dashboard}
@@ -723,7 +716,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     }
     if (screen.kind === 'wizard') return <StudioFrame navigation={{
       account, roleLabel, overview, profile, area: 'overview',
-      platform: access.session.platform?.lifecycle ? () => void home('lifecycle') : undefined,
+      platform: access.session.platform?.lifecycle ? () => void home('platform') : undefined,
     }}>
       <CreateSiteWizard {...access}
         initialAssistant={screen.fromConfig && assistEnabled ? 'create' : undefined}
@@ -1051,7 +1044,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         locale:site.readLocale ?? 'zh',from:screen.location})}
       onContinuity={section => void open(access, {siteId:site.id, route:{kind:'continuity', section},
         locale:site.readLocale ?? 'zh', from:screen.location})}
-      onDomains={linked('domains')}
+      onDomains={() => { selectedSite.current = site.id; void home('domains') }}
       onProject={site.permissions.project && !from ? linked('project') : undefined}
       startContact={route.focusPath === '/site/contact'} returnLabel={originLabel}
       focusPath={route.focusPath} initialLocale={locale}

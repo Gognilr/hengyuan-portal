@@ -1,7 +1,7 @@
 'use client'
 
-import React, { useState } from 'react'
-import { Building2, Plus, Search } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { AccessChanged, readManagement } from './reader'
 import { brandAssets } from '../../../lib/design/brand-assets'
 import { brandKeys } from '../../../lib/design/brand-contract'
 import type { BuilderAccess, BuilderRequest, Enterprise, ManagedSite } from './contracts'
@@ -9,92 +9,84 @@ import { enterpriseLabel, validEnterpriseName } from './starter'
 import { api, failure, isObject, isRevision, issuesOf, numericId, requestKey } from './transport'
 import { Dialog, NoAccess, Notice, useOperation } from './ui'
 import s from './studio.module.css'
-import q from './provision.module.css'
+import m from './platform-flow.module.css'
 
 type Props = BuilderAccess & {
-  addEnterprise?: boolean
-  onBack: () => void
+  siteId?: string
+  viewSites?: (enterpriseId: string) => void
   onRefresh: () => void
-  onCreate?: (enterpriseId?: string) => void
+  onCreate?: (enterpriseId: string) => void
 }
 type Change = { action: 'enterprise' } | { action: 'pause' | 'resume' | 'transfer' | 'brand'; site: ManagedSite }
 const actions = { enterprise: '新增企业', transfer: '转交归属', pause: '暂停访问', resume: '恢复站点', brand: '指定品牌原件' }
-const states = { active: '已开放', staging: '筹备中', paused: '已暂停' }
-const pageSize = 12
-
-// Platform operations use only the lifecycle projection. These rows convey
-// neither permission to open a draft nor membership of the public directory.
+// This endpoint only provides enterprise and lifecycle metadata. The website
+// inventory itself comes from the one authorized workbench query.
 export function LifecycleCenter(props: Props) {
-  const { session, onCreate, onBack } = props
-  const [search, setSearch] = useState('')
-  const [enterprise, setEnterprise] = useState('')
-  const [state, setState] = useState('')
-  const [page, setPage] = useState(1)
-  const [change, setChange] = useState<Change | undefined>(props.addEnterprise ? { action: 'enterprise' } : undefined)
-  if (!session.platform?.lifecycle || !session.management) return <NoAccess />
-  const { enterprises, managedSites } = session.management
-  const labels = new Map(enterprises.map(row => [row.id, enterpriseLabel(row)]))
-  const owner = (site: ManagedSite) => site.enterpriseId ? labels.get(site.enterpriseId) : '尚未归属企业'
-  const query = search.trim().toLowerCase()
-  const results = managedSites.filter(site => (!enterprise || enterprise === site.enterpriseId) &&
-    (!state || state === site.state) && [site.name, '/sites/' + site.slug, site.id, owner(site)].join(' ').toLowerCase().includes(query))
-  const total = Math.max(1, Math.ceil(results.length / pageSize))
-  return <section className={s.studio + ' ' + q.shell} aria-label="企业与站点管理">
-    <div className={s.content}>
-      <div className={s.split}>
-        <div><button type="button" className={s.action} onClick={onBack}>返回工作台</button><h1>企业与站点管理</h1></div>
-        <div className={s.row}>
-          <button type="button" onClick={() => setChange({ action: 'enterprise' })}><Building2 size={16} />新增企业</button>
-          {session.platform.create && onCreate && <button type="button" className={s.primary}
-            onClick={() => onCreate(enterprise || undefined)}><Plus size={16} />新建网站</button>}
-        </div>
+  const { session, request, siteId, onCreate, viewSites } = props
+  const [data, setData] = useState<Awaited<ReturnType<typeof readManagement>>>()
+  const [change, setChange] = useState<Change>()
+  const [error, setError] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const [owner, setOwner] = useState('')
+  useEffect(() => {
+    if (!session.platform?.lifecycle) return
+    const controller = new AbortController()
+    setError(false)
+    readManagement(request, controller.signal).then(result => {
+      if (!controller.signal.aborted) setData(result)
+    }).catch(reason => {
+      if (controller.signal.aborted) return
+      if (reason instanceof AccessChanged) session.onAccessLost()
+      else setError(true)
+    })
+    return () => controller.abort()
+  }, [session, request, retry])
+  if (!session.platform?.lifecycle) return <NoAccess />
+  if (error) return <div className={m.line} role="alert">企业资料暂时无法读取。<button type="button"
+    onClick={() => setRetry(n => n + 1)}>重试</button></div>
+  if (!data) return <div className={m.line} role="status">正在读取企业资料…</div>
+  const { enterprises, managedSites } = data
+  const site = managedSites.find(row => row.id === siteId)
+  const selected = enterprises.find(row => row.id === (site ? site.enterpriseId : owner)) ?? (!siteId ? enterprises[0] : undefined)
+  const count = selected && managedSites.filter(row => row.enterpriseId === selected.id).length
+  return <>
+    {siteId ? site ? <>
+      <div className={m.line}><div><strong>{site.name}</strong><small>{selected ? enterpriseLabel(selected) : '尚未归属企业'}</small></div>
+        <button type="button" disabled={!enterprises.some(row => row.id !== site.enterpriseId)}
+          onClick={() => setChange({ action: 'transfer', site })}>转交归属</button>
       </div>
-      <section className={q.list}>
-        <div className={s.split + ' ' + q.listHead}>
-          <h2>管理列表</h2><small>{enterprises.length} 家企业　·　{managedSites.length} 个网站</small>
-        </div>
-        <div className={s.row + ' ' + q.filters} role="search" aria-label="筛选企业与站点">
-          <label className={s.search}><Search size={17} />
-            <input aria-label="搜索网站、企业或路径" placeholder="搜索网站、企业或路径" type="search"
-              value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
-          </label>
-          <select aria-label="所属企业" value={enterprise} onChange={e => { setEnterprise(e.target.value); setPage(1) }}>
-            <option value="">全部企业</option>
+      {site.brandPack !== undefined && <div className={m.line}><div><strong>品牌原件</strong>
+        <small>{site.brandPack ? brandAssets[site.brandPack].label : '尚未指定'}</small></div>
+        <button type="button" onClick={() => setChange({ action:'brand', site })}>{actions.brand}</button>
+      </div>}
+      <div className={m.line}><strong>访客访问</strong>
+        <button type="button" onClick={() => setChange({ action: site.state === 'paused' ? 'resume' : 'pause', site })}>
+          {site.state === 'paused' ? actions.resume : actions.pause}
+        </button>
+      </div>
+    </> : <div className={m.line}>站点范围已变化，请重新读取。</div> : <>
+      {selected && <>
+        <div className={m.line}>
+          <strong>企业主体</strong>
+          <select aria-label="企业主体" value={selected.id} onChange={event => setOwner(event.target.value)}>
             {enterprises.map(row => <option key={row.id} value={row.id}>{enterpriseLabel(row)}</option>)}
           </select>
-          <select aria-label="访问状态" value={state} onChange={e => { setState(e.target.value); setPage(1) }}>
-            <option value="">所有访问状态</option>
-            {Object.entries(states).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
-          </select>
         </div>
-        <div className={q.columns} aria-hidden="true"><span>网站与企业</span><span>公开访问</span><span>版本</span><span>操作</span></div>
-        {results.slice((page - 1) * pageSize, page * pageSize).map(site => <article className={q.site} key={site.id}>
-          <div><h3>{site.name}</h3><small>{owner(site)}</small><small>站点编号 {site.id} · {site.slug ? '/sites/' + site.slug : '尚未配置路径'}</small></div>
-          <div className={q.state} data-state={site.state}>{states[site.state]}</div>
-          <span>v{site.revision}</span>
-          <div className={s.row}>
-            {site.brandPack !== undefined && <button type="button" onClick={() => setChange({ action:'brand', site })}>
-              {site.brandPack ? brandAssets[site.brandPack].label + ' · 原件' : actions.brand}
-            </button>}
-            <button type="button" disabled={!enterprises.some(row => row.id !== site.enterpriseId)}
-              onClick={() => setChange({ action: 'transfer', site })}>转交归属</button>
-            <button type="button" onClick={() => setChange({ action: site.state === 'paused' ? 'resume' : 'pause', site })}>
-              {site.state === 'paused' ? actions.resume : actions.pause}
-            </button>
+        <div className={m.line}><strong>所属网站（{count}）</strong>
+          <div className={m.buttons}>
+            {!!count && viewSites && <button type="button" onClick={() => viewSites(selected.id)}>查看所属网站</button>}
+            {session.platform.create && onCreate && <button type="button" onClick={() => onCreate(selected.id)}>为该企业建站</button>}
           </div>
-        </article>)}
-        {!results.length && <div className={s.empty}>{enterprise && !search && !state ?
-          labels.get(enterprise) + ' 还没有网站。' : managedSites.length ? '没有符合筛选条件的网站。' : '尚未建立网站。'}</div>}
-        <div className={s.split + ' ' + q.foot}>
-          <small role="status">共 {results.length} 个网站 · 第 {page} / {total} 页</small>
-          <div className={s.row}><button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>上一页</button>
-            <button type="button" disabled={page >= total} onClick={() => setPage(page + 1)}>下一页</button></div>
         </div>
-      </section>
-      <small>同名企业按企业编号区分。企业归属不会自动共享人员、素材、草稿或来件。公开目录单独管理。</small>
-      {change && <ChangeDialog {...props} change={change} enterprises={enterprises} close={() => setChange(undefined)} />}
-    </div>
-  </section>
+      </>}
+      <div className={m.line}><span>已登记 {enterprises.length} 家企业</span>
+        <button type="button" className={m.primary} onClick={() => setChange({ action: 'enterprise' })}>新增企业</button>
+      </div>
+    </>}
+    {change && <div className={s.studio}><ChangeDialog {...props} change={change} enterprises={enterprises}
+      onRefresh={() => { setChange(undefined); setData(undefined); setRetry(n => n + 1); props.onRefresh() }}
+      close={() => setChange(undefined)} /></div>}
+  </>
 }
 
 function ChangeDialog(props: Props & { change: Change; enterprises: Enterprise[]; close: () => void }) {
@@ -166,7 +158,7 @@ function ChangeDialog(props: Props & { change: Change; enterprises: Enterprise[]
                   <option key={row.id} value={row.id}>{enterpriseLabel(row)}</option>)}
               </select>
             </label>
-            <Notice>保留站点编号与路径。转交后原标志和备案需重新核对，请按企业编号核对同名企业。</Notice>
+            <Notice>保留站点编号与路径。转交后原域名和证书托管将失效，标志和备案需重新核对，请按企业编号核对同名企业。</Notice>
           </> : change.action === 'pause' ?
             <Notice tone="warning">暂停后访客无法打开网站。保留原路径、草稿和已发版本。</Notice> :
             <Notice>已发布的网站恢复原已发版本，未首发的网站回到筹备中。草稿不会公开。</Notice>}

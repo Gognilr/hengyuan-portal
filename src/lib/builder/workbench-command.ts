@@ -27,8 +27,8 @@ export async function workbenchCommand(req: PayloadRequest, method: string, part
   if (method === 'GET' && parts.length === 1) {
     const grants = effectiveGrants(req.user)
     const deadlines = grants.flatMap(g => g.expiresAt ? [Date.parse(g.expiresAt)] : [])
-    const roleLabel = [...new Set(grants.map(g => dutyLabels[g.duty]))].join('、') || '未分配职责'
     const platform = studioPlatform(req.user)
+    const roleLabel = platform.superAdmin ? '超级管理员' : [...new Set(grants.map(g => dutyLabels[g.duty]))].join('、') || '未分配职责'
     const canRecord = hasAction(req.user, 'edit', undefined, 'pages')
     const eligible = canRecord || (platform.create && req.user!.role === 'super_admin')
     return { account: req.user!.displayName, roleLabel, platform, canRecord,

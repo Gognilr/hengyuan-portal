@@ -1,7 +1,9 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { Payload } from 'payload'
 import { positiveId } from '../../access/policy'
-import { localDomainMode } from '../site/domain-mode'
+import { localDomainMode, managedDomains } from '../site/domain-mode'
+import { activeRoute } from '../ingress/ledger'
+import { privateCA } from '../ingress/evidence'
 import { validSlug } from '../site/routes'
 import { matchesDomainFiling, publicDomainFiling } from './filing'
 import { domainHost, parseBook, simulatedHost, type Binding } from './domain-store'
@@ -81,6 +83,7 @@ async function routing(payload:Payload,target:{siteId:number}|{host:string}):Pro
 }
 
 export async function resolveDomain(payload:Payload,host:string):Promise<Target|null> {
+  if (managedDomains()) return activeRoute(payload,{host})
   const name = domainHost(host)
   if (!simulatedHost(name)) return null
   return routing(payload,{host:name})
@@ -89,6 +92,10 @@ export async function resolveDomain(payload:Payload,host:string):Promise<Target|
 export class DomainUnavailable extends Error {}
 
 export async function siteDomainOrigin(payload:Payload,siteId:number):Promise<string|null> {
+  if (managedDomains() && !privateCA() && positiveId(siteId)) {
+    const route=await activeRoute(payload,{siteId})
+    return route ? 'https://'+route.primary : null
+  }
   if (!positiveId(siteId) || !localDomainMode()) return null
   const active = await routing(payload,{siteId})
   if (active) return 'https://' + active.primary

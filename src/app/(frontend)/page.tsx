@@ -9,7 +9,7 @@ import { palette } from '@/components/site/surface'
 import { resolveDesign } from '@/lib/design/resolve'
 import { getAllSites, parseLocale } from '@/lib/portal-data'
 import { directoryPage } from '@/lib/site/operation-lists'
-import { localDomainMode } from '@/lib/site/domain-mode'
+import { domainsEnabled } from '@/lib/site/domain-mode'
 import { pageDomain } from '@/lib/site/domain-request'
 import '@/components/site/portal.css'
 
@@ -25,7 +25,7 @@ export async function generateMetadata({ searchParams }: Request): Promise<Metad
 }
 
 export default async function SiteDirectory({ searchParams }: Request) {
-  if (localDomainMode() && await pageDomain(await getPayload({config})) !== 'platform') notFound()
+  if (domainsEnabled() && await pageDomain(await getPayload({config})) !== 'platform') notFound()
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const en = lang === 'en'

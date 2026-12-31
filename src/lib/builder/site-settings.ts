@@ -1,5 +1,6 @@
 import type { PayloadRequest } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
+import { siteManagement } from '../../access/site-management'
 import { businessKeys, completeModules, type Switches } from '../site/module-catalog'
 import { readCatalogueTerms } from '../site/catalogue-contract'
 import { carbonProcurementPage, ruilaiProcurementPage } from '../site/routes'
@@ -153,7 +154,10 @@ async function dependencies(req: PayloadRequest, siteId: string, openingEnglish:
       if (key) add(key)
     }
   }
-  const pages = await req.payload.find({ ...scoped(req, openingEnglish ? 'en' : 'zh'), collection: 'pages',
+  // A settings-only actor has no permission to query page fields through
+  // Payload. Bind the server query to the authorized site's published rows.
+  requireGrant(req, siteId, 'site')
+  const pages = await req.payload.find({ ...scoped(req, openingEnglish ? 'en' : 'zh'), collection: 'pages', overrideAccess:true,
     draft: false, where: { and: [{ site: { equals: +siteId } }, { _status: { equals: 'published' } }] },
     select: { site: true, _status: true, title: true, leadMode: true, layout: true, intakePlacement: true, slug: true },
     pagination: false, limit: 0 })
@@ -210,6 +214,18 @@ async function review(req: PayloadRequest, siteId: string) {
 
 export async function readSettings(req: PayloadRequest, siteId: string) {
   return (await review(req,siteId)).data
+}
+
+// Operations may inspect the effective configuration even for a paused
+// website. Never load a version, draft, preferences or editorial context.
+export async function readEffectiveSettings(req: PayloadRequest, siteId: string) {
+  if (!siteManagement(req.user, siteId).read) fail('NOT_FOUND')
+  const live = await req.payload.findByID({ ...scoped(req, 'all'), collection:'sites', id:+siteId,
+    draft:false, disableErrors:true, overrideAccess:true })
+  if (!live || String(live.id) !== siteId) fail('NOT_FOUND')
+  const published = live._status === 'published'
+  return { siteId, current:published ? projection(record(live)) : null,
+    domain:published && typeof live.domain === 'string' ? live.domain : null }
 }
 
 async function receipt(req: PayloadRequest, siteId: string, requestId: string, base: number,

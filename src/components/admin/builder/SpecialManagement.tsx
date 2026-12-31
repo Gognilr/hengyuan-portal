@@ -124,7 +124,7 @@ function Board(props:Props) {
     <div className={a.inner}>
       <div className={s.split}>
         <div>
-          <div className={i.crumb+' '+d.crumb}><button type="button" className={s.action} onClick={onBack}>多站中心</button>
+          <div className={i.crumb+' '+d.crumb}><button type="button" className={s.action} onClick={onBack}>网站</button>
             / <b>{site.name}</b> / {kind === 'application' ? '产品与服务' : '内容管理'}</div>
           <h1 className={d.deskTitle}>{title}</h1>
         </div>

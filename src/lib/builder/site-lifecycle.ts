@@ -1,6 +1,6 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
-import { hasPlatform } from '../../access/policy'
+import { effectiveGrants, hasPlatform } from '../../access/policy'
 import { assignedBrand, isBrandKey } from '../design/brand-contract'
 import { retireDomainClaims } from './domain-store'
 import { fail, fields, id, positive, type Obj } from './command-utils'
@@ -72,24 +72,43 @@ export async function assignNewSite(req: PayloadRequest, siteId: string, owner: 
 
 // Only operational metadata is visible to a platform operator. No grants,
 // member lists, editorial content, queues or directory state come from here.
-export async function platformSites(req: PayloadRequest) {
-  requireLifecycle(req)
+export async function lifecycleInventory(req: PayloadRequest, scope: 'all' | 'delegated' = 'all') {
+  if (scope === 'all') requireLifecycle(req)
+  // A domain operator needs to find a site before its first publication,
+  // but must not receive a site draft, other organizations or a fleet list.
+  const delegated = scope === 'delegated' ? [...new Set(effectiveGrants(req.user)
+    .flatMap(g => g.duty === 'site_access' && g.site ? [g.site] : []))] : []
+  if (scope === 'delegated' && !delegated.length) return []
+  const restriction = delegated.length ? sql`WHERE s.id IN (${sql.join(delegated.map(site => sql`${site}`), sql`,`)})` : sql``
   const db = await database(req)
-  const enterprises = await db.all<Enterprise>(sql`SELECT id,name FROM site_enterprises ORDER BY id`)
   const sites = await db.all<{ id: number; slug: string | null; name: string | null; revision: number
     site_status: State | null; enterprise_key: string | null; brand_pack: string | null
-    cover_image_url: string | null; design_version: string | null }>(sql`
+    cover_image_url: string | null; design_version: string | null; updated_at: string; bilingual: number | null
+    short_name: string | null }>(sql`
     SELECT s.id,s.slug,s.site_status,o.enterprise_key,o.brand_pack,s.cover_image_url,s.design_version,COALESCE(r.revision,1) AS revision,
-      COALESCE(l.name,l.short_name) AS name
+      COALESCE(l.name,l.short_name) AS name,s.updated_at,s.enabled_modules_bilingual AS bilingual,
+      CASE WHEN s.site_status='active' AND s._status='published' THEN l.short_name END AS short_name
     FROM sites s LEFT JOIN sites_locales l ON l._parent_id=s.id AND l._locale='zh'
       LEFT JOIN site_ownerships o ON o.site_key=CAST(s.id AS TEXT)
-      LEFT JOIN builder_revisions r ON r.object_key='site/'||s.id ORDER BY s.id`)
+      LEFT JOIN builder_revisions r ON r.object_key='site/'||s.id ${restriction} ORDER BY s.id`)
+  return sites.map(row => ({
+    id: row.id, name: row.name || row.slug || '站点 ' + row.id, slug: row.slug ?? '',
+    enterpriseId: row.enterprise_key, state: row.site_status ?? 'staging', revision: Number(row.revision),
+    updatedAt: row.updated_at, shortName: row.short_name,
+    bilingual: row.bilingual === 1 || (row.bilingual == null && (row.design_version == null || row.design_version === 'legacy')),
+    ...(row.design_version === 'v1' && { brandPack: assignedBrand(row.brand_pack,row.cover_image_url) ?? null }),
+  }))
+}
+
+export async function platformSites(req: PayloadRequest) {
+  const sites = await lifecycleInventory(req)
+  const db = await database(req)
+  const enterprises = await db.all<Enterprise>(sql`SELECT id,name FROM site_enterprises ORDER BY id`)
   return {
     enterprises: enterprises.map(row => ({ id: String(row.id), name: row.name })),
-    managedSites: sites.map(row => ({ id: String(row.id), name: row.name || row.slug || '站点 ' + row.id,
-      ...(row.design_version === 'v1' && { brandPack: assignedBrand(row.brand_pack,row.cover_image_url) ?? null }),
-      slug: row.slug ?? '', enterpriseId: row.enterprise_key, revision: Number(row.revision),
-      state: row.site_status ?? 'staging' })),
+    managedSites: sites.map(({ id, name, slug, state, revision, enterpriseId, brandPack }) => ({
+      id: String(id), name, slug, state, revision, enterpriseId, ...(brandPack !== undefined && { brandPack }),
+    })),
   }
 }
 

@@ -40,6 +40,7 @@ export type Session = {
   account: string
   role: Role
   platform?: {
+    superAdmin?: boolean; accounts?: boolean
     create: boolean; directory: boolean; assistant: boolean; lifecycle?: boolean
     editions?: boolean; fleet?: boolean; recovery?: boolean; environment?: boolean
   }

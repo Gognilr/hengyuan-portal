@@ -5,6 +5,7 @@ import path from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { Actor } from '../../src/access/current'
 import type { AccountCommand, GrantInput } from '../../src/access/account-contract'
+import type { WorkbenchPage, WorkbenchQuery } from '../../src/lib/builder/workbench-contract'
 import type { IntakeKind, IntakeRoute, IntakeSettings } from '../../src/lib/intake/contract'
 import type { DeskDetail, DeskPage, DeskQueue } from '../../src/lib/intake/desk-contract'
 import type { ProtectedPage, ProtectedQueue, ProtectedRoute, ProtectedSettings } from '../../src/lib/intake/protected-contract'
@@ -226,6 +227,58 @@ try {
   await up({ db: p.db.drizzle, payload: p, req: await createLocalReq({}, p) })
   assert.deepEqual(await originals(), oldComplaints)
   assert.deepEqual(await p.db.drizzle.all(sql`SELECT id FROM protected_cases`), [])
+  const { runBuilderCommand } = await import('../../src/lib/builder/commands')
+  // The lifecycle inventory extends the overview, never the set of content grants.
+  async function overview(member: Member, filter: Partial<WorkbenchQuery> = {}) {
+    const operator = await workbench(member)
+    const result = await runBuilderCommand(await local(member.user), 'POST', ['workbench', 'search'], {
+      page: 1, size: 3, search: '', enterprise: '', locale: '', state: '', favorite: false,
+      draft: false, sort: 'name', ...filter,
+    }, operator.scope)
+    assert.equal(result.status, 200)
+    return result.body as WorkbenchPage & typeof result.body
+  }
+  const platform = await login(first)
+  const inventory = await overview(platform)
+  assert.equal(inventory.total, 2)
+  assert.deepEqual(inventory.sites.map(row => row.slug), [a.slug, b.slug])
+  for (const row of inventory.sites) {
+    assert.ok(row.overviewOnly && !row.studio && !row.hasDrafts && !row.thumbnail && !row.news)
+    assert.deepEqual(row.management, {superAdmin:true,read:true,configure:true,domain:true,
+      certificate:true,deploy:true,switchTraffic:true})
+    assert.ok(!Object.values(row.permissions).some(Boolean))
+    assert.deepEqual(row.native, {})
+    assert.equal(row.pageCount, undefined)
+    assert.equal(row.productCount, undefined)
+  }
+  assert.equal((await overview(platform, { draft: true })).matched, 0)
+  assert.equal((await overview(platform, { search: b.slug })).matched, 1)
+  // The accounts-only officer has the same legacy role, but no lifecycle grant.
+  assert.equal((await overview(await login(officer))).total, 0)
+  const mixed = await provision('overview-editor', 'site_editor', a.id)
+  assert.deepEqual((await overview(await login(mixed))).sites.map(row => row.slug), [a.slug])
+  await bind(mixed.id, { duty: 'lifecycle', actions: ['site.lifecycle'] })
+  const combined = await overview(await login(mixed))
+  assert.equal(combined.total, 2)
+  assert.deepEqual(combined.sites.map(row => row.slug), [a.slug, b.slug])
+  assert.ok(!combined.sites[0].overviewOnly && combined.sites[0].native.pages)
+  assert.ok(combined.sites[1].overviewOnly && !combined.sites[1].native.pages)
+  for (const row of combined.sites) {
+    assert.deepEqual(row.management,{superAdmin:false,read:true,configure:false,domain:false,
+      certificate:false,deploy:false,switchTraffic:false})
+  }
+  const delegate = await invite(manager, 'certificate-manager', 'site_editor', [])
+  await bind(delegate.id, {duty:'site_access',site:a.id,actions:['certificate']})
+  const delegated = await login(delegate)
+  const authorized = await overview(delegated)
+  assert.deepEqual(authorized.sites.map(site => site.slug),[a.slug])
+  assert.deepEqual(authorized.sites[0].management,{superAdmin:false,read:true,configure:false,domain:false,
+    certificate:true,deploy:false,switchTraffic:false})
+  const certificateGrant = (await snapshot(manager,delegate.id)).row.grants.find(g => g.duty === 'site_access')
+  assert.ok(certificateGrant)
+  await change(manager,delegate.id,{action:'revoke',grantId:certificateGrant.id})
+  assert.equal(await currentAccount(await local(delegated.user)),null)
+  assert.equal((await overview(await login(delegate))).total,0)
   for (const role of roles) {
     const credentials = role === 'super_admin' ? first : await provision(role, role, a.id)
     let member = await login(credentials)
@@ -326,7 +379,6 @@ try {
   const track = (await import('../../src/app/(frontend)/api/receipt-status/route')).POST
   const search = (await import('../../src/app/(frontend)/api/search/route')).GET
   const submitSupplier = (await import('../../src/app/(frontend)/api/suppliers/route')).POST
-  const { runBuilderCommand } = await import('../../src/lib/builder/commands')
   const { publicIntake } = await import('../../src/lib/intake/public')
   const desk = await import('../../src/app/(frontend)/api/builder/v1/sites/[siteId]/intake-desk/[queue]/[target]/route')
   const protectedDesk = await import('../../src/app/(frontend)/api/builder/v1/sites/[siteId]/protected/[queue]/[target]/route')

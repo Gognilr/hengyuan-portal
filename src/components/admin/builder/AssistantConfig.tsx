@@ -192,8 +192,8 @@ function ConfigEditor({ access, enabled, onChange, onTry, onBack }: Props) {
             <img src="/qianyu/B-lockup-light.svg" alt="千屿" /><strong>工作室</strong>
           </button>
           <nav className={shell.nav} aria-label="工作室导航">
-            <button type="button" disabled={busy} onClick={leave}>网站总览</button>
-            <span className={s.current} aria-current="location">平台管理</span>
+            <button type="button" disabled={busy} onClick={leave}>网站</button>
+            <span className={s.current} aria-current="location">平台设置</span>
           </nav>
           <div className={shell.profile}>
             <span className={s.local}><FlaskConical size={14} />离线模式</span>
@@ -220,7 +220,7 @@ function ConfigEditor({ access, enabled, onChange, onTry, onBack }: Props) {
         <div className={shell.main}>
           <div className={shell.heading}>
             <div><div className={shell.crumb}>
-              <button type="button" onClick={leave} disabled={busy}>工作台<ChevronRight size={16} /></button>平台管理
+              <button type="button" onClick={leave} disabled={busy}>工作台<ChevronRight size={16} /></button>平台设置
             </div><h1>模型与 API</h1></div>
             {onTry && session.platform?.create && <button type="button" className={shell.button}
               disabled={locked || dirty || !enabled || !view?.active.enabled} onClick={onTry}><Sparkles size={17} />试用建站</button>}

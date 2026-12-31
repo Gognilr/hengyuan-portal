@@ -1,0 +1,6 @@
+hy.test:53 {
+  errors
+  file /zone/hy.test.db hy.test {
+    reload 3s
+  }
+}

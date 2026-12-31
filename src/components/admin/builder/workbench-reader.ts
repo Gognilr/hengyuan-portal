@@ -36,6 +36,14 @@ function site(item: unknown): item is WorkbenchSite {
   if (item.news !== undefined && (!item.studio || item.native.posts ||
       !validNewsSummary(item.news,item.locales.includes('en')))) return false
   const p = item.permissions
+  const m = item.management
+  if (m !== undefined && (!isObject(m) || ![m.superAdmin,m.read,m.configure,m.domain,m.certificate,m.deploy,m.switchTraffic]
+    .every(value => typeof value === 'boolean'))) return false
+  if (item.overviewOnly !== undefined && typeof item.overviewOnly !== 'boolean') return false
+  if (item.overviewOnly && (item.studio || item.news || item.thumbnail || item.hasDrafts || item.favorite ||
+      item.pageCount !== undefined || item.productCount !== undefined || item.discovery ||
+      Object.values(p).some(Boolean) || Object.values(item.native).some(Boolean) ||
+      Object.values(item.intake ?? {}).some(Boolean))) return false
   if (item.thumbnail !== undefined) {
     const entry = item.thumbnail
     if (!item.studio || !p.preview || !isRevision(item.revision) || !isObject(entry) ||

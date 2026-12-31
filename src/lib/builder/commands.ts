@@ -1,6 +1,6 @@
 import type { PayloadRequest } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
-import { currentAccount } from '../../access/current'
+import { currentAccount, withSiteSettings } from '../../access/current'
 import { withStudioAction } from '../../access/tenantAccess'
 import { studioPlatform, studioSites } from '../site/context'
 import { intakeSettings } from '../intake/settings'
@@ -8,7 +8,7 @@ import { runAssistCommand } from './offline/assist-command'
 import { runAssistConfig } from './offline/config'
 import { needsTranslationReview, titleStamp } from './offline/assist-history'
 import { permission, replay, write, type LockScope, type Mutation } from './request'
-import { readStudio } from './reader'
+import { readStudio, studioContext } from './reader'
 import { workbenchCommand } from './workbench-command'
 import { editionCommand, editionDraft, editionRead, EditionAttemptError, replayEdition } from './edition-command'
 import { isProjectKind, projectCommand, replayProjectCommand } from './project-command'
@@ -39,7 +39,7 @@ import { projectPageImages, retainRemovedPositions } from './page-images'
 import { editableLayout } from './editable-layout'
 import { publishDirectory, readDirectory } from './directory-release'
 import { directoryDraft, requireDirectoryOperator } from './directory-command'
-import { readSettings, saveSettings, publishSettings } from './site-settings'
+import { readEffectiveSettings, readSettings, saveSettings, publishSettings } from './site-settings'
 import { changeChannel, channelAction, readChannels } from './channel-command'
 import { matchesChineseRestore } from './chinese-restore'
 import { confirmAppearanceRecovery, recoveryPageDraft, selectRecovery } from './history-restore'
@@ -80,7 +80,8 @@ async function currentActor(req: PayloadRequest, workbench: boolean) {
   if (typeof sid !== 'string' || !sid) fail('LOGIN')
   const actor = await currentAccount(req)
   if (!actor || actor.id !== req.user.id || actor._sid !== sid) fail('LOGIN')
-  if (!workbench && !Object.values(studioPlatform(actor)).some(Boolean) && !studioSites(actor).length) fail('DENIED')
+  const { accounts: _accountMenu, ...studio } = studioPlatform(actor)
+  if (!workbench && !Object.values(studio).some(Boolean) && !studioSites(actor).length) fail('DENIED')
   req.user = actor
   const binding = () => builderSessionScope(req.payload.secret, actor, sid)
   return { binding, sessionScope: binding() }
@@ -329,7 +330,10 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     // for configuration keys, including when a receipt is not ready yet.
     const config = isConfigOperation(row.operation)
     if (!config && row.state !== 'ready' && (row.siteId == null || !studioSites(req.user).includes(Number(row.siteId)))) fail('NOT_FOUND')
-    const result = row.state === 'ready' ? replay(req, row.siteId, row.result) : {}
+    const settings = /^sites\/([1-9]\d*)\/settings(?:-publish)?$/.exec(row.operation)
+    const result = row.state !== 'ready' ? {} : settings && settings[1] === String(row.siteId)
+      ? await withSiteSettings(req, id(settings[1]), async () => replay(req, row.siteId, row.result))
+      : replay(req, row.siteId, row.result)
     if (config) return { status: 200, body: {
       configOperation: row.operation, state: row.state, step: row.state === 'ready' ? 'complete' : row.step,
       retryable: row.state === 'failed', ...(row.state === 'ready' && { receipt: result }),
@@ -346,8 +350,17 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     requireDirectoryOperator(req, id(objectId))
     return { status: 200, body: await withStudioAction(req, 'directory', () => readDirectory(req, id(objectId))) }
   }
-  if (method === 'GET' && parts.length === 3 && resource === 'sites' && action === 'settings') {
-    return { status: 200, body: await readSettings(req, id(objectId)) }
+  if (method === 'GET' && parts.length === 3 && resource === 'sites' && action === 'effective-settings') {
+    return { status: 200, body: await readEffectiveSettings(req, id(objectId)) }
+  }
+  if (method === 'GET' && parts.length === 3 && resource === 'sites' && (action === 'settings' || action === 'managed-settings')) {
+    const siteId = id(objectId)
+    return withSiteSettings(req, siteId, async () => {
+      const settings = await readSettings(req, siteId)
+      if (action === 'settings') return { status: 200, body: settings }
+      const site = await studioContext(req, await documentById(req,'site',siteId))
+      return { status: 200, body: { site, settings } }
+    })
   }
   if (method === 'GET' && parts.length === 3 && resource === 'sites' && action === 'legacy-routes') {
     requireLifecycle(req)
@@ -425,12 +438,14 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
         k => withStudioAction(req, 'directory', () => directoryDraft(req, siteId, body, k)))
     }
     if (method === 'PATCH' && action === 'settings') {
-      return write(req, operation, body, site, k => saveSettings(req, siteId, body, k))
+      return withSiteSettings(req, siteId, () => write(req, operation, body, site, k => saveSettings(req, siteId, body, k)))
     }
     if (post && action === 'settings-publish') {
-      requireGrant(req, siteId, 'site')
-      return write(req, operation, body, { ...site, settings: true, action: 'publish', objectId: siteId }, k =>
-        withStudioAction(req, 'publish', () => publishSettings(req, siteId, body, k)))
+      return withSiteSettings(req, siteId, () => {
+        requireGrant(req, siteId, 'site')
+        return write(req, operation, body, { ...site, settings: true, action: 'publish', objectId: siteId }, k =>
+          withStudioAction(req, 'publish', () => publishSettings(req, siteId, body, k)))
+      })
     }
     if (method === 'PATCH' && action === 'draft') {
       fields(body, ['requestId','baseRevision','locale','changes'])
@@ -539,7 +554,8 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
   const perform = (failure?:EditionAttemptError) => transaction(req, async tx => {
     // Intake-only duties have no implied page, site-draft or library access.
     const workbench = parts[0] === 'workbench' ||
-      (parts.length === 3 && parts[0] === 'sites' && parts[2] === 'intake-settings')
+      (parts.length === 3 && parts[0] === 'sites' && (parts[2] === 'intake-settings' ||
+        method === 'GET' && parts[2] === 'effective-settings'))
     const { sessionScope, binding } = await currentActor(tx, workbench)
     const bootstrap = method === 'GET' && parts.length === 1 && (workbench || parts[0] === 'sites')
     if (!sessionMatches(sessionScope, clientScope, bootstrap)) fail('DENIED')

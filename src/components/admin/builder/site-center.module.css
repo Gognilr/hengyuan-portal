@@ -250,3 +250,31 @@
   .site figure { display: none; }
   .lang, .actions { flex-direction: row; max-width: 100%; }
 }
+/* The two destinations fit next to the account avatar even at phone width. */
+.concise .nav { display: flex; }
+.concise { gap: clamp(14px, 4cqi, 48px); }
+.siteLink { color: inherit; text-decoration: none; }
+.siteLink svg { display: inline; vertical-align: middle; margin-left: 4px; color: var(--muted); }
+.siteLink:hover, .cert, .quick button { color: var(--accent); }
+.cert { font-size: 13px; min-height: 34px; margin-block: 1px -6px; gap: 4px; }
+.heading h1 { display: flex; align-items: center; gap: 12px; }
+.count { display: inline-block; background: #deece8; color: #12644f; padding: 4px 9px; border-radius: 7px; font-size: 14px; }
+.operations .view { background: white; }
+.quick { display: flex; flex-wrap: wrap; align-items: center; grid-column: 1/-1; gap: 3px 17px; }
+.quick button { min-height: 32px; font-size: 13px; }
+.item:has(.quick) { padding-block: 15px; }
+.item:has(.quick) .more { top: 12px; transform: none; }
+@container site-center (max-width: 680px) {
+  .concise .nav { gap: 16px; }
+  .concise .brand strong { display: none; }
+  .operations .view button { min-width: 35px; min-height: 34px; }
+  .heading { padding-block: 12px; }
+  .cert { margin: -6px 0; min-height: 36px; }
+}
+@container site-center (max-width: 400px) {
+  .concise .brand img { width: 32px; object-fit: cover; object-position: left; }
+  .operations > button:not(.primary) { display: none; }
+}
+@media(pointer: coarse) {
+  .quick button, .cert, .operations .view button { min-height: 44px; }
+}

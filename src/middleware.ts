@@ -23,8 +23,7 @@ export async function middleware(req: NextRequest) {
   const requestHeaders = new Headers(req.headers)
   requestHeaders.delete(domainPageHeader)
   if (entry.kind === 'domain') {
-    // The loopback studio can use its configured development origin. A
-    // simulated visitor host never inherits that plaintext exception.
+    // All independent visitor entrances require HTTPS.
     if (req.nextUrl.protocol !== 'https:') return hidden()
     const read = req.method === 'GET' || req.method === 'HEAD'
     if (req.nextUrl.searchParams.has('preview') || !decodeRoutePath(path)) return hidden()
@@ -34,8 +33,7 @@ export async function middleware(req: NextRequest) {
     requestHeaders.delete('authorization')
     requestHeaders.delete('cookie')
     if (path.startsWith('/api/media/file/')) {
-      // Only the simulator needs the additional owner check. Keep the
-      // platform's existing Payload file route completely unchanged.
+      // Independent entrances must also verify the file's site ownership.
       const local = req.nextUrl.clone()
       local.pathname = path.replace('/api/media/file/','/api/domain-media/')
       return NextResponse.rewrite(local,{request:{headers:requestHeaders}})

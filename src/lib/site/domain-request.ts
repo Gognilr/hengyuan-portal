@@ -5,7 +5,7 @@ import { cache } from 'react'
 import { resolvePublicSite, type Module } from '../../access/publicSite'
 import { resolveDomain, siteDomainOrigin } from '../builder/domain-public'
 import { portalPublicOrigin } from '../server/publicOrigin'
-import { domainEntrance, domainPageHeader, localDomainMode } from './domain-mode'
+import { domainEntrance, domainPageHeader, domainsEnabled } from './domain-mode'
 import { decodeRoutePath, validSlug } from './routes'
 
 // Middleware only restricts the surface. Re-read the live owner on the
@@ -18,7 +18,7 @@ const owner = cache(async (payload:Payload, host:string) => {
 })
 
 export async function requestDomain(payload:Payload, request?:Request) {
-  if (!localDomainMode()) return 'platform' as const
+  if (!domainsEnabled()) return 'platform' as const
   const entry = domainEntrance((request?.headers ?? await headers()).get('host'))
   if (!entry) return null
   return entry.kind === 'platform' ? 'platform' as const : owner(payload,entry.host)

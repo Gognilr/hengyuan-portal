@@ -435,7 +435,7 @@ function Wizard(props: WizardProps) {
     <div className={s.content + ' ' + q.wizard}>
       <div className={q.intro}>
         <div className={s.split + ' ' + q.heading}>
-          <div><small className={q.crumb}><span>工作台<span aria-hidden="true">/</span></span>多站中心</small>
+          <div><small className={q.crumb}><span>工作台<span aria-hidden="true">/</span></span>网站</small>
             <h1 ref={heading} tabIndex={-1}>{step === 6 ? '建站回执' : '新建网站'}</h1>
           </div>
           <button type="button" className={q.control} disabled={busy} onClick={() => {

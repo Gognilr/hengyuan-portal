@@ -1,6 +1,7 @@
 import type { PayloadRequest } from 'payload'
 import type { User, AccountPolicy } from '../payload-types'
-import { isPolicy, positiveId, type Policy } from './policy'
+import { bindSettingsActor, isPolicy, positiveId, type Policy } from './policy'
+import { isPlatformSuperAdmin } from './site-management'
 import { scheduledExecution } from './scheduled'
 
 export type Actor = User & { _sid?: string; accessPolicy?: Policy }
@@ -24,6 +25,32 @@ export function validSession(session: NonNullable<User['sessions']>[number], pol
     (!policy?.revokedAt || Date.parse(session.createdAt ?? '') > policy.revokedAt)
 }
 
+// Bound only by the three settings handlers after validating the current
+// account, session and transaction. Nested Payload reads and hooks recheck
+// that same identity. Native APIs, scheduled jobs and other requests have
+// no access to this request-local scope.
+const settingsScopes = new WeakMap<PayloadRequest, {
+  site: number; actor: number; sid: string; transaction: PayloadRequest['transactionID']; clear: (() => void)[]
+}>()
+export async function withSiteSettings<T>(req: PayloadRequest, siteId: string, run: () => Promise<T>) {
+  const original = req.user
+  if (!isPlatformSuperAdmin(original)) return run()
+  if (!original || !('_sid' in original) || typeof original._sid !== 'string' || !original._sid ||
+      !positiveId(+siteId) || !req.transactionID || settingsScopes.has(req)) throw Error('INVALID_SETTINGS_CONTEXT')
+  const clear: (() => void)[] = []
+  settingsScopes.set(req, { site:+siteId, actor:original.id, sid:original._sid, transaction:req.transactionID, clear })
+  try {
+    const actor = await currentAccount(req)
+    if (!actor || !isPlatformSuperAdmin(actor)) throw Error('INVALID_SETTINGS_CONTEXT')
+    req.user = actor
+    return await run()
+  } finally {
+    req.user = original
+    settingsScopes.delete(req)
+    for (const unbind of clear) unbind()
+  }
+}
+
 // Use the caller's physical transaction. A Local API find with users.read here
 // would recurse, and a request-scoped DataLoader could reuse a revoked record.
 export async function currentAccount(req: PayloadRequest): Promise<Actor | null> {
@@ -42,5 +69,9 @@ export async function currentAccount(req: PayloadRequest): Promise<Actor | null>
   if (accessPolicy?.frozen || (accessPolicy?.revokedAt && !sid && job?.version !== accessPolicy.version) ||
       (sid != null && (typeof sid !== 'string' ||
       !row.sessions?.some(s => s.id === sid && validSession(s, accessPolicy))))) return null
-  return { ...row, accessPolicy, collection: 'users', ...(typeof sid === 'string' ? { _sid: sid } : {}) }
+  const actor: Actor = { ...row, accessPolicy, collection: 'users', ...(typeof sid === 'string' ? { _sid: sid } : {}) }
+  const scope = settingsScopes.get(req)
+  if (scope && scope.transaction === req.transactionID && scope.actor === actor.id && scope.sid === sid &&
+      isPlatformSuperAdmin(actor)) scope.clear.push(bindSettingsActor(actor, scope.site))
+  return actor
 }

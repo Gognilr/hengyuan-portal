@@ -1,7 +1,8 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest, Where } from 'payload'
 import { dutyLabels } from '../../access/account-contract'
-import { accountPolicy, active, can, hasAction, intakeRights, scopes, siteHistoryAccess, siteIds } from '../../access/policy'
+import { siteManagement } from '../../access/site-management'
+import { accountPolicy, active, can, hasAction, hasPlatform, intakeRights, scopes, siteHistoryAccess, siteIds } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import { resolveDesign } from '../design/resolve'
 import { words } from '../design/text'
@@ -13,9 +14,10 @@ import { studioContext } from './reader'
 import type { NewsSummary } from './news-contract'
 import { newsSummary } from './news-reader'
 import { marketFlags } from './market-records'
+import { lifecycleInventory } from './site-lifecycle'
 import { database } from './store'
 import { themeLabel, type IntakeAccess, type WorkbenchPage, type WorkbenchQuery, type WorkbenchSite } from './workbench-contract'
-import { publicDestinations, workbenchCovers, workbenchThumbnail } from './workbench-cover'
+import { publicDestinations, publicOverviewSites, workbenchCovers, workbenchThumbnail } from './workbench-cover'
 import { readMarks } from './workbench-marks'
 import { channelFlags } from './channel-access'
 import { discoveryVisible } from '../discovery/access'
@@ -56,7 +58,7 @@ async function visibleSites(req: PayloadRequest) {
 type Entry = Awaited<ReturnType<typeof visibleSites>>[number]
 type Enterprise = WorkbenchPage['enterprises'][number]
 
-async function owners(req: PayloadRequest, sites: Entry[]) {
+async function owners(req: PayloadRequest, sites: { id: number }[]) {
   const db = await database(req)
   const rows = await db.all<{ site: string; company: number; name: string }>(sql`
     SELECT o.site_key AS site, e.id AS company, e.name AS name
@@ -205,13 +207,23 @@ function locale(value?: string): Language | undefined {
   return value === 'zh' || value === 'en' ? value : undefined
 }
 
+const readOnly: WorkbenchSite['permissions'] = {
+  edit: false, preview: false, configure: false, publish: false, singlePage: false, history: false,
+  upload: false, copy: false,
+}
+
 /** The command handler binds the actor, authorization generation and transaction. */
 export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, anchor?: string): Promise<WorkbenchPage> {
   if (!req.user || req.user.collection !== 'users') fail('LOGIN')
   const rows = await visibleSites(req)
-  if (!rows.length) return { sites: [], enterprises: [], total: 0, matched: 0, page: 1 }
   const entries = new Map(rows.map(row => [row.id, row]))
-  const { bySite, enterprises } = await owners(req, rows)
+  // Keep lifecycle-only sites outside every editorial query, including draft
+  // counts and preview issuance. An actual site grant takes precedence.
+  const lifecycle = hasPlatform(req.user, 'site.lifecycle')
+  const inventory = (await lifecycleInventory(req, lifecycle ? 'all' : 'delegated')).filter(row => !entries.has(row.id))
+  const total = rows.length + inventory.length
+  if (!total) return { sites: [], enterprises: [], total, matched: 0, page: 1 }
+  const { bySite, enterprises } = await owners(req, [...rows, ...inventory])
   const marks = await readMarks(req)
   const pages = coverage(req, entries, 'pages')
   const products = coverage(req, entries, 'products')
@@ -314,9 +326,26 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
     const updatedAt = site.updatedAt || live.updatedAt
     return [{ ...entry, owner, mark, position, updatedAt, intake, jobs }]
   })
+  const overview = inventory.flatMap(row => {
+    const owner = bySite.get(row.id)
+    const locales: Language[] = row.bilingual ? ['zh', 'en'] : ['zh']
+    if (query.draft || query.favorite || (query.enterprise && owner?.id !== query.enterprise) ||
+        (query.locale && !locales.includes(query.locale))) return []
+    if (keyword && ![row.name, row.shortName, owner?.name, '/sites/' + row.slug].some(value =>
+      words(value).normalize('NFKC').toLowerCase().includes(keyword))) return []
+    return [{ id: row.id, name: row.name, updatedAt: row.updatedAt, position: undefined, owner, locales, inventory: row }]
+  })
+  type Candidate = typeof candidates[number] | typeof overview[number]
   // A public-state filter needs eligibility before paging. Otherwise resolve
   // landing pages and originals only for the rows that will leave the server.
-  let destinations = query.state ? await publicDestinations(req, candidates.map(row => row.live)) : new Set<number>()
+  async function publicState(items: Candidate[]) {
+    const ids = items.flatMap(item => 'inventory' in item && item.inventory.state === 'active' ? [item.id] : [])
+    const live = await publicOverviewSites(req, ids)
+    const published = await publicDestinations(req, [...live, ...items.flatMap(item => 'live' in item ? [item.live] : [])])
+    return { published, publicRows: new Map(live.map(row => [row.id, row])) }
+  }
+  const combined = [...candidates, ...overview]
+  const filtered = query.state ? await publicState(combined) : undefined
   const markets = new Map<number,Awaited<ReturnType<typeof marketFlags>>>()
   async function includeContentDrafts(ids: Set<number>) {
     for (const id of ids) {
@@ -331,9 +360,10 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
     await addDrafts(req, 'posts', legacyPosts, ids, drafts)
     await addDrafts(req, 'posts', procurement, ids, drafts, true)
   }
-  const state = (entry: Entry): WorkbenchSite['state'] => entry.live.siteStatus === 'paused'
-    ? 'paused' : destinations.has(entry.id) ? 'active' : 'staging'
-  const eligible = candidates.filter(row => !query.state || state(row) === query.state)
+  const state = (entry: Candidate, published: Set<number>): WorkbenchSite['state'] =>
+    ('inventory' in entry ? entry.inventory.state : entry.live.siteStatus) === 'paused'
+      ? 'paused' : published.has(entry.id) ? 'active' : 'staging'
+  const eligible = combined.filter(row => !filtered || state(row, filtered.published) === query.state)
   if (query.draft) await includeContentDrafts(new Set(eligible.map(row => row.id)))
   const matches = eligible.filter(row => !query.draft || drafts.has(row.id))
   matches.sort((a, b) => {
@@ -350,14 +380,30 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
   const page = index >= 0 ? Math.floor(index / query.size) + 1 :
     Math.min(query.page, Math.max(1, Math.ceil(matches.length / query.size)))
   const visible = matches.slice((page - 1) * query.size, page * query.size)
-  if (!filterNews) await includeNews(visible)
-  if (!query.state) destinations = await publicDestinations(req, visible.map(row => row.live))
-  if (!query.draft) await includeContentDrafts(new Set(visible.map(row => row.id)))
-  const covers = await workbenchCovers(req, visible.filter(row => destinations.has(row.id) &&
+  const assigned = visible.filter(row => 'live' in row)
+  if (!filterNews) await includeNews(assigned)
+  const { published: destinations, publicRows } = filtered ?? await publicState(visible)
+  if (!query.draft) await includeContentDrafts(new Set(assigned.map(row => row.id)))
+  const covers = await workbenchCovers(req, assigned.filter(row => destinations.has(row.id) &&
     row.live.designVersion !== 'v1').map(row => row.live))
   const sites: WorkbenchSite[] = []
   const grants = accountPolicy(req.user).grants.filter(g => active(g))
   for (const entry of visible) {
+    const management = siteManagement(req.user, entry.id)
+    if ('inventory' in entry) {
+      const { id, name, owner, inventory, locales, updatedAt } = entry
+      const live = destinations.has(id) ? publicRows.get(id) : undefined
+      sites.push({
+        id: String(id), name, slug: inventory.slug, shortName: words(live?.shortName) || undefined,
+        enterpriseId: owner?.id, enterpriseName: owner?.name, locales, updatedAt,
+        state: state(entry, destinations), published: !!live, listed: !!live && directoryVisible(live),
+        themeLabel: live ? themeLabel(live.theme) : inventory.state === 'paused' ? '已暂停' : '筹备中',
+        overviewOnly: true, management, permissionLabel: management.superAdmin ? '超级管理员' : lifecycle ? '站点运维' : dutyLabels.site_access,
+        studio: false, hasDrafts: false,
+        favorite: false, favoriteVersion: 0, permissions: { ...readOnly }, native: {},
+      })
+      continue
+    }
     const { id, live, site, name, locales, owner, position, mark, updatedAt } = entry
     const pageCount = await countContent(req, 'pages', pages, id)
     const productCount = await countContent(req, 'products', products, id)
@@ -379,28 +425,25 @@ export async function readWorkbench(req: PayloadRequest, query: WorkbenchQuery, 
     sites.push({
       id: String(id), name, shortName: words(site.shortName) || undefined, slug: words(live.slug),
       enterpriseId: owner?.id, enterpriseName: owner?.name, themeLabel: themeLabel(site.theme),
-      state: state(entry), published, listed: published && directoryVisible(live), locales, updatedAt,
+      state: state(entry, destinations), published, listed: published && directoryVisible(live), locales, updatedAt,
       favorite: mark?.favorite ?? false, favoriteVersion: mark?.favoriteVersion ?? 0,
       position: studio ? position : undefined, cover: covers.get(id), thumbnail, hasDrafts: drafts.has(id),
       pageCount, productCount,
       ...(context?.news && { news:context.news }),
       studio, revision: context?.revision, draftListed: context?.draftListed,
       directoryGroupChange: context?.directoryGroupChange, readLocale: locale(context?.readLocale),
-      previewLocale, permissionLabel: [...duties].join(' · ') || '只读',
+      previewLocale, management, permissionLabel: management.superAdmin ? '超级管理员' : [...duties].join(' · ') || '只读',
       permissions: context ? {
         ...context.permissions,
         first: context.permissions.first && live.siteStatus === 'staging' &&
           site.siteStatus === 'staging' && live._status !== 'published',
-      } : {
-        edit: false, preview: false, configure: false, publish: false, singlePage: false, history: false,
-        upload: false, copy: false,
-      },
+      } : { ...readOnly },
       intake: entry.intake,
       discovery: discoveryVisible(req.user,live),
       native: nativeActions(req, entry, pageCount !== undefined, productCount !== undefined, posts,
         await procurementAccess(req,id,procurement)),
     })
   }
-  return { sites, enterprises, total: rows.length, matched: matches.length, page,
+  return { sites, enterprises, total, matched: matches.length, page,
     pageCount: await countContent(req, 'pages', pages), productCount: await countContent(req, 'products', products) }
 }

@@ -74,7 +74,7 @@ export function settingDifferences(from: Settings, to: Settings) {
 
 const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 const positive = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
-function settings(x: unknown): x is Settings {
+export function validSettings(x: unknown): x is Settings {
   if (!object(x) || !completeModules(x.modules) || !object(x.profile) || !validFiling(x.filing) ||
       !readCatalogueTerms(x.catalogTerms) ||
       !(x.catalogMode === 'standard' || (x.catalogMode === 'compare' && x.modules.products))) return false
@@ -86,8 +86,8 @@ function settings(x: unknown): x is Settings {
 }
 
 export function validReview(x: unknown, siteId: string): x is SiteReview {
-  if (!object(x) || x.siteId !== siteId || !positive(x.revision) || !settings(x.draft) || !validFilingContext(x.filingContext) ||
-      (x.current !== null && !settings(x.current)) || !object(x.preferences) || !object(x.dependencies)) return false
+  if (!object(x) || x.siteId !== siteId || !positive(x.revision) || !validSettings(x.draft) || !validFilingContext(x.filingContext) ||
+      (x.current !== null && !validSettings(x.current)) || !object(x.preferences) || !object(x.dependencies)) return false
   const { terms, requestedDomain } = x.preferences
   const bilingual = x.draft.modules.bilingual || !!x.current?.modules.bilingual
   return Array.isArray(terms) && terms.length <= 100 && terms.every(term =>

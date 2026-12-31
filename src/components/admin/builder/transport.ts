@@ -16,7 +16,8 @@ export const requestKey = () => Array.from(crypto.getRandomValues(new Uint8Array
 export function makeTransport(binding?: { sessionScope: string; actorId: string; role: string }): BuilderTransport {
   return async ({ method, path, body }, signal) => {
   if (!binding && (method !== 'GET' || ![api + '/sites', api + '/workbench'].includes(path))) throw new Error('Session required')
-  if (!path.startsWith(api + '/') || !/^[/a-zA-Z0-9_-]+$/.test(path)) throw new Error('Unsupported builder path')
+  const ingress = path === '/api/ingress' || method === 'GET' && /^\/api\/ingress\?siteId=[1-9][0-9]*$/.test(path)
+  if (!ingress && (!path.startsWith(api + '/') || !/^[/a-zA-Z0-9_-]+$/.test(path))) throw new Error('Unsupported builder path')
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData
   const response = await fetch(path, {
     method, signal, redirect: 'error', credentials: 'same-origin', mode: 'same-origin',

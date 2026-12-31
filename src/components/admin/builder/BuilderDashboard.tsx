@@ -3,17 +3,14 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { deskQueues, taskKeys, type TaskKey } from '../../../lib/builder/workbench-contract'
 import type { BuilderAccess } from './contracts'
-import { continuitySections, continuityTitles } from './continuity-view'
 import { DirectorySettings } from './DirectorySettings'
-import { DomainSummary } from './DomainSummary'
+import { PlatformSettings, SiteFlow } from './PlatformFlow'
 import { MonitorSummary } from './MonitorSummary'
-import { monitorTitles } from '../../../lib/builder/monitor-contract'
 import { AccessChanged } from './reader'
 import { creationStorageKey, pendingCreation, resumableCreation } from './starter'
 import { api, isObject, requestKey } from './transport'
 import { Dialog, Notice, useOperation } from './ui'
-import { SiteCenter } from './SiteCenter'
-import { WorkbenchHome } from './WorkbenchHome'
+import { SiteCenter, SiteFrame } from './SiteCenter'
 import { WorkRecords } from './WorkRecords'
 import { actionsFor, type LandingAction, type OpenIntake, type OpenNative, type OpenWork } from './workbench-actions'
 import { searchSites } from './workbench-reader'
@@ -31,7 +28,9 @@ export type DashboardProps = BuilderAccess & {
   onCopy?: (siteId: string) => void
   onIntake?: OpenIntake
   onCreate?: () => void
-  onManage?: (addEnterprise?: boolean) => void
+  onCreateFor?: (enterpriseId: string) => void
+  startPlatform?: boolean
+  startDomains?: boolean
   onExample?: () => void
   tools?: React.ReactNode
   receipts?: React.ReactNode
@@ -52,12 +51,15 @@ function Counts({ data }: { data: Pick<WorkbenchPage, 'pageCount' | 'productCoun
 }
 
 export function BuilderDashboard(props: DashboardProps) {
-  const { session, request, onOpen, onIntake, onManage, onCreate, onExample, onNative, onCopy } = props
+  const { session, request, onOpen, onIntake, onCreate, onExample, onNative, onCopy } = props
   const [query, setQuery] = useState(props.initial ?? initial)
   const [selected, setSelected] = useState(props.selectedId)
   const [result, setResult] = useState<{ query: WorkbenchQuery; data: WorkbenchPage }>()
   const [error, setError] = useState<string>()
-  const [modal, setModal] = useState<'profile' | 'platform' | 'records' | WorkbenchSite | { inbox: WorkbenchSite }>()
+  const [platform, setPlatform] = useState<number | undefined>(props.startPlatform ? 0 : undefined)
+  const [flow, setFlow] = useState<{id:string; step?:number} | undefined>(
+    props.startDomains && props.selectedId ? { id:props.selectedId, step:1 } : undefined)
+  const [modal, setModal] = useState<'profile' | 'records' | WorkbenchSite | { inbox: WorkbenchSite }>()
   const [resume, setResume] = useState(false)
   const [tasks, setTasks] = useState(session.tasks ?? { hidden: [], version: 0 })
   const [preferenceError, setPreferenceError] = useState('')
@@ -69,10 +71,7 @@ export function BuilderDashboard(props: DashboardProps) {
   const loading = result?.query !== query && !error
   const page = result?.query === query ? result.data : { ...empty, total: result?.data.total ?? 0 }
   const current = query.size === 3 && page.sites.find(site => site.id === selected)
-  const first = current || (query === initial && page.sites.filter(site => site.position && site.permissions.edit)
-    .sort((a, b) => (b.position?.time ?? '').localeCompare(a.position?.time ?? ''))[0])
-  const data = first && first !== page.sites[0]
-    ? { ...page, sites: [first, ...page.sites.filter(site => site !== first)] } : page
+  const data = page
   const close = () => setModal(undefined)
   const retry = () => { setError(undefined); setQuery(current => ({ ...current, page: result?.data.page ?? current.page })) }
 
@@ -105,7 +104,7 @@ export function BuilderDashboard(props: DashboardProps) {
         if (props.initial && target) returning.current = target.id
         // Enter the sole editor once. A deliberate return must always reach D,
         // including when an account has a pending release or creation to resume.
-        if (!props.startOverview && !props.startAction && !props.initial && query === initial && next.total === 1 && !props.receipts && !onCreate && !onManage) {
+        if (!props.startOverview && !props.startAction && !props.initial && query === initial && next.total === 1 && !props.receipts && !onCreate && !session.platform?.lifecycle && !flow && platform == null) {
           const site = next.sites[0]
           const { actions, primary } = actionsFor(site, onOpen, onIntake, onNative)
           const duties = [...actions.keys()].filter(key => key !== 'visit')
@@ -129,12 +128,12 @@ export function BuilderDashboard(props: DashboardProps) {
 
   useLayoutEffect(() => {
     const id = returning.current
-    if (!id || !result) return
+    if (!id || !result || flow) return
     returning.current = undefined
     const row = document.querySelector<HTMLButtonElement>('[data-workbench-site="' + id + '"]')
     row?.focus({ preventScroll: true })
     row?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [result])
+  }, [result, flow])
 
   function update(change: Partial<WorkbenchQuery>) {
     anchor.current = undefined
@@ -142,16 +141,10 @@ export function BuilderDashboard(props: DashboardProps) {
     setError(undefined)
     setQuery(current => ({ ...current, ...change, page: change.page ?? 1 }))
   }
-  function switchView(size: 3 | 5, target?: WorkbenchSite) {
-    close()
-    if (target) setSelected(target.id)
-    if (size === query.size && !target) {
-      if (size === 3) { setSelected(undefined); update(initial) }
-      return
-    }
-    const offset = (data.page - 1) * query.size + Math.max(0, page.sites.findIndex(site => site.id === (target?.id ?? selected)))
+  function switchView(size: 3 | 5) {
+    if (size === query.size) return
+    const offset = (data.page - 1) * query.size + Math.max(0, page.sites.findIndex(site => site.id === selected))
     update({ size, page: Math.floor(offset / size) + 1 })
-    window.scrollTo(0, 0)
   }
   async function savePreference(action: 'tasks' | 'favorite', version: number, fields: object) {
     setPreferenceError('')
@@ -192,40 +185,31 @@ export function BuilderDashboard(props: DashboardProps) {
   }
   const showRecords = session.canRecord ? () => setModal('records') : undefined
   const visible = !loading && !error ? data.sites : []
-  const active = visible[0]
-  const configurable = visible.filter(site => site.studio && site.permissions.configure)
-  const operations = continuitySections.filter(section => session.platform?.[section])
-  function siteChoices(title: string, open: (siteId: string) => void, sites = configurable) {
-    return <fieldset className={s.panel} key={title}>
-      <legend>平台管理 · {title}</legend>
-      <div className={s.row}>{sites.map(site => <button type="button" key={site.id}
-        onClick={() => open(site.id)}>{site.name}</button>)}</div>
-      {data.total > visible.length && <small>其他网站请先在多站中心查找。</small>}
-    </fieldset>
+  const summary = visible.some(site => site.studio && (site.permissions.quality || site.permissions.incident)) &&
+    <MonitorSummary sites={page.sites} session={session} request={request} open={onOpen} />
+  const grants = session.platform
+  const hasPlatform = grants?.lifecycle || grants?.accounts || grants?.editions || grants?.fleet ||
+    grants?.assistant || grants?.recovery || grants?.environment
+  const site = visible.find(row => row.id === flow?.id && row.management?.read)
+  function showPlatform(section = 0) {
+    close(); setFlow(undefined); setPlatform(section)
   }
-  const monitorSites = (['runAudit','incident'] as const).flatMap(section => {
-    const sites = visible.filter(site => site.studio && site.permissions[section])
-    return sites.length ? [siteChoices(monitorTitles[section],id => onOpen(id,{kind:'monitor',section}),sites)] : []
-  })
-  const platformSites = (monitorSites.length > 0 || configurable.length > 0 && !!(session.platform?.lifecycle || operations.length)) && <>
-    {!!configurable.length && session.platform?.lifecycle && siteChoices('域名接入与解析、证书托管与巡检', id => onOpen(id, 'domainOps'))}
-    {!!configurable.length && operations.map(section => siteChoices(continuityTitles[section], id => onOpen(id, {kind:'continuity', section})))}
-    {monitorSites}
-  </>
-  const summary = <>
-    {visible.some(site => site.studio && (site.permissions.quality || site.permissions.incident)) &&
-      <MonitorSummary sites={page.sites} session={session} request={request} open={onOpen} />}
-    {active?.studio && active.permissions.configure &&
-      <DomainSummary key={active.id + '/' + active.revision} session={session} request={request} site={active}
-        open={() => onOpen(active.id, 'domains')} />}
-  </>
+  function showSite(id: string, step?: number) {
+    close(); setSelected(id); setPlatform(undefined); setFlow({ id, step })
+    if (!visible.some(row => row.id === id)) {
+      update({ ...initial, size:query.size }); anchor.current = id
+    }
+  }
+  function list() {
+    close(); setPlatform(undefined); setFlow(undefined)
+    if (flow) returning.current = flow.id
+  }
   const view: WorkbenchView = {
     account: session.account, roleLabel: session.roleLabel ?? '', query, data, loading, error,
     update, retry, reset: () => update({ ...initial, size: query.size }),
-    home: () => switchView(3), center: () => switchView(5),
-    manage: onManage, create: onCreate, resumeCreation: resume, example: onExample,
-    platform: platformSites || (props.tools && (session.platform?.editions || session.platform?.fleet))
-      ? () => setModal('platform') : undefined,
+    home: list, center: () => switchView(5), cards: () => switchView(3),
+    manage: (site, step) => showSite(site.id, step), create: onCreate, resumeCreation: resume, example: onExample,
+    platform: hasPlatform ? () => showPlatform() : undefined,
     profile: () => setModal('profile'), records: showRecords, panels: { W05:summary, ...props.panels },
     taskSiteId: current ? current.id : undefined,
     openTasks: (site,focusId) => {
@@ -275,6 +259,9 @@ export function BuilderDashboard(props: DashboardProps) {
         : /资料|文件|原件|下载|撤回|pdf/i.test(query.search) ? 'documents'
         : /域名|解析|SSL|HTTPS|TLS|证书托管|证书续期/i.test(query.search) ? 'domains'
         : /资质|荣誉|证书|续证|到期/.test(query.search) ? 'qualifications' : ''
+      if (item === 'domains' && site.management?.read) return {
+        key:'domains', label:'域名与证书', run:() => showSite(site.id, /SSL|HTTPS|TLS|证书/i.test(query.search) ? 2 : 1),
+      }
       return actions(site).actions.get(item) ?? actions(site).primary
     }, preview: site => actions(site).preview,
     inbox,
@@ -286,33 +273,29 @@ export function BuilderDashboard(props: DashboardProps) {
     <button type="button" onClick={() => window.location.reload()}>重新读取</button></Notice>
   return <>
     {!modal && preferenceWarning && <div className={s.studio}>{preferenceWarning}</div>}
-    {query.size === 3 ? <WorkbenchHome {...view} /> : <SiteCenter {...view} />}
+    {platform !== undefined && hasPlatform ? <SiteFrame view={view} active>
+      <PlatformSettings session={session} request={request} tools={props.tools} section={platform} setSection={showPlatform}
+        openNative={onNative} showSite={showSite} onRefresh={retry} onCreate={resume ? undefined : props.onCreateFor}
+        viewSites={enterprise => { list(); update({...initial, size:query.size, enterprise}) }} />
+    </SiteFrame> : flow && site ? <SiteFlow session={session} request={request} step={flow.step}
+      view={view} site={site} key={site.id} open={onOpen} go={showSite} platform={showPlatform}
+      actions={actions(site).actions} refresh={retry} /> :
+      <SiteCenter {...view} />}
     {modal && <div className={s.studio}>
-      {modal === 'platform' ? <Dialog title="平台管理" close={close}>
-        <div className={s.row}>
-          {onManage && <button type="button" onClick={() => onManage()}>企业与站点管理</button>}
-          {props.tools}
-        </div>
-        {platformSites}
-      </Dialog> : modal === 'profile' ? <Dialog title={session.account} close={close}>
+      {modal === 'profile' ? <Dialog title={session.account} close={close}>
         <p>{session.roleLabel}</p>
         {!loading && !error && <><strong>授权范围 · {data.total} 个网站</strong><Counts data={data} /></>}
         <div className={s.row}>
           {showRecords && <button type="button" onClick={showRecords}>我的草稿和记录</button>}
-          {query.size === 3 && data.total > 1 && <button type="button" onClick={view.center}>多站中心</button>}
-          {onManage && <button type="button" onClick={() => onManage()}>企业与站点管理</button>}
-          {onCreate && <button type="button" onClick={onCreate}>{resume ? '继续上次建站' : '新建网站'}</button>}
-          {props.tools}
         </div>
-        {platformSites}
         <div className={s.row} onClick={event => {
           const link = event.target
           if (!onNative || !(link instanceof HTMLAnchorElement) || !link.search.includes('native=1') ||
               event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
           event.preventDefault()
           onNative(link.pathname + link.search + link.hash, selected ?? data.sites[0]?.id)
-        }}><a href="/admin?native=1#account-access">账号与授权</a>
-          <a href="/admin?native=1">原后台</a><a href="/admin/logout">退出登录</a></div>
+        }}><a href="/admin/account">个人资料</a>
+          {!hasPlatform && <a href="/admin?native=1">原后台</a>}<a href="/admin/logout">退出登录</a></div>
       </Dialog> : modal === 'records' ? <WorkRecords session={session} request={request} open={onOpen} close={close} /> :
         'inbox' in modal ? <Dialog title={modal.inbox.name + ' · 业务收件'} close={close}>
           <div className={s.row}>{queues(modal.inbox).map(action =>
@@ -323,10 +306,10 @@ export function BuilderDashboard(props: DashboardProps) {
           <Counts data={modal} />
           {modal.slug && <small>/sites/{modal.slug}</small>}
           <div className={s.row}>
-            {data.total > 1 && <button type="button" onClick={() => switchView(3, modal)}>切换到本站工作台</button>}
-            <button type="button" disabled={busy} onClick={() => void toggleFavorite(modal)}>
-              {modal.favorite ? '取消收藏' : '收藏网站'}</button>
-            {[...actions(modal).actions.values()].map(action =>
+            {modal.management?.read && <button type="button" onClick={() => showSite(modal.id)}>管理网站</button>}
+            {!modal.overviewOnly && <button type="button" disabled={busy} onClick={() => void toggleFavorite(modal)}>
+              {modal.favorite ? '取消收藏' : '收藏网站'}</button>}
+            {[...actions(modal).actions.values()].filter(action => action.key !== "domains").map(action =>
               <button type="button" key={action.key} onClick={action.run}>{action.label}</button>)}
             {modal.studio && modal.permissions.copy && session.platform?.create && onCopy &&
               <button type="button" disabled={busy || resume} onClick={() => onCopy(modal.id)}>复制网站结构</button>}

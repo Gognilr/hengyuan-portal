@@ -29,7 +29,8 @@ export type WorkbenchView = {
   reset: () => void
   home: () => void
   center: () => void
-  manage?: (addEnterprise?: boolean) => void
+  cards: () => void
+  manage?: (site: WorkbenchSite, step?: number) => void
   platform?: () => void
   create?: () => void
   resumeCreation: boolean

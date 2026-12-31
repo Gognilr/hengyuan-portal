@@ -2,7 +2,7 @@ import { REST_GET } from '@payloadcms/next/routes'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { requestDomain } from '@/lib/site/domain-request'
-import { localDomainMode } from '@/lib/site/domain-mode'
+import { domainsEnabled } from '@/lib/site/domain-mode'
 import { readableSegment } from '@/lib/site/routes'
 
 export const dynamic = 'force-dynamic'
@@ -12,7 +12,7 @@ const missing = () => new Response(null,{status:404,headers:{'Cache-Control':'pr
 // Media IDs are global. Restrict the filename to this tenant's anonymous
 // projection, then retain Payload's static-file access and licence checks.
 export async function GET(req:Request,{params}:{params:Promise<{filename:string}>}) {
-  if (!localDomainMode() || new URL(req.url).search) return missing()
+  if (!domainsEnabled() || new URL(req.url).search) return missing()
   const {filename} = await params
   if (!readableSegment(filename)) return missing()
   const payload = await getPayload({config})

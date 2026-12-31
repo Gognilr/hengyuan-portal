@@ -12,7 +12,7 @@ import type { Appearance } from './SiteSettings'
 import { destinationKey, destinationKeys, type NavigationChoice, type NavigationRow } from '../../../lib/builder/navigation-contract'
 import { isBrandIdentity, isBrandKey, isBrandReview } from '../../../lib/design/brand-contract'
 import { pairLanguages, siteTranslation, type SiteLanguages, type SiteTranslation } from './site-translation'
-import { validReview } from '../../../lib/builder/settings-contract'
+import { validReview, validSettings } from '../../../lib/builder/settings-contract'
 import { validFeatureProjection } from '../../../lib/builder/feature-contract'
 import { draftRedo } from './draft-redo'
 import { workbenchReturn } from './workbench-return'
@@ -45,6 +45,22 @@ export async function readSettings(request: BuilderTransport, site: SiteContext,
   const result = await get(request, '/sites/' + site.id + '/settings', signal)
   if (!validReview(result,site.id) || result.revision !== site.revision || result.state !== site.state) return malformed()
   return result
+}
+
+export async function readManagedSettings(request: BuilderTransport, siteId: string, signal: AbortSignal) {
+  if (!numericId(siteId)) return unauthorized()
+  const { site, settings } = await get(request, '/sites/' + siteId + '/managed-settings', signal)
+  if (!isSite(site) || site.id !== siteId || !site.permissions.configure || !validReview(settings,siteId) ||
+      settings.revision !== site.revision || settings.state !== site.state) return malformed()
+  return { site, settings }
+}
+
+export async function readEffectiveSettings(request: BuilderTransport, siteId: string, signal: AbortSignal) {
+  if (!numericId(siteId)) return unauthorized()
+  const data = await get(request, '/sites/' + siteId + '/effective-settings', signal)
+  if (data.siteId !== siteId || (data.current !== null && !validSettings(data.current)) ||
+      (data.domain !== null && typeof data.domain !== 'string')) return malformed()
+  return { siteId, current: data.current, domain: data.domain }
 }
 
 export function validNewsSummary(value: unknown, bilingual: boolean): value is NewsSummary {
@@ -91,6 +107,8 @@ async function studioAccess({ actorId, role }: Identity, signal: AbortSignal) {
   const { platform, roleLabel, tasks, expiresIn, canRecord } = body
   if (!isObject(platform) || typeof platform.create !== 'boolean' || typeof platform.directory !== 'boolean' ||
       typeof platform.assistant !== 'boolean' || typeof platform.lifecycle !== 'boolean' || !text(roleLabel) ||
+      (platform.superAdmin !== undefined && typeof platform.superAdmin !== 'boolean') ||
+      (platform.accounts !== undefined && typeof platform.accounts !== 'boolean') ||
       (platform.editions !== undefined && typeof platform.editions !== 'boolean') ||
       (platform.fleet !== undefined && typeof platform.fleet !== 'boolean') ||
       (platform.recovery !== undefined && typeof platform.recovery !== 'boolean') ||
@@ -102,6 +120,7 @@ async function studioAccess({ actorId, role }: Identity, signal: AbortSignal) {
     role, roleLabel, canRecord, assistAvailable: body.assistAvailable === true,
     tasks: { version: tasks.version, hidden: tasks.hidden }, expiresIn, sessionScope: body.sessionScope,
     platform: {
+      superAdmin: platform.superAdmin === true, accounts: platform.accounts === true,
       create: platform.create, directory: platform.directory, assistant: platform.assistant, lifecycle: platform.lifecycle === true,
       editions: platform.editions === true, fleet: platform.fleet === true,
       recovery: platform.recovery === true, environment: platform.environment === true,

@@ -19,6 +19,14 @@ export function localDomainMode():boolean {
   return !!app && loopback.has(app.hostname)
 }
 
+export function managedDomains() {
+  return process.env.PORTAL_BUILDER_V1 === '1' && !!process.env.PORTAL_INGRESS_DIR && !localDomainMode()
+}
+
+export function domainsEnabled() {
+  return localDomainMode() || managedDomains()
+}
+
 // Only Host selects the entrance. Never trust Forwarded, X-Forwarded-Host,
 // a query parameter or an address copied from a website's display fields.
 export function domainEntrance(raw:string|null) {
@@ -31,6 +39,9 @@ export function domainEntrance(raw:string|null) {
   if (app && host === app.hostname && (parts[2] || (app.protocol === 'https:' ? '443' : '80')) ===
       (app.port || (app.protocol === 'https:' ? '443' : '80'))) return {kind:'platform'} as const
   if (!production && loopback.has(host)) return {kind:'platform'} as const
+  if (managedDomains() && host.length<=253 && host.includes('.') && host!==app?.hostname &&
+      (!parts[2] || parts[2]==='443') && host.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x)) &&
+      !/\.\d+$/.test(host)) return {kind:'domain',host} as const
   if (!localDomainMode() || host.length > 253 || !/\.(?:test|invalid)$/.test(host) ||
       !host.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return null
   return {kind:'domain',host} as const

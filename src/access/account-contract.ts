@@ -1,5 +1,6 @@
 // Browser-safe vocabulary. The server validates commands against these allow-lists.
 export const actionLabels = {
+  domain: '绑定和核验域名', certificate: '管理 SSL 证书及续期', deploy: '部署证书', switchTraffic: '切换正式入口',
   exchange: '配置与核对本站本机数据交换', offboard: '移交、签收本站公开内容与演练退出',
   statistics: '查看获准的汇总统计',
   synthetic: '查看与登记本站本机合成观测', manualCheck: '查看与登记本站人工核对',
@@ -39,6 +40,7 @@ const queue = (resource: 'complaint'|'report', extra:Action[] = []) => template(
   'receive', 'process', 'claim', 'attachment', 'assign', 'manageChannel', 'inspectSealed', ...extra,
 ], [resource])
 export const grantTemplates = {
+  site_access: template(['domain', 'certificate', 'deploy', 'switchTraffic'], ['sites']),
   integrator: template(['exchange'], ['sites']),
   custodian: template(['offboard'], ['sites']),
   quality: template(['synthetic','manualCheck'], ['sites']),
@@ -75,6 +77,7 @@ export const grantTemplates = {
 }
 export type Duty = keyof typeof grantTemplates
 export const dutyLabels: Record<Duty, string> = {
+  site_access: '域名与证书管理',
   integrator: '集成负责人', custodian: '站点移交负责人',
   quality: '体验与关键路径负责人', run_auditor: '运行审计人', responder: '故障值守负责人',
   analyst: '网站运营统计', queue_analyst: '受理时效统计',

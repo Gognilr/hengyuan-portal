@@ -524,7 +524,7 @@ function Frame(props: PreviewProps) {
         <div>
           {!full && <div className={s.crumb}>
             <span>工作台 <ChevronRight size={13} /></span><b>{site.name}</b>
-            <ChevronRight size={13} />{props.navigation ? '页面与导航' : returnLabel === '返回编辑' ? '页面编辑' : '网站总览'}
+            <ChevronRight size={13} />{props.navigation ? '页面与导航' : returnLabel === '返回编辑' ? '页面编辑' : '网站'}
           </div>}
           <h1 tabIndex={-1} ref={heading} id={title}>设备预览</h1>
         </div>

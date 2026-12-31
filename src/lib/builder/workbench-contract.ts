@@ -42,6 +42,9 @@ export type WorkbenchQuery = {
   sort: 'updated' | 'name' | 'recent'
 }
 export type WorkbenchSite = SiteRow & {
+  management?: import('../../access/site-management').SiteManagementAccess
+  /** Platform inventory only. No site grant, draft, or personal editing state. */
+  overviewOnly?: boolean
   shortName?: string
   enterpriseId?: string
   enterpriseName?: string

@@ -2,6 +2,7 @@ import { getPayload, type Payload } from 'payload'
 import config from '@payload-config'
 import { localDomainMode } from '../site/domain-mode'
 import { processDueSchedules } from './schedule-worker'
+import { refreshIngress } from '../ingress/controller'
 
 const runtime = globalThis as typeof globalThis & { portalScheduleTimer?:NodeJS.Timeout; portalTlsBusy?:boolean }
 
@@ -35,6 +36,9 @@ export function startScheduleWorker() {
       runtime.portalScheduleTimer = setTimeout(tick,15_000).unref()
       // A local inspection must never delay the next publication tick.
       if (payload) void tickTls(payload)
+      if (payload) void refreshIngress(payload).catch((e:unknown)=>{
+        if ((e as {status?:number})?.status!==409) console.error('PORTAL_INGRESS_REFRESH_FAILED')
+      })
     }
   }
   runtime.portalScheduleTimer = setTimeout(tick,1_000).unref()

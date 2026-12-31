@@ -52,6 +52,17 @@ function visitor(req: PayloadRequest) {
     fallbackLocale: false, draft: false, depth: 0, pagination: false, limit: 0 } as const
 }
 
+// Inventory access alone cannot authorize an editor preview or an unpublished home.
+export async function publicOverviewSites(req: PayloadRequest, ids: number[]) {
+  if (!ids.length) return []
+  const { docs } = await req.payload.find({ ...visitor(req), collection: 'sites',
+    where: { id: { in: ids } },
+    select: { slug: true, name: true, shortName: true, designVersion: true, theme: true, themeVersion: true,
+      siteStatus: true, _status: true, listed: true, updatedAt: true, enabledModules: true, coverImageUrl: true },
+  })
+  return docs
+}
+
 export async function publicDestinations(req: PayloadRequest, rows: PublishedSite[]) {
   const live = rows.filter(site => site._status === 'published' && site.siteStatus === 'active')
   const ids = live.filter(site => site.designVersion === 'v1').map(site => site.id)

@@ -2,13 +2,14 @@
 
 import React, { useId, useRef, useState } from 'react'
 import {
-  ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Building2, ChevronDown, ChevronLeft, ChevronRight,
-  Ellipsis, ExternalLink, Eye, FilePenLine, Languages, LayoutGrid, List, Menu, Plus, Search, SlidersHorizontal, Star,
+  ArrowDown, ArrowUp, ArrowUpRight, Building2, ChevronDown, ChevronLeft, ChevronRight,
+  Ellipsis, ExternalLink, Eye, FilePenLine, Languages, LayoutGrid, List, Plus, Search, ShieldCheck, SlidersHorizontal, Star,
 } from 'lucide-react'
 import { language } from './contracts'
 import { PageThumbnail } from './PageThumbnail'
 import { enterpriseLabel } from './starter'
 import type { WorkbenchQuery, WorkbenchSite, WorkbenchView } from './workbench-view'
+import { WorkbenchHome } from './WorkbenchHome'
 import s from './site-center.module.css'
 
 const timeZone = 'Asia/Shanghai'
@@ -28,15 +29,14 @@ function SavedTime({ value }: { value: string }) {
   return <time className={s.sub} dateTime={value} title={day + ' ' + time}>{label}</time>
 }
 
-function Header({ account, roleLabel, home, profile, manage, platform, records }: WorkbenchView) {
-  const openPlatform = platform ?? (manage && (() => manage()))
-  return <header className={s.header}>
+function Header({ account, roleLabel, home, profile, platform, active }: WorkbenchView & { active?: boolean }) {
+  return <header className={s.header + ' ' + s.concise}>
     <button type="button" className={s.brand} onClick={home} aria-label="千屿工作室，返回工作台">
       <img src="/qianyu/B-lockup-light.svg" alt="千屿" /><strong>工作室</strong>
     </button>
     <nav className={s.nav} aria-label="工作室导航">
-      <button type="button" onClick={home} aria-current="location">网站总览</button>
-      {openPlatform && <button type="button" onClick={openPlatform}>平台管理</button>}
+      <button type="button" onClick={home} aria-current={active ? undefined : 'page'}>网站</button>
+      {platform && <button type="button" onClick={platform} aria-current={active ? 'page' : undefined}>平台设置</button>}
     </nav>
     <div className={s.profile}>
       <button type="button" className={s.user} onClick={profile} aria-label={account + '，' + roleLabel + '，账号菜单'}>
@@ -44,22 +44,7 @@ function Header({ account, roleLabel, home, profile, manage, platform, records }
         <span><strong>{account}</strong><small>{roleLabel}</small></span>
         <ChevronDown size={14} />
       </button>
-      <details className={s.mobileMenu}
-        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false }}
-        onKeyDown={e => {
-          if (e.key === 'Escape') {
-            e.currentTarget.open = false
-            e.currentTarget.querySelector('summary')?.focus()
-          }
-        }}>
-        <summary aria-label="工作室导航"><Menu size={20} /></summary>
-        <nav aria-label="工作室导航">
-          <button type="button" onClick={home}>返回工作台</button>
-          {records && <button type="button" onClick={records}>我的草稿和记录</button>}
-          {openPlatform && <button type="button" onClick={openPlatform}>平台管理</button>}
-          {manage && <button type="button" onClick={() => manage(true)}>新增企业</button>}
-        </nav>
-      </details>
+
     </div>
   </header>
 }
@@ -129,6 +114,7 @@ function SiteItem({ site, view }: { site: WorkbenchSite; view: WorkbenchView }) 
   const [missingCover, setMissingCover] = useState<string>()
   const primary = view.primary(site)
   const preview = view.preview(site)
+  const manage = site.management?.read && view.manage
   const paused = site.state === 'paused'
   const visible = site.state === 'active' && site.published
   const name = site.shortName?.trim() || site.name
@@ -137,14 +123,15 @@ function SiteItem({ site, view }: { site: WorkbenchSite; view: WorkbenchView }) 
   const description = paused ? '暂停访问' : visible ? (site.listed ? '已加入目录' : '未加入目录') : '尚未公开'
   return <article className={s.grid + ' ' + s.item} aria-label={name}>
     <div className={s.site}>
-      {site.thumbnail || site.studio && site.published
+      {site.thumbnail || (site.studio || site.overviewOnly) && site.published
         ? <PageThumbnail site={site} key={site.thumbnail ? site.thumbnail.candidateId + site.thumbnail.expiresAt : site.id} />
         : site.cover && site.cover !== missingCover && <figure>
         <img key={site.cover} src={site.cover} loading="lazy" alt="" onError={() => setMissingCover(site.cover)} />
       </figure>}
       <div className={s.identity}>
         <div className={s.title}>
-          <h3 title={site.name}>{name}</h3>
+          <h3 title={site.name}>{visible && site.slug ? <a className={s.siteLink} href={'/sites/' + encodeURIComponent(site.slug)}
+            target="_blank" rel="noopener noreferrer">{name}<ArrowUpRight size={14}/></a> : name}</h3>
           {site.favorite && <button type="button" aria-label={'取消收藏' + name} title="取消收藏"
             disabled={view.favoriteBusy} onClick={() => view.toggleFavorite(site)}><Star size={15} fill="currentColor" /></button>}
         </div>
@@ -158,7 +145,8 @@ function SiteItem({ site, view }: { site: WorkbenchSite; view: WorkbenchView }) 
     </div>
     <div className={s.state}>
       <b data-state={visible ? 'active' : paused ? 'paused' : 'staging'}>{status}</b>
-      <div className={s.sub}>{description}</div>
+      {manage ? <button type="button" className={s.cert} onClick={() => manage(site, 2)}><ShieldCheck size={15}/> SSL 证书</button> :
+        <div className={s.sub}>{description}</div>}
     </div>
     <div className={s.saved}>
       <b>{site.revision !== undefined && 'v' + site.revision}
@@ -167,12 +155,20 @@ function SiteItem({ site, view }: { site: WorkbenchSite; view: WorkbenchView }) 
       <SavedTime value={site.updatedAt} />
     </div>
     <div className={s.actions}>
-      {preview && <button type="button" className={s.eye} onClick={preview.run} aria-label={preview.label + '，' + name}
+      {preview && preview.key !== "visit" && preview.key !== primary?.key && <button type="button" className={s.eye} onClick={preview.run} aria-label={preview.label + '，' + name}
         title={preview.label}><Eye size={17} /></button>}
-      {primary && <button type="button" className={s.open} onClick={primary.run}>
+      {manage ? <button type="button" className={s.open} onClick={() => manage(site)}>管理<ChevronRight size={15}/></button> :
+        primary && <button type="button" className={s.open} onClick={primary.run}>
         {primary.label}<ArrowUpRight size={15} />
       </button>}
     </div>
+    {(() => {
+      const actions = view.shortcuts(site).filter(action => manage || primary?.key !== action.key)
+      const publish = view.publication(site)
+      if (publish && (manage || publish.key !== primary?.key)) actions.push(publish)
+      return actions.length > 0 && <div className={s.quick} aria-label="常用操作">{actions.map(action =>
+        <button key={action.key} type="button" onClick={action.run}>{action.label}</button>)}</div>
+    })()}
     <button type="button" className={s.more} data-workbench-site={site.id} onClick={() => view.more(site)}
       aria-label={name + '，更多操作'} aria-haspopup="dialog"><Ellipsis size={18} /></button>
   </article>
@@ -197,9 +193,20 @@ function Pagination({ data, query, goTo }: Pick<WorkbenchView, 'data' | 'query'>
   </footer>
 }
 
+export function SiteFrame({ view, active, children }: {
+  view: WorkbenchView; active?: boolean; children: React.ReactNode
+}) {
+  return <section className={s.center} aria-label={active ? '平台设置' : '网站'}>
+    <div className={s.screen}>
+      <Header {...view} active={active} />
+      <div className={s.main}>{children}</div>
+    </div>
+  </section>
+}
+
 export function SiteCenter(props: WorkbenchView) {
-  const { create, manage, directory, data, loading, error, home, reset, retry, resumeCreation } = props
-  const [cards, setCards] = useState(false)
+  const { create, directory, data, loading, error, reset, retry, resumeCreation } = props
+  const cards = props.query.size === 3
   const panel = useRef<HTMLElement>(null)
   const ready = !loading && !error
   function goTo(page: number) {
@@ -207,45 +214,32 @@ export function SiteCenter(props: WorkbenchView) {
     panel.current?.scrollIntoView({ block: 'start', inline: 'nearest' })
     props.update({ page })
   }
-  return <section className={s.center} aria-label="多站中心">
-    <div className={s.screen}>
-      <Header {...props} />
-      <div className={s.main}>
+  return <SiteFrame view={props}>
         <div className={s.heading}>
-          <div>
-            <div className={s.crumb}><button type="button" onClick={home}>工作台<ChevronRight size={16} /></button>网站管理</div>
-            <h1>多站中心</h1>
-          </div>
+          <h1>网站 {ready && <span className={s.count}>{data.matched}</span>}</h1>
           <div className={s.operations}>
-            {manage && <button type="button" className={s.button + ' ' + s.enterprise} onClick={() => manage(true)}>
-              <Building2 size={17} />新增企业</button>}
+            {directory && <button type="button" onClick={directory}>公开目录<ExternalLink size={14} /></button>}
+            <div className={s.view} role="group" aria-label="切换视图">
+              <button type="button" aria-label="多站中心列表" aria-pressed={!cards} onClick={props.center}><List size={18} /></button>
+              <button type="button" aria-label="卡片视图" aria-pressed={cards} onClick={props.cards}><LayoutGrid size={17} /></button>
+            </div>
             {create && <button type="button" className={s.button + ' ' + s.primary} onClick={create}>
               {!resumeCreation && <Plus size={17} />}{resumeCreation ? '继续上次建站' : '新建网站'}</button>}
-            {!create && !manage && <button type="button" className={s.button} onClick={home}><ArrowLeft size={17} />返回</button>}
           </div>
         </div>
         {props.receipts}
-        <section className={s.panel} aria-label="管理列表" ref={panel} tabIndex={-1}>
-          <div className={s.top}>
-            <div className={s.tabs}>
-              <b>管理列表{ready && <span>{data.total}</span>}</b>
-              {directory && <button type="button" onClick={directory}>公开目录预览<ExternalLink size={14} /></button>}
-            </div>
-            <div className={s.total}>
-              {ready && <span>{manage ? data.enterprises.length + ' 家企业　·　' + data.total + ' 个网站' : '仅本人可管理 · ' + data.total + ' 站'}</span>}
-              <div className={s.view} role="group" aria-label="切换视图">
-                <button type="button" aria-label="网格视图" aria-pressed={cards} onClick={() => setCards(true)}><LayoutGrid size={17} /></button>
-                <button type="button" aria-label="列表视图" aria-pressed={!cards} onClick={() => setCards(false)}><List size={18} /></button>
-              </div>
-            </div>
-          </div>
+        <section className={s.panel} aria-label={cards ? '网站卡片' : '多站中心'} ref={panel} tabIndex={-1}>
           <Filters view={props} cards={cards} />
           {!cards && <div className={s.grid + ' ' + s.labels}>
             <span>网站与企业</span><span>语言与权限</span><span>公开访问</span><Order {...props} /><span>操作</span>
           </div>}
           {loading ? <div role="status" className={s.message}>正在核对访问范围…</div> :
             error ? <div role="alert" className={s.message}>{error}<button type="button" className={s.button} onClick={retry}>重试</button></div> :
-              !data.total ? <div role="status" className={s.message}>{create ? '还没有可管理的网站。' : <>
+              !data.total ? <div role="status" className={s.message}>{create ? <>
+                <strong>还没有网站</strong>
+                <button type="button" className={s.button} onClick={create}>{resumeCreation ? '继续上次建站' : '创建第一个网站'}</button>
+                {props.example && <button type="button" onClick={props.example}>查看示例</button>}
+              </> : <>
                 尚未分配可管理的网站，请联系平台管理员。
                 <a href="/admin?native=1#account-access">查看申请办法</a>
               </>}</div> :
@@ -258,7 +252,6 @@ export function SiteCenter(props: WorkbenchView) {
                   <Pagination data={data} query={props.query} goTo={goTo} />
                 </>}
         </section>
-      </div>
-    </div>
-  </section>
+        {ready && !!data.sites.length && <WorkbenchHome {...props} />}
+  </SiteFrame>
 }

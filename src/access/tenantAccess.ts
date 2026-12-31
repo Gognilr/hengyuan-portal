@@ -4,7 +4,7 @@ import { marketCreation } from '../lib/builder/market-guard'
 import { carbonProcurementPage } from '../lib/site/routes'
 import { liveSite, moduleEnabled, type Module } from './publicSite'
 import { currentAccount } from './current'
-import { accountPolicy, active, can, hasAction, hasPlatform, scopes, type Action } from './policy'
+import { effectiveGrants, can, hasAction, hasPlatform, scopes, type Action } from './policy'
 
 export type { TenantUser } from './policy'
 export { siteIds as getUserSiteIds } from './policy'
@@ -114,8 +114,8 @@ export function tenantScopedRead(options?: {
             for (const grant of scopes(user,'edit',kind)) if (!grant.objectId) all.add(grant.site)
           }
         }
-        for (const grant of accountPolicy(user).grants) {
-          if (!grant.site || !active(grant)) continue
+        for (const grant of effectiveGrants(user)) {
+          if (!grant.site) continue
           // A queue assignment must not turn a previously public-only site
           // relationship into access to staged site settings.
           const drafts = ['site_admin', 'site_editor', 'publisher'].includes(grant.duty) &&

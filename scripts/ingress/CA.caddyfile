@@ -1,0 +1,15 @@
+{
+  skip_install_trust
+  admin off
+  auto_https disable_redirects
+}
+ca.hy.test {
+  tls internal
+  acme_server {
+    lifetime 5m
+    challenges http-01 tls-alpn-01
+    allow {
+      domains hyshjt.hy.test sdrlxc.hy.test hytcl.hy.test www.hyshjt.hy.test
+    }
+  }
+}

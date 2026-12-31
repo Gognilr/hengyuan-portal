@@ -1,0 +1,137 @@
+# Overlay for the existing hy-first rehearsal. No public DNS or host-wide trust changes.
+services:
+  prepare:
+    image: nginx:1.28-alpine
+    network_mode: none
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        chown 10001:10001 /ingress /edge-data
+        chmod 0700 /ingress /edge-data
+        chown 10001:101 /shared
+        chmod 2750 /shared
+    volumes:
+      - ingress:/ingress
+      - edge-data:/edge-data
+      - shared-inbox:/shared
+  app:
+    group_add: ["101"]
+    environment:
+      PORTAL_INGRESS_DIR: /ingress
+      PORTAL_INGRESS_ROOT: /trust/root.crt
+      PORTAL_INGRESS_RESOLVER: 10.212.79.53
+      PORTAL_INGRESS_TARGETS: 10.212.79.10
+      PORTAL_SHARED_DIR: /shared
+      PORTAL_SHARED_PROXY: https
+      PORTAL_SHARED_DEFAULT: /etc/portal/deployment.crt
+    networks: [inside,lab]
+    volumes:
+      - ingress:/ingress
+      - shared-inbox:/shared
+      - trust:/trust:ro
+      - ./runtime/deployment.crt:/etc/portal/deployment.crt:ro
+    depends_on:
+      prepare: {condition: service_completed_successfully}
+      ca: {condition: service_healthy}
+      dns: {condition: service_started}
+  https:
+    entrypoint: ["sh","/runtime/shared.sh"]
+    volumes:
+      - ./runtime:/runtime:ro
+      - shared-inbox:/shared:ro
+  dns:
+    image: coredns/coredns:1.12.4
+    command: ["-conf","/zone/Corefile"]
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    networks:
+      lab: {ipv4_address: 10.212.79.53}
+    volumes:
+      - ./zone:/zone:ro
+  ca:
+    image: caddy:2.11.7
+    restart: unless-stopped
+    networks:
+      lab:
+        aliases: [ca.hy.test]
+    environment:
+      XDG_DATA_HOME: /data
+    volumes:
+      - ca-data:/data
+      - trust:/trust
+      - ./runtime/CA.caddyfile:/etc/caddy/Caddyfile:ro
+    entrypoint: ["/bin/sh","-ec"]
+    command:
+      - |
+        (until test -s /data/caddy/pki/authorities/local/root.crt; do sleep 1; done
+        cp /data/caddy/pki/authorities/local/root.crt /trust/root.crt
+        chmod 0444 /trust/root.crt) &
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    healthcheck:
+      test: ["CMD","test","-s","/trust/root.crt"]
+      interval: 3s
+      retries: 15
+  edge:
+    image: caddy:2.11.7
+    entrypoint: ["caddy","run"]
+    user: "10001:10001"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    environment:
+      XDG_DATA_HOME: /data
+      XDG_CONFIG_HOME: /tmp
+    tmpfs: [/tmp]
+    networks:
+      lab:
+        ipv4_address: 10.212.79.10
+        aliases: [hyshjt.hy.test,sdrlxc.hy.test,hytcl.hy.test,www.hyshjt.hy.test]
+      loopback: {}
+    depends_on:
+      prepare: {condition: service_completed_successfully}
+      ca: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:9080:80"
+    volumes:
+      - ingress:/ingress:ro
+      - edge-data:/data
+      - trust:/trust:ro
+  manager:
+    image: node:24.14.1-slim
+    user: "10001:10001"
+    restart: unless-stopped
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    network_mode: service:edge
+    depends_on:
+      edge: {condition: service_started, restart: true}
+    entrypoint: ["node","/runtime/manager.mjs"]
+    environment:
+      PORTAL_INGRESS_DIR: /ingress
+      PORTAL_ACME_CA: https://ca.hy.test/acme/local/directory
+      PORTAL_ACME_ROOT: /trust/root.crt
+      PORTAL_INGRESS_UPSTREAM: app:3000
+    volumes:
+      - ./runtime:/runtime:ro
+      - ingress:/ingress
+      - edge-data:/data:ro
+      - trust:/trust:ro
+volumes:
+  ingress: {}
+  ca-data: {}
+  edge-data: {}
+  trust: {}
+  shared-inbox: {}
+networks:
+  lab:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.212.79.0/24

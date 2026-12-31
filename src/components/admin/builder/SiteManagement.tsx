@@ -37,7 +37,7 @@ type Props = BuilderAccess & {
   returnLabel?: string
   onBack: () => void
   onReload: () => void
-  onTranslate: () => void
+  onTranslate?: () => void
 }
 type Panel = 'profile' | 'modules' | 'language' | 'terms' | 'filing' | 'copyright'
 const titles = { profile: '网站基本信息', modules: '站点模块', language: '语言与术语', terms: '本站术语',
@@ -211,7 +211,7 @@ export function SiteManagement(props: Props) {
           <div className={a.actions}>
             <button type="button" className={props.returnLabel || attempt ? undefined : a.centerReturn}
               disabled={waiting} onClick={() => leave(onBack)}>
-              <Building2 size={17} />{props.returnLabel ?? '多站中心'}</button>
+              <Building2 size={17} />{props.returnLabel ?? '网站'}</button>
             <button type="button" className={s.primary} disabled={locked || !dirty || invalid}
               onClick={() => setConfirm('save')}><Save size={17} />{title}</button>
           </div>
@@ -321,7 +321,7 @@ export function SiteManagement(props: Props) {
                 onChange={() => toggle('bilingual')} />启用英文</label>
               <p>双语范围包括网站资料、菜单和页面。缺译处保留空白，必填项补齐后才能发布。关闭英文会停止英文访问，已录入的译文保留。</p>
               <div className={s.row}>
-                {base.draft.modules.bilingual && <button type="button" disabled={disabled} onClick={onTranslate}>补译站名与导航</button>}
+                {base.draft.modules.bilingual && onTranslate && <button type="button" disabled={disabled} onClick={onTranslate}>补译站名与导航</button>}
                 <button type="button" disabled={disabled} onClick={() => choose('terms')}>维护术语 · {terms.length} 对</button>
               </div>
             </div>}

@@ -10,6 +10,7 @@ import { PageThumbnail } from './PageThumbnail'
 import { enterpriseLabel } from './starter'
 import type { WorkbenchQuery, WorkbenchSite, WorkbenchView } from './workbench-view'
 import { WorkbenchHome } from './WorkbenchHome'
+import { ContentCard } from './ContentDesk'
 import s from './site-center.module.css'
 
 const timeZone = 'Asia/Shanghai'
@@ -32,7 +33,7 @@ function SavedTime({ value }: { value: string }) {
 function Header({ account, roleLabel, home, profile, platform, active }: WorkbenchView & { active?: boolean }) {
   return <header className={s.header + ' ' + s.concise}>
     <button type="button" className={s.brand} onClick={home} aria-label="千屿工作室，返回工作台">
-      <img src="/qianyu/B-lockup-light.svg" alt="千屿" /><strong>工作室</strong>
+      <img src="/qianyu/B-lockup-dark.svg" alt="千屿" /><strong>工作室</strong>
     </button>
     <nav className={s.nav} aria-label="工作室导航">
       <button type="button" onClick={home} aria-current={active ? undefined : 'page'}>网站</button>
@@ -113,6 +114,7 @@ function Filters({ view, cards }: { view: WorkbenchView; cards: boolean }) {
 function SiteItem({ site, view }: { site: WorkbenchSite; view: WorkbenchView }) {
   const [missingCover, setMissingCover] = useState<string>()
   const primary = view.primary(site)
+  const content = view.content(site)
   const preview = view.preview(site)
   const manage = site.management?.read && view.manage
   const paused = site.state === 'paused'
@@ -157,7 +159,8 @@ function SiteItem({ site, view }: { site: WorkbenchSite; view: WorkbenchView }) 
     <div className={s.actions}>
       {preview && preview.key !== "visit" && preview.key !== primary?.key && <button type="button" className={s.eye} onClick={preview.run} aria-label={preview.label + '，' + name}
         title={preview.label}><Eye size={17} /></button>}
-      {manage ? <button type="button" className={s.open} onClick={() => manage(site)}>管理<ChevronRight size={15}/></button> :
+      {content ? <button type="button" className={s.open} onClick={content.run}>管理内容<ChevronRight size={15}/></button> :
+        manage ? <button type="button" className={s.open} onClick={() => manage(site)}>管理网站<ChevronRight size={15}/></button> :
         primary && <button type="button" className={s.open} onClick={primary.run}>
         {primary.label}<ArrowUpRight size={15} />
       </button>}
@@ -216,7 +219,10 @@ export function SiteCenter(props: WorkbenchView) {
   }
   return <SiteFrame view={props}>
         <div className={s.heading}>
-          <h1>网站 {ready && <span className={s.count}>{data.matched}</span>}</h1>
+          <div className={s.lead}>
+            <p>恒源多站门户总控台</p>
+            <h1>网站内容管理 {ready && <span className={s.count}>{data.matched}</span>}</h1>
+          </div>
           <div className={s.operations}>
             {directory && <button type="button" onClick={directory}>公开目录<ExternalLink size={14} /></button>}
             <div className={s.view} role="group" aria-label="切换视图">
@@ -247,7 +253,16 @@ export function SiteCenter(props: WorkbenchView) {
                   <button type="button" className={s.button} onClick={reset}>清除筛选</button>
                 </div> : <>
                   <div className={s.entries} data-cards={cards}>
-                    {data.sites.map(site => <div className={s.entry} key={site.id}><SiteItem site={site} view={props} /></div>)}
+                    {data.sites.map(site => {
+                      const content = props.content(site)
+                      const quick = props.query.search || (!content && !site.management?.read)
+                        ? props.primary(site) : props.preview(site)
+                      return <div className={s.entry} key={site.id}>{cards ?
+                        <ContentCard site={site} dashboard={!!content}
+                          open={content?.run ?? (site.management?.read && props.manage ? () => props.manage?.(site) : undefined)}
+                          quick={quick} more={() => props.more(site)} /> :
+                        <SiteItem site={site} view={props} />}</div>
+                    })}
                   </div>
                   <Pagination data={data} query={props.query} goTo={goTo} />
                 </>}

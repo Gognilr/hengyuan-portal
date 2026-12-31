@@ -1,6 +1,7 @@
 import type { ManagedSiteImage } from '../../../lib/builder/media-picker'
 import type { RecordImageUse } from '../../../lib/builder/page-images'
 import type { Locale } from './contracts'
+import { productWorkspaceHref } from './content-modules'
 import { isObject, isRevision } from './transport'
 
 export const recordKinds = {product:'产品',service:'服务',news:'新闻',notice:'公告',page:'页面'}
@@ -19,7 +20,8 @@ export function recordUses(input:unknown):RecordImageUse[]|undefined {
     (item.englishUnpublished===undefined || item.englishUnpublished===true))) return input
 }
 
-export function recordLink(item:RecordImageUse,locale:Locale) {
+export function recordLink(item:RecordImageUse,locale:Locale,siteId?:string) {
+  if (siteId && (item.kind==='product' || item.kind==='service')) return productWorkspaceHref(siteId,locale,item.id)
   const collection = item.kind==='page' ? 'pages' : item.kind==='product' || item.kind==='service' ? 'products' : 'posts'
   return '/admin/collections/'+collection+'/'+item.id+'?locale='+locale
 }

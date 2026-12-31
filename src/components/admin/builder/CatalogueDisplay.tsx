@@ -8,6 +8,7 @@ import { projectApplicationSelection } from '../../../lib/site/materials/applica
 import { catalogueRows, type CatalogueDisplay, type CatalogueRule, type useCatalogueSource } from './catalogue-source'
 import type { EditableBlock, PageSummary } from './contracts'
 import { StudioHeader } from './StudioHeader'
+import { productWorkspaceHref } from './content-modules'
 import { Dialog, Notice } from './ui'
 import s from './studio.module.css'
 import d from './catalogue-display.module.css'
@@ -112,7 +113,7 @@ function DisplayDialog({block,data,patch,page,siteName,leadGallery,draft,edit,cl
     ...selected.references, ...(data.publicDirectory ? ['产品与服务目录',selected.entryKind === 'service' ? '服务详情' : '产品详情'] : []),
   ] : []
   const maintenance = data.editProducts && <a className={viewport === 'phone' ? undefined : s.devicePreview}
-    href={'/admin/collections/products?where[site][equals]=' + data.siteId}
+    href={productWorkspaceHref(data.siteId, data.locale)}
     target="_blank" rel="noopener noreferrer"><Box size={17}/>维护档案</a>
   return <Dialog title="产品展示" size="preview" close={close} actions={<>
     <div className={s.pickerCrumbs}><span>工作台</span><b>{siteName}</b>
@@ -172,7 +173,7 @@ function DisplayDialog({block,data,patch,page,siteName,leadGallery,draft,edit,cl
         <section className={d.panel}>
           <div className={d.head}><h3>产品与服务档案</h3>
             {viewport === 'phone' && maintenance}
-            {selected && <a href={'/admin/collections/products/' + selected.id + '?locale=' + data.locale}
+            {selected && <a href={productWorkspaceHref(data.siteId, data.locale, selected.id)}
               target="_blank" rel="noopener noreferrer">打开档案</a>}
           </div>
           {selected ? <>

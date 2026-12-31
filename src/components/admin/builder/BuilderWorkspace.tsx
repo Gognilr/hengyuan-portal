@@ -5,6 +5,8 @@ import { Send } from 'lucide-react'
 import { BlockPreview, SitePlanPreview } from '../../site/preview'
 import '../../site/portal.css'
 import { BuilderDashboard, initialWorkbench } from './BuilderDashboard'
+import { ContentCatalogue } from './ContentCatalogue'
+import { JobManagement } from './JobManagement'
 import { StudioFrame, useStudioLeave } from './StudioHeader'
 import { ProjectDesk } from './ProjectDesk'
 import { projectRead, validProject } from './project-view'
@@ -87,7 +89,7 @@ import n from './navigation-review.module.css'
 
 export type BuilderWorkspaceProps = Identity & {
   assistEnabled?: boolean; startCreate?: boolean; startOverview?: boolean
-  landing?: { siteId: string; action: LandingAction }
+  landing?: { siteId: string; action: LandingAction; productId?: string; locale?: Locale }
 }
 type NewsRoute = { kind: NewsView; focusId?: string; focusPath?:string; scheduleId?:string }
 type Route =
@@ -142,7 +144,8 @@ type Scene =
   | { kind: 'failed'; retry: () => void }
   | { kind: 'proofUnavailable'; access: BuilderAccess }
   | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[]; initial?: WorkbenchQuery
-      startAction?: LandingAction; startPlatform?: boolean; startDomains?: boolean; returnPoint: Awaited<ReturnType<typeof bootstrap>>['returnPoint'] }
+      startAction?: LandingAction; startProduct?: string; startLocale?: Locale; startPlatform?: boolean; startDomains?: boolean;
+      returnPoint: Awaited<ReturnType<typeof bootstrap>>['returnPoint'] }
   | { kind: 'intake'; access: BuilderAccess; site: WorkbenchSite; view: IntakeView | ProtectedQueue
       focus?: { placement:string; locale:Locale } }
   | { kind:'discovery'; access:BuilderAccess; site:WorkbenchSite; point?:DiscoveryPoint }
@@ -175,6 +178,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
   const returnPoint = useRef<Awaited<ReturnType<typeof bootstrap>>['returnPoint'] | undefined>(undefined)
   const discovery = useRef<{site:WorkbenchSite;point:DiscoveryPoint} | undefined>(undefined)
   const selectedSite = useRef<string | undefined>(undefined)
+  const contentSite = useRef<string | undefined>(undefined)
   const entry = useRef(landing)
   const cursor = useRef<ReturnType<typeof workPosition> | undefined>(undefined)
   const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -195,6 +199,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     returnPoint.current = undefined
     discovery.current = undefined
     selectedSite.current = undefined
+    contentSite.current = undefined
     entry.current = undefined
     activeScope.current = undefined
     journal.current?.close()
@@ -284,7 +289,8 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         selectedSite.current = hint.siteId
       }
       setScreen({ kind: 'dashboard', access, sites: start.sites, initial: returnTo.current,
-        startAction: target?.action, startPlatform: created === 'platform', startDomains: created === 'domains', returnPoint: start.returnPoint })
+        startAction: target?.action, startProduct: target?.productId, startLocale: target?.locale,
+        startPlatform: created === 'platform', startDomains: created === 'domains', returnPoint: start.returnPoint })
     } catch (error) {
       if (signal.aborted) return
       if (error instanceof AccessChanged) deny()
@@ -542,7 +548,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     const from = screen.kind === 'site' ? screen.location.from : undefined
     const originLabel = from?.route.kind === 'project' ? '项目概览与交付' : from?.route.kind === 'settings' ? '站点设置' :
       from?.route.kind === 'releases' ? '发布中心' : origin?.point.section && discoveryTitles[origin.point.section]
-    const backLabel = originLabel ?? '网站'
+    const backLabel = originLabel ?? (contentSite.current ? '内容管理' : '网站')
     const dashboard = () => {
       if (activeScope.current !== access.session.scopeKey) return
       if (from) return void open(access,from)
@@ -621,7 +627,18 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     }
     if (screen.kind === 'dashboard') return <BuilderDashboard {...access} initial={screen.initial}
       startOverview={startOverview} selectedId={selectedSite.current} startAction={screen.startAction}
+      startContent={contentSite.current} startProduct={screen.startProduct} startLocale={screen.startLocale}
       remember={query => { returnTo.current = query }}
+      rememberContent={id => { contentSite.current = id; if (id) selectedSite.current = id }}
+      renderContent={(site, section, productId, preferredLocale, onEditingChange) => {
+        const initialLocale = preferredLocale && site.locales.includes(preferredLocale)
+          ? preferredLocale : site.readLocale ?? site.locales[0]
+        return section === 'jobs' ?
+          <JobManagement {...access} site={site} onEditingChange={onEditingChange} /> :
+          <ContentCatalogue siteId={site.id} mode={section} request={access.request} locales={site.locales}
+            initialLocale={initialLocale} initialProductId={productId} onAccessLost={access.session.onAccessLost}
+            onEditingChange={onEditingChange} />
+      }}
       onNative={async (path, siteId) => {
         const query = returnTo.current
         const signal = generation.current?.signal
@@ -704,7 +721,11 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       </Dialog></div>
     }
     const { account, roleLabel, scopeKey } = access.session
-    const overview = () => { if (activeScope.current === scopeKey) void home() }
+    const overview = () => {
+      if (activeScope.current !== scopeKey) return
+      contentSite.current = undefined
+      void home()
+    }
     const profile = async () => {
       if (activeScope.current !== scopeKey) return
       const signal = load()
@@ -742,9 +763,11 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         : route.kind !== 'edit' && (route.kind !== 'releases' || grant.edit) &&
           pages.some(page => page.permissions?.readLocales.includes(lang))
           ? () => launch(site.id, { kind: 'edit' }, undefined, lang) : undefined
-      const content = route.kind !== 'images' && (grant.upload || grant.edit)
-        ? () => launch(site.id, { kind: 'images' }, undefined, lang)
-        : site.news && site.modules.includes('news') ? () => launch(site.id, { kind: 'news' }, undefined, lang) : undefined
+      const content = () => {
+        if (activeScope.current !== scopeKey) return
+        contentSite.current = site.id
+        void home()
+      }
       return <StudioFrame inDialog={route.kind === 'navigation'} navigation={{
         account, roleLabel, overview, profile, design, content,
         area: review ? 'releases' : route.kind === 'images' ? 'content' : route.kind === 'settings' ? 'platform' : 'design',

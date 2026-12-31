@@ -8,6 +8,7 @@ import type { DeskQueue } from '../../../lib/intake/desk-contract'
 import type { DiscoveryEdit } from './DiscoveryDialog'
 import { discoveryTitles, timestamp, visitorPath, type DiscoveryPoint, type Section } from './discovery-view'
 import { language } from './contracts'
+import { productWorkspaceHref } from './content-modules'
 import { Notice } from './ui'
 import a from './management.module.css'
 import n from './news-desk.module.css'
@@ -71,7 +72,7 @@ export function DiscoveryResults({site,view,section,point,change,edit,locked,ope
       return rule && settings && action('改旧链接',() => edit({kind:'redirect',rule}))
     }
     if (kind === 'products') return site.native.products && !locked &&
-      <a href={'/admin/collections/products/' + id + '?locale=' + view.locale} target="_blank" rel="noopener noreferrer">产品档案</a>
+      <a href={productWorkspaceHref(site.id, view.locale, id)} target="_blank" rel="noopener noreferrer">产品档案</a>
     if (kind === 'routes' ? !site.intake?.routes : !site.studio) return
     if ((kind === 'settings' || kind === 'navigation') && !site.permissions.configure ||
         (kind === 'technical' || kind === 'links') && !site.permissions[kind] ||

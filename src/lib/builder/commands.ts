@@ -25,6 +25,7 @@ import { readEnterprise, writeEnterprise } from './enterprise-command'
 import { readSharing, writeSharing } from './sharing-command'
 import { readSpecial, writeSpecial } from './special-command'
 import { readNews, readNewsQueue } from './news-reader'
+import { readJobs, writeJob } from './job-command'
 import { writeNews } from './news-command'
 import { readNewsHistory } from './news-post'
 import { readDelivery, writeDelivery } from './delivery-command'
@@ -57,6 +58,7 @@ import { changeLock, withdrawChange } from './publication-changes'
 import { readReleaseDesk } from './publication-desk'
 import { readSchedules, writeSchedule } from './schedule-command'
 import { withVersionAuthors } from './publication-authors'
+import { catalogueWorkbench } from './catalogue-workbench'
 import { restoreFooter } from './footer-release'
 import { createOrdinaryPage, withdrawOrdinaryPage } from './ordinary-page'
 import { pageDraft, siteDraft } from './draft'
@@ -185,6 +187,14 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   const [resource, objectId, action] = parts
   if (resource === 'workbench') return { status: 200, body: await workbenchCommand(req, method, parts, input) }
   const post = method === 'POST'
+  if (resource === 'sites' && action === 'catalogue' && (parts.length === 5 || parts.length === 6)) {
+    return catalogueWorkbench(req, method, parts, input)
+  }
+  if (resource === 'sites' && action === 'jobs') {
+    if (method === 'GET' && parts.length === 5) return readJobs(req, id(objectId), parts[3], parts[4])
+    if (post && parts.length === 4) return writeJob(req, id(objectId), parts[3], input)
+    fail('NOT_FOUND')
+  }
   if (method === 'GET' && resource === 'sites' && action === 'monitor' && parts.length === 4 && parts[3] === 'summary') {
     return {status:200,body:await monitorReminder(req,id(objectId))}
   }
@@ -530,23 +540,26 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
   // and display settings are written by POST and still need the writer.
   const deskRead = method === 'GET' && parts[0] === 'sites' &&
     (parts.length === 3 && (parts[2] === 'changes' || parts[2] === 'news') ||
-      parts.length === 5 && parts[2] === 'news' && parts[3] === 'history')
+      parts.length === 5 && (parts[2] === 'jobs' || parts[2] === 'news' && parts[3] === 'history'))
   // Returning to the workbench can overlap a position write. Only the TLS
   // summary joins the editor readers. Certificate commands keep their writer.
   const tlsOverview = method === 'GET' && parts.length === 3 && parts[0] === 'sites' && parts[2] === 'tls'
   // Only the channel review is a projection. Submit and publish keep the writer.
   const channelRead = method === 'GET' && parts.length === 4 && parts[0] === 'sites' &&
     parts[2] === 'channels' && (parts[3] === 'links' || parts[3] === 'accounts')
+  const catalogue = parts[0] === 'sites' && parts[2] === 'catalogue' && (parts.length === 5 || parts.length === 6)
+  const catalogueRead = catalogue && (method === 'GET' || method === 'POST' && parts.length === 6 && parts[5] === 'search')
   const position = method === 'PATCH' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'position'
   const draftWrite = method === 'PATCH' && parts.length === 3 && parts[0] === 'pages' && parts[2] === 'draft'
-  const editorRead = pageRead || galleryRead || proofCheck || tlsOverview || channelRead ||
+  const editorRead = pageRead || galleryRead || proofCheck || tlsOverview || channelRead || catalogueRead ||
     (appearanceRecovery && parts[2] === 'restore-preview')
-  const editorWrite = position || draftWrite || galleryWrite || (appearanceRecovery && parts[2] === 'restore')
+  const editorWrite = position || draftWrite || galleryWrite || (catalogue && !catalogueRead) || (appearanceRecovery && parts[2] === 'restore')
   const transaction = editorRead || editorWrite ? editorTransaction(editorRead)
     : siteListRead || deskRead || (editions && editionRead(parts[1])) ? withPreviewRead : withBuilderTransaction
   const perform = (failure?:EditionAttemptError) => transaction(req, async tx => {
     // Intake-only duties have no implied page, site-draft or library access.
-    const workbench = parts[0] === 'workbench' ||
+    const workbench = parts[0] === 'workbench' || catalogue ||
+      (parts[0] === 'sites' && parts[2] === 'jobs') ||
       (parts.length === 3 && parts[0] === 'sites' && (parts[2] === 'intake-settings' ||
         method === 'GET' && parts[2] === 'effective-settings'))
     const { sessionScope, binding } = await currentActor(tx, workbench)

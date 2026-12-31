@@ -128,7 +128,7 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
     <small className={css.coverage}>仅统计{site.name}内有权查看的图位，草稿与已发布记录分别计数。登记的图片可能未在前台显示。
       其他语言、历史版本、静态链接等未完整核对，请勿据此删除图片。</small>
     {!failed && records.map(ref => <a key={[ref.kind,ref.id,ref.stage,ref.position,ref.stopIndex].join('/')}
-      href={recordLink(ref,locale)} target="_blank" rel="noopener noreferrer" className={css.usage}>
+      href={recordLink(ref,locale,siteId)} target="_blank" rel="noopener noreferrer" className={css.usage}>
       <Images size={16} /><span>{ref.kind==='page' && ref.position==='cover' ? '期刊' : recordKinds[ref.kind]}{recordPositions[ref.position]}
         {ref.position==='stop' && ' · 点位 '+ref.stopIndex} · {ref.title || '未填'+scope[locale]+'标题'} #{ref.id}
         <small>{scope[locale]} · 共用图位 · {ref.stage==='draft' ? '草稿' : '已发布记录'}

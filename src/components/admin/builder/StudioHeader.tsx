@@ -109,7 +109,7 @@ export function StudioHeader({ leave }: { leave: Leave }) {
       <header className={c.header}>
         <button type="button" className={c.brand} disabled={!leave} aria-label="千屿工作室，返回工作台"
           onClick={() => { if (leave) leave(overview) }}>
-          <img src="/qianyu/B-lockup-light.svg" alt="千屿" /><strong>工作室</strong>
+          <img src="/qianyu/B-lockup-dark.svg" alt="千屿" /><strong>工作室</strong>
         </button>
         <nav className={c.nav} aria-label="工作室导航">{links(false)}</nav>
         <div className={c.profile}>

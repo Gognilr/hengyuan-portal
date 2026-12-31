@@ -31,6 +31,7 @@ export type WorkbenchView = {
   center: () => void
   cards: () => void
   manage?: (site: WorkbenchSite, step?: number) => void
+  content: (site: WorkbenchSite) => SiteAction | undefined
   platform?: () => void
   create?: () => void
   resumeCreation: boolean

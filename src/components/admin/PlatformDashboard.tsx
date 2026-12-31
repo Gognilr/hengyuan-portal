@@ -11,6 +11,8 @@ import { isLegacySite } from '../../lib/builder/legacy'
 import { BuilderWorkspace } from './builder/BuilderWorkspace'
 import { AccountStudio } from './builder/StudioHeader'
 import type { LandingAction } from './builder/workbench-actions'
+import { isContentSection } from './builder/content-modules'
+import { numericId } from './builder/transport'
 import { getBuilderAccess } from './builderAccess'
 import { currentAccount, type Actor } from '../../access/current'
 import { inquiryQueue, needsHandler, ordinaryQueues } from '../../access/inbox'
@@ -25,15 +27,15 @@ interface DashboardProps {
 }
 
 const CATEGORY_LABELS: Record<string, { label: string; color: string; bg: string }> = {
-  inquiry: { label: '商务询价', color: '#0052D9', bg: 'rgba(0, 82, 217, 0.1)' },
-  career: { label: '招聘投递', color: '#0B2D5B', bg: 'rgba(11, 45, 91, 0.1)' },
+  inquiry: { label: '商务询价', color: '#0b745c', bg: '#eef7f4' },
+  career: { label: '招聘投递', color: '#1c5ba6', bg: '#eef4fc' },
 }
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  new: { label: '待受理', color: '#D97706' },
-  processing: { label: '跟进中', color: '#0052D9' },
-  resolved: { label: '已办结', color: '#334155' },
-  archived: { label: '已归档', color: '#64748B' },
+  new: { label: '待受理', color: '#8c4c0a' },
+  processing: { label: '跟进中', color: '#0b745c' },
+  resolved: { label: '已办结', color: '#394542' },
+  archived: { label: '已归档', color: '#616e6b' },
 }
 
 async function dashboardRequest(payload: Payload, expected: TenantUser) {
@@ -86,14 +88,21 @@ export async function PlatformDashboard(props: DashboardProps) {
   if (workspace && props.searchParams?.native !== '1' && selected === undefined) {
     const siteId = props.searchParams?.studioSite
     const action = props.searchParams?.studioAction
+    const locale = props.searchParams?.studioLocale
+    const product = props.searchParams?.studioProduct
     const landing = typeof siteId === 'string' && siteIds(user).some(id => String(id) === siteId) &&
-      (action === 'edit' || action === 'newPage' || action === 'appearance' || action === 'settings' || action === 'news' ||
+      (action === 'content' || isContentSection(action) ||
+        action === 'edit' || action === 'newPage' || action === 'appearance' || action === 'settings' || action === 'news' ||
         ((action === 'complaint' || action === 'report') &&
           (hasAction(user,'receive',siteId,action) || can(user,'manageChannel',siteId,action))))
       ? { siteId, action } as const : undefined
     return <div className="qy-workspace" id="website-studio">
       <BuilderWorkspace actorId={builderAccess.actorId} role={builderAccess.role}
-        landing={landing} startOverview={props.searchParams?.overview === '1' || siteId !== undefined}
+        landing={landing && {
+          ...landing,
+          productId: landing.action === 'products' && numericId(product) ? product : undefined,
+          locale: locale === 'zh' || locale === 'en' ? locale : undefined,
+        }} startOverview={props.searchParams?.overview === '1' || siteId !== undefined}
         startCreate={!siteId && canCreateSite && props.searchParams?.newSite === '1'}
         assistEnabled={process.env.PORTAL_OFFLINE_ASSIST === '1'} />
     </div>
@@ -173,17 +182,18 @@ export async function PlatformDashboard(props: DashboardProps) {
 
   return (
     <div className="hy-dashboard">
-      {/* 顶部总控横幅 */}
+      {/* 顶部总控栏 */}
       <div className="hy-dash-header">
         <div>
-          <div className="hy-dash-eyebrow">HENGYUAN MULTI-SITE CONTROL CENTER</div>
-          <h1 className="hy-dash-title">恒源多站门户总控仪表盘</h1>
-          <p className="hy-dash-subtitle">
-            当前账号：<strong>{user.displayName || user.email}</strong>
+          <div className="hy-dash-title-row">
+            <h1 className="hy-dash-title">恒源多站门户总控台</h1>
             <span className="hy-role-pill">{[...new Set(grants.map(g => dutyLabels[g.duty]))].join('、') || '未分配职责'}</span>
+          </div>
+          <p className="hy-dash-subtitle">
+            <span>当前账号 <strong>{user.displayName || user.email}</strong></span>
             {sites.length > 0 && (
-              <span style={{ marginLeft: '8px', opacity: 0.85 }}>
-                · 多租户隔离模式（仅展示与维护已授权公司数据）
+              <span className="hy-scope-note">
+                仅展示与维护已授权企业站点
               </span>
             )}
           </p>
@@ -197,13 +207,13 @@ export async function PlatformDashboard(props: DashboardProps) {
             </a>
           )}
           {legacyOnly && sites.some(site => can(user, 'edit', site.id, 'pages')) && <a href="/admin/collections/pages/create" className="hy-btn hy-btn-outline">
-            + 新建页面
+            新建页面
           </a>}
           {legacyOnly && sites.some(site => (moduleEnabled(site, 'news') || moduleEnabled(site, 'procurement')) && can(user, 'edit', site.id, 'posts')) && <a href="/admin/collections/posts/create" className="hy-btn hy-btn-outline">
-            + 新建新闻/招采
+            新建新闻/招采
           </a>}
           <a href="/" target="_blank" rel="noreferrer" className="hy-btn hy-btn-ghost">
-            集团门户总览 ↗
+            集团门户总览
           </a>
         </div>
       </div>
@@ -221,29 +231,29 @@ export async function PlatformDashboard(props: DashboardProps) {
         : <div id="account-access"><AccountAccess /></div>}
 
       {sites.length > 0 && <div className="hy-kpi-grid">
-        <div className="hy-kpi-card">
+        <div className="hy-kpi-card" data-tone="accent">
           <div className="hy-kpi-label">已托管公司官网</div>
           <div className="hy-kpi-value">{siteTotal}</div>
-          <div className="hy-kpi-meta">在授权范围内管理公司、双语内容与发布状态</div>
+          <div className="hy-kpi-meta">授权范围内的站点、双语内容与发布状态</div>
         </div>
-        {(pagesRes || productsRes || postsRes) && <div className="hy-kpi-card">
+        {(pagesRes || productsRes || postsRes) && <div className="hy-kpi-card" data-tone={draftCount > 0 ? 'warn' : undefined}>
           <div className="hy-kpi-label">待审核 / 草稿内容</div>
-          <div className="hy-kpi-value" style={{ color: draftCount > 0 ? '#D97706' : undefined }}>
+          <div className={draftCount > 0 ? 'hy-kpi-value hy-kpi-value-warn' : 'hy-kpi-value'}>
             {draftCount}
           </div>
           <div className="hy-kpi-meta">
-            {[pagesRes && '总页面 ' + pagesRes.totalDocs, productsRes && '产品 ' + productsRes.totalDocs,
-              postsRes && '资讯公告 ' + postsRes.totalDocs].filter(Boolean).join(' · ')}
+            {[pagesRes && '页面 ' + pagesRes.totalDocs, productsRes && '产品 ' + productsRes.totalDocs,
+              postsRes && '资讯公告 ' + postsRes.totalDocs].filter(Boolean).join(' / ')}
           </div>
         </div>}
-        {canReadLeads && <div className="hy-kpi-card">
-          <div className="hy-kpi-label">{inboxSite?.shortName} · 原后台未闭环线索</div>
-          <div className="hy-kpi-value" style={{ color: pending.total ? '#0052D9' : undefined }}>
+        {canReadLeads && <div className="hy-kpi-card" data-tone={pending.total ? 'accent' : undefined}>
+          <div className="hy-kpi-label">{inboxSite?.shortName} 未闭环线索</div>
+          <div className={pending.total ? 'hy-kpi-value hy-kpi-value-accent' : 'hy-kpi-value'}>
             {pending.total}
           </div>
           <div className="hy-kpi-meta">
-            <a href={pendingLink(siteId)}>查看未闭环明细 →</a><br/>
-            {pending.byCategory.map(({category,count}) => CATEGORY_LABELS[category].label + ' ' + count).join(' · ')}
+            <a href={pendingLink(siteId)}>查看未闭环明细</a><br/>
+            {pending.byCategory.map(({category,count}) => CATEGORY_LABELS[category].label + ' ' + count).join(' / ')}
           </div>
         </div>}
         {(productsRes || pricesRes) && <div className="hy-kpi-card">
@@ -253,22 +263,22 @@ export async function PlatformDashboard(props: DashboardProps) {
             <span className="hy-kpi-sep">/</span>
             {pricesRes ? activePricesCount : '—'}
           </div>
-          <div className="hy-kpi-meta">过期报价自动归档 · 支持多牌号矩阵与 TDS 下载</div>
+          <div className="hy-kpi-meta">过期报价自动归档，支持多牌号与 TDS 下载</div>
         </div>}
-        {(suppliers || certsRes) && <div className="hy-kpi-card">
-          <div className="hy-kpi-label">{suppliers && inboxSite?.shortName + ' · '}历史待审供方 / 资质到期预警</div>
+        {(suppliers || certsRes) && <div className="hy-kpi-card" data-tone={expiringOrExpiredCerts.length > 0 ? 'warn' : undefined}>
+          <div className="hy-kpi-label">{suppliers && inboxSite?.shortName + ' '}历史待审供方 / 资质预警</div>
           <div className="hy-kpi-value">
-            <span style={{ color: pendingSuppliers ? '#0052D9' : undefined }}>
+            <span className={pendingSuppliers ? 'hy-kpi-value-accent' : undefined}>
               {pendingSuppliers ?? '—'}
             </span>
             <span className="hy-kpi-sep">/</span>
-            <span style={{ color: expiringOrExpiredCerts.length > 0 ? '#D97706' : undefined }}>
+            <span className={expiringOrExpiredCerts.length > 0 ? 'hy-kpi-value-warn' : undefined}>
               {certsRes ? expiringOrExpiredCerts.length : '—'}
             </span>
           </div>
           <div className="hy-kpi-meta">
             {suppliers && <>原后台供方申请 {suppliers[0].totalDocs}，新申请在工作台“供方准入”办理</>}
-            {suppliers && certsRes && ' · '}
+            {suppliers && certsRes && '；'}
             {certsRes && <>30天内到期或已过期资质 {expiringOrExpiredCerts.length} 项</>}
           </div>
         </div>}
@@ -320,9 +330,7 @@ export async function PlatformDashboard(props: DashboardProps) {
               <div key={site.id} className="hy-site-card">
                 <div
                   className="hy-site-banner"
-                  style={{
-                    background: `linear-gradient(120deg, ${themeInfo?.pageBg ?? (site.theme === 'editorial-gallery' ? '#72291D' : '#334155')} 0%, ${site.brandPrimary || themeInfo?.primary || '#334155'} 100%)`,
-                  }}
+                  style={{ '--site-accent': site.brandPrimary || themeInfo?.primary || '#0b745c' } as React.CSSProperties}
                 >
                   <div className="hy-site-banner-top">
                     <span className="hy-site-monogram">{site.logoMonogram || site.shortName?.slice(0, 1)}</span>

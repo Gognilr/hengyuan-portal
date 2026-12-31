@@ -6,6 +6,7 @@ import type { TechnicalCommand, TechnicalLibrary, TechnicalProduct } from '../..
 import { technicalDraft, technicalIssue } from '../../../lib/site/materials/technical-validation'
 import type { TechnicalDraft, TechnicalSheet } from '../../../lib/site/materials/technical-contract'
 import type { BuilderAccess, SiteContext } from './contracts'
+import { productWorkspaceHref } from './content-modules'
 import { MethodFields, SampleFields } from './TechnicalFields'
 import { TechnicalMatrix } from './TechnicalMatrix'
 import { TechnicalReview } from './TechnicalReview'
@@ -120,11 +121,11 @@ function Board(props:Props) {
   </section>
 }
 
-function Sources({product,draft}: {product:TechnicalProduct;draft:TechnicalDraft}) {
+function Sources({product,draft,site}: {product:TechnicalProduct;draft:TechnicalDraft;site:SiteContext}) {
   return <aside className={d.panel}>
     <div className={d.head}>
       <h3>产品档案</h3>
-      <a href={'/admin/collections/products/'+product.id} target="_blank" rel="noopener noreferrer">打开档案</a>
+      <a href={productWorkspaceHref(site.id, site.readLocale, product.id)} target="_blank" rel="noopener noreferrer">打开档案</a>
     </div>
     <div className={d.fields}>
       <div><small>当前选中</small><strong>{product.name} · #{product.id}</strong></div>
@@ -231,7 +232,7 @@ function Editor(props:Props & {path:string; basis:number; product:TechnicalProdu
           </>}
         </div>
       </section>
-      <Sources {...{product,draft}}/>
+      <Sources {...{product,draft,site}}/>
     </div>
     {product.fullReview && <Notice>首次发布或另有产品改动，请到产品档案核对整版。</Notice>}
     {!!product.versions.length && <div className={s.row}>

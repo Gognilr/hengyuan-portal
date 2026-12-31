@@ -1,8 +1,10 @@
 import type { PayloadRequest } from 'payload'
 import type { User, AccountPolicy } from '../payload-types'
-import { bindSettingsActor, isPolicy, positiveId, type Policy } from './policy'
+import { grantTemplates, type Duty, type Grant } from './account-contract'
+import { bindSiteAuthority, fullGrant, isPolicy, positiveId, type Policy } from './policy'
 import { isPlatformSuperAdmin } from './site-management'
 import { scheduledExecution } from './scheduled'
+import { requestMap } from './request-map'
 
 export type Actor = User & { _sid?: string; accessPolicy?: Policy }
 export const accountFields = {
@@ -25,35 +27,48 @@ export function validSession(session: NonNullable<User['sessions']>[number], pol
     (!policy?.revokedAt || Date.parse(session.createdAt ?? '') > policy.revokedAt)
 }
 
-// Bound only by the three settings handlers after validating the current
-// account, session and transaction. Nested Payload reads and hooks recheck
-// that same identity. Native APIs, scheduled jobs and other requests have
-// no access to this request-local scope.
-type SettingsScope = {
-  site: number; actor: number; sid: string; transaction: PayloadRequest['transactionID']; clear: (() => void)[]
-}
-// Next can load the Payload hooks and the builder through separate bundles.
-// Share only the registry, still keyed by the exact live request object.
-const settingsKey = Symbol.for('hengyuan-portal.settings-requests.v1')
-const settingsRegistry = globalThis as typeof globalThis & { [settingsKey]?: WeakMap<PayloadRequest, SettingsScope> }
-const settingsScopes = settingsRegistry[settingsKey] ??= new WeakMap<PayloadRequest, SettingsScope>()
-export async function withSiteSettings<T>(req: PayloadRequest, siteId: string, run: () => Promise<T>) {
-  const original = req.user
-  if (!isPlatformSuperAdmin(original)) return run()
-  if (!original || !('_sid' in original) || typeof original._sid !== 'string' || !original._sid ||
-      !positiveId(+siteId) || !req.transactionID || settingsScopes.has(req)) throw Error('INVALID_SETTINGS_CONTEXT')
-  const clear: (() => void)[] = []
-  settingsScopes.set(req, { site:+siteId, actor:original.id, sid:original._sid, transaction:req.transactionID, clear })
-  try {
-    const actor = await currentAccount(req)
-    if (!actor || !isPlatformSuperAdmin(actor)) throw Error('INVALID_SETTINGS_CONTEXT')
-    req.user = actor
-    return await run()
-  } finally {
-    req.user = original
-    settingsScopes.delete(req)
-    for (const unbind of clear) unbind()
+// Keep derived duties out of the persisted policy, handovers and role editor.
+// Read the inventory in the same transaction as the account. A freshly created
+// site can be added inside a transaction by the founder grant.
+const siteDuties = (Object.keys(grantTemplates) as Duty[]).filter(duty => !grantTemplates[duty].platform)
+const siteOperations: Duty[] = ['creator','directory','editions','fleet','recovery','environment']
+const inventories = requestMap<{ transaction: PayloadRequest['transactionID']; grants: Promise<Grant[]> }>('site-inventories')
+async function inventory(req: PayloadRequest) {
+  const { docs } = await req.payload.db.find<{id:number}>({
+    req, collection:'sites', select:{id:true}, pagination:false, limit:0,
+  })
+  const grants = siteOperations.map(duty => fullGrant('platform-' + duty, duty))
+  for (const { id } of docs) {
+    if (!positiveId(id)) throw Error('INVALID_SITE_INVENTORY')
+    for (const duty of siteDuties) grants.push(fullGrant('platform-' + id + '-' + duty, duty, id))
   }
+  return grants
+}
+
+export async function withSiteAuthority<T extends object>(req: PayloadRequest, user: T): Promise<T> {
+  if (!isPlatformSuperAdmin(user)) return user
+  const transaction = req.transactionID
+  let entry = inventories.get(req)
+  if (!transaction || !entry || entry.transaction !== transaction) {
+    entry = { transaction, grants: inventory(req) }
+    if (transaction) inventories.set(req, entry)
+  }
+  bindSiteAuthority(user, await entry.grants)
+  return user
+}
+
+// Resolve a reviewer, scheduled publisher or case owner without creating a
+// login session. Never use this in place of currentAccount for a request.
+export async function accountForAssignment(req: PayloadRequest, id: number) {
+  if (!positiveId(id)) return null
+  const user = await req.payload.db.findOne<User>({
+    req, collection:'users', select:{ id:true, role:true, sites:true, displayName:true }, where:{ id:{ equals:id } },
+  })
+  return user && withSiteAuthority(req, {...user, accessPolicy:await readPolicy(req,id)})
+}
+
+export function refreshSiteInventory(req: PayloadRequest) {
+  inventories.delete(req)
 }
 
 // Use the caller's physical transaction. A Local API find with users.read here
@@ -75,8 +90,5 @@ export async function currentAccount(req: PayloadRequest): Promise<Actor | null>
       (sid != null && (typeof sid !== 'string' ||
       !row.sessions?.some(s => s.id === sid && validSession(s, accessPolicy))))) return null
   const actor: Actor = { ...row, accessPolicy, collection: 'users', ...(typeof sid === 'string' ? { _sid: sid } : {}) }
-  const scope = settingsScopes.get(req)
-  if (scope && scope.transaction === req.transactionID && scope.actor === actor.id && scope.sid === sid &&
-      isPlatformSuperAdmin(actor)) scope.clear.push(bindSettingsActor(actor, scope.site))
-  return actor
+  return withSiteAuthority(req, actor)
 }

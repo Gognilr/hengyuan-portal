@@ -1,6 +1,6 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
-import { parsePolicy, readPolicy } from '../../access/current'
+import { accountForAssignment, parsePolicy, withSiteAuthority } from '../../access/current'
 import { can, positiveId, type TenantUser } from '../../access/policy'
 import type { AccountPolicy, User } from '../../payload-types'
 import { hasAsciiControl } from '../ascii-controls'
@@ -23,10 +23,8 @@ export function responsible(actor: TenantUser, site: number, form?: number | nul
 export async function activeRecipient(req: PayloadRequest, id: number | null, site: number, form?: number | null,
   queue?: IntakeKind) {
   if (!positiveId(id)) return false
-  const user = await req.payload.db.findOne<User>({
-    req, collection:'users', select:handlerFields, where:{ id:{ equals:id } },
-  })
-  return !!user && responsible({ ...user, accessPolicy:await readPolicy(req,id) },site,form,queue)
+  const user = await accountForAssignment(req,id)
+  return !!user && responsible(user,site,form,queue)
 }
 
 export async function handlers(req: PayloadRequest): Promise<Handler[]> {
@@ -34,7 +32,7 @@ export async function handlers(req: PayloadRequest): Promise<Handler[]> {
   const users = await req.payload.db.find<User>({ ...options, collection:'users',select:handlerFields })
   const policies = await req.payload.db.find<AccountPolicy>({ ...options, collection:'account-policies' })
   const rights = new Map(policies.docs.map(row => [row.userKey,parsePolicy(row)]))
-  return users.docs.map(user => ({ ...user, accessPolicy:rights.get(String(user.id)) }))
+  return Promise.all(users.docs.map(user => withSiteAuthority(req, { ...user, accessPolicy:rights.get(String(user.id)) })))
 }
 
 function value(raw: unknown, length: number, required = false) {

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PayloadRequest } from 'payload'
 import { hasPlatform } from '../../access/policy'
+import { requestMap } from '../../access/request-map'
 import { withStudioAction } from '../../access/tenantAccess'
 import { resolveDesign } from '../design/resolve'
 import { documentById, fail, fields, positive, record, requireGrant, type Obj } from './command-utils'
@@ -16,7 +17,7 @@ import { getRevision, isBuilderTransaction } from './store'
 
 const path = '/site/filing'
 type Binding = { siteId:string; previous:unknown; host:string | null; filing:Obj | null }
-const writes = new WeakMap<PayloadRequest,Binding>()
+const writes = requestMap<Binding>('domain-writes')
 
 // A publish command alone does not authorize a domain change. Bind the exact
 // host and reviewed S10 record to this one site update in the outer transaction.

@@ -155,7 +155,7 @@ function Header({site,lang,search=false}:Props & {search?:boolean}) {
             {item.label}<Icon name="more"/></button>)}
           {contact && <MenuLink item={contact} className="moremenu flex">{contact.label}<Icon name="go"/></MenuLink>}
           {alternate && <MenuLink item={alternate} className="switchlang flex">
-            <span>简体中文　 /　 English</span><Icon name="next"/></MenuLink>}
+            <span>{en ? '简体中文' : 'English'}</span><Icon name="next"/></MenuLink>}
         </section>
       </div>
     })}

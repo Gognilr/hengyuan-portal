@@ -4,6 +4,7 @@ import { marketCreation } from '../lib/builder/market-guard'
 import { carbonProcurementPage } from '../lib/site/routes'
 import { liveSite, moduleEnabled, type Module } from './publicSite'
 import { currentAccount } from './current'
+import { requestMap } from './request-map'
 import { effectiveGrants, can, hasAction, hasPlatform, scopes, type Action } from './policy'
 
 export type { TenantUser } from './policy'
@@ -13,11 +14,7 @@ export const platformAccess = (action: Action): Access => async ({ req }) => has
 export const platformField = (action: Action): FieldAccess => async ({ req }) => hasPlatform(await currentAccount(req), action)
 
 type StudioAction = 'publish' | 'withdraw' | 'restore' | 'directory'
-// Payload may have initialized in the visitor route before the builder.
-// Its hooks must see the command on the same request for the duration of fn.
-const commandKey = Symbol.for('hengyuan-portal.studio-actions.v1')
-const commandRegistry = globalThis as typeof globalThis & { [commandKey]?: WeakMap<PayloadRequest, StudioAction> }
-const commands = commandRegistry[commandKey] ??= new WeakMap<PayloadRequest, StudioAction>()
+const commands = requestMap<StudioAction>('studio-actions')
 export const isDirectoryAction = (req: PayloadRequest) => commands.get(req) === 'directory'
 export const isRestoreAction = (req: PayloadRequest) => commands.get(req) === 'restore'
 export const isWithdrawAction = (req: PayloadRequest) => commands.get(req) === 'withdraw'
@@ -30,7 +27,7 @@ export async function withStudioAction<T>(req: PayloadRequest, action: StudioAct
 
 // Only the builder's target picker and version comparator may read a current
 // row through a history grant. It is not a general page or native CMS grant.
-const historyReads = new WeakMap<PayloadRequest,{site:number; collection:'sites'|'pages'}>()
+const historyReads = requestMap<{site:number; collection:'sites'|'pages'}>('history-reads')
 export async function withHistoryRead<T>(req:PayloadRequest,siteId:string,collection:'sites'|'pages',read:()=>Promise<T>) {
   if (!hasAction(req.user,'history',siteId,collection)) return read()
   if (historyReads.has(req) || !await isBuilderTransaction(req)) return forbidden()

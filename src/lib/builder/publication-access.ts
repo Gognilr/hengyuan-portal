@@ -1,7 +1,7 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
 import type { User, AccountPolicy } from '../../payload-types'
-import { parsePolicy, readPolicy } from '../../access/current'
+import { accountForAssignment, parsePolicy, withSiteAuthority } from '../../access/current'
 import { accountPolicy, active, can, siteIds } from '../../access/policy'
 import { documentById, fail, fields, id, language, record, signature, type Obj } from './command-utils'
 import type { ReleaseLocale, ReleaseRule, ReleaseScope } from './publication-contract'
@@ -45,14 +45,13 @@ export function grantStamp(user:unknown,siteId:string) {
 
 const identity = {id:true,displayName:true,role:true,sites:true} as const
 export async function responsible(req:PayloadRequest,actorId:string) {
-  const user = await req.payload.db.findOne<User>({req,collection:'users',select:identity,where:{id:{equals:+id(actorId)}}})
-  return user && {...user,accessPolicy:await readPolicy(req,user.id)}
+  return accountForAssignment(req, +id(actorId))
 }
 async function directory(req:PayloadRequest) {
   const {docs} = await req.payload.db.find<User>({req,collection:'users',select:identity,pagination:false,limit:0})
   const policies = await req.payload.db.find<AccountPolicy>({req,collection:'account-policies',pagination:false,limit:0})
   const byId = new Map(policies.docs.map(row => [row.userKey,parsePolicy(row)]))
-  return docs.map(user => ({...user,accessPolicy:byId.get(String(user.id))}))
+  return Promise.all(docs.map(user => withSiteAuthority(req, {...user,accessPolicy:byId.get(String(user.id))})))
 }
 
 export async function sitePeople(req:PayloadRequest,siteId:string,accept:(user:unknown)=>boolean) {

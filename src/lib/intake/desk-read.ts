@@ -1,6 +1,6 @@
 import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
-import { currentAccount, readPolicy, type Actor } from '../../access/current'
+import { accountForAssignment, currentAccount, type Actor } from '../../access/current'
 import { needsHandler } from '../../access/inbox'
 import { can, scopes } from '../../access/policy'
 import { publicReceipt, verifyReceipt } from '../../access/receipt'
@@ -209,7 +209,7 @@ export async function available(desk:Desk,row:RecordRow) {
   if (row.status !== 'processing') return false
   if (!owner) return true
   if (desk.queue !== 'form') return needsHandler(desk.req,owner,desk.site,desk.queue,row.id)
-  const person = {id:owner,accessPolicy:await readPolicy(desk.req,owner)}
+  const person = await accountForAssignment(desk.req,owner)
   return !can(person,'receive',desk.site,'form',subject(row)) ||
     !(can(person,'process',desk.site,'form',subject(row)) || can(person,'claim',desk.site,'form',subject(row)))
 }

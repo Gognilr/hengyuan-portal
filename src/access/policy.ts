@@ -112,27 +112,32 @@ export function creatorEligible(user: unknown) {
   return !!user && typeof user === 'object' && 'role' in user && user.role === 'super_admin'
 }
 
-// A settings command can use the existing, narrowly scoped site save/review
-// checks without ever adding content or site grants to the account policy.
-// A freshly revalidated actor can pass between the command and Payload hooks
-// compiled into another Next entry point. Never match on a user ID.
-const actorKey = Symbol.for('hengyuan-portal.settings-actors.v1')
-const actorRegistry = globalThis as typeof globalThis & { [actorKey]?: WeakMap<object, number> }
-const settingsActors = actorRegistry[actorKey] ??= new WeakMap<object, number>()
-export function bindSettingsActor(actor: object, site: number) {
-  settingsActors.set(actor, site)
-  return () => settingsActors.delete(actor)
+// Only a server-loaded account can carry the resolved inventory. Payload
+// hooks and builder commands may run in separate Next entry points.
+const actorKey = Symbol.for('hengyuan-portal.site-authority.v1')
+const registry = globalThis as typeof globalThis & { [actorKey]?: WeakMap<object, Grant[]> }
+const siteAuthority = registry[actorKey] ??= new WeakMap<object, Grant[]>()
+export function bindSiteAuthority(actor: object, grants: Grant[]) {
+  siteAuthority.set(actor, grants)
 }
-export function effectiveGrants(user: unknown) {
+function assignedGrants(user: unknown) {
   const { grants, frozen } = accountPolicy(user)
   const now = Date.now()
   if (frozen) return []
-  const result = grants.filter(g => active(g, now) && (g.duty !== 'creator' || creatorEligible(user)))
-  const site = user && typeof user === 'object' && settingsActors.get(user)
-  if (site && positiveId(site)) {
-    result.push({id:'settings-configure',site,resource:'sites',duty:'site_admin',actions:['configure']},
-      {id:'settings-apply',site,resource:'sites',duty:'publisher',actions:['publish']})
-  }
+  return grants.filter(g => active(g, now) && (g.duty !== 'creator' || creatorEligible(user)))
+}
+function administrator(user: unknown, grants: Grant[]) {
+  return creatorEligible(user) && grants.some(g => g.duty === 'lifecycle' && g.actions.includes('site.lifecycle')) &&
+    grants.some(g => g.duty === 'accounts' && g.actions.includes('accounts'))
+}
+export function isPlatformSuperAdmin(user: unknown) {
+  return administrator(user, assignedGrants(user))
+}
+export function effectiveGrants(user: unknown) {
+  const result = assignedGrants(user)
+  const inventory = user && typeof user === 'object' ? siteAuthority.get(user) : undefined
+  // Even an already loaded account loses its derived rights on expiry.
+  if (inventory && administrator(user, result)) return result.concat(inventory)
   return result
 }
 export function siteIds(user: unknown): number[] {

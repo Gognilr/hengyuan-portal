@@ -5,7 +5,7 @@ import type { User, AccountPolicy } from '../payload-types'
 import { appendEvent, beginRequest, completeRequest, database, firstRow, isNewBuilderSite, withBuilderTransaction } from '../lib/builder/store'
 import { builderSessionScope, sessionMatches } from '../lib/builder/session'
 import { signature } from '../lib/builder/command-utils'
-import { accountFields, currentAccount, parsePolicy, validSession, type Actor } from './current'
+import { accountFields, currentAccount, parsePolicy, refreshSiteInventory, validSession, withSiteAuthority, type Actor } from './current'
 import { inquiryQueue } from './inbox'
 import { accountPolicy, active, can, covers, creatorEligible, fullGrant, hasPlatform, isPolicy, positiveId, siteIds, validGrant, type Grant, type Policy } from './policy'
 import type { AccountCommand, AccountRow, AccountView } from './account-contract'
@@ -24,7 +24,7 @@ const invalid = (): never => { throw new AccessProblem('请检查职责、站点
 async function actorFor(req: PayloadRequest) {
   const user = await currentAccount(req)
   if (!user?._sid) throw new AccessProblem('请重新登录。', 401)
-  return { ...user, _sid: user._sid }
+  return user as Actor & { _sid: string }
 }
 async function directory(req: PayloadRequest) {
   const { docs } = await req.payload.db.find<User>({
@@ -34,7 +34,7 @@ async function directory(req: PayloadRequest) {
     req, collection: 'account-policies', pagination: false, limit: 0,
   })
   const policies = new Map(stored.docs.map(row => [row.userKey, parsePolicy(row)]))
-  return docs.map((user): Actor => ({ ...user, collection: 'users', accessPolicy: policies.get(String(user.id)) }))
+  return Promise.all(docs.map(user => withSiteAuthority<Actor>(req, { ...user, collection: 'users', accessPolicy: policies.get(String(user.id)) })))
 }
 async function savePolicy(req: PayloadRequest, target: Actor, next: Policy, invalidate = true) {
   const db = await database(req)
@@ -52,7 +52,7 @@ async function savePolicy(req: PayloadRequest, target: Actor, next: Policy, inva
 }
 
 // Only called immediately after the builder has created this site, before
-// creating its pages. Never use the creator's platform role to read other sites.
+// creating its pages. Store only explicit founder duties.
 export async function bindFounder(req: PayloadRequest, siteId: string | number) {
   const actor = await actorFor(req)
   const site = Number(siteId)
@@ -62,7 +62,8 @@ export async function bindFounder(req: PayloadRequest, siteId: string | number) 
     .map(duty => fullGrant(randomUUID(), duty, site))
   const next = { ...policy, grants: [...policy.grants, ...grants], version: policy.version + 1 }
   await savePolicy(req, actor, next, false)
-  req.user = { ...actor, accessPolicy: next } as Actor
+  refreshSiteInventory(req)
+  req.user = await withSiteAuthority(req, { ...actor, accessPolicy: next })
   await appendEvent(req, { actorId: actor.id, requestId: randomUUID(), action: 'founder', siteId: site,
     objectKind: 'account', objectId: actor.id, fromRev: policy.version, toRev: next.version, outcome: 'success' })
 }

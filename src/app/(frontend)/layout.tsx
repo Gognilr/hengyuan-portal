@@ -14,7 +14,8 @@ export const metadata: Metadata = {
 export default async function FrontendLayout({ children }: { children: React.ReactNode }) {
   const lang = (await headers()).get('x-hy-page-language') === 'en' ? 'en' : 'zh-CN'
   return (
-    <html lang={lang}>
+    <html lang={lang} translate={lang === 'en' ? 'no' : undefined}>
+      {lang === 'en' && <head><meta name="google" content="notranslate" /></head>}
       <body className="min-h-screen antialiased bg-[#080D17] text-slate-900 selection:bg-[#0052D9]/20 selection:text-[#0052D9]">
         {children}
       </body>

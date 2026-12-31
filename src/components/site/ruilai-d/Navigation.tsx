@@ -129,7 +129,7 @@ function MapContents({nav}:{nav:Navigation}) {
     </div>
     {(search || alternate) && <div className="sv-menu-b flex">
       {search && <MenuSearch label={t('站内搜索','Search this site')}/>}
-      {alternate && <MenuLink item={alternate} className="rd-locale">中文　 /　 EN　　<Icon name="ne"/></MenuLink>}
+      {alternate && <MenuLink item={alternate} className="rd-locale">{t('English','中文')}　<Icon name="ne"/></MenuLink>}
     </div>}
   </>
 }

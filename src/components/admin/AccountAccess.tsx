@@ -83,9 +83,11 @@ function GrantSummary({ view, person, grant }: { view: AccountView; person: Acco
 
 function LegacyNotice({ person }: { person: AccountRow }) {
   if (!person.legacyRole) return null
+  if (person.legacyRole === 'super_admin') return <Notice>
+    有效的超级管理员拥有全部网站的操作权限，包括编辑和发布，无需逐站授权。
+  </Notice>
   return <Notice warn>
     旧角色为{legacy[person.legacyRole] || person.legacyRole}。当前按下列范围兼容，首次调整会保存逐站授权。
-    {person.legacyRole === 'super_admin' && '有效超级管理员可直接管理全部网站配置，内容发布和私件按实际授权控制。'}
     {person.legacyRole === 'site_admin' && '人员管理和业务收件需另行授权。'}
     {person.legacyRole === 'site_editor' && '仅限页面、新闻和产品，发布与上传需另行授权。'}
   </Notice>
@@ -193,7 +195,7 @@ const effect: Record<Operation, string> = {
   bind: '本次只新增勾选的权限，原有授权保留。如有申请将一并办结。对方需要重新登录。',
   revoke: '立即撤销这一项授权，回收旧会话。其他授权保留。涉及未结工作时，请优先办理交接。',
   handover: '先核对未结工作。接手人须已具备同站同职责的全部所需权限，期限不能短于原授权。交接将转交范围内已领取的未结来件并撤销原授权。',
-  convert: '确认按下列范围保存。此后按逐站授权管理，不再沿用旧角色。对方需要重新登录。',
+  convert: '确认按下列清单保存授权。转换后该账号需要重新登录。',
   signOut: '将回收该账号的全部会话，下次访问需要重新登录。',
   freeze: '立即暂停该账号在所有站点和平台的访问，回收全部会话。请安排接手人处理未结工作。',
   unfreeze: '解除冻结后，账号可重新登录。已过期和已撤销的权限不会恢复。',

@@ -102,7 +102,8 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (studio) for (const section of monitorSections) {
     if (p[section]) add(section, monitorTitles[section], () => open(id,{kind:'monitor',section}))
   }
-  if (studio && canOpenReleases(site)) add('releases','送审与待核',() => open(id,'releases',site.readLocale))
+  if (studio && canOpenReleases(site)) add('releases',site.management?.superAdmin ? '发布中心' : '送审与待核',
+    () => open(id,'releases',site.readLocale))
   if (studio && p.redesign) add('redesign','改版与发布计划',() => open(id,'redesign'))
   if (studio && p.releaseRules) add('releaseRules','审核和发布规则',() => open(id,'releaseRules',site.readLocale))
   if (studio && p.releaseAudit) add('releaseAudit','本站操作记录',() => open(id,'releaseAudit',site.readLocale))

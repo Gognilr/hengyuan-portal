@@ -62,7 +62,7 @@ export function PlatformSettings(props:PlatformProps) {
         {section===0 && <section className={m.panel}>
           {p?.lifecycle && <LifecycleCenter {...props}/>}
           {p?.accounts && <div className={m.line}><div><strong>账号与授权</strong>
-            <small>{p.superAdmin ? '超级管理员可直接管理全部网站的配置。' : '按网站和工作职责维护账号授权。'}</small></div>
+            <small>{p.superAdmin ? '你可以管理全部网站，直接编辑、发布和分配权限。' : '按网站和工作职责维护账号授权。'}</small></div>
             <button type="button" onClick={()=>native('/admin?native=1#account-access')}>管理账号</button></div>}
         </section>}
         {section===1 && data && <fieldset className={m.form} disabled={edge.busy}>

@@ -1,10 +1,11 @@
 import { sql } from '@payloadcms/db-sqlite'
 import { APIError, type CollectionBeforeChangeHook, type CollectionBeforeDeleteHook, type PayloadRequest } from 'payload'
 import { relId } from '../trust/records'
+import { requestMap } from '../../access/request-map'
 import { database, firstRow, isBuilderTransaction } from './store'
 
 type Write = {site:number;collection:string;id:number|null;action:'publish'|'withdraw'}
-const writes = new WeakMap<PayloadRequest,Write>()
+const writes = requestMap<Write>('market-writes')
 function deny():never { throw new APIError('请在千屿工作室核对本站的公开范围和有效期。',403) }
 
 export async function withMarketWrite<T>(req:PayloadRequest,write:Write,run:()=>Promise<T>) {

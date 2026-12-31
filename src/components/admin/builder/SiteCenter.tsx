@@ -165,7 +165,7 @@ function SiteItem({ site, view }: { site: WorkbenchSite; view: WorkbenchView }) 
     {(() => {
       const actions = view.shortcuts(site).filter(action => manage || primary?.key !== action.key)
       const publish = view.publication(site)
-      if (publish && (manage || publish.key !== primary?.key)) actions.push(publish)
+      if (!site.management?.superAdmin && publish && (manage || publish.key !== primary?.key)) actions.push(publish)
       return actions.length > 0 && <div className={s.quick} aria-label="常用操作">{actions.map(action =>
         <button key={action.key} type="button" onClick={action.run}>{action.label}</button>)}</div>
     })()}

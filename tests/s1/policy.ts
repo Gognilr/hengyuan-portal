@@ -29,7 +29,7 @@ const [
   { publicReceipt, verifyReceipt },
   { initializeFirstAdmin },
   { currentAccount },
-  { accountPolicy },
+  { accountPolicy, can, siteIds },
   { accountView, changeAccount },
 ] = await Promise.all([
   import('payload'),
@@ -228,7 +228,8 @@ try {
   assert.deepEqual(await originals(), oldComplaints)
   assert.deepEqual(await p.db.drizzle.all(sql`SELECT id FROM protected_cases`), [])
   const { runBuilderCommand } = await import('../../src/lib/builder/commands')
-  // The lifecycle inventory extends the overview, never the set of content grants.
+  // Only an active platform administrator receives all site duties. Lifecycle
+  // by itself still only adds the overview for otherwise unassigned sites.
   async function overview(member: Member, filter: Partial<WorkbenchQuery> = {}) {
     const operator = await workbench(member)
     const result = await runBuilderCommand(await local(member.user), 'POST', ['workbench', 'search'], {
@@ -239,17 +240,28 @@ try {
     return result.body as WorkbenchPage & typeof result.body
   }
   const platform = await login(first)
+  assert.deepEqual(siteIds(platform.user).sort((x,y)=>x-y),[a.id,b.id])
+  assert.ok(accountPolicy(platform.user).grants.every(grant => !grant.site))
+  for (const site of [a.id,b.id]) {
+    for (const resource of ['pages','posts','products']) {
+      assert.ok(can(platform.user,'edit',site,resource) && can(platform.user,'publish',site,resource))
+      assert.ok(can(platform.user,'withdraw',site,resource) && can(platform.user,'restore',site,resource))
+      assert.ok(!can(manager,'edit',site,resource) && !can(manager,'publish',site,resource))
+    }
+    assert.ok(can(platform.user,'upload',site,'media') && can(platform.user,'arrange',site,'pages'))
+  }
   const inventory = await overview(platform)
   assert.equal(inventory.total, 2)
   assert.deepEqual(inventory.sites.map(row => row.slug), [a.slug, b.slug])
   for (const row of inventory.sites) {
-    assert.ok(row.overviewOnly && !row.studio && !row.hasDrafts && !row.thumbnail && !row.news)
+    assert.ok(!row.overviewOnly && !row.studio && !row.hasDrafts && !row.thumbnail && !row.news)
     assert.deepEqual(row.management, {superAdmin:true,read:true,configure:true,domain:true,
       certificate:true,deploy:true,switchTraffic:true})
     assert.ok(!Object.values(row.permissions).some(Boolean))
-    assert.deepEqual(row.native, {})
-    assert.equal(row.pageCount, undefined)
-    assert.equal(row.productCount, undefined)
+    assert.ok(row.native.site && row.native.pages && row.native.media)
+    assert.ok(row.native.writePost && row.native.editProduct)
+    assert.equal(row.pageCount, 0)
+    assert.equal(row.productCount, 0)
   }
   assert.equal((await overview(platform, { draft: true })).matched, 0)
   assert.equal((await overview(platform, { search: b.slug })).matched, 1)
@@ -282,12 +294,13 @@ try {
   for (const role of roles) {
     const credentials = role === 'super_admin' ? first : await provision(role, role, a.id)
     let member = await login(credentials)
-    if (role === 'super_admin' || role === 'site_admin') {
+    if (role === 'super_admin') {
+      yes(!(await read('inquiries', manager)).length, 'accounts-only officer has no implicit private access')
+      yes(!(await read('inquiries', founder.user)).length, 'converted administrator session remains invalid')
+    } else if (role === 'site_admin') {
       yes(!(await read('inquiries', member.user)).length, 'no implicit private access for ' + role)
-      for (const site of role === 'super_admin' ? [a.id, b.id] : [a.id]) {
-        for (const duty of ['business', 'hr', 'compliance'] as const)
-          await bind(credentials.id, { site, duty, actions: ['receive'] })
-      }
+      for (const duty of ['business', 'hr', 'compliance'] as const)
+        await bind(credentials.id, { site:a.id, duty, actions: ['receive'] })
       yes(!(await read('inquiries', member.user)).length, 'pre-grant session is invalid for ' + role)
       member = await login(credentials)
     }
@@ -622,11 +635,16 @@ try {
     assert.equal(page.siteId, String(a.id))
     assert.equal(page.queue, 'complaint')
     assert.equal(page.more, false)
-    assert.equal(page.exportable, false)
+    assert.equal(page.exportable, operator.user.id === adminId)
     return page
   }
   const platformReader = await workbench(session('super_admin'))
-  for (const operator of [compliance, admin, platformReader]) {
+  const fullPage = await restrictedPage(platformReader)
+  assert.ok(fullPage.receive && fullPage.configure && fullPage.sealed && fullPage.exportable)
+  assert.deepEqual(fullPage.rows, [])
+  assert.equal(fullPage.total, 0)
+  assert.equal((await deskRequest(platformReader,'complaint','settings')).status,200)
+  for (const operator of [compliance, admin]) {
     const page = await restrictedPage(operator)
     assert.ok(page.receive && !page.configure)
     assert.deepEqual(page.rows, [])
@@ -640,7 +658,7 @@ try {
   assert.equal(beforeOpen.status, 200)
   const rules: ProtectedSettings = await beforeOpen.json()
   assert.deepEqual(rules.routes, [])
-  assert.deepEqual(rules.recipients.map(person => person.id), [compliance.user.id])
+  assert.deepEqual(rules.recipients.map(person => person.id), [adminId,compliance.user.id])
   assert.equal(await publicProtected(a.id, 'zh', 'complaint'), null)
   const anonymous = { action: 'submit', anonymous: true, consent: true, message: 'Synthetic anonymous complaint' }
   assert.equal((await privateRequest('complaint', { ...anonymous, version: '' }, randomUUID())).status, 404)
@@ -675,7 +693,13 @@ try {
   assert.equal(page.rows.length, 1)
   assert.ok(page.rows[0].reminder && page.rows[0].state === 'new')
   assert.deepEqual((await restrictedPage(compliance, anonCode)).rows, page.rows)
-  for (const reader of [admin, platformReader]) {
+  const allCases = await restrictedPage(platformReader)
+  assert.deepEqual(allCases.rows,[{...page.rows[0],reminder:false}])
+  const actionable = await deskRequest(platformReader,'complaint',String(page.rows[0].id))
+  assert.equal(actionable.status,200)
+  assert.ok((await actionable.json()).actions.includes('claim'))
+  {
+    const reader = admin
     const received = await restrictedPage(reader)
     assert.equal(received.total, 1)
     assert.deepEqual(received.rows, [{ ...page.rows[0], reminder: false }])
@@ -834,7 +858,13 @@ try {
   yes(!(await read('media', hr.user)).length, 'private attachments cannot be enumerated')
   yes(!(await read('media', actor('business'))).length, 'unassigned media duty')
   yes(!(await privateFile(actor('business'))), 'unassigned file by ID')
-  for (const role of ['site_admin', 'super_admin'] as const) {
+  const superReader = session('super_admin')
+  const superCareer = (await read('inquiries',superReader.user)).find(row => row.id === owned[0].id)
+  assert.equal(superCareer?.attachment,media.id)
+  yes((await privateFile(superReader.user))?.id === media.id && (await getBytes(media.filename,superReader.token)).ok,
+    'active super administrator can open assigned site files')
+  {
+    const role = 'site_admin'
     const career = (await read('inquiries', actor(role))).find(row => row.id === owned[0].id)
     assert.ok(career && !('attachment' in career) && !('attachmentNote' in career))
     const reader = members.get(role)

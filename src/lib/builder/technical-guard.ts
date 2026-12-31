@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { APIError, type CollectionBeforeChangeHook, type Field, type PayloadRequest } from 'payload'
 import { currentAccount } from '../../access/current'
+import { requestMap } from '../../access/request-map'
 import { can } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import { technicalProjection } from '../site/materials/technical-access'
@@ -12,7 +13,7 @@ import { readProduct } from './delivery-records'
 import { readSiteImageMap } from './media-picker'
 import { isBuilderTransaction } from './store'
 
-const writes = new WeakMap<PayloadRequest,number>()
+const writes = requestMap<number>('technical-writes')
 export async function withTechnicalEdit<T>(req:PayloadRequest,product:number,apply:()=>Promise<T>) {
   if (writes.has(req) || !await isBuilderTransaction(req)) fail('DENIED')
   writes.set(req,product)

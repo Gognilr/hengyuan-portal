@@ -1,6 +1,6 @@
 import type { PayloadRequest } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
-import { currentAccount, withSiteSettings } from '../../access/current'
+import { currentAccount } from '../../access/current'
 import { withStudioAction } from '../../access/tenantAccess'
 import { studioPlatform, studioSites } from '../site/context'
 import { intakeSettings } from '../intake/settings'
@@ -330,10 +330,7 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     // for configuration keys, including when a receipt is not ready yet.
     const config = isConfigOperation(row.operation)
     if (!config && row.state !== 'ready' && (row.siteId == null || !studioSites(req.user).includes(Number(row.siteId)))) fail('NOT_FOUND')
-    const settings = /^sites\/([1-9]\d*)\/settings(?:-publish)?$/.exec(row.operation)
-    const result = row.state !== 'ready' ? {} : settings && settings[1] === String(row.siteId)
-      ? await withSiteSettings(req, id(settings[1]), async () => replay(req, row.siteId, row.result))
-      : replay(req, row.siteId, row.result)
+    const result = row.state !== 'ready' ? {} : replay(req, row.siteId, row.result)
     if (config) return { status: 200, body: {
       configOperation: row.operation, state: row.state, step: row.state === 'ready' ? 'complete' : row.step,
       retryable: row.state === 'failed', ...(row.state === 'ready' && { receipt: result }),
@@ -355,12 +352,10 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
   }
   if (method === 'GET' && parts.length === 3 && resource === 'sites' && (action === 'settings' || action === 'managed-settings')) {
     const siteId = id(objectId)
-    return withSiteSettings(req, siteId, async () => {
-      const settings = await readSettings(req, siteId)
-      if (action === 'settings') return { status: 200, body: settings }
-      const site = await studioContext(req, await documentById(req,'site',siteId))
-      return { status: 200, body: { site, settings } }
-    })
+    const settings = await readSettings(req, siteId)
+    if (action === 'settings') return { status: 200, body: settings }
+    const site = await studioContext(req, await documentById(req,'site',siteId))
+    return { status: 200, body: { site, settings } }
   }
   if (method === 'GET' && parts.length === 3 && resource === 'sites' && action === 'legacy-routes') {
     requireLifecycle(req)
@@ -438,14 +433,12 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
         k => withStudioAction(req, 'directory', () => directoryDraft(req, siteId, body, k)))
     }
     if (method === 'PATCH' && action === 'settings') {
-      return withSiteSettings(req, siteId, () => write(req, operation, body, site, k => saveSettings(req, siteId, body, k)))
+      return write(req, operation, body, site, k => saveSettings(req, siteId, body, k))
     }
     if (post && action === 'settings-publish') {
-      return withSiteSettings(req, siteId, () => {
-        requireGrant(req, siteId, 'site')
-        return write(req, operation, body, { ...site, settings: true, action: 'publish', objectId: siteId }, k =>
-          withStudioAction(req, 'publish', () => publishSettings(req, siteId, body, k)))
-      })
+      requireGrant(req, siteId, 'site')
+      return write(req, operation, body, { ...site, settings: true, action: 'publish', objectId: siteId }, k =>
+        withStudioAction(req, 'publish', () => publishSettings(req, siteId, body, k)))
     }
     if (method === 'PATCH' && action === 'draft') {
       fields(body, ['requestId','baseRevision','locale','changes'])

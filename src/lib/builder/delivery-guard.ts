@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { APIError, type CollectionBeforeChangeHook, type Field, type FieldAccess, type PayloadRequest } from 'payload'
 import { currentAccount } from '../../access/current'
+import { requestMap } from '../../access/request-map'
 import { can } from '../../access/policy'
 import { deliveryProjection } from '../site/delivery-projection'
 import { relId } from '../trust/records'
@@ -8,7 +9,7 @@ import { checkDelivery, productDelivery, readProduct } from './delivery-records'
 import { enterpriseOwner } from './enterprise-records'
 import { database, isBuilderTransaction } from './store'
 
-const edits = new WeakMap<PayloadRequest,number>()
+const edits = requestMap<number>('delivery-edits')
 export async function withDeliveryEdit<T>(req:PayloadRequest,id:number,run:()=>Promise<T>) {
   if (edits.has(req) || !await isBuilderTransaction(req)) throw new APIError('形态操作无法保存。',403)
   edits.set(req,id)

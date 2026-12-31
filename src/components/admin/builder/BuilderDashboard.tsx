@@ -177,11 +177,22 @@ export function BuilderDashboard(props: DashboardProps) {
     const { actions: items } = actions(site)
     const tasks: { key: TaskKey; item: SiteAction }[] = []
     for (const key of taskKeys) {
+      if (key === 'edit' && site.management?.superAdmin) continue
       const item = key === 'inbox' ? inbox(site) : items.get(key) ?? (key === 'edit' ? items.get('pages') :
         key === 'posts' ? items.get('translations') ?? items.get('news') : undefined)
       if (item) tasks.push({ key, item })
     }
     return tasks
+  }
+  function shortcuts(site: WorkbenchSite): SiteAction[] {
+    const personal = available(site).filter(t => !tasks.hidden.includes(t.key)).map(({ key, item }) => ({ ...item, key }))
+    if (!site.management?.superAdmin) return personal
+    // Keep the two main actions ahead of personal shortcuts, including when
+    // the account hid the edit shortcut before becoming an administrator.
+    const { actions: items } = actions(site)
+    const edit = items.get('edit') ?? items.get('pages')
+    const publish = items.get('first') ?? items.get('releases')
+    return [...(edit ? [edit] : []), ...(publish ? [publish] : []), ...personal]
   }
   const showRecords = session.canRecord ? () => setModal('records') : undefined
   const visible = !loading && !error ? data.sites : []
@@ -266,7 +277,7 @@ export function BuilderDashboard(props: DashboardProps) {
     }, preview: site => actions(site).preview,
     inbox,
     publication: site => actions(site).publication, more: setModal, favoriteBusy: busy, toggleFavorite,
-    shortcuts: site => available(site).filter(t => !tasks.hidden.includes(t.key)).map(({ key, item }) => ({ ...item, key })),
+    shortcuts,
     receipts: props.receipts && <div className={s.studio}>{props.receipts}</div>,
   }
   const preferenceWarning = preferenceError && <Notice tone="warning">{preferenceError}

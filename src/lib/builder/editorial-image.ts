@@ -14,7 +14,7 @@ const extensions = {
 // A string from a request (even the registry key) never equals the capability.
 export const photoProjection = { photoProjection: Symbol.for('hengyuan.public.photoProjection') }
 export const brandProjection = { brandProjection: Symbol.for('hengyuan.public.brandProjection') }
-export const photoManagement = { photoManagement: Symbol('photo management') }
+export const photoManagement = { photoManagement: Symbol.for('hengyuan.studio.photoManagement') }
 
 export type PhotoRecord = {
   site?: unknown; purpose?: unknown; visibility?: unknown; category?: unknown; mimeType?: unknown

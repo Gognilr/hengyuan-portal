@@ -1,8 +1,7 @@
 import { APIError, type Access, type AccessResult, type CollectionBeforeChangeHook, type FieldAccess, type PayloadRequest, type Where } from 'payload'
 import { sql } from '@payloadcms/db-sqlite'
 import { database } from '../lib/builder/store'
-import type { User } from '../payload-types'
-import { currentAccount, readPolicy } from './current'
+import { accountForAssignment, currentAccount } from './current'
 import { can, scopes } from './policy'
 
 type Inbox = 'inquiries' | 'suppliers' | 'form-submissions'
@@ -42,11 +41,8 @@ export async function needsHandler(req: PayloadRequest, owner: number | null | u
   site: number, queue: Queue | 'supplier', id: number) {
   if (owner === 0) return true
   if (!owner) return false
-  const policy = await readPolicy(req, owner)
-  if (!policy && queue !== 'inquiry' && queue !== 'career' && queue !== 'supplier') return false
-  const actor = policy ? { id: owner, accessPolicy: policy } : await req.payload.db.findOne<User>({
-    req, collection:'users',select:{id:true,role:true,sites:true},where:{id:{equals:owner}},
-  })
+  const actor = await accountForAssignment(req, owner)
+  if (!actor?.accessPolicy && queue !== 'inquiry' && queue !== 'career' && queue !== 'supplier') return false
   return !can(actor, 'receive', site, queue, id) ||
     (!can(actor, 'process', site, queue, id) && !can(actor, 'claim', site, queue, id))
 }

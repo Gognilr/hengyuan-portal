@@ -32,7 +32,6 @@ await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
   const hooks: typeof import('../../src/access/current') = await hookModule('current')
   const policy: typeof import('../../src/access/policy') = await hookModule('policy')
   const access: typeof import('../../src/access/tenantAccess') = await hookModule('tenantAccess')
-  const { withSiteSettings } = await import('../../src/access/current')
   const { withStudioAction } = await import('../../src/access/tenantAccess')
   assert.notEqual(hooks.currentAccount, currentAccount)
   assert.notEqual(policy.siteIds, siteIds)
@@ -51,6 +50,9 @@ await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
   const second = { email:'manager@example.invalid', password:randomBytes(24).toString('hex') }
   await db.create({collection:'users', data:{...second,role:'super_admin',displayName:'管理人'}})
   const request = await requestFor(second)
+  const observer = { email:'observer@example.invalid', password:randomBytes(24).toString('hex') }
+  await db.create({collection:'users', data:{...observer,role:'site_editor',displayName:'未授权人员'}})
+  const other = await requestFor(observer)
   const slug = 'managed-site'
   const siteId = await withBuilderTransaction(await ownerRequest(), async req => {
     const owner = await creationOwner(req,{},slug)
@@ -68,21 +70,23 @@ await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
       data:{siteStatus:'active',_status:'published'}})
   })
   await withBuilderTransaction(await request(), async req => {
-    const otherRequest = await request()
-    let captured: unknown
-    await withSiteSettings(req, siteId, async () => {
-      captured = await hooks.currentAccount(req)
-      assert.deepEqual(policy.siteIds(captured), [+siteId])
-      assert.deepEqual(policy.siteIds(req.user), [+siteId])
-      assert.deepEqual(policy.siteIds(await hooks.currentAccount(otherRequest)), [])
-      await withStudioAction(req, 'restore', async () => {
-        assert.equal(access.isRestoreAction(req), true)
-        assert.equal(access.isRestoreAction(otherRequest), false)
-      })
-      assert.equal(access.isRestoreAction(req), false)
+    const otherRequest = await other()
+    const sameUser = await request()
+    assert.deepEqual(policy.siteIds(req.user), [])
+    for (const actor of [await hooks.currentAccount(req),await currentAccount(sameUser)]) {
+      assert.deepEqual(policy.siteIds(actor), [+siteId])
+      assert.deepEqual(siteIds(actor), [+siteId])
+      assert.ok(can(actor,'edit',siteId,'pages') && policy.can(actor,'publish',siteId,'pages'))
+      assert.ok(!can(actor,'publish',+siteId + 1,'pages'))
+    }
+    assert.deepEqual(policy.siteIds(await hooks.currentAccount(otherRequest)), [])
+    await withStudioAction(req, 'restore', async () => {
+      assert.equal(access.isRestoreAction(req), true)
+      assert.equal(access.isRestoreAction(sameUser), false)
+      assert.equal(access.isRestoreAction(otherRequest), false)
     })
-    assert.deepEqual(policy.siteIds(captured), [])
-    assert.deepEqual(policy.siteIds(await hooks.currentAccount(req)), [])
+    assert.equal(access.isRestoreAction(req), false)
+    assert.deepEqual(siteIds(otherRequest.user), [])
   })
   const bootstrap = await runBuilderCommand(await request(),'GET',['workbench'],null,null)
   const scope = bootstrap.body.sessionScope
@@ -93,7 +97,8 @@ await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
     assert.ok('settings' in body && validReview(body.settings,siteId))
     const { permissions } = (body as unknown as { site:{permissions:Record<string,boolean>} }).site
     assert.ok(permissions.configure && permissions.publish)
-    assert.ok(!permissions.edit && !permissions.preview && !permissions.singlePage)
+    assert.ok(permissions.edit && permissions.preview && permissions.singlePage && permissions.createPage)
+    assert.ok(permissions.upload && permissions.withdraw && permissions.history && permissions.restoreAppearance)
     return body.settings
   }
   const before = await review()
@@ -112,10 +117,33 @@ await sqliteFixture(import.meta.url, 'e02', async (dir, attach) => {
   assert.equal((await action('POST','settings-publish',publication)).status,200)
   assert.deepEqual((await review()).current,draft)
   assert.equal((await runBuilderCommand(await request(),'GET',['requests',publication.requestId],null,scope)).status,200)
-  await assert.rejects(action('PATCH','draft',{requestId:randomUUID(),baseRevision:revision+1,changes:{}}),{code:'NOT_FOUND'})
-  assert.deepEqual(siteIds(await currentAccount(await request())),[])
+  const created = await action('POST','pages',{requestId:randomUUID(),baseRevision:(await review()).revision,
+    title:'临时页',slug:'ordinary'})
+  assert.equal(created.status,200)
+  const { pageIds, revision:baseRevision } = created.body as unknown as {pageIds:{page:string};revision:number}
+  const pageId = pageIds.page
+  const changes = {title:'发布后的页面', layout:[{blockType:'intro',blockKey:'lead',variant:'text',version:1,
+    hidden:false,title:'跨站编辑验证',body:'由另一名超级管理员写入并发布。'}]}
+  const edit = {requestId:randomUUID(),baseRevision,locale:'zh',changes}
+  const saved = await runBuilderCommand(await request(),'PATCH',['pages',pageId,'draft'],edit,scope)
+  assert.equal(saved.status,200)
+  const page = (draft:boolean) => db.findByID({collection:'pages',id:+pageId,locale:'zh',depth:0,draft})
+  assert.equal((await page(true)).title,changes.title)
+  assert.notEqual((await page(false))._status,'published')
+  const plan = {scope:'page',targets:[{kind:'page',id:pageId}],locales:['zh']}
+  const checked = (await action('POST','check',plan)).body
+  assert.ok('canPublish' in checked && checked.canPublish && 'revisionSet' in checked,JSON.stringify(checked))
+  assert.equal((await action('POST','publish',{...plan,requestId:randomUUID(),revisionSet:checked.revisionSet})).status,200)
+  const visible = await page(false)
+  assert.equal(visible._status,'published')
+  assert.equal(visible.title,changes.title)
+  assert.deepEqual(siteIds(await currentAccount(await request())),[+siteId])
+  const otherScope = (await runBuilderCommand(await other(),'GET',['workbench'],null,null)).body.sessionScope
+  await assert.rejects(runBuilderCommand(await other(),'PATCH',['pages',pageId,'draft'],
+    {...edit,requestId:randomUUID()},otherScope),{code:'DENIED'})
+  assert.deepEqual(siteIds(await currentAccount(await other())),[])
 }, run => {
-  test('有效超管可修改并单独发布其他创建人的网站配置，普通编辑路径不授予权限',run)
+  test('有效超管可直接编辑和发布其他创建人的配置与页面，未授权人员仍隔离',run)
   test('站点接入、部署和切换分别授权，旧角色、撤权或冻结不能代替授权', () => {
     const lifecycle = fullGrant('ops','lifecycle')
     const accounts = fullGrant('accounts','accounts')

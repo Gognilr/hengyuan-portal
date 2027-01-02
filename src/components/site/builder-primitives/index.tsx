@@ -161,7 +161,7 @@ export function SiteFrame({ design, lang, name, shortName, home, homeDisabledRea
   return (
     <div className={portal ? 'hyb-frame hyp-portal' : 'hyb-frame'} lang={lang === 'zh' ? 'zh-CN' : 'en'}
       data-starter={themed || undefined} id={themed ? 'hyb-top' : undefined}
-      data-theme={design.theme} data-full-cover={fullCover||undefined} data-header={header} data-brand={identity?.key} data-font={shell.fontPreset}
+      data-theme={design.theme} data-theme-version={design.themeVersion} data-full-cover={fullCover||undefined} data-header={header} data-brand={identity?.key} data-font={shell.fontPreset}
       data-density={shell.density} style={colors(design.surfaces[design.tone])}>
       {themed && <StarterLinkReturn />}
       <a className="hyb-skip" href="#hyb-main">{lang === 'zh' ? '跳至正文' : 'Skip to content'}</a>

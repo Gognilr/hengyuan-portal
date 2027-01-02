@@ -1,4 +1,6 @@
 import React from 'react'
+import { newsDate } from '../../../lib/site/news'
+import { ruilaiStories } from '../../../lib/site/ruilai-news'
 import { linkAttributes, visibleLink } from '../links'
 import { ordinal, Tag } from './CatalogueParts'
 import { appendParams, Back, Break, cells, Label, lines, type ViewProps } from './CorporateParts'
@@ -110,31 +112,32 @@ function Announcement({data}:ViewProps) {
   const lead = part('rd92-lead'),systems = part('rd92-systems'),files = part('rd92-documents')
   if (!lead) return null
   const href = appendParams(links.research,{view:'RD92'})
+  const story = preview ? ruilaiStories.find(item=>item.scene==='RD92') : links.qualityStory
+  const published = newsDate(story?.publishedAt), event = newsDate(story?.eventDate)
+  const systemsList = data.research?.certificates
   return <>
     <section className="pad cp-nav-back flex">
       <Go link={to(t('新闻中心','News'),links.news)} className="row"><Back/>{t('新闻中心','News')}</Go>
       <ResearchTools lang={data.lang} href={!preview?href:undefined}/>
     </section>
     <section className="pad cp-read" {...lead.props}>
-      <aside><Label a={t('质量管理','Quality management')} b="2026.06.23"/><div>{t('瑞来新材料','Ruilai New Materials')}</div></aside>
-      <article><h1><Break after="瑞来通过" text={lead.title}/><i className="cp-stop"/></h1>
+      <aside><Label a={part('rd26-lead')?.title || t('质量管理','Quality management')} b={published}/>
+        <div>{data.site.shortName || data.site.name}</div></aside>
+      <article><h1><Break width={4} text={lead.title}/><i className="cp-stop"/></h1>
         {lead.body && <p>{lead.body}</p>}</article>
     </section>
-    <section className="pad"><div className="cp-iso">
-      {[
-        ['9001',t('质量管理体系','Quality management system')],
-        ['14001',t('环境管理体系','Environmental management system')],
-        ['45001',t('职业健康安全管理体系','Occupational health and safety management system')],
-      ].map(([number,title])=><div key={number}><small>ISO</small><strong>{number}</strong><h3>{title}</h3></div>)}
-    </div></section>
+    {!!systemsList?.length && <section className="pad"><div className="cp-iso">
+      {systemsList.map(({id,certCode,title})=><div key={id}>
+        <small>{t('证书编号','Certificate number')}</small><strong>{certCode}</strong><h3>{title}</h3></div>)}
+    </div></section>}
     <section className="pad section cp-prose">
-      <aside><div><small>{t('消息落款','Statement date')}</small><b>2026.05.18</b></div>
-        <div><small>{t('发布日期','Published')}</small><b>2026.06.23</b></div></aside>
+      <aside>{event && <div><small>{t('消息落款','Statement date')}</small><b>{event}</b></div>}
+        {published && <div><small>{t('发布日期','Published')}</small><b>{published}</b></div>}</aside>
       <article>
         {[systems,files].map(row=>row && <React.Fragment key={row.block.key}>
           <h2 {...row.props}>{row.title}</h2><p>{row.body}</p></React.Fragment>)}
         <Action link={to(t('前往技术与质量','Technology and quality'),links.research)}/>
-        <div className="cp-credit">{t('瑞来新材料（山东）有限公司','Ruilai New Materials (Shandong) Co., Ltd.')}</div>
+        <div className="cp-credit">{data.site.name}</div>
       </article>
     </section>
   </>

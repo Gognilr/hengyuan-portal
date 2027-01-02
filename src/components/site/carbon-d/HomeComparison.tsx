@@ -12,7 +12,7 @@ type Rows = ReturnType<typeof technicalRows>
 function Heading({view,feature,column}:{view:HomeView;feature:CarbonFeature;column:Column}) {
   const {t,lang,to} = view
   const {sheet,samples,href} = feature
-  const kind = columnUse(column)
+  const kind = columnUse(column,sheet.id,samples)
   // C-M16 is the R14 electrode-use plate, not the photo of an individual
   // sieve fraction. Other photos must belong to this exact sheet and column.
   const plate = sheet.id === 'r14-needle-coke' && kind === 'electrode' ? carbonAsset('C-M16') : undefined
@@ -86,7 +86,7 @@ function Matrix({view,feature,columns,rows}:{view:HomeView;feature:CarbonFeature
 
 function Table({view,entry}:{view:HomeView;entry:HomePart}) {
   const {feature,to,t,links,en} = view
-  const columns = feature ? applicationPair(feature.sheet) : []
+  const columns = feature ? applicationPair(feature.sheet,feature.samples) : []
   const rows = feature && columns.length === 2 ? technicalRows(feature.sheet,columns) : []
   const full = feature && rows.length ? sheetLink(feature.href,feature.sheet,columns) : links.downloads
   const conditions = rows.flatMap(row => {

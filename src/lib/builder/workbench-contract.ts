@@ -1,12 +1,8 @@
 import type { SiteRow, Theme } from '../../components/admin/builder/contracts'
 import type { DeskQueue } from '../intake/desk-contract'
+import { designThemes, themePresets } from '../design/resolve'
 
-export const themeNames: Record<Theme, string> = {
-  'enterprise-navy': '深海蓝 · 全景',
-  'industrial-blue-dark': '石墨黑 · 工业',
-  'modern-chemical': '瓷白 · 分栏',
-  'editorial-gallery': '米白 · 画册',
-}
+export const themeNames = Object.fromEntries(designThemes.map(key => [key, themePresets[key].label])) as Record<Theme, string>
 export function themeLabel(value: unknown): string {
   return typeof value === 'string' && Object.hasOwn(themeNames, value)
     ? themeNames[value as Theme] : '未知主题'

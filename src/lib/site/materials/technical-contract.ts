@@ -36,7 +36,7 @@ export type PublicCell = TechnicalValue & {
 }
 export type PublicTechnicalSheet = {
   id:string; title:string; version:string
-  columns:(TechnicalColumn & {label:string})[]
+  columns:(TechnicalColumn & {label:string;r14Use?:'electrode'|'nipple'})[]
   rows:{id:string;name:string;cells:PublicCell[];summary:boolean}[]
 }
 export type PublicTechnical = {

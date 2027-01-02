@@ -650,7 +650,7 @@ function Wizard(props: WizardProps) {
           <dt>语言</dt><dd>{current.site.locales.map(language).join('、')}</dd>
           <dt>页面</dt><dd>{structure || candidate ? current.pages.map(page => page.title).join('、') : labelOf(current)}</dd>
           {candidate && <><dt>导航</dt><dd>{labelOf(current)}</dd></>}
-          <dt>外观</dt><dd>{themeNames[current.site.theme]} · v1</dd>
+          <dt>外观</dt><dd>{themeNames[current.site.theme]} · v{design.themeVersion}</dd>
           <dt>模块</dt><dd>{current.site.modules.map(k => moduleNames[k]).join('、') || '未启用业务模块'}</dd>
           {!candidate && <><dt>待补资料</dt><dd>页面正文{fields.english && '、各页英文翻译'}，不提供默认企业资料</dd></>}
         </dl>

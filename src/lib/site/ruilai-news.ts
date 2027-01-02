@@ -28,6 +28,7 @@ export const ruilaiStories:readonly Story[] = [
     content:['从一座工厂到一个园区','在临邑化工产业园，蒸汽既服务厂内生产，也能为周边企业提供热源。瑞来通过能源循环利用系统向周边企业供热，让不同企业之间的用能需求衔接起来。',
       '持续推进节能降耗','此次入选的是德州市级绿色制造名单。瑞来表示，将继续围绕能源利用和资源循环改进生产管理。'].join('\n')},
   {scene:'RD92',slug:'management-systems',title:'瑞来通过三项管理体系认证',
+    publishedAt:'2026-06-23',eventDate:'2026-05-18',
     source:'http://sdrlxc.com/2026/gsxw_0623/52.html',label:['质量管理','Quality management']},
   {scene:'RD54',slug:'hrc-visit',title:'HRC 技术人员到访瑞来',
     source:'http://sdrlxc.com/2024/gsxw_0912/42.html',label:['企业新闻','Company news']},

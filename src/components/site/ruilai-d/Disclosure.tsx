@@ -16,7 +16,10 @@ export function DisclosureDates({steps}:{steps:readonly DisclosureStep[]}) {
 
 export function disclosureStage(post:Post,lang:Locale) {
   if (post.category!=='disclosure' || bulletinWindow(post,lang)?.archived!==false) return
-  if (lang==='zh' && ruilaiDisclosureOrigin(post) && post.summary?.includes('报批前公示')) return '报批前'
+  if (lang==='zh' && ruilaiDisclosureOrigin(post)) {
+    const stage = disclosureCopy(post.content ?? '').steps.at(-1)?.stage
+    if (stage) return stage
+  }
   if (post.procurementStage==='compliance') return lang==='en'?'Environmental / compliance disclosure':'环评 / 合规信息披露'
 }
 
@@ -38,17 +41,17 @@ export function RuilaiDisclosureBody({post,lang,notice,backHref,chapterHref,chil
   const policy = bulletinPolicy(post.bulletin)
   const original = !en && !archived && ruilaiDisclosureOrigin(post)
   const content = archived?'':post.content ?? ''
-  const {steps,paragraphs} = original ? disclosureCopy(content) :
-    {steps:[],paragraphs:content.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)}
+  const {steps,heading,paragraphs} = original ? disclosureCopy(content) :
+    {steps:[],heading:undefined,paragraphs:content.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)}
   const archive = isPublicPath(backHref) && new URL(backHref,'https://local.invalid').searchParams.get('tab')==='disclosure'
     ? backHref : notice?.indexHref
   const href = original && isPublicPath(chapterHref) ? chapterHref : archive
   return <>
     {archived && <p>{en?'Archived':'已归档'}</p>}
-    {steps.length>0 && <><h2>项目公示进程</h2><DisclosureDates steps={steps}/></>}
+    {steps.length>0 && <><h2>{heading}</h2><DisclosureDates steps={steps}/></>}
     {paragraphs.map((line,i)=>{
-      if (original && line==='查阅说明') return <h2 key={i}>{line}</h2>
-      if (original && line.startsWith('历史公示摘要。')) return <div key={i} className="ui-notice">{line}</div>
+      if (heading && i===0 && line.length<=16 && !/[。！？]$/u.test(line)) return <h2 key={i}>{line}</h2>
+      if (heading && i>1 && i===paragraphs.length-1) return <div key={i} className="ui-notice">{line}</div>
       return <p key={i}>{line}</p>
     })}
     {!archived && (notice?.noticeCode || notice?.deadline.state==='provided' || policy?.until) &&

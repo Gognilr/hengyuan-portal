@@ -124,7 +124,7 @@ export async function studioContext(req: PayloadRequest, site: Obj, publishedSit
       upload: can(req.user, 'upload', siteId, 'media'),
       copy: canCopyStructure(req.user, siteId) && resolveDesign(site).kind === 'v1',
     },
-    revision: await getRevision(req, 'site', siteId), theme: site.theme,
+    revision: await getRevision(req, 'site', siteId), theme: site.theme, themeVersion: site.themeVersion,
     modules: moduleKeys.filter(k => k !== 'bilingual' && mods[k] === true),
   }
 }
@@ -221,7 +221,7 @@ export async function readStudio(req: PayloadRequest, parts: string[]) {
       ...(edit && { positionVersion: await positionVersion(req, siteId, pageId, locale) }),
       ...(page.pageRole === 'contact' && Array.isArray(page.layout) &&
         page.layout.some(block => block?.blockType === 'embeddedForm' && block.hidden !== true) && { embeddedIntake: true }),
-      ...(layout && arrange && {displayChoices:await displayChoices(req,site,locale)}),
+      ...(layout && arrange && {displayChoices:await displayChoices(req,site,locale,Number(pageId))}),
       canArrange: arrange, featureChoices: feature.featureChoices,
       ...(starterKey === 'blank' || starterKey === 'brand' || starterKey === 'catalog' || starterKey === 'services'
         ? {starterKey} : {}),

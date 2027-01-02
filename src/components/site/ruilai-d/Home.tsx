@@ -3,6 +3,7 @@ import { words } from '../../../lib/design/text'
 import { anchorId } from '../Directory'
 import { isPublicPath, linkAttributes, visibleLink } from '../links'
 import { identities, ordinal, Tag, targetHref } from './CatalogueParts'
+import { Break } from './CorporateParts'
 import { HomeHero } from './HomeHero'
 import { Action, Culture, Go, homeView, Photo, type HomeView } from './HomeParts'
 import { Icon } from './Icon'
@@ -32,13 +33,13 @@ function Applications({view}:{view:HomeView}) {
     const row = part('rd-' + key)
     const link = row && to(row.title,links[key])
     if (!row || !visibleLink(link)) return []
-    return [{row,link,title:i === 0 ? t('船艇制造','Boatbuilding') : t('防护涂料','Protective coatings')}]
+    const page = links.uses?.find(item=>item.href===links[key])
+    return [{row,link,title:page?.title || (i === 0 ? t('船艇制造','Boatbuilding') : t('防护涂料','Protective coatings'))}]
   })
   if (!lead && !more.length) return null
-  const prefix = t('从顺酐，','What shapes ')
   const title = wind?.title ?? ''
   const text = title.endsWith('。') ? title.slice(0,-1) : title
-  const caption = t('风电叶片','Wind blades')
+  const caption = links.uses?.find(item=>item.href===links.wind)?.title || t('风电叶片','Wind blades')
   return <div id="rd-applications" tabIndex={-1} data-scene="RD71">
     {lead && <section className="story fit" {...wind.props}>
       <div className="scene">
@@ -51,7 +52,7 @@ function Applications({view}:{view:HomeView}) {
       </svg>
       <article>
         <Tag a={t('应用故事','Applications')} b={caption}/>
-        <h2>{text.startsWith(prefix) ? <>{prefix}<br/>{text.slice(prefix.length)}</> : text}
+        <h2><Break text={text} words={2}/>
           {title.endsWith('。') && <span>。</span>}</h2>
         {wind.body && <p>{wind.body}</p>}
         <Action link={action} arrow/>
@@ -113,17 +114,15 @@ function Milestone({view}:{view:HomeView}) {
   if (!row) return null
   const unit = part('rd-unit')
   const stats = part('rd-stats')
-  const prefix = t('第一批顺酐，','Our first batch of ')
-  const date = '2024 年 7 月 8 日'
-  const pos = row.body.indexOf(date)
+  const date = /\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日/u.exec(row.body)
   return <section className="inside pad">
     {unit && <div className="unit" {...unit.props}><Photo image={unit.binding.image}/>
       <span>{unit.title}</span></div>}
     <article {...row.props}>
       <Tag a={t('项目纪实','Milestone')} b={stats?.title}/>
-      <h2>{row.title.startsWith(prefix) ? <>{prefix}<br/>{row.title.slice(prefix.length)}</> : row.title}</h2>
-      {row.body && <p>{pos < 0 ? row.body : <>{row.body.slice(0,pos)}
-        <span className="date">{date}</span>{row.body.slice(pos+date.length)}</>}</p>}
+      <h2><Break text={row.title} words={4}/></h2>
+      {row.body && <p>{!date ? row.body : <>{row.body.slice(0,date.index)}
+        <span className="date">{date[0]}</span>{row.body.slice(date.index+date[0].length)}</>}</p>}
       {stats?.body && <div className="stats row" {...stats.props}>
         {stats.body.split(/\r?\n/).map((line,i)=>{
           const [value,unit,label] = line.split('|').map(words)

@@ -307,7 +307,7 @@ export async function previewSpecial(req:PayloadRequest,site:Obj,page:Obj,locale
     return row ? [row.label] : []
   })
   if (draft.type === 'tour') return draft.stops.map(stop => ({
-    title:stop.title,body:stop.body,image:image(stop.image,stop.title),
+    key:stop.key ?? undefined,title:stop.title,body:stop.body,image:image(stop.image,stop.title),
     links:labels(stop.readingPageId ? [stop.readingPageId] : [],options.pages),
   }))
   return [{

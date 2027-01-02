@@ -8,7 +8,7 @@ import type { WorkbenchQuery, WorkbenchSite, WorkbenchView } from './workbench-v
 import { WorkbenchHome } from './WorkbenchHome'
 import s from './overview.module.css'
 
-export function Header({ view, active }: { view: WorkbenchView; active?: boolean }) {
+export function Header({ view, active }: { view: WorkbenchView; active?: boolean | 'editions' }) {
   const { account, roleLabel, home, profile, directory, platform, people, editions } = view
   return <header className={s.header}>
     <button type="button" className={s.brand} onClick={home} aria-label="千屿工作室，返回多站总览">
@@ -16,9 +16,9 @@ export function Header({ view, active }: { view: WorkbenchView; active?: boolean
     </button>
     <nav className={s.nav} aria-label="工作室导航">
       <button type="button" onClick={home} aria-current={active ? undefined : 'page'}>多站总览</button>
-      {editions && <button type="button" onClick={editions}>模板与版本</button>}
+      {editions && <button type="button" onClick={editions} aria-current={active === 'editions' ? 'page' : undefined}>模板与版本</button>}
       {people && <button type="button" onClick={people} aria-current={active && view.peopleActive ? 'page' : undefined}>人员与权限</button>}
-      {platform && <button type="button" onClick={platform} aria-current={active && !view.peopleActive ? 'page' : undefined}>平台运维</button>}
+      {platform && <button type="button" onClick={platform} aria-current={active === true && !view.peopleActive ? 'page' : undefined}>平台运维</button>}
     </nav>
     <div className={s.profile}>
       {directory && <button type="button" onClick={directory} className={s.button} aria-label="公开目录">

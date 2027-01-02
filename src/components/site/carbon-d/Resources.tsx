@@ -299,7 +299,7 @@ async function ResourceCredentials({links,lang}:Pick<Props,'lang'|'links'>) {
     </article>
     <article>
       {!!articles.length && <div className="xt-rows">{articles.slice(0,3).map((item,i)=><article key={item.id}>
-        <em>{String(i+1).padStart(2,'0')}</em><div><h3><a href={item.href}>{item.resourceTitle}</a></h3>
+        <em>{String(i+1).padStart(2,'0')}</em><div><h3><a href={item.href}>{item.title}</a></h3>
           <p><time dateTime={item.date.replaceAll('.','-')}>{item.date}</time>　{en?'Company news':'企业新闻'}</p></div>
         <Icon name="go"/>
       </article>)}</div>}

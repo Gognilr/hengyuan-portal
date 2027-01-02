@@ -1,4 +1,5 @@
 import React from 'react'
+import { carbonServiceTemplates } from '../../../lib/design/carbon-services'
 import { validLink, visibleLink } from '../links'
 import { Action, Go, Icon, Photo, type HomePart } from './HomeParts'
 import { ServiceOffer } from './ServiceOffer'
@@ -11,6 +12,8 @@ const routes = [
 ] as const
 type Route = typeof routes[number] & {card:HomePart;lead:HomePart}
 type Props = {view:View;routes:Route[]}
+const originalLead = carbonServiceTemplates.find(template=>template.scene==='CD32' && template.lang==='zh')
+  ?.sections.find(row=>row.key==='cd59-lead')?.body
 
 function Hub({view,routes}:Props) {
   const {page,part,to,links,services} = view
@@ -54,19 +57,14 @@ function Tabs({view,routes,selected}:{selected:Branch} & Props) {
 }
 
 function Related({view,routes,selected}:Props & {selected:Branch}) {
-  const {to,links} = view
-  const marketServices = view.preview || view.services?.cards?.some(row => row.key === 'raw' && row.department === '市场服务部')
-  const descriptions = {
-    raw:selected === 'cooperation' && marketServices ? '向市场服务部介绍拟供原料' : '向恒源碳材供应原料',
-    supplies:selected === 'cooperation' ? '核对产品型号与采购要求' : '供应设备、备件及通用物资',
-    cooperation:'介绍企业与合作方向',
-  }
+  const {to,links,part,services} = view
+  const products = part('cd32-products')
   const items = routes.filter(route => route.key !== selected).map(({key,card}) => ({
-    title:card.title,body:descriptions[key],link:to(card.title,branchHref(view,key)),
+    title:card.title,body:services?.cards?.find(row=>row.key===key)?.purpose || card.body,link:to(card.title,branchHref(view,key)),
   }))
   const more = selected === 'cooperation'
-    ? {title:'技术与研发',body:'了解研究院与研发方向',link:to('技术与研发',links.institute)}
-    : {title:'产品咨询',body:'购买恒源碳材的产品',link:to('产品咨询',links.sales)}
+    ? {title:'技术与研发',body:'',link:to('技术与研发',links.institute)}
+    : {title:'产品咨询',body:products?.body ?? '',link:to('产品咨询',links.sales)}
   if (visibleLink(more.link)) items.push(more)
   if (!items.length) return null
   return <Split name="More services" title="相关业务" tint><Rows items={items}/></Split>
@@ -80,8 +78,10 @@ function BranchPage({view,routes,route,selected}:Props & {route:Route;selected:b
   const card = preview ? undefined : services?.cards?.find(item => item.key === key)
   const direct = part(id+'-contact')
   const prepare = part(id+'-prepare')
-  const intro = key === 'raw' && !preview && card?.department !== '市场服务部' &&
-    lead.body === '向恒源碳材供应原料，\n先联系市场服务部。' ? '向恒源碳材供应原料' : lead.body
+  // Only the unedited R14 paragraph named a fixed contact. Keep custom
+  // paragraphs verbatim, and take the current department from its public key.
+  const intro = key === 'raw' && !preview && lead.body === originalLead
+    ? '向'+(site.shortName || site.name)+'供应原料'+(card ? '，\n先联系'+card.department+'。' : '') : lead.body
   const items = [1,2,3].flatMap(index => {
     const line = part(id+'-'+index)
     return line ? [{title:line.title,body:line.body,part:line}] : []
@@ -93,8 +93,8 @@ function BranchPage({view,routes,route,selected}:Props & {route:Route;selected:b
     <Hero name={name} part={lead} kind={'xt-p'+routesIndex(key)} body={intro} lead={selected}/>
     <Tabs routes={routes} view={view} selected={key}/>
     {key === 'raw' ? (card || preview) && <section className="pad xt-sec xt-direct white">
-      <article><div className="route">Market Services</div>
-        <h2>{card?.department ?? '市场服务部'}</h2><p>{card?.purpose ?? '原料采购　 / 　副产品销售'}</p>
+      <article><div className="route">{name}</div>
+        <h2>{card?.department ?? route.card.title}</h2><p>{card?.purpose ?? route.card.body}</p>
       </article>
       <article>{card && <Channel card={card}/>}<Action link={to('其他业务部门',links.contact)}/></article>
     </section> : direct && <section className="pad xt-sec xt-direct white" {...direct.props}>

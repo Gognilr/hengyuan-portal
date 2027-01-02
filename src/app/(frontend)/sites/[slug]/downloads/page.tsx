@@ -22,6 +22,7 @@ import { RuilaiAccess } from '@/components/site/ruilai-d/Service'
 import { carbonDirectory } from '@/lib/site/carbon-read'
 import { Resources, carbonDownloadAlternate, type CarbonFile } from '@/components/site/carbon-d/Resources'
 import type { SearchParams } from '@/components/site/operation-paths'
+import { isDocumentCategory } from '@/lib/design/portable-sections'
 import { SharedDocuments } from '@/components/site/SharedDocuments'
 
 export const dynamic = 'force-dynamic'
@@ -74,6 +75,8 @@ export default async function SiteDownloadsPage({
   const documents = (await getSiteDocuments(site.id, lang))
     .filter(doc => site.enabledModules.bilingual || doc.languageTag !== 'en')
 
+  const type = isDocumentCategory(sp.type) ? sp.type : undefined
+  const query = typeof sp.q==='string' ? sp.q.slice(0,120) : undefined
   let files:CarbonFile[] | undefined
   if (site.identity?.key==='carbon' && site.designVersion==='v1') {
     const shared = await sharedDocuments(await getPayload({config}),String(site.id),slug,lang)
@@ -86,7 +89,7 @@ export default async function SiteDownloadsPage({
     <PublicModuleFrame site={site} lang={lang} path="/downloads"
       carbonAlternate={href=>carbonDownloadAlternate(href,sp)}
       carbonContent={shell=>files && directory && shell.carbonLinks &&
-        <Resources files={files} records={directory.records} links={shell.carbonLinks} lang={lang} sp={sp}/>}
+        <Resources files={type ? files.filter(file=>file.category===type) : files} records={directory.records} links={shell.carbonLinks} lang={lang} sp={sp}/>}
       publicHeading={{ title: lang === 'en' ? 'Document library' : '资料下载' }}
       legacyHero={
         <SubpageHero
@@ -104,7 +107,7 @@ export default async function SiteDownloadsPage({
         />
       }>
       <SharedDocuments siteId={site.id} site={presentation ? { slug: site.slug, theme: site.theme } : site}
-        presentation={presentation} documents={documents} lang={lang} />
+        presentation={presentation} documents={documents} lang={lang} initialType={type} initialSearch={query} />
     </PublicModuleFrame>
   )
 }

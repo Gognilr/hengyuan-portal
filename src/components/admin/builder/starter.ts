@@ -57,7 +57,7 @@ export function structureResponse(value: unknown, siteId: string): value is Site
         isObject(block) && (block.type !== 'contentList' || Array.isArray(block.items) && block.items.every(link))))
 }
 
-// These empty labels are for the inert four-theme preview only. No preview
+// These empty labels are for the inert theme preview only. No preview
 // label or image key is ever included in the destination plan or proposal.
 export function structurePreview(plan: SitePlanV1, structure: SiteStructure): SitePlanV1 {
   const selected = new Set(plan.pages.map(page => page.key))

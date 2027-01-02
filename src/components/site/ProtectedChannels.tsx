@@ -8,7 +8,6 @@ import { getSitePage, getSiteRedirect } from '@/lib/portal-data'
 import { getPublicSitePage } from '@/lib/site/queries'
 import { ProtectedForm } from './ProtectedForm'
 import { Eyebrow, Icon } from './group-d/HomeParts'
-import './group-d/services.css'
 import s from './ProtectedChannels.module.css'
 
 const queues: readonly ProtectedQueue[] = ['complaint', 'report']

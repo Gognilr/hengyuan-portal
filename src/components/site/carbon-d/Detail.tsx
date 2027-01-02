@@ -1,6 +1,7 @@
 import React from 'react'
 import { supplyLabel } from '@/lib/site/applications'
 import { productLinkRoot } from '@/lib/site/product-routes'
+import { carbonProductUse } from '@/lib/site/carbon-content'
 import { pageNumber, validSlug } from '@/lib/site/routes'
 import { PublicFigure } from '../builder-primitives'
 import { isPublicPath } from '../links'
@@ -48,9 +49,9 @@ function detailView({lang,product,sp,industry,backHref,records,links,technical,i
   const sheet = requestedSheet ?? technical?.sheet
   const selection = requestedColumn ?? (active ? sheet?.columns.find(c => c.kind === 'application' && c.target === active.id)
     : technical?.columns[0])
-  const nameUse = carbonUse(product.name)
+  const productUse = carbonProductUse(product)
   const selectedUse = columnUse(selection)
-  const use = stale ? undefined : columnUse(requestedColumn) ?? carbonUse(active?.label) ?? nameUse ??
+  const use = stale ? undefined : columnUse(requestedColumn) ?? carbonUse(active?.id,industry.technical) ?? productUse ??
     (sheet?.id === 'r14-needle-coke' ? selectedUse : undefined)
   const matching = use && sheet?.columns.filter(c => columnUse(c) === use)
   const column = active || requestedColumn ? selection :
@@ -78,10 +79,11 @@ function detailView({lang,product,sp,industry,backHref,records,links,technical,i
   const anchor = '#product-' + product.id
   const back = application ? application.href + anchor :
     list + anchor + (requested ? '-sample-' + encodeURIComponent(requested.id) : '')
-  const title = use ? useArt[use][lang] : product.name
+  const title = use && use!==productUse ? active?.label || useArt[use][lang] : product.name
   const contact = inquiryHref || links.contact
-  const description = !en && use === 'nipple' && (sheet?.rows.filter(row => row.summary).length !== 3 || !columns.length)
-    ? '用于制造连接两段石墨电极的螺纹接头。' : use && descriptions[use][lang]
+  const description = (use && use===productUse && product.summary?.trim()) ||
+    (!en && use === 'nipple' && (sheet?.rows.filter(row => row.summary).length !== 3 || !columns.length)
+      ? '用于制造连接两段石墨电极的螺纹接头。' : use && descriptions[use][lang])
   return {en,category,stale,sheet,sheets,use,sample,column,columns,archive,filters,base,href,back,title,contact,samples,description}
 }
 
@@ -172,11 +174,11 @@ function ProductRecord({props,view,lead}: {props:DetailProps;view:View;lead:bool
   const distinct = (text:string) => !dedicated || (text.trim() !== description && text.trim() !== title)
   const applications = product.applications?.filter((app,_,all) => {
     if (!app.id || !app.label) return false
-    const key = dedicated && carbonUse(app.label)
+    const key = dedicated && carbonUse(app.id,industry.technical)
     if (!key || !links[key]) return true
     if (links[key] === detailLink(industry.product.href,{app:app.id})) return false
-    return links[key] !== industry.product.href || key !== carbonUse(product.name) ||
-      all.some(other => other.id !== app.id && carbonUse(other.label) === key)
+    return links[key] !== industry.product.href || key !== carbonProductUse(product) ||
+      all.some(other => other.id !== app.id && carbonUse(other.id,industry.technical) === key)
   })
   // The use tray only represents product selections. Keep actual application
   // pages from the published relationship, with the same site and locale.
@@ -230,7 +232,7 @@ export function CarbonDetail(props: DetailProps) {
     return <div className="cd-detail"><Viewer image={sample.image} lang={lang} href={selected} title={sample.name}
       category={category?.label} detail={sp.zoom === '2'}/></div>
   }
-  const profile = {sample,lang,href,links,back,title,sheet,column,category:category?.label,
+  const profile = {sample,lang,href,links,back,title,sheet,column,category:category?.label,categorySlug:category?.slug,
     samples:view.samples,inquiryHref:contact}
   const standard = !use && !archive
   const hasSummary = !!(sheet && columns.length && !stale && !archive)

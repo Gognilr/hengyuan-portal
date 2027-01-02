@@ -2,6 +2,7 @@ import React, { type ReactNode } from 'react'
 import type { Locale } from '../../../lib/design/public-model'
 import type { CarbonNewsFilters, CarbonNewsRow, CarbonNewsTab } from '../../../lib/site/carbon-news'
 import { carbonStoryOrigin } from '../../../lib/site/carbon-stories'
+import { headlineParts } from '../../../lib/site/editorial-lines'
 import { field, type SearchParams } from '../operation-paths'
 import { Icon } from './Icon'
 
@@ -23,10 +24,8 @@ export function NewsSurface({scene,lang,children,technical}:{
 
 export function NewsTitle({row}:{row:CarbonNewsRow}) {
   const story = row.category === 'company_news' ? carbonStoryOrigin(row) : undefined
-  if (story && story.title === row.title && (story.scene === 'CD30' || story.scene === 'CD72')) {
-    return <>{row.title.slice(0,6)}<br/>{row.title.slice(6)}</>
-  }
-  return <>{row.title}</>
+  const [first,last] = headlineParts(row.title,story?.scene === 'CD30' || story?.scene === 'CD72' ? 6 : 0)
+  return last ? <>{first}<br/>{last}</> : <>{row.title}</>
 }
 
 export function NewsMeta({items}:{items:readonly (string | undefined)[]}) {

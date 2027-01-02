@@ -11,6 +11,12 @@ export function field(value: unknown) {
   return typeof value === 'string' && value.length <= 128 && !hasAsciiControl(value) ? value.trim() : ''
 }
 
+// A catalogue lookup is independent of the site-wide search switch. Keep
+// the same results and return path even for photo-only product details.
+export function hasCatalogueLookup(sp:SearchParams) {
+  return !!(field(sp.use) || field(sp.app) || field(sp.q))
+}
+
 export function listingHref(path: string, lang: Locale, filters: ListingFilters = {}, page = 1) {
   const query = new URLSearchParams()
   if (lang === 'en') query.set('lang', 'en')

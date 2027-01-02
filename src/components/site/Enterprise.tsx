@@ -1,7 +1,7 @@
 import React, { type ReactNode } from 'react'
 import { getPayload } from 'payload'
 import config from '@payload-config'
-import { publishedEnterprise, type PublicProfile } from '../../lib/builder/enterprise-public'
+import { publishedEnterprise, type PublicEnterprise, type PublicProfile } from '../../lib/builder/enterprise-public'
 import { EnterpriseUnits } from './EnterpriseUnits'
 import s from './Enterprise.module.css'
 
@@ -33,10 +33,12 @@ function Profile({entry}:{entry:PublicProfile}) {
 
 // Only public routes call this loader. The server passes a single approved
 // policy into the lead slot without copying it into the page editor's fields.
-export async function enterpriseContent({siteId,pageId,locale}:{
+export async function enterpriseContent({siteId,pageId,locale,supplement}:{
   siteId:string | number; pageId:string | number; locale:'zh' | 'en'
+  supplement?:PublicEnterprise|null
 }):Promise<{policy:ReactNode;content:ReactNode}> {
-  const data = await publishedEnterprise(await getPayload({config}),Number(siteId),Number(pageId),locale)
+  const data = supplement === undefined ?
+    await publishedEnterprise(await getPayload({config}),Number(siteId),Number(pageId),locale) : supplement
   if (!data) return {policy:null,content:null}
   return {
     policy:data.policy ? <Principles values={data.policy} /> : null,
@@ -49,7 +51,7 @@ export async function enterpriseContent({siteId,pageId,locale}:{
           {line.href ? <a href={line.href}>{line.contact}</a> : <span>{line.contact}</span>}
         </div>)}
       </section>)}
-      {!!data.units.length && <EnterpriseUnits units={data.units} locale={locale} />}
+      {!!data.units.length && <EnterpriseUnits units={data.units} locale={locale} styles={s} />}
     </>,
   }
 }

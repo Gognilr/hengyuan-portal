@@ -3,6 +3,7 @@ import type { Locale } from '../../../lib/design/public-model'
 import { ruilaiAsset } from '../../../lib/design/ruilai-assets'
 import type { readIndustryProduct } from '../../../lib/site/industry-read'
 import { supplyLabel } from '../../../lib/site/applications'
+import { headlineParts } from '../../../lib/site/editorial-lines'
 import { designIndex, designs, formulaLabel, illustration, Library, ordinal, Quiet, Tag, targetHref } from './CatalogueParts'
 import { checks, englishChecks, intro, story } from './DetailCopy'
 import { DetailFigure } from './DetailFigure'
@@ -13,6 +14,7 @@ import { ReturnFocus } from './ReturnFocus'
 type Industry = NonNullable<Awaited<ReturnType<typeof readIndustryProduct>>>
 type Props = {
   links:RuilaiLinks;lang:Locale;industry:Industry;slug:string;back:string;summary?:string|null
+  classicName?:boolean;subtitle?:string|null;highlights?:readonly {title:string;detail:string}[]
   packaging?:string|null;picture?:{src:string;alt:string}|null;children:React.ReactNode
 }
 
@@ -25,7 +27,7 @@ function pricing(href:string|undefined,product:Industry['product']) {
   return path+'?'+params+'#pricing'
 }
 
-export function RuilaiDetail({links,lang,industry,slug,back,summary,packaging,picture,children}:Props) {
+export function RuilaiDetail({links,lang,industry,slug,back,summary,classicName,subtitle,highlights,packaging,picture,children}:Props) {
   const en = lang==='en'
   const {product,delivery} = industry
   const formKey = product.formKey
@@ -38,7 +40,8 @@ export function RuilaiDetail({links,lang,industry,slug,back,summary,packaging,pi
   const cas = c5 ? undefined : substance?.cas
   const formula = c5 ? undefined : formulaLabel(substance?.formula)
   const matches = design && cas && design.cas===cas && (!formula || design.formula===formula)
-  const name = design?.[lang] ?? product.title
+  const name = classicName && design ? design[lang] : product.title
+  const [first,last] = headlineParts(name,0,en && i===0 ? 1 : 0)
   const image = picture===undefined ? illustration(i) : picture?.src
   const caption = picture?.alt || (c5 ? en?'C5 lettering':'品名字形示意' : solid
     ? en?'Concept illustration':'固态形态意象　/　非实物照片' : en?'Molecular illustration':'分子结构示意')
@@ -47,20 +50,26 @@ export function RuilaiDetail({links,lang,industry,slug,back,summary,packaging,pi
   const contact = targetHref(links.inquiry ?? links.contact,selection)
   const documents = targetHref(links.resources,selection)
   const next = solid ? '#delivery' : i===0 && alternate ? alternate.href : contact
-  const description = en ? i===0
-    ? 'Maleic anhydride is a raw material used to make certain polyester resins.'+(alternate?' Ruilai has also produced the solid form.':'')
-    : formKey ? delivery?.inquiry : summary
-    : i===0 && !alternate ? intro[0].replace('瑞来已产出固酐。','') : intro[i] ?? (formKey ? delivery?.inquiry : summary)
+  const description = (formKey ? delivery?.inquiry : summary?.trim()) ||
+    (en ? i===0 && 'Maleic anhydride is a raw material used to make certain polyester resins.' : intro[i])
   const facts = c5
     ? [[en?'Product':'品名',name],[en?'English name':'英文标识','C5'],[en?'Identification':'识别依据',en?'Product composition':'产品组成']]
     : [[en?'CAS number':'CAS 号',cas],[en?'Formula':'分子式',formula],
       [en?'Molar mass':'摩尔质量',matches ? design.mass : undefined]]
-  const questions = en ? englishChecks : checks[i]
+  const formChecks = formKey && [
+    [en?'Packaging':'包装与计量',delivery?.packaging],
+    [en?'Enquiry':'交付确认',delivery?.inquiry],
+  ].flatMap(([label,value])=>value ? [[label,value] as const] : [])
+  const questions = formChecks?.length ? formChecks : !formKey && highlights?.length
+    ? highlights.map(({title,detail})=>[title,detail] as const) : en ? englishChecks : checks[i]
   const app = product.applications.find(row=>row.href===links.wind &&
     links.uses?.some(use=>use.id===row.id && use.href===row.href))
   const action = [app?.href,targetHref(links.specifications,selection),targetHref(links.resources,selection),contact,alternate?.href][i]
-  const narrative = en ? i===0 && ['R-M04','Applications','How a blade<br>takes shape',
+  const template = en ? i===0 && ['R-M04','Applications','How a blade<br>takes shape',
     'Explore the link between polyester resins and glass fibres.','Read the story'] : story[i]
+  const source = i===0 ? app : undefined
+  const storyTitle = source?.title || (!formKey && subtitle?.trim()) || (formKey && alternate?.title) || (template && template[2])
+  const storyText = source?.summary || (formKey ? delivery?.inquiry : summary?.trim()) || (template && template[3])
   const more = [
     {href:links.quality,title:en?'Quality':'质量管理',text:en?'Documents and methods':'文件与检验依据'},
     {href:targetHref(links.resources,selection),title:en?'Documents':'资料中心',text:en?'Find documents':'按品名查找资料'},
@@ -70,7 +79,7 @@ export function RuilaiDetail({links,lang,industry,slug,back,summary,packaging,pi
       <Threads/><div className="p-orbit"/>
       <article>
         <Tag a={en?'Chemical products':'化工产品'} b={en ? i===0?'01 / 04':undefined : design?.term || substance?.name}/>
-        <h1 className="hd">{en && i===0 ? <>Maleic<br/>Anhydride</> : name}<i/></h1>
+        <h1 className="hd">{last ? <>{first.trimEnd()}<br/>{last}</> : name}<i/></h1>
         {secondary && <div className="pid-en">{secondary}</div>}
       </article>
       <DetailFigure src={image} lang={lang} title={name} alt={picture?.alt} caption={caption} formula={formula}
@@ -99,15 +108,15 @@ export function RuilaiDetail({links,lang,industry,slug,back,summary,packaging,pi
           :'物质标识用于识别产品。商品等级、供货范围与技术承诺以双方确认的文件为准。'}</p>
       </div>
       <div className="p-faq">{questions.map(([label,text],j)=>
-        <div key={label}><small>{ordinal(j)}</small><div><h3>{label}</h3>
-          <p>{!en && i===0 && !alternate && j===0?'交付形态请单独确认。':text}</p></div></div>)}</div>
+        <div key={j}><small>{ordinal(j)}</small><div><h3>{label}</h3>
+          {text && <p>{text}</p>}</div></div>)}</div>
     </section>}
-    {action && image && narrative ? <section className="pad p-story section">
-      <figure><img src={ruilaiAsset(narrative[0])} className="shot" loading="lazy" alt=""/></figure>
+    {action && image && template && storyTitle ? <section className="pad p-story section">
+      <figure><img src={ruilaiAsset(template[0])} className="shot" loading="lazy" alt=""/></figure>
       <article>
-        <Tag a={narrative[1]} b={en?'01':name}/>
-        <h2>{narrative[2].split('<br>')[0]}<br/>{narrative[2].split('<br>')[1]}</h2>
-        <p>{narrative[3]}</p><Quiet id="rd-origin-story" href={action} straight>{narrative[4]}</Quiet>
+        <Tag a={template[1]} b={en?'01':name}/>
+        <h2>{storyTitle.split(/<br>|\r?\n/).map((line,j)=><React.Fragment key={j}>{!!j && <br/>}{line}</React.Fragment>)}</h2>
+        {storyText && <p>{storyText}</p>}<Quiet id="rd-origin-story" href={action} straight>{template[4]}</Quiet>
       </article>
     </section> : !!more.length && <section className="p-other pad">
       <h2>{en?'Learn more about ':'继续了解'}{name}</h2>

@@ -72,7 +72,12 @@ export function RuilaiCatalogue(props:Props) {
   const {path,lang,links} = props
   const en = lang==='en'
   const {entries,chosen,index,availability,page,pages,rows,item,filters,list,total,href,listing,switchView} = ruilaiDirectory(props)
-  const title = (row:Row) => designs[index(row)]?.[lang] ?? row.name
+  const title = (row:Row) => {
+    const i = index(row)
+    const slot = (['maleic','isobutane','propane','c5','solid'] as const)[i]
+    if (slot && links.productNames && !links.productNames[slot]) return designs[i][lang]
+    return row.target?.title || row.name
+  }
   const text = (row:Row) => {
     const i = index(row)
     const cas = row.target?.substance?.cas
@@ -101,9 +106,8 @@ export function RuilaiCatalogue(props:Props) {
     <div className="ui-tabs pad">
       <span className={!item?'selected':''}><a aria-current={!item?'page':undefined} href={listing('')}>{en?'All':'全部'}</a></span>
       {entries.map(row=>{
-        const i=index(row)
         const active = key(row)===item
-        const label = en && i===4 ? 'Solid form' : en && i===0 ? 'Maleic anhydride' : title(row)
+        const label = title(row)
         return <span key={key(row)} className={active?'selected':''}>
           <a href={listing(key(row))} aria-current={active?'page':undefined}>{label}
             {entries.some(other=>other!==row && title(other)===title(row)) && ' #'+key(row)}</a>

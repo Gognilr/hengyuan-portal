@@ -6,6 +6,8 @@ import type { PortalSite } from '../design/public-model'
 import { getAllSites, getSitePage, type LocaleCode } from '../portal-data'
 import { relId } from '../trust/records'
 import { projectApplications, publicFormNames } from './applications'
+import { ruilaiApplicationSections } from './ruilai-application'
+import { expandModules } from './context'
 import { deliveryDetails, substanceIndex } from './delivery-read'
 import { deliveryProjection } from './delivery-projection'
 import { publicSupply } from '../builder/supply-public'
@@ -182,6 +184,11 @@ export async function readIndustryPage(site:Site & Pick<PortalSite,'identity'>, 
   const products = await applicationTargets(payload,site,locale,page)
   const graph = await applications(payload,site,locale,products,page)
   const data=graph.applications.find(row=>row.id===page.id)
+  if (data && site.designVersion==='v1' && site.identity?.key==='ruilai' && page.pageRole && page.layout?.length) {
+    const sections = ruilaiApplicationSections({layout:page.layout,locale,pageRole:page.pageRole,
+      leadMode:page.leadMode ?? 'auto',enabledModules:expandModules(site)})
+    if (sections) return {kind:'application',data:{...data,sections}} as const
+  }
   return data ? {kind:'application',data} as const : null
 }
 

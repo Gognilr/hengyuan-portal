@@ -80,7 +80,7 @@ function CategorySamples({ view, category }: { view: CatalogueView; category: Ca
   const calcined = category.value === 'zzj2'
   const pager = pagination(result, lang, page => list(filters, page) + '#samples')
   const single = green && result.totalDocs === 1 ? result.docs[0] : undefined
-  const sample = single && !single.target?.formKey && ['生焦', '针状焦（生焦）', 'green needle coke'].includes(single.name.trim().toLowerCase())
+  const sample = single && !single.target?.formKey && single.record?.category===category.value
     ? single : undefined
   const photo = sample?.sample ? sample.sample.image : sample?.record?.image
   return <section className="slist pad" id="samples">
@@ -92,9 +92,8 @@ function CategorySamples({ view, category }: { view: CatalogueView; category: Ca
     {sample && photo ? <div className="greenCase" id={productAnchor(sample)} tabIndex={-1}>
       <PublicFigure image={photo} />
       <article><div className="route">Green needle coke</div><h2>{en ? 'The fracture surface' : '观察生焦断面'}</h2>
-        <p>{en ? 'The photograph shows the whole piece and sample tray. Refer to the sieving record for particle size.'
-          : '这张样品照片保留了整块生焦与样品盘。可放大查看断面纹理，颗粒规格请查对应筛分记录。'}</p>
-        <Action href={cardHref(view, sample, filters)}>{en ? 'Green coke record' : '生焦档案'}</Action>
+        <p>{sample.sample?.processing || sample.record?.summary || photo.alt}</p>
+        <Action href={cardHref(view, sample, filters)}>{sample.name}</Action>
       </article>
     </div> : result.docs.length ? <Shelf view={view} cards={result.docs} filters={filters} page={result.page} />
       : <p role="status">{pager.empty || (en ? 'No matching products' : '没有匹配的产品')}</p>}
@@ -135,8 +134,8 @@ function CategoryPage({ view, category }: { view: CatalogueView; category: Categ
     {carbon && <CategorySamples view={view} category={category} />}
     <section className="requirements pad"><article>
       <div className="route">Enquiries</div><h2>{carbon ? (en ? 'Before selection' : '选材时先确认') : (en ? 'Before you enquire' : '咨询前准备')}</h2>
-      <Action href={value==='zzj3' ? links.contact : links.sales ?? links.contact}>{value === 'zzj3' ? (en ? 'Contact market service' : '联系市场服务部') : (en ? 'Enquiry checklist' : '填写咨询清单')}</Action>
-    </article><div>{requirements.map(([title, text], i) => <section key={title}>
+      <Action href={value==='zzj3' ? links.contact : links.sales ?? links.contact}>{value === 'zzj3' ? (en ? 'Contact sales' : '业务联系') : (en ? 'Enquiry checklist' : '填写咨询清单')}</Action>
+    </article><div>{requirements.map(([title, text], i) => <section key={i}>
       <em>{String(i + 1).padStart(2, '0')}</em><h3>{title}</h3><p>{text}</p>
     </section>)}</div></section>
     {value === 'fjcl' && <SplitUse en={en} coke={links.anode} material={list({ tab: 'filter', category: value })} />}

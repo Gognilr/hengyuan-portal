@@ -1,7 +1,7 @@
 import type { PayloadRequest } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
 import { randomBytes } from 'node:crypto'
-import { editableVariant, planLayout } from '../design/registry'
+import { editableVariant, listVariantIssue, planLayout } from '../design/registry'
 import { resolveBlockMotion } from '../motion/options'
 import { resolveDesign } from '../design/resolve'
 import { moduleKeys } from '../site/context'
@@ -133,6 +133,8 @@ function normalizeLayout(input: unknown, old: Obj[], restore: boolean, reinserts
     }
     if (row.hidden != null && typeof row.hidden !== 'boolean') fail('FORMAT')
     if (type === 'contentList') {
+      const issue = listVariantIssue(row.variant,row.source)
+      if (issue) fail('INVALID_PLAN','/layout/' + index + '/variant',issue)
       if (row.source === 'products' && (typeof row.limit !== 'number' || !Number.isInteger(row.limit) ||
           row.limit < 1 || row.limit > 12)) fail('INVALID_PLAN','/layout/' + index + '/limit','展示数量应为 1 至 12 的整数。')
       // Readers without access to archive details omit the shared rule. Only

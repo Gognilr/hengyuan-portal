@@ -4,6 +4,7 @@ import type { ModulePresentation } from '../../../lib/design/module-presentation
 import type { getSiteJobs } from '../../../lib/portal-data'
 import type { VisitorIntake } from '../../../lib/site/intake'
 import { jobWindow } from '../../../lib/site/job-window'
+import { newsDate } from '../../../lib/site/news'
 import { formatDateStr } from '../../../lib/format'
 import { PositionApplication } from '../../CareersClient'
 import type { ApplicationSite } from '../../IntakeApplication'
@@ -35,13 +36,14 @@ function unavailable(job:Position,now:number,en:boolean) {
   if (job.opensAt && !(Date.parse(job.opensAt)<=now)) return en?'Not yet open':'尚未开始投递'
 }
 
-function People({en}:{en:boolean}) {
-  const caption = en?'Linyi, Shandong　 /　 Production site':'山东临邑　 /　 厂区影像'
+function People({en,shell}:{en:boolean;shell:PortalSite}) {
+  const name = shell.shortName || shell.name
+  const caption = [shell.contact?.address,en?'Production site':'厂区影像'].filter(Boolean).join('　 /　 ')
   return <section className="pad cp-people fit">
     <Paths/>
     <article>
-      <Label a={en?'Careers':'人才发展'} b={en?'Join Ruilai':'加入瑞来'}/>
-      <h1>{en?<>At Ruilai,<br/>Precision Care</>:<>在瑞来，<br/>做精做细</>}<i className="cp-stop"/></h1>
+      <Label a={en?'Careers':'人才发展'} b={(en?'Join ':'加入')+name}/>
+      <h1>{name}<br/>{shell.tagline || (en?'Careers':'人才发展')}<i className="cp-stop"/></h1>
       <p>{en?'At the chemical plant, every document and every check matters to our colleagues.':
         '在化工现场，每一份资料、每一次核对，都关系到身边同事的工作。'}</p>
       <a href="#positions" className="cta red">{en?'View positions':'查看岗位'}<Icon name="down"/></a>
@@ -104,16 +106,17 @@ function Positions({site,jobs,lang,now}:Props & {now:number}) {
 
 function Drill({shell,lang}:Props) {
   const en = lang==='en'
-  const caption = en?'2026.06.05　 /　 Teams assemble for the emergency drill':
-    '2026.06.05　 /　 顺酐装置应急演练，参演队伍集合'
+  const drill = shell.ruilaiLinks?.drillStory
+  if (!drill || !shell.ruilaiLinks?.drill) return null
+  const caption = [newsDate(drill.eventDate),en?'Teams assemble for the emergency drill':'应急演练，参演队伍集合']
+    .filter(Boolean).join('　 /　 ')
   return <section className="cp-pair cp-field cp-gray pad section">
     <figure className="cp-frame"><img className="shot" loading="lazy" src={ruilaiAsset('R-M13')} alt={caption}/>
       <figcaption className="cp-note">{caption}</figcaption></figure>
     <div className="cp-body">
-      <Label a={en?'On site':'瑞来现场'} b={en?'Teamwork':'团队协作'}/>
-      <h2>{en?'Teamwork in a drill':<>在演练中，<br/>看见分工与配合。</>}</h2>
-      <p>{en?'How did seven teams work together during the emergency drill at the maleic anhydride unit?':
-        '七个专项小组如何在同一场演练中衔接工作？跟随现场报道，了解顺酐装置综合应急演练。'}</p>
+      <Label a={en?'On site':'现场报道'} b={en?'Teamwork':'团队协作'}/>
+      <h2>{drill.title}</h2>
+      {drill.summary && <p>{drill.summary}</p>}
       <Quiet href={shell.ruilaiLinks?.drill}>{en?'Read the report':'进入现场报道'}</Quiet>
     </div>
   </section>
@@ -172,6 +175,6 @@ export function RuilaiCareers(props:Props) {
   const scene = selected?'RD38':jobs.some(job=>track(job)==='campus' && !unavailable(job,now,false))?'RD15':'RD58'
   return <div className="rd-corp rd-careers corp" data-rd-view={scene} lang={lang==='en'?'en':'zh-CN'}>
     {selected ? <Detail {...props} selected={selected} now={now}/> :
-      <><People en={lang==='en'}/><Positions {...props} now={now}/><Drill {...props}/></>}
+      <><People en={lang==='en'} shell={props.shell}/><Positions {...props} now={now}/><Drill {...props}/></>}
   </div>
 }

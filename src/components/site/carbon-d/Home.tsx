@@ -1,5 +1,6 @@
 import React from 'react'
 import { words } from '../../../lib/design/text'
+import { headlineParts } from '../../../lib/site/editorial-lines'
 import { anchorId } from '../Directory'
 import { isPublicPath, visibleLink } from '../links'
 import { HomeComparison } from './HomeComparison'
@@ -42,7 +43,7 @@ function Cell({view}:{view:HomeView}) {
   const {t,part,to,links,en} = view
   const row = part('cd-cell')
   if (!row) return null
-  const split = t('从负极焦到','From coke to ')
+  const [first,last] = headlineParts(row.title,5,3)
   return <section className="cell white fit" {...row.props}>
     <figure className="illustration">
       <Photo image={row.binding.image} art="C-M05"/>
@@ -50,8 +51,7 @@ function Cell({view}:{view:HomeView}) {
     </figure>
     <article className="pad">
       <div className="story row"><i>02</i>{t('锂离子电池','Li-ion batteries')}</div>
-      <h2>{row.title.startsWith(split)
-        ? <>{split.trim()}<br/>{en && ' '}{row.title.slice(split.length)}</> : row.title}</h2>
+      <h2>{last ? <>{first.trimEnd()}<br/>{en && ' '}{last}</> : row.title}</h2>
       {row.body && <p>{row.body}</p>}
       <Action link={to(t('了解负极焦','Explore anode coke'),links.anode,row.binding.action)} button/>
     </article>

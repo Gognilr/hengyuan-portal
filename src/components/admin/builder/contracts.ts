@@ -121,6 +121,7 @@ export type SiteContext = SiteRow & {
   liveEnglish?: boolean
   revision: number
   theme: Theme
+  themeVersion?: import('../../../lib/design/resolve').ThemeVersion
   modules: ModuleKey[]
 }
 export type PageSummary = {

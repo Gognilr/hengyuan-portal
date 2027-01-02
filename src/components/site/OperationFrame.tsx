@@ -1,15 +1,16 @@
-import React, { type ReactNode } from 'react'
+import React, { cache, type ReactNode } from 'react'
 import { notFound } from 'next/navigation'
 import { moduleEnabled } from '@/access/publicSite'
 import { SiteHeader } from '@/components/SiteHeader'
 import { SiteFooter } from '@/components/SiteFooter'
 import { isLegacySite } from '@/lib/builder/legacy'
-import type { Locale } from '@/lib/design/public-model'
+import type { Locale, PortalSite } from '@/lib/design/public-model'
 import { resolveDesign } from '@/lib/design/resolve'
 import { records, words } from '@/lib/design/text'
 import { getAllSites, getSiteBySlug, siteSwitches } from '@/lib/portal-data'
 import { memberTargets } from '@/lib/site/operation-lists'
 import { getPublicSiteShell } from '@/lib/site/queries'
+import { listingPresentation } from '@/lib/site/portal-presentation'
 import { routeEnabled, validSlug } from '@/lib/site/routes'
 import { resolveSiteHref } from '@/lib/themes'
 import { isPublicPath } from './links'
@@ -21,13 +22,17 @@ type ModulePath = '/products' | '/news'
 type Site = NonNullable<Awaited<ReturnType<typeof getSiteBySlug>>>
 
 /** Public mode only. Neither request cookies nor arbitrary preview parameters enter a listing. */
-export async function operationSite(slug: string, lang: Locale, route: ModulePath) {
+export const operationListing = cache(async (slug: string, lang: Locale, route: ModulePath) => {
   if (!validSlug(slug)) return null
   const site = await getSiteBySlug(slug, lang)
   if (!site || site.slug !== slug || site._status !== 'published' || site.siteStatus !== 'active' ||
     !routeEnabled(site, route.slice(1)) || resolveDesign(site).kind === 'unsupported') return null
-  return site
-}
+  if (isLegacySite(site)) return { site, shell: null, presentation: null }
+  // Metadata, listing and the generic frame must use the same published shell.
+  const shell = await getPublicSiteShell(slug, lang, route)
+  const presentation = shell && listingPresentation(site, shell)
+  return shell && presentation ? { site, shell, presentation } : null
+})
 
 export function legacyHeader(site: Site, lang: Locale) {
   const root = '/sites/' + site.slug
@@ -54,8 +59,8 @@ export function legacyHeader(site: Site, lang: Locale) {
   }
 }
 
-export async function OperationFrame({ site, lang, route, title, filters, page, children, lead, finder, afterLegacy }: {
-  site: Site; lang: Locale; route: ModulePath; title: string; children: ReactNode
+export async function OperationFrame({ site, shell, lang, route, title, filters, page, children, lead, finder, afterLegacy }: {
+  site: Site; shell: PortalSite | null; lang: Locale; route: ModulePath; title: string; children: ReactNode
   filters: ListingFilters; page: number; lead?: string; finder?: boolean; afterLegacy?: ReactNode
 }) {
   const root = '/sites/' + site.slug
@@ -75,12 +80,12 @@ export async function OperationFrame({ site, lang, route, title, filters, page, 
     {children}
   </>
   if (!isLegacySite(site)) {
-    const shell = await getPublicSiteShell(site.slug, lang, route)
     if (!shell) notFound()
     const alternate = shell.alternate && {
       ...shell.alternate, href: listingHref(root + route, en ? 'zh' : 'en', filters, page),
     }
-    return <PortalFrame lang={lang} site={{ ...shell, alternate }}>{body}</PortalFrame>
+    return <PortalFrame lang={lang} site={{ ...shell, alternate }}
+      surface={route === '/products' ? 'products' : 'module'}>{body}</PortalFrame>
   }
 
   // Keep legacy chrome. Its client island receives only public navigation and display fields.

@@ -11,7 +11,7 @@ import type { CarbonLinks } from './model'
 
 type SampleInputs = {
   lang:Locale; sample?:Sample; samples:Sample[]; href:string; links:CarbonLinks; inquiryHref?:string
-  sheet?:PublicTechnicalSheet; column?:Column; category?:string; back:string; title:string
+  sheet?:PublicTechnicalSheet; column?:Column; category?:string; categorySlug?:string; back:string; title:string
 }
 
 export function Trail({back,category,title,lang,archive}: {
@@ -73,7 +73,8 @@ function Lens({sample,lang,href}: {sample:Sample;lang:Locale;href:string}) {
 function Sizes({samples,href,sample,lang}: SampleInputs) {
   if (!sample?.particleSize) return null
   return <div className="sizes" role="group" aria-label={lang === 'en' ? 'Particle size' : '粒度'}>
-    {samples.filter(s => s.particleSize && s.processing === sample.processing && s.name === sample.name).map(s =>
+    {samples.filter(s => s.particleSize && s.sheetId === sample.sheetId && s.columnId === sample.columnId &&
+      s.processing === sample.processing && (sample.columnId || s.name===sample.name)).map(s =>
       <a key={s.id} href={detailLink(href,{sample:s.id}) + '#material-sample'} aria-current={s === sample ? 'page' : undefined}>
         <span className={s === sample ? 'pick' : undefined}>{s.particleSize}</span>
       </a>)}
@@ -167,8 +168,8 @@ function RelatedCategories({links,lang,category}: Pick<SampleInputs,'links'|'lan
 export function Archive(props: SampleInputs & {sample:Sample}) {
   const {lang,sample,href,links,inquiryHref} = props
   const en = lang === 'en'
-  const green = sample.name === '生焦' || sample.name === 'Green needle coke'
-  const fines = sample.name === '粉焦' || sample.name === 'Coke fines'
+  const green = props.categorySlug === 'zzj1' || sample.id.startsWith('r14-zzj1-')
+  const fines = sample.id==='fines' || sample.id==='coke-fines' || props.categorySlug==='coke-fines'
   const before = sample.id === 'r14-zzj2-13'
   const calcined = sample.id === 'r14-zzj2-11' || sample.id === 'r14-zzj2-10'
   const tag = before ? 'Before calcination' : green ? 'Green needle coke' : fines ? 'Coke fines'

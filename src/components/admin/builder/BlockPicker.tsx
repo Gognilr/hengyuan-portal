@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
-import { blockRegistry, editableType, editableTypes, planLayout, type BlockType, type EditableType } from '../../../lib/design/registry'
+import { blockRegistry, editableType, editableTypes, listVariantIssue, planLayout, standardBlockRegistry, standardLayout, standardModule, type BlockType, type EditableType } from '../../../lib/design/registry'
 import type { BuilderAccess, EditableBlock, MediaChoice } from './contracts'
 import { blockTitle, variants } from './BlockInspector'
 import { chosenImage } from './ImageControls'
@@ -18,7 +18,7 @@ import c from './block-picker.module.css'
 export type Position = 'before' | 'after' | 'replace'
 const categories = { intro:'图文', richText:'图文', contentList:'列表', mediaFigure:'媒体', contactInfo:'业务' }
 const hints = {
-  intro:'主视觉、精选产品、相册、流程、图文专题、共享数据和部门联系', richText:'正文段落和小标题', contentList:'按本站页面或已启用的业务来源展示',
+  intro:'主视觉、指标对照、资料检索、精选产品、相册、流程、图文专题、共享数据和部门联系', richText:'正文段落和小标题', contentList:'按本站页面或已启用的业务来源展示',
   mediaFigure:'需要本站图片和替代文字', contactInfo:'仅展示联系说明，不添加受理表单',
 }
 
@@ -38,8 +38,8 @@ export function place(layout: EditableBlock[], index: number, block: EditableBlo
   return next
 }
 
-export function BlockPicker({ data, access, basis, index, start, allowImage, apply, close }: {
-  data: CanvasData; access: BuilderAccess; basis: string; index: number; start: Position; allowImage: boolean
+export function BlockPicker({ data, access, basis, index, start, allowImage, allowLocations, apply, close }: {
+  data: CanvasData; access: BuilderAccess; basis: string; index: number; start: Position; allowImage: boolean; allowLocations: boolean
   apply: (block: EditableBlock, position: Position, media?: MediaChoice) => void
   close: () => void
 }) {
@@ -78,6 +78,20 @@ export function BlockPicker({ data, access, basis, index, start, allowImage, app
     setType(next)
     setPosition(placeAt)
   }
+  function applyStandard(token:string) {
+    const [name,variant]=token.split('/')
+    const recipe=standardLayout(name,variant)?.runtime
+    if (replace || !recipe || !('blockType' in recipe)) return
+    setCategory('全部')
+    setQuery('')
+    setMedia(undefined)
+    setType(recipe.blockType)
+    setDraft({
+      ...structuredClone(recipe),
+      ...(draft.title && recipe.blockType!=='mediaFigure' && {title:draft.title.slice(0,recipe.blockType==='contentList'?80:120)}),
+      ...(recipe.variant==='locations' && {locations:[{key:'left',title:{}},{key:'right',title:{}}]}),
+    })
+  }
   function sample(item: EditableType) {
     if (item === type && (replace || draft.title || draft.body || media)) return block
     return fields.layout.find(row => row.blockType === item && !row.hidden)
@@ -94,6 +108,23 @@ export function BlockPicker({ data, access, basis, index, start, allowImage, app
           <input className={s.grow} type="search" value={query} aria-label="查找组件" placeholder="查找组件"
             onChange={event => setQuery(event.target.value)} />
         </div>
+        {!replace && <label className={c.standard}>标准版块
+          <select value="" onChange={e=>applyStandard(e.target.value)}>
+            <option disabled value="">选择模板库中的版块与布局</option>
+            {Object.values(standardBlockRegistry).map(entry=>{
+              const variants=Object.entries(entry.variants).flatMap(([id,item])=>{
+                const recipe=item.runtime
+                if (!('blockType' in recipe)) return []
+                const source=standardModule(recipe)
+                const reason=source && !site.modules.includes(source) ? '需启用对应业务模块' :
+                  recipe.blockType==='mediaFigure' && !allowImage ? '无选图权限' :
+                  recipe.variant==='locations' && (!allowLocations || data.role!=='home' || at!==0 || fields.leadMode==='none') ? '需在首页首位启用首屏' : ''
+                return <option key={id} value={entry.type+'/'+id} disabled={!!reason}>{item.label}{reason && ' · '+reason}</option>
+              })
+              return variants.length ? <optgroup label={entry.label} key={entry.type}>{variants}</optgroup> : null
+            })}
+          </select>
+        </label>}
         <div className={c.cards}>
           {choices.map(item => {
             const example = sample(item)
@@ -142,7 +173,8 @@ export function BlockPicker({ data, access, basis, index, start, allowImage, app
         {blockRegistry[type].variants.length > 1 && <label>布局
           <select value={block.variant} disabled={block.variant === 'locations'}
             onChange={event => setDraft({ ...draft, variant:event.target.value })}>
-            {blockRegistry[type].variants.filter(value => value !== 'locations' || block.variant === value)
+            {blockRegistry[type].variants.filter(value => !listVariantIssue(value,block.source))
+              .filter(value => value !== 'locations' || block.variant === value)
               .map(value => <option key={value} value={value}>{variants[value]}</option>)}
           </select>
         </label>}
@@ -153,10 +185,16 @@ export function BlockPicker({ data, access, basis, index, start, allowImage, app
           <textarea rows={3} value={block.body ?? ''} maxLength={type === 'richText' ? 6000 : type === 'mediaFigure' ? 240 : 600}
             onChange={event => setDraft({ ...draft, body:event.target.value })} />
         </label>}
+        {!replace && block.variant==='locations' && block.locations?.map((row,i)=>
+          <label key={row.key}>{i?'右侧位置名称':'左侧位置名称'}
+            <input maxLength={80} value={row.title[locale] ?? ''} onChange={e=>setDraft({...draft,locations:block.locations?.map(
+              item=>item===row ? {...item,title:{[locale]:e.target.value}} : item)})}/>
+          </label>)}
         {type==='intro' && block.variant!=='locations' && <DisplayFields block={block} layout={fields.layout}
-          modules={site.modules} choices={data.displayChoices} patch={patch=>setDraft({...draft,...patch})}/>}
+          modules={site.modules} catalogue={data.catalogue} choices={data.displayChoices} patch={patch=>setDraft({...draft,...patch})}/>}
         {type === 'contentList' && !replace && <label>内容来源
-          <select value={block.source} onChange={event => setDraft({ ...draft, source:event.target.value as EditableBlock['source'] })}>
+          <select value={block.source} onChange={event => setDraft({ ...draft, source:event.target.value as EditableBlock['source'],
+            ...(block.source==='products' && {catalogView:null}), ...(listVariantIssue(block.variant,event.target.value) && {variant:'rows'}) })}>
             <option value="pages">本站页面</option>
             <option value="products" disabled={!site.modules.includes('products')}>本站产品与服务档案</option>
             <option value="news" disabled={!site.modules.includes('news')}>新闻</option>

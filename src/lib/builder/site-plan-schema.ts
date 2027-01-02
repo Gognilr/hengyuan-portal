@@ -1,6 +1,7 @@
 import { PlanFormatError, pointer } from './site-plan-input'
 import { validSlug } from '../site/routes'
 import { businessKeys } from '../site/module-catalog'
+import { designThemes } from '../design/resolve'
 
 // Mirrors docs/v2/plan/data/site-plan.schema.json v1.0 only. No coercion, trimming,
 // defaults, undocumented legacy block conversion, or mutation of the decoded input.
@@ -103,7 +104,7 @@ const site = object({
   name: text(80), shortName: text(32), slug: key,
   starterKey: choice('blank', 'brand', 'catalog', 'services'),
   primaryLocale: choice('zh'), locales,
-  theme: choice('enterprise-navy', 'industrial-blue-dark', 'modern-chemical', 'editorial-gallery'),
+  theme: choice(...designThemes),
   catalogMode: choice('standard', 'compare'), modules,
 }, {
   brand: object({ primary: text(7), accent: text(7) }),

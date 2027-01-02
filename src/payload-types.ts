@@ -272,7 +272,7 @@ export interface Site {
   /**
    * 一键切换整站视觉体系，新建子公司可直接复用任意大厂主题皮肤
    */
-  theme: 'industrial-blue-dark' | 'enterprise-navy' | 'modern-chemical' | 'editorial-gallery';
+  theme: 'industrial-blue-dark' | 'enterprise-navy' | 'modern-chemical' | 'editorial-gallery' | 'precision-carbon';
   brandPrimary?: string | null;
   brandAccent?: string | null;
   logo?: (number | null) | Media;
@@ -826,7 +826,7 @@ export interface Page {
         | {
             blockKey: string;
             version: number;
-            variant?: ('rows' | 'gallery') | null;
+            variant?: ('rows' | 'gallery' | 'featuredAndList' | 'threeColEditorial' | 'minimalDateRows' | 'procurementSplit' | 'precisionTwoCol' | 'categoryFourCol') | null;
             hidden?: boolean | null;
             title: string;
             source?: ('manual' | 'pages' | 'products' | 'news' | 'procurement') | null;

@@ -35,8 +35,9 @@ function trialPath(grant: PreviewGrant, view: View, theme: Theme, appearance?: A
   return '/theme-trial/' + theme + '/' + view + url.pathname.slice('/sites'.length) + url.search
 }
 
-function TrialFrame({ grant, path, theme, view, width, mini, report }: {
+function TrialFrame({ grant, path, theme, view, width, mini, report, themeVersion = 1 }: {
   grant:PreviewGrant; path:string; theme:Theme; view:View; width:number; mini?:boolean
+  themeVersion:SiteContext['themeVersion']
   report?:(result:Report) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
@@ -66,7 +67,7 @@ function TrialFrame({ grant, path, theme, view, width, mini, report }: {
     const base = themeKeys.find(key => key === root?.dataset.baseTheme)
     const shell = root?.querySelector<HTMLElement>('.hyb-frame[data-theme="' + theme + '"]')
     if (!document?.scrollingElement || !root || !base || !shell || root.dataset.trialTheme !== theme ||
-        root.dataset.trialView !== view || root.dataset.themeVersion !== '1') return fail()
+        root.dataset.trialView !== view || root.dataset.themeVersion !== String(themeVersion)) return fail()
     document.documentElement.style.scrollbarWidth = 'none'
     setDoc(document)
     report?.({ path, base, issue:root.dataset.trialIssues ?? '', font:shell.dataset.font,
@@ -128,7 +129,7 @@ function Trial({ site, pages, onBack, onAdopt, appearance, session, request, loc
     ? '主题版本已变化，请重新载入。' : '')
   const ready = !!(grant && original && trial && !issue)
   function pane(key:Theme, current:boolean) {
-    const design = resolveDesign({ designVersion:'v1', themeVersion:1, theme:key, ...appearance })
+    const design = resolveDesign({ designVersion:'v1', themeVersion:site.themeVersion ?? 1, theme:key, ...appearance })
     if (design.kind !== 'v1') return null
     const surface = design.surfaces[design.tone]
     const result = current ? original : trial
@@ -139,7 +140,7 @@ function Trial({ site, pages, onBack, onAdopt, appearance, session, request, loc
         <button type="button" disabled={!grant} onClick={() => setExpanded(key)}><Maximize size={16} />放大</button>
       </div>
       <div className={t.frame}>
-        {grant && <TrialFrame key={path(key) + width} path={path(key)} grant={grant} theme={key}
+        {grant && <TrialFrame key={path(key) + width} path={path(key)} grant={grant} theme={key} themeVersion={site.themeVersion}
           view={view} width={width} report={current ? setLeft : setRight} />}
       </div>
       <div className={t.caption}>
@@ -200,7 +201,7 @@ function Trial({ site, pages, onBack, onAdopt, appearance, session, request, loc
           {[site.theme,...themeKeys.filter(key => key !== site.theme)].map(key =>
             <div key={key} className={t.tile} data-selected={theme === key || undefined}>
               <div className={t.thumb} aria-hidden="true">{grant &&
-                <TrialFrame key={path(key)} path={path(key)} theme={key} view={view} grant={grant} width={1440} mini />}</div>
+                <TrialFrame key={path(key)} path={path(key)} theme={key} themeVersion={site.themeVersion} view={view} grant={grant} width={1440} mini />}</div>
               <button type="button" aria-pressed={theme === key} onClick={() => setTheme(key)}>
                 <strong>{themeNames[key]}</strong>
                 <span>{key === site.theme ? '当前主题' : key === theme ? '正在试用' : '试用'}</span>
@@ -209,16 +210,16 @@ function Trial({ site, pages, onBack, onAdopt, appearance, session, request, loc
             </div>)}
         </div>
         <div className={t.diff} aria-live="polite">
-          {site.published && original?.base && <span>预览原稿 · {themeNames[original.base]} v1</span>}
-          <span>本站草稿 v{site.revision} · {themeNames[site.theme]} v1</span>
-          <span>试用 · {themeNames[theme]} v1</span>
+          {site.published && original?.base && <span>预览原稿 · {themeNames[original.base]} v{site.themeVersion ?? 1}</span>}
+          <span>本站草稿 v{site.revision} · {themeNames[site.theme]} v{site.themeVersion ?? 1}</span>
+          <span>试用 · {themeNames[theme]} v{site.themeVersion ?? 1}</span>
           {site.permissions.configure && <EditionPolicy session={session} request={request} siteId={site.id} />}
           {ready && <span>{theme === site.theme ? '主题相同' : '仅更换主题，保留内容、导航和品牌设置'}</span>}
           {issue && <Notice tone="warning">{issue} 已保留原版。<button type="button" onClick={reload}>重新载入</button></Notice>}
         </div>
       </section>
       {expanded && grant && <Dialog title={themeNames[expanded] + ' · ' + views[view]} size="preview" close={() => setExpanded(undefined)}>
-        <TrialFrame key={path(expanded) + width} grant={grant} theme={expanded} path={path(expanded)} view={view} width={width} />
+        <TrialFrame key={path(expanded) + width} grant={grant} theme={expanded} themeVersion={site.themeVersion} path={path(expanded)} view={view} width={width} />
       </Dialog>}
     </div>
   </section>

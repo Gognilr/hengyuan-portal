@@ -1,46 +1,6 @@
-@import "./builder-primitives/primitives.css";
-@import "./news.css";
-@import "./showcase/display.css";
-@import "./showcase/editorial.css";
-@import "./carbon-d/carbon.css";
-@import "./carbon-d/navigation.css";
-@import "./carbon-d/resources.css";
-@import "./carbon-d/credentials.css";
-@import "./carbon-d/detail.css";
-@import "./carbon-d/detail-table.css";
-@import "./carbon-d/catalogue.css";
-@import "./carbon-d/home.css";
-@import "./carbon-d/homeHero.css";
-@import "./carbon-d/corporate.css";
-@import "./carbon-d/services.css";
-@import "./carbon-d/news.css";
-@import "./carbon-d/careers.css";
-@import "./ruilai-d/base.css";
-@import "./ruilai-d/navigation.css";
-@import "./ruilai-d/home.css";
-@import "./ruilai-d/catalogue.css";
-@import "./ruilai-d/detail.css";
-@import "./ruilai-d/applications.css";
-@import "./ruilai-d/corporate.css";
-@import "./ruilai-d/tour.css";
-@import "./ruilai-d/research.css";
-@import "./ruilai-d/search.css";
-@import "./ruilai-d/service.css";
-@import "./ruilai-d/procurement.css";
-@import "./ruilai-d/responsibility.css";
-@import "./ruilai-d/news.css";
-@import "./ruilai-d/careers.css";
-@import "./ruilai-d/contact.css";
-@import "./group-d/access.css";
-@import "./group-d/group.css";
-@import "./group-d/corporate.css";
-@import "./group-d/home.css";
-@import "./group-d/industries.css";
-@import "./group-d/journal.css";
-@import "./group-d/services.css";
-@import "./group-d/news.css";
-@import "./group-d/careers.css";
-@import "./starter.css";
+/* Both the material and the chemical layouts use these local faces. */
+@font-face{font-family:ns;src:local("Noto Sans SC"),local("Microsoft YaHei"),local("PingFang SC");font-weight:100 900;font-display:swap}
+@font-face{font-family:song;src:local("Noto Serif SC"),local("Songti SC"),local("SimSun");font-weight:100 900;font-display:swap}
 
 /* Studio miniatures are intentionally inert. They fit an inspector button as well as a preview cell. */
 .hyp-thumb {
@@ -276,6 +236,13 @@
 .hyp-portal .hyp-section:has(.hyb-figure:empty):not(:has(h1,h2,h3,p,a,li,figcaption)) { display: none; }
 
 /* Entries keep the title and destination when a gallery loses its images. */
+.hyp-portal .hyp-bulletin-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--hyp-gap);
+}
+.hyp-portal .hyp-bulletin-columns > section { min-inline-size: 0; }
+.hyp-portal .hyp-bulletin-columns .hyp-entry { grid-template-columns: minmax(0, 1fr); }
 .hyp-portal .hyp-index { border-block-end: 1px solid var(--hyp-line); }
 .hyp-portal .hyp-index article {
   border-block-start: 1px solid var(--hyp-line);
@@ -301,6 +268,26 @@
 .hyp-portal .hyp-entry-copy > p { margin-block-start: 8px; }
 .hyp-portal .hyp-index[data-layout="gallery"]:has(img) { display: grid; gap: 20px; }
 .hyp-portal .hyp-index[data-layout="gallery"] .hyb-figure img { aspect-ratio: 3 / 2; }
+.hyp-portal .hyp-index:is([data-layout="precisionTwoCol"],[data-layout="categoryFourCol"]) {
+  display: grid;
+  gap: 0 var(--hy-gap,20px);
+  grid-template-columns: minmax(0,1fr);
+  overflow-wrap: anywhere;
+}
+.hyp-portal .hyp-product-visual {
+  display: grid;
+  place-items: center;
+  background: var(--hyp-soft);
+  aspect-ratio: 3 / 2;
+}
+.hyp-portal .hyp-product-code { padding: .75em; font: 500 clamp(1rem,1.6vw,2rem)/1.4 var(--hyp-mono); text-align: center; }
+.hyp-portal .hyp-product-visual:has(img) .hyp-product-code,
+.hyp-portal .hyp-product-visual .hyb-figure:not(:has(img)) { display: none; }
+.hyp-portal .hyp-product-visual .hyb-figure,
+.hyp-portal .hyp-product-visual :is(picture,img) { display: block; width: 100%; height: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+@media (min-width: 360px) {
+  .hyp-portal .hyp-index[data-layout="categoryFourCol"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
 .hyp-portal .hyp-sequence > li, .hyp-portal .hyp-industry > li {
   border-block-start: 1px solid var(--hyp-line);
   padding-block: 24px;
@@ -381,12 +368,13 @@
   .hyp-portal .hyp-spec :is(th,td) { padding: 20px 16px; }
   .hyp-portal .hyp-section[data-layout="wide"] .hyb-figure img { aspect-ratio: 16 / 7; }
   .hyp-portal .hyp-index[data-layout="gallery"]:has(img) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 32px var(--hy-gap); }
+  .hyp-portal .hyp-index[data-layout="precisionTwoCol"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .hyp-portal .hyp-index[data-layout="gallery"] .hyb-figure { order: -1; }
   /* A file can be withdrawn after SSR. Restore rows when the last still disappears. */
   .hyp-portal .hyp-index[data-layout="gallery"]:not(:has(img)) .hyp-entry,
-  .hyp-portal .hyp-index:not([data-layout="gallery"]) .hyp-entry,
+  .hyp-portal .hyp-index:not([data-layout="gallery"],[data-layout="precisionTwoCol"],[data-layout="categoryFourCol"]) .hyp-entry,
   .hyp-portal .hyp-sequence > li { grid-template-columns: minmax(0,1fr) minmax(0,3fr); gap: var(--hy-gap); }
-  .hyp-portal .hyp-index:not([data-layout="gallery"]) article:has(img) {
+  .hyp-portal .hyp-index:not([data-layout="gallery"],[data-layout="precisionTwoCol"],[data-layout="categoryFourCol"]) article:has(img) {
     display: grid; grid-template-columns: minmax(0,3fr) minmax(0,1fr); align-items: start;
   }
   .hyp-portal .hyp-section[data-layout="columns"] .hyp-feature:has(.hyp-index) > * { grid-column: span 4; }
@@ -403,6 +391,7 @@
   .hyp-portal .hyp-results-grid:has(.hyp-filters) > .hyp-results { grid-column: span 9; }
   .hyp-portal .hyp-results-grid .hyp-filters .hyp-search { padding-block-start: 0; }
   .hyp-portal .hyp-index[data-layout="gallery"]:has(img) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .hyp-portal .hyp-index[data-layout="categoryFourCol"] { grid-template-columns: repeat(4,minmax(0,1fr)); }
   .hyp-portal[data-theme="enterprise-navy"] .hyb-head nav { border-block-start: 1px solid var(--hyp-line); padding-block-start: 8px; }
   .hyp-portal[data-theme="enterprise-navy"] .hyp-feature:not([data-split]) .hyb-figure img { aspect-ratio: 21 / 9; }
   .hyp-portal[data-theme="industrial-blue-dark"] .hyb-head nav { flex: 1 1 30rem; }

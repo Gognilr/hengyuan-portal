@@ -1,4 +1,4 @@
-import { resolveDesign } from '../design/resolve'
+import { currentThemeVersion, resolveDesign } from '../design/resolve'
 import { routeCollisionKey, validOrdinarySlug } from '../site/routes'
 import { resolveBlockMotion } from '../motion/options'
 import { PlanFormatError, readPlanJson } from './site-plan-input'
@@ -69,7 +69,7 @@ function* planBlocks(pages: SitePlanV1['pages']) {
 // Use one projection for the design preview, preflight and the persisted site.
 export function planAppearance(site: Pick<SitePlanV1['site'], 'theme' | 'brand' | 'shell'>) {
   return {
-    theme: site.theme, themeVersion: 1, designVersion: 'v1',
+    theme: site.theme, themeVersion: currentThemeVersion, designVersion: 'v1',
     ...(site.brand ? {colorMode: 'custom', brandPrimary: site.brand.primary, brandAccent: site.brand.accent} as const
       : {colorMode: 'inherit'} as const),
     ...(site.shell && {shell: site.shell}),

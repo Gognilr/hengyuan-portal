@@ -98,6 +98,14 @@
 .hy-display[data-view=gallery] .hy-display-picture:after{background:linear-gradient(white,#f9fbfc 16%,#f9fbfcb8 32%,transparent 53%,transparent 74%,#09162199)}
 .hy-display[data-view=gallery] .hy-display-facts{position:absolute;top:7.5vw;right:var(--edge);max-width:48%;margin-top:0}
 .hy-display .hy-display-pager{position:absolute;right:var(--edge);bottom:6%;display:flex;align-items:center;gap:1em;color:white}
+.hy-display[data-carousel] .hy-display-stage{flex-direction:column;justify-content:space-between;gap:3rem;padding-bottom:clamp(32px,6svh,84px)}
+.hy-display[data-carousel] .hy-display-pager{position:relative;inset:auto;color:inherit}
+.hy-display[data-carousel] .hy-display-pager button{min-width:44px;min-height:44px}
+.hy-display[data-carousel] .hy-display-actions,.hy-display[data-carousel] .hy-display-copy .hy-display-caption{position:relative;inset:auto;margin-top:1.5em}
+.hy-display[data-carousel] .hy-display-actions:empty{display:none}
+.hy-display[data-view=cover][data-photo=no] .hy-display-stage{background:var(--hy-paper);color:var(--hy-ink)}
+.hy-display[data-view=cover][data-photo=no] .hy-display-picture{display:none}
+.hy-display[data-view=cover][data-photo=no] .hy-display-copy :is(h1,h2,.hy-display-desc,.hy-display-label,.hy-display-action){color:inherit;text-shadow:none}
 .hy-display[data-view=feature] .hy-display-copy{margin-left:auto;width:43%}
 .hy-display[data-view=feature] .hy-display-picture{width:68%}
 .hy-display[data-view=feature] .hy-display-picture:after{background:linear-gradient(90deg,transparent 46%,#fff 86%)}
@@ -186,3 +194,56 @@
  }
 }
 @media(prefers-reduced-motion:reduce){.hy-display .hy-display-layer{transition:none}}
+
+/* Independently composable specification and document sections. */
+.hy-portable {
+  padding-block: clamp(2.5rem, 5vw, 6rem);
+  color: var(--hy-ink);
+  border-block-start: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+.hy-portable :is(p,form,nav,.hy-portable-scroll) { margin-block-start: 1.25rem; }
+.hy-portable :is(form,nav) { display:flex; flex-wrap:wrap; gap: .75rem; }
+.hy-portable :is(button,input) { padding: .85rem 1.2rem; font: inherit; }
+.hy-portable input {
+  flex: 1 1 16rem;
+  background: transparent;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 44%, transparent);
+}
+.hy-portable button {
+  background: var(--hy-action);
+  color: var(--hy-on-action);
+  border: none;
+  cursor: pointer;
+}
+.hy-portable nav a { padding-inline-end: 1rem; }
+.hy-portable .hy-portable-scroll { overflow-x: auto; }
+.hy-portable table { width: 100%; border-collapse: collapse; }
+.hy-portable caption { text-align: start; padding-block: .75rem; }
+.hy-portable :is(th,td) {
+  min-width: 9rem;
+  padding: 1rem;
+  text-align: start;
+  border-block-end: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.hy-portable thead { color:var(--hy-on-action); background:var(--hy-action); }
+.hy-portable small { display:block; font-size:.85em; margin-block-start:.3rem; }
+.hy-portable tr[data-comparison-state="different"] bdi { font-weight: 700; }
+.hy-portable[data-layout="categoryEntryCards"] nav a {
+  flex: 1 1 12rem;
+  padding: 1.25rem;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.hy-portable[data-layout="fullMatrixLink"] a { margin-block-start: 1.5rem; font-weight: 600; }
+.hy-portable[data-view="honorsCredentials"] ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(14rem, 23%)), 1fr));
+  gap: 1rem;
+  margin-block-start: 1.5rem;
+}
+.hy-portable[data-view="honorsCredentials"] li {
+  padding: 1.25rem;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+.hy-portable[data-layout="certBadgeStrip"] ul { display:flex; flex-wrap:wrap; }
+.hy-portable[data-layout="certBadgeStrip"] li { border-width: 0 0 0 3px; border-color: var(--hy-action); }

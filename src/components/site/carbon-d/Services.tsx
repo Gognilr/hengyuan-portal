@@ -46,7 +46,7 @@ function Office({view}:{view:View}) {
     ? to(t('整理咨询清单','Enquiry list'),links.sales) : undefined
   const procurement = site.enabledModules?.procurement || preview ? to(t('采购与合作','Procurement'),links.procurement) : undefined
   return <div className="cd-service-root" data-carbon-design="CD71">
-    <Hero part={lead} name={page.eyebrow || 'Contact Hengyuan'} body={en ? site.name : lead?.body || site.name} kind="xt-gate" lead/>
+    <Hero part={lead} name={page.eyebrow || 'Contact'} body={en ? site.name : lead?.body || site.name} kind="xt-gate" lead/>
     {office && (info?.phone || info?.address || info?.hours || email) && <section className="pad xt-sec xt-address" {...office.props}>
       <article className="xt-title"><div className="route">Head Office</div><h2>{office.title}</h2></article>
       {(info?.phone || email || info?.hours) && <div>

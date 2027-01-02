@@ -27,7 +27,7 @@ export function albumCard(view:NewsView,album:NewsAlbum,kind:'index'|'gallery'|'
 }
 
 function AlbumTitle({album}:{album:NewsAlbum}) {
-  return album.drill ? <Break text={album.title} after="同一场演练的"/> : <>{album.title}</>
+  return album.drill ? <Break text={album.title} width={6}/> : <>{album.title}</>
 }
 
 export function NewsGallery({view,albums}:{view:NewsView;albums:NewsAlbum[]}) {

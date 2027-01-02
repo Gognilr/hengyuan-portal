@@ -1,4 +1,7 @@
 import React from 'react'
+import { ruilaiContactTemplates } from '../../../lib/design/ruilai-contact'
+import { ruilaiHomeTemplates } from '../../../lib/design/ruilai-home'
+import { displayOf } from '../../../lib/design/showcase'
 import { isPublicPath } from '../links'
 import { ordinal, Tag } from './CatalogueParts'
 import { corporateView, type CorporateView, type ViewProps } from './CorporateParts'
@@ -19,7 +22,7 @@ function Privacy({data}:ViewProps) {
   const {part,t,blocks} = data
   const lead = part('rd95-lead'),intro = part('rd95-intro')
   return <>
-    {lead && <Lead row={lead} a={t('瑞来新材料','Ruilai New Materials')} b={t('网站帮助','Website help')}/>}
+    {lead && <Lead row={lead} a={data.site.shortName || data.site.name} b={t('网站帮助','Website help')}/>}
     <section className="pad section sv-law">
       {intro && <div {...intro.props}>
         <Tag a={t('阅读提示','Reading guide')} b={intro.body}/><h2>{intro.title}</h2>
@@ -71,21 +74,27 @@ function ContactPage({data,contactPublished}:ViewProps & {contactPublished?:bool
   const {part,links,site,t,to} = data
   const lead = part('rd18-lead'),where = part('rd18-where'),pending = part('rd18-pending')
   const contacts = contactPublished || site.contact?.phone || site.contact?.email
+  const template = ruilaiContactTemplates.find(row=>row.lang===data.lang && row.scene==='RD18')
+  const address = site.contact?.address?.trim()
+  const region = data.lang==='zh' && address?.match(/^(.+?)省(.+?)市(.+?)[县区市]/u)
+  const location = region ? region.slice(1).join(' · ') : address ||
+    ruilaiHomeTemplates.find(row=>row.lang===data.lang)?.sections.find(row=>row.key==='rd-works')?.body
+  const heading = displayOf(lead?.block.fields.showcase)?.eyebrow || template?.title || data.page.title
   return <>
     {lead && <section className="sv-contact fit pad" {...lead.props}>
       <Photo image={lead.binding.image} art="R-M12" lead/>
-      <article><Tag a={t('联系我们','Contact us')} b={t('山东 · 德州 · 临邑','Linyi · Dezhou · Shandong')}/>
+      <article><Tag a={heading} b={location || data.page.eyebrow}/>
         <h1>{lead.title}<i/></h1>{lead.body && <p>{lead.body}</p>}
       </article>
       <aside className="flex">
-        <span><Icon name="pin"/>{t('临邑化工产业园','Linyi Chemical Industrial Park')}</span>
-        <span>{t('山东　/　德州','Shandong　/　Dezhou')}</span>
+        {lead.binding.image?.alt && <span><Icon name="pin"/>{lead.binding.image.alt}</span>}
+        <span>{region ? region.slice(1,3).join('　/　') : site.shortName || site.name}</span>
       </aside>
     </section>}
     <Directions data={data}/>
     {where && <section className="sv-where pad section" {...where.props}>
       {where.binding.image && <figure><Photo image={where.binding.image} art="R-M11"/></figure>}
-      <article><Tag a={t('拜访与联络','Visits and contact')} b={t('临邑','Linyi')}/>
+      <article><Tag a={t('拜访与联络','Visits and contact')} b={region ? region[3] : site.shortName || site.name}/>
         <h2 className="hd">{where.title}<i/></h2>
         {where.body && <p>{where.body}</p>}
         {!contacts && pending && <div className="ui-notice" {...pending.props}>{pending.title}</div>}
@@ -106,15 +115,14 @@ function Checklist({data,lead}:{data:CorporateView;lead:HomePart}) {
   const initial = requested ? products.findIndex(item=>item.slug===sp.product && item.form===sp.form) :
     solid>=0 ? solid : products.length ? 0 : -1
   const choices:InquiryChoice[] = products.map(({href,title,parent,form},i)=>({
-    href,title,solid:i===solid,label:i===solid ? t('固酐　/　固态顺酐','Solid maleic anhydride') :
-      form ? parent+'　/　'+title : title,
+    href,title,solid:i===solid,label:form ? parent+'　/　'+title : title,
   }))
   const type = sp.type==='tds' || sp.type==='msds' || sp.type==='batch' ? sp.type : ''
   const direction = sp.dept==='price' || sp.dept==='product' ? sp.dept :
     sp.dept==='tech' || type ? 'tech' : 'product'
   const stale = requested && initial<0
   return <>
-    <Lead row={lead} a={t('联系瑞来','Contact Ruilai')} b={t('产品咨询','Product enquiries')}/>
+    <Lead row={lead} a={data.page.title} b={data.part('rd18-product')?.title || t('产品咨询','Product enquiries')}/>
     <Inquiry key={JSON.stringify([lang,links.home,choices,initial,stale,type,direction,preview])}
       lang={lang} choices={choices} initial={initial} type={type} direction={direction} stale={stale} preview={preview}
       before={before && {title:before.title,body:before.body,props:before.props}}

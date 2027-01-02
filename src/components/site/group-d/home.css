@@ -71,7 +71,7 @@
 .gd-site .gd-home .horizon { position: absolute; bottom: 0; inset-inline: 0; height: 219px; filter: drop-shadow(0 -1px 0px #f6d698) drop-shadow(0 -2px 14px #052036); }
 .gd-site .gd-home .crescent { height: 100%; clip-path: ellipse(70% 146% at 50% 146%); background: #e3c491; }
 .gd-site .gd-home .base { position: absolute; left: 0; top: 0; height: 100%; width: 54%; }
-.gd-site .gd-home .base:after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg,#02162ad9,#0a254540 57%,transparent),linear-gradient(90deg,#00193270,transparent); }
+.gd-site .gd-home .base:after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent,#0a254540 43%,#02162ad9),linear-gradient(90deg,#00193270,transparent); }
 .gd-site .gd-home .region0 img { --gd-crop: 50% 61%; }
 .gd-site .gd-home .region1 { left: auto; right: 0; clip-path: polygon(14.82% 0,100% 0,100% 100%,0 100%); }
 .gd-site .gd-home .region1 img { --gd-crop: 50% 62%; }
@@ -237,7 +237,7 @@
 
 @media (min-width:701px) {
 .gd-site .gd-home .region1 img { --gd-crop: 50% 47%; }
-.gd-site .gd-home .region1:after { background: linear-gradient(0deg,#031023c9,#0a152728 53%,transparent),linear-gradient(-90deg,#00122b61,transparent 62%); }
+.gd-site .gd-home .region1:after { background: linear-gradient(transparent,#0a152728 47%,#031023c9),linear-gradient(-90deg,#00122b61,transparent 62%); }
 .gd-site .gd-home .crescent { clip-path: ellipse(74% 140% at 50% 140%); }
 .gd-site .gd-home .geo b { font-size: 17px; }
 .gd-site .gd-home .por b { padding-right: 65px; }

@@ -6,7 +6,8 @@ import { DownloadsClient } from '../DownloadsClient'
 
 type Props = React.ComponentProps<typeof DownloadsClient> & { siteId:string | number }
 
-export async function SharedDocuments({siteId,site,documents,lang,presentation}:Props) {
+export async function SharedDocuments({siteId,site,documents,lang,presentation,initialType,initialSearch}:Props) {
   const shared = presentation ? await sharedDocuments(await getPayload({config}),String(siteId),site.slug,lang) : []
-  return <DownloadsClient site={site} presentation={presentation} documents={[...documents,...shared]} lang={lang} />
+  return <DownloadsClient key={JSON.stringify([initialType,initialSearch])} initialType={initialType} initialSearch={initialSearch}
+    site={site} presentation={presentation} documents={[...documents,...shared]} lang={lang} />
 }

@@ -1,5 +1,6 @@
 import React, { useId } from 'react'
 import type { Locale, PortalDirectory, PortalItem, PortalSearch } from '../../lib/design/public-model'
+import { isProductGrid, type ProductGrid } from '../../lib/design/registry'
 import { PublicFigure } from './builder-primitives'
 import { Disclosure } from './builder-primitives/enhancements'
 import { isImagePath, isPublicPath, linkAttributes, RouteLink, validLink } from './links'
@@ -9,20 +10,25 @@ export function anchorId(value?: string) {
 }
 
 export function IndexList({ items, variant = 'rows', heading = 'h3', showArrow = true }: {
-  items: readonly PortalItem[]; variant?: 'rows' | 'gallery'; heading?: 'h2' | 'h3'; showArrow?: boolean
+  items: readonly PortalItem[]; variant?: 'rows' | 'gallery' | ProductGrid; heading?: 'h2' | 'h3'; showArrow?: boolean
 }) {
   const list = items.filter(item => item.title.trim() && (!item.href || isPublicPath(item.href)))
   if (!list.length) return null
   const gallery = variant === 'gallery' && list.some(item => item.image && isImagePath(item.image.src) && item.image.alt.trim())
+  const cards = isProductGrid(variant)
   const Title = heading
-  return <ol className="hyp-index" data-layout={gallery ? 'gallery' : 'rows'}>
+  return <ol className="hyp-index" data-layout={cards ? variant : gallery ? 'gallery' : 'rows'}>
     {list.map((item, i) => <li key={i} id={anchorId(item.anchor)}>
       <article>
+        {cards && <div className="hyp-product-visual">
+          <PublicFigure image={item.image} />
+          <span className="hyp-product-code">{item.seriesCode?.trim() || <span aria-hidden="true">{String(i+1).padStart(2,'0')}</span>}</span>
+        </div>}
         <div className="hyp-entry">
-          <div className="hyp-index-marker">
-            {item.date ? <time>{item.date}</time> : <span aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>}
+          {(!cards || item.eyebrow) && <div className="hyp-index-marker">
+            {!cards && (item.date ? <time>{item.date}</time> : <span aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>)}
             {item.eyebrow && <span>{item.eyebrow}</span>}
-          </div>
+          </div>}
           <div className="hyp-entry-copy">
             <Title>{item.href || item.disabledReason ? <a {...linkAttributes({
               label:item.title,href:item.href ?? '',disabledReason:item.disabledReason,
@@ -32,7 +38,7 @@ export function IndexList({ items, variant = 'rows', heading = 'h3', showArrow =
             {item.summary && <p>{item.summary}</p>}
           </div>
         </div>
-        <PublicFigure image={item.image} caption={item.caption} />
+        {!cards && <PublicFigure image={item.image} caption={item.caption} />}
       </article>
     </li>)}
   </ol>

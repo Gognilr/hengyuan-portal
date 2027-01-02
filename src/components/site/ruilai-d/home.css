@@ -69,7 +69,7 @@ p{line-height:1.98;font-size:17px;color:var(--muted);text-wrap:pretty}
 .more article>.ic{margin-left:auto;align-self:start}
 .works{background:#081520;color:white;height:720px}
 .works .still img{object-position:52% 50%;filter:contrast(1.15) saturate(.85)}
-.vignette{background:linear-gradient(0deg,#00121ce0,#0013220a 38%,transparent 60%,#001c3273 95%),linear-gradient(90deg,#03121fcb,#0923368c 35%,transparent 86%)}
+.vignette{background:linear-gradient(#001c3273 5%,transparent 40%,#0013220a 62%,#00121ce0),linear-gradient(90deg,#03121fcb,#0923368c 35%,transparent 86%)}
 .location{position:absolute;top:63px;left:var(--pad);right:var(--pad)}
 .works .tag,.works .tag b,.works .tag em{color:white}
 .location span{font-size:15px;gap:9px}

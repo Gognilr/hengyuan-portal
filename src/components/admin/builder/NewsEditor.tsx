@@ -49,7 +49,7 @@ type ArticleProps = {
   site:SiteContext; text:NewsText; date:string; eventDate?:string; locale:NewsLocale; cover?:string
 }
 export function NewsArticle({site,text,date,eventDate,locale,cover,body,covers}:ArticleProps) {
-  const design = resolveDesign({designVersion:'v1',themeVersion:1,theme:site.theme})
+  const design = resolveDesign({designVersion:'v1',themeVersion:site.themeVersion ?? 1,theme:site.theme})
   const surface = design.kind === 'v1' ? design.surfaces[design.tone] : undefined
   const summary = newsSummaryText(text)
   const figures = body?.images.map(img=>({...img,image:covers.find(c=>c.id===img.id && c.revision===img.revision)}))

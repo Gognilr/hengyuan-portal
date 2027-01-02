@@ -2,6 +2,7 @@
 
 import React, { useState, useSyncExternalStore } from 'react'
 import { SymbolIcon } from '../AdminBrand'
+import { isProductGrid } from '../../../lib/design/registry'
 import { catalogueFacets, catalogueKind, catalogueOrder, catalogueTree, catalogueView,
   type CatalogueView } from '../../../lib/site/catalogue-contract'
 import { projectApplicationSelection } from '../../../lib/site/materials/application-selection'
@@ -19,7 +20,7 @@ type Props = {
   patch:(value:Partial<CatalogueRule>) => void
   leadGallery:boolean
 }
-const layouts = {rows:'format_list_bulleted',gallery:'grid_view'}
+const layouts = {rows:'清单',gallery:'图廊',precisionTwoCol:'精密双列卡',categoryFourCol:'四列分类索引'}
 const modes = {normal:'常规',missing:'缺图',single:'单牌号',withdrawn:'资料撤回'}
 const devices = {desktop:'desktop_windows',tablet:'tablet_mac',phone:'smartphone'}
 
@@ -83,11 +84,11 @@ function Rules({block,data,patch,leadGallery,preview=false}:Props & {preview?:bo
         {(Object.keys(layouts) as (keyof typeof layouts)[]).map(key => {
           return <button type="button" key={key} data-field={key === block.variant ? 'variant' : undefined}
             aria-pressed={block.variant === key} onClick={() => patch({variant:key})}>
-            <SymbolIcon name={layouts[key]}/>{key === 'rows' ? '清单' : '图廊'}
+            <SymbolIcon name={key === 'rows' ? 'format_list_bulleted' : 'grid_view'}/>{layouts[key]}
           </button>
         })}
       </div>
-      {leadGallery && block.variant !== 'gallery' && <small>当前首屏指定为图廊。要显示清单，请先在页面属性中调整首屏布局。</small>}
+      {leadGallery && block.variant === 'rows' && <small>当前首屏指定为图廊。要显示清单，请先在页面属性中调整首屏布局。</small>}
     </div>}
     {(view.kind || view.categoryId || view.use || view.featuredOnly) && <button type="button" className={s.action}
       onClick={() => change({kind:undefined,categoryId:undefined,use:undefined,featuredOnly:undefined})}>清除筛选</button>}
@@ -106,7 +107,9 @@ function DisplayDialog({block,data,patch,page,siteName,leadGallery,draft,edit,cl
   const selected = rows.find(row => row.id === chosen) ?? rows[0]
   const columns = selected?.fact?.columns.slice(0,mode === 'single' ? 1 : undefined)
   const cover = (row:typeof rows[number]) => mode === 'missing' && row.id === selected?.id ? undefined : row.image
-  const gallery = (leadGallery || draft.variant === 'gallery') && rows.some(cover)
+  const grid = isProductGrid(draft.variant) ? draft.variant : undefined
+  const gallery = !!grid || (leadGallery || draft.variant === 'gallery') && rows.some(cover)
+  const categories = grid === 'categoryFourCol' && data.categoryAccess ? catalogueTree(data.categories) : undefined
   const references = selected ? [
     ...(!block.hidden ? [(page.role === 'home' ? '首页' : page.title) + '（本页草稿）'] : []),
     ...selected.references, ...(data.publicDirectory ? ['产品与服务目录',selected.entryKind === 'service' ? '服务详情' : '产品详情'] : []),
@@ -139,17 +142,18 @@ function DisplayDialog({block,data,patch,page,siteName,leadGallery,draft,edit,cl
           <div className={d.stage} data-device={device}>
             <div className={d.paper}>
               <h2>{block.title}</h2>
-              {rows.length ? <div className={d.cards} data-gallery={gallery}>
-                {rows.map(row => {
+              {rows.length ? <div className={d.cards} data-gallery={gallery} data-product-layout={grid}>
+                {rows.map((row,index) => {
                   const image = gallery && cover(row)
                   const phone = image && device === 'phone' ? image.phone : undefined
                   return <article key={row.id}>
+                    {grid && !image && <div className={d.placeholder}>{row.code || <span aria-hidden="true">{String(index+1).padStart(2,'0')}</span>}</div>}
                     {image && <img alt={image.alt} src={image.src} referrerPolicy="no-referrer" style={{
                       objectPosition:((phone?.focalX ?? image.focalX ?? .5) * 100) + '% ' +
                         ((phone?.focalY ?? image.focalY ?? .5) * 100) + '%',
                     }}/>}
                     <div>
-                      <small>{row.applications.find(item => item.label)?.label || (row.entryKind === 'service' ? '服务' : '产品')}</small>
+                      <small>{categories?.get(Number(row.category))?.category.name || row.applications.find(item => item.label)?.label || (row.entryKind === 'service' ? '服务' : '产品')}</small>
                       <h3>{row.name}</h3>
                       <button type="button" className={s.action} onClick={() => {setChosen(row.id);setMode('normal')}}
                         aria-pressed={row.id === selected?.id}>查看档案</button>

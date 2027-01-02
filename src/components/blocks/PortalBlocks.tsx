@@ -1,6 +1,6 @@
 import React, { type ReactNode } from 'react'
-import type { BlockBinding, Locale, PortalSearch, PortalSite } from '../../lib/design/public-model'
-import type { LayoutPlan, LeadMode, PlannedBlock } from '../../lib/design/registry'
+import type { BlockBinding, Locale, PortalItem, PortalSearch, PortalSite } from '../../lib/design/public-model'
+import { isProductGrid, type LayoutPlan, type LeadMode, type PlannedBlock } from '../../lib/design/registry'
 import { resolveSection, type DesignV1 } from '../../lib/design/resolve'
 import { readingLines, records, words } from '../../lib/design/text'
 import { PublicFigure } from '../site/builder-primitives'
@@ -71,6 +71,20 @@ function Facts({ facts, lang }: { facts: BlockBinding['facts']; lang: Locale }) 
   </dl>
 }
 
+function BulletinColumns({ items,lang }: {items:readonly PortalItem[];lang:Locale}) {
+  const en = lang==='en'
+  const labels = {procurement:en ? 'Procurement' : '采购招标', disclosure:en ? 'Public notices' : '信息公示'}
+  return <div className="hyp-bulletin-columns">
+    {(['procurement','disclosure'] as const).map(type=>{
+      const group=items.filter(item=>item.bulletinType===type)
+      return group.length ? <section key={type} aria-label={labels[type]}>
+        <p className="hyp-eyebrow">{labels[type]}</p>
+        <IndexList items={group}/>
+      </section> : null
+    })}
+  </div>
+}
+
 function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, finder, form, policy }: BlockView): ReactNode {
   const { type, fields: f, variant } = block
   const title = words(f.title) || words(f.heading)
@@ -135,10 +149,12 @@ function bodyFor({ block, lang, binding, isLead, leadMode, prioritizeStill, find
       if (!items.length && !binding.directory) return null
       return <>
         <div className="hyp-title-row"><div>{head}<Words value={f.description} /></div>{actions}</div>
-        {items.length ? binding.news && f.source === 'news'
+        {items.length && variant==='procurementSplit' && f.source==='procurement'
+          ? <BulletinColumns items={items} lang={lang} />
+          : items.length ? binding.news && f.source === 'news'
           ? <NewsHighlights items={items} {...binding.news} lang={lang} />
           : <IndexList items={items} showArrow={type !== 'featuredProducts' && f.source !== 'products'}
-            variant={leadMode === 'gallery' || variant === 'gallery' ? 'gallery' : 'rows'} /> :
+            variant={isProductGrid(variant) ? variant : leadMode === 'gallery' || variant === 'gallery' ? 'gallery' : 'rows'} /> :
           <div className="hyp-state">
             <p>{binding.directory?.message || (lang === 'en' ? 'No items found.' : '暂无符合条件的内容。')}</p>
             <RouteLink link={binding.directory?.clear} />
@@ -243,7 +259,7 @@ export function starterSection(plan: LayoutPlan, starter: PortalSite['starterKey
   if (!starter || first?.type !== 'intro' || plan.leadKey !== first.key) return
   if (plan.finderIndexKey) {
     if (block === first) return 'cover'
-    if (block === second && (block.variant === 'rows' || theme === 'enterprise-navy')) return 'index'
+    if (block === second && !isProductGrid(block.variant) && (block.variant === 'rows' || theme === 'enterprise-navy')) return 'index'
     return
   }
   if (mode && mode !== 'auto') return

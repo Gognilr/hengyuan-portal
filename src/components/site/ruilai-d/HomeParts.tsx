@@ -2,6 +2,7 @@ import React, { type ReactNode } from 'react'
 import type { BlockBinding, PortalLink } from '../../../lib/design/public-model'
 import { ruilaiAsset } from '../../../lib/design/ruilai-assets'
 import { words } from '../../../lib/design/text'
+import { headlineParts } from '../../../lib/site/editorial-lines'
 import { PublicFigure } from '../builder-primitives'
 import { anchorId } from '../Directory'
 import { isPublicPath, linkAttributes, visibleLink } from '../links'
@@ -60,7 +61,7 @@ export function Photo({image,lead,art,slot=true}:{image:BlockBinding['image'];le
 }
 
 export function Culture({title}:{title:string}) {
-  if (title === '做精做细') return <>做精<i/>做细</>
-  if (title === 'Precision Care') return <>Precision<i/>Care</>
-  return <>{title}</>
+  const [first,second] = headlineParts(title,/^\p{Script=Han}{4}$/u.test(title) ? 2 : 0,
+    /^[a-z]+\s+[a-z]+$/i.test(title) ? 1 : 0)
+  return second ? <>{first.trimEnd()}<i/>{second}</> : <>{title}</>
 }

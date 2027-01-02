@@ -1,5 +1,6 @@
 import type { Locale, PortalImage } from '@/lib/design/public-model'
 import type { readIndustryProduct } from '@/lib/site/industry-read'
+import { r14ColumnUse, type CarbonUse } from '../../../lib/site/carbon-content'
 import { appendTechnicalSelection } from '../../../lib/site/module-path'
 import type { PublicTechnical, PublicTechnicalSheet } from '@/lib/site/materials/technical-contract'
 import type { Product } from '@/payload-types'
@@ -23,37 +24,43 @@ export type DetailProps = {
   children?: ReactNode
 }
 
-// Only select illustration and editorial copy for an already resolved record.
-// Neither an application ID nor a grade / sample binding is derived from a label.
-export function carbonUse(label?: string | null) {
-  switch (label?.trim().toLowerCase()) {
-    case '电极焦': case '电极用': case '石墨电极用': case '石墨电极本体': case '电极本体': case '电极本体用':
-    case 'electrode': case 'electrode use': case 'for electrodes':
-    case 'electrodes': case 'electrode body': case 'graphite electrodes': case 'electrode coke':
-      return 'electrode' as const
-    case '接头焦': case '接头用': case '石墨电极接头用': case '石墨电极接头': case '螺纹接头': case '螺纹接头用':
-    case 'nipple': case 'nipple use': case 'for nipples': case 'joint coke':
-    case 'nipples': case 'threaded nipple': case 'electrode nipples': case 'nipple coke':
-      return 'nipple' as const
-    case '负极焦': case '锂电负极': case '负极用': case '人造石墨用焦':
-    case 'anode coke': case 'battery anodes': case 'battery anode': case 'anode': case 'anode use': case 'for anodes':
-      return 'anode' as const
+export type Use = CarbonUse
+
+// The application key belongs to its current product. Localized labels and
+// column order never determine a material, a link, or a technical comparison.
+export function carbonUse(applicationId?:string|null,technical?:PublicTechnical):Use|undefined {
+  if (applicationId==='electrode' || applicationId==='nipple' || applicationId==='anode') return applicationId
+  if (!applicationId || !technical) return
+  const roles = new Set<Use>()
+  for (const sheet of technical.sheets) for (const column of sheet.columns) {
+    if (column.kind!=='application' || column.target!==applicationId) continue
+    const role = column.r14Use ?? r14ColumnUse(sheet.id,column.id,technical.samples)
+    if (role) roles.add(role)
   }
+  if (roles.size===1) return [...roles][0]
 }
 
-export type Use = NonNullable<ReturnType<typeof carbonUse>>
+export function facetUse(applicationId:string,records:readonly CarbonRecord[]) {
+  const roles = records.flatMap(row=>carbonUse(applicationId,row.technical) ?? [])
+  return carbonUse(applicationId) ?? (roles.length===1 ? roles[0] : undefined)
+}
+
 export const useArt = {
   electrode: { big:'C-M34', small:'C-M38', zh:'电极焦', en:'Electrode coke', part:'石墨电极本体', partEn:'Electrode body' },
   nipple: { big:'C-M37', small:'C-M40', zh:'接头焦', en:'Nipple coke', part:'石墨电极接头', partEn:'Threaded nipple' },
   anode: { big:'C-M35', small:'C-M39', zh:'负极焦', en:'Anode coke', part:'锂电负极', partEn:'Battery anode' },
 } as const
-export const columnUse = (column?: Column) => column?.kind === 'application' ? carbonUse(column.label) : undefined
+export function columnUse(column?:Column,sheetId?:string,samples:readonly Sample[]=[]) {
+  if (column?.kind==='application') {
+    return carbonUse(column.target) ?? column.r14Use ?? (sheetId ? r14ColumnUse(sheetId,column.id,samples) : undefined)
+  }
+}
 
 // Never infer a pair from the order of columns. Applications can be
 // withdrawn or appear next to a commercial grade in the same sheet.
-export function applicationPair(sheet:PublicTechnicalSheet) {
-  const bodies = sheet.columns.filter(column => columnUse(column) === 'electrode')
-  const nipples = sheet.columns.filter(column => columnUse(column) === 'nipple')
+export function applicationPair(sheet:PublicTechnicalSheet,samples:readonly Sample[]=[]) {
+  const bodies = sheet.columns.filter(column => columnUse(column,sheet.id,samples) === 'electrode')
+  const nipples = sheet.columns.filter(column => columnUse(column,sheet.id,samples) === 'nipple')
   return bodies.length === 1 && nipples.length === 1 ? [bodies[0],nipples[0]] : []
 }
 

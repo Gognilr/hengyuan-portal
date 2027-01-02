@@ -11,6 +11,9 @@ import { creationStorageKey, pendingCreation, resumableCreation } from './starte
 import { api, isObject, requestKey } from './transport'
 import { Dialog, Notice, useConfirmation, useOperation } from './ui'
 import { Header, SiteCenter, SiteFrame } from './SiteCenter'
+import { EditionDesk, type EditionSection } from './EditionDesk'
+import type { EditionNavigation } from './EditionJobs'
+import { WorkspaceShell } from '../ui/WorkspaceShell'
 import { AccountStudio } from './StudioHeader'
 import { AccountAccess } from '../AccountAccess'
 import { SiteWorkspace } from './SiteWorkspace'
@@ -42,7 +45,8 @@ export type DashboardProps = BuilderAccess & {
   onCopy?: (siteId: string) => void
   onIntake?: OpenIntake
   onCreate?: () => void
-  onEditions?: () => void
+  editions?: EditionNavigation
+  startEditions?: { section:EditionSection; jobId?:string }
   onCreateFor?: (enterpriseId: string) => void
   startPlatform?: boolean
   startDomains?: boolean
@@ -75,6 +79,7 @@ export function BuilderDashboard(props: DashboardProps) {
   const [result, setResult] = useState<{ query: WorkbenchQuery; data: WorkbenchPage }>()
   const [error, setError] = useState<string>()
   const [people, setPeople] = useState(!!props.startPeople)
+  const [library,setLibrary] = useState(props.startEditions)
   const [platform, setPlatform] = useState<number | undefined>(props.startPlatform ? 0 : undefined)
   const [flow, setFlow] = useState<{id:string; step?:number} | undefined>(
     props.startDomains && props.selectedId ? { id:props.selectedId, step:1 } : undefined)
@@ -260,6 +265,7 @@ export function BuilderDashboard(props: DashboardProps) {
   }
   function locationFor(siteId?: string, action?: 'content' | 'domains' | 'people') {
     setPeople(action === 'people')
+    setLibrary(undefined)
     const url = new URL(window.location.href)
     for (const key of ['studioSite', 'studioAction', 'studioProduct', 'studioLocale', 'overview', 'people', 'newSite']) {
       url.searchParams.delete(key)
@@ -274,6 +280,16 @@ export function BuilderDashboard(props: DashboardProps) {
   function clearContent() {
     setContent(undefined)
     props.rememberContent(undefined)
+  }
+  function openEditions(section:EditionSection) {
+    void guard(() => {
+      clearContent()
+      close()
+      locationFor()
+      setPlatform(undefined)
+      setFlow(undefined)
+      setLibrary({section})
+    })
   }
   async function showContent(site: WorkbenchSite, section?: ContentSection, productId?: string, locale?: Locale) {
     if (!content?.inModule && content?.id === site.id && content.section === section && content.productId === productId && content.locale === locale) return
@@ -320,11 +336,7 @@ export function BuilderDashboard(props: DashboardProps) {
       locationFor(undefined, 'people')
     },
     peopleActive: people,
-    editions: props.onEditions && (() => {
-      if (people) locationFor()
-      if (!contentEditing.current) props.onEditions?.()
-      else void confirmLeave().then(ok => { if (ok) props.onEditions?.() })
-    }),
+    editions: props.editions && (() => { if (!library) openEditions('blocks') }),
     resume: site => actions(site).actions.get('resume'),
     profile: () => setModal('profile'), records: showRecords, panels: { W05:summary, ...props.panels },
     taskSiteId: current ? current.id : undefined,
@@ -400,10 +412,17 @@ export function BuilderDashboard(props: DashboardProps) {
   return <>
     {confirmation}
     {!modal && preferenceWarning && <div className={s.studio}>{preferenceWarning}</div>}
-    {people ? <AccountStudio header={<Header view={view} active />}>
+    {library && props.editions ? <WorkspaceShell header={<Header view={view} active="editions" />}>
+      <EditionDesk session={session} request={request} {...props.editions} initial={library.section}
+        initialJobId={library.jobId} create={onCreate} resumeCreation={resume} />
+    </WorkspaceShell> : people ? <AccountStudio header={<Header view={view} active />}>
       <AccountAccess />
     </AccountStudio> : platform !== undefined && hasPlatform ? <SiteFrame view={view} active>
-      <PlatformSettings session={session} request={request} tools={props.tools} section={platform} setSection={showPlatform}
+      <PlatformSettings session={session} request={request} tools={<>
+        {props.editions && grants?.editions && <button type="button" onClick={() => openEditions('catalog')}>模块、主题与模板发行</button>}
+        {props.editions && grants?.fleet && <button type="button" onClick={() => openEditions('jobs')}>资源与批量作业</button>}
+        {props.tools}
+      </>} section={platform} setSection={showPlatform}
         openNative={onNative} showSite={showSite} onRefresh={retry} onCreate={resume ? undefined : props.onCreateFor}
         viewSites={enterprise => { list(); update({...initial, size:query.size, enterprise}) }} />
     </SiteFrame> : flow && site ? <SiteFlow session={session} request={request} step={flow.step}

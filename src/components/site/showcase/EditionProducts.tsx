@@ -4,7 +4,6 @@ import {productShowcase} from '../../../lib/site/product-showcase'
 import type {SearchParams} from '../operation-paths'
 import {field} from '../operation-paths'
 import {Catalogue} from './Catalogue'
-import './editorial.css'
 
 type Owner=Parameters<typeof productShowcase>[0]
 export async function EditionProducts({owner,site,sp,slug,title}:{owner:Owner;site:PortalSite;sp:SearchParams;slug?:string;title:string}){

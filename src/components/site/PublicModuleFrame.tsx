@@ -102,7 +102,8 @@ export async function PublicModuleFrame({ site, lang, path, publicHeading, legac
     ? ruilaiContent({...shell,alternate}) : undefined
   const carbon = site.identity?.key==='carbon' && shell.identity?.key==='carbon' && carbonContent
     ? carbonContent({...shell,alternate}) : undefined
-  return <PortalFrame lang={lang} site={{ ...shell, alternate }}>
+  return <PortalFrame lang={lang} site={{ ...shell, alternate }}
+    surface={route.module === 'products' ? route.kind === 'detail' ? 'detail' : 'products' : 'module'}>
     {!ruilai && !carbon && publicHeading && <>
       <nav className="hyb-wrap hyp-crumbs" aria-label={en ? 'Breadcrumbs' : '面包屑'}>
         <a href={shell.home}>{en ? 'Home' : '首页'}</a>

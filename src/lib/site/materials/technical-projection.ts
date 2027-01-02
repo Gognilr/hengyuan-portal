@@ -1,5 +1,6 @@
 import type { PublicTechnicalSheet, TechnicalMethod, TechnicalSheet, TechnicalText } from './technical-contract'
 import { technicalDraft, technicalIssue } from './technical-validation'
+import { r14ColumnUse } from '../carbon-content'
 
 type Labels = { applications:{id:string;label:TechnicalText}[]; grades:{gradeCode:string;gradeTag:TechnicalText}[] }
 type Locale = 'zh'|'en'
@@ -49,6 +50,11 @@ export function technicalTables(product:Snapshot,locale:Locale) {
       method[field][locale==='zh' ? 'en' : 'zh'].trim() && !method[field][locale].trim())).map(m=>m.id))
   return draft.sheets.filter(t=>t.active).map(sheet=>{
     const result = projectSheet(sheet,draft.methods,options,locale)
+    for (const column of result.columns) {
+      if (column.kind!=='application') continue
+      const role = r14ColumnUse(sheet.id,column.id,draft.samples)
+      if (role) column.r14Use = role
+    }
     return {...result,rows:result.rows.filter(row=>!row.cells.some(c=>untranslated.has(c.methodId)))}
   })
     .filter(s=>s.columns.length && s.title.trim() && s.rows.length)

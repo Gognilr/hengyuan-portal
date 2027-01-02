@@ -3,7 +3,7 @@ import type { Site } from '../../../payload-types'
 import { moduleEnabled } from '../../../access/publicSite'
 import type { Locale, PortalSite } from '../../../lib/design/public-model'
 import { words } from '../../../lib/design/text'
-import { carbonListing, projectName, type CarbonNewsRow, type CarbonNewsTab } from '../../../lib/site/carbon-news'
+import { carbonListing, type CarbonNewsRow, type CarbonNewsTab } from '../../../lib/site/carbon-news'
 import { PublicFigure } from '../builder-primitives'
 import { Pagination } from '../Directory'
 import { detailPath, listingHref, pagination, type SearchParams } from '../operation-paths'
@@ -19,7 +19,7 @@ type Props = {
 async function listing({site,lang,path,rows,tab,sp,shell}:Props) {
   const search = moduleEnabled(site,'search') && shell.enabledModules?.search === true
   const filters = newsFilters(tab,sp,search)
-  const {result,items,years,leadId,project,commissioningId} = await carbonListing(site,lang,rows,filters,sp.page)
+  const {result,items,years,leadId,project,commissioning} = await carbonListing(site,lang,rows,filters,sp.page)
   const en = lang === 'en'
   const pager = pagination(result,lang,page => listingHref(path,lang,filters,page))
   const alternate = shell.alternate && {...shell.alternate,href:listingHref(path,en ? 'zh' : 'en',filters,result.page)}
@@ -29,7 +29,7 @@ async function listing({site,lang,path,rows,tab,sp,shell}:Props) {
   const entries = cards.filter(item => item !== lead)
   const empty = pager.empty || (en ? 'No items in this section yet.' : '当前栏目暂无发布内容。')
   const pages = <Pagination data={{...pager,groups:[]}} lang={lang}/>
-  return {en,lang,filters,path,alternate,entries,lead,empty,pages,years,project,commissioningId,search,
+  return {en,lang,filters,path,alternate,entries,lead,empty,pages,years,project,commissioning,search,
     offset:(result.page-1)*12,overflow:!!pager.empty,links:shell.carbonLinks}
 }
 type Listing = Awaited<ReturnType<typeof listing>>
@@ -74,10 +74,10 @@ function Stories({data}:{data:Listing}) {
 }
 
 function Disclosures({data}:{data:Listing}) {
-  const {en,project,commissioningId,entries,offset,empty,pages} = data
+  const {en,project,commissioning,entries,offset,empty,pages} = data
   const completion = entries.find(item => item.row.id === project?.id)
-  const commissioning = completion && entries.find(item => item.row.id === commissioningId)
-  const archive = [completion,commissioning].filter(item => item != null)
+  const paired = completion && entries.find(item => item.row.id === commissioning?.id)
+  const archive = [completion,paired].filter(item => item != null)
   const rest = entries.filter(item => !archive.includes(item))
   const src = completion && carbonAsset('C-M24')
   return <>
@@ -89,11 +89,11 @@ function Disclosures({data}:{data:Listing}) {
       <div className="c-env-index">
         {completion && <>
           <div className="row"><Icon name="file"/>历史公示　 /　 建设项目</div>
-          <h3>{projectName}</h3>
-          <div className="c-list">{archive.map(({href,id},i) => <article key={id} id={id}>
+          <h3>{project?.noticeCode || project?.title}</h3>
+          <div className="c-list">{archive.map(({href,id,row},i) => <article key={id} id={id}>
             <small>{i ? '02' : '01'}</small>
-            <div><h3><a href={href}>{i ? '特种油加氢装置调试公示' : '项目竣工公示'}</a></h3>
-              <p>{i ? '装置调试　2024 年 6 月 6 日' : '工程竣工　2024 年 3 月 6 日'}</p></div>
+            <div><h3><a href={href}>{row.title}</a></h3>
+              <p>{i ? '装置调试　'+commissioning?.milestone : '工程竣工　'+project?.milestone}</p></div>
             <Icon name="go"/>
           </article>)}</div>
           <NewsNote clock>上列时间为公示中记载的工程节点。公示发布时间请查阅对应文件。</NewsNote>

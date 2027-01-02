@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import { SymbolIcon } from '../AdminBrand'
 import css from './page-studio.module.css'
-import { blockRegistry, editableVariant, registeredType, type EditableType as Core } from '../../../lib/design/registry'
+import { blockRegistry, editableVariant, listVariantIssue, registeredType, type EditableType as Core } from '../../../lib/design/registry'
 import { availableEffects, motionOptions, resolveBlockMotion } from '../../../lib/motion/options'
 import type { BuilderTransport, EditableBlock, Locale, PageSummary, Session, SiteContext } from './contracts'
 import { requestKey } from './transport'
@@ -34,6 +34,8 @@ export function cloneBlock(block: EditableBlock): EditableBlock {
 export const variants: Record<string, string> = {
   text: '纯文字', split: '分栏', locations: '双城首屏', reading: '阅读', wide: '横图', portrait: '竖图',
   rows: '列表', gallery: '图廊', inline: '行内', columns: '多列',
+  featuredAndList:'头条与列表', threeColEditorial:'三列画报', minimalDateRows:'日期行', procurementSplit:'招采双栏',
+  precisionTwoCol:'精密双列卡', categoryFourCol:'四列分类索引',
 }
 
 const tabs = ['内容','图片与焦点','版式与动效'] as const
@@ -125,8 +127,8 @@ export function BlockInspector(props: InspectorProps) {
         <textarea data-field="body" rows={type === 'richText' ? 8 : 4} value={block.body ?? ''} maxLength={textLimit}
           onChange={e => patch({ body: e.target.value }, 'body')} /></label>}
       {type==='intro' && canArrange && block.variant!=='locations' &&
-        <DisplayFields part="content" block={block} layout={props.layout ?? []} choices={props.displayChoices} modules={site.modules} patch={patch}/>}
-      {type === 'intro' && block.variant !== 'locations' && !block.showcase?.article && <label>站内目标
+        <DisplayFields part="content" catalogue={props.catalogue?.data} block={block} layout={props.layout ?? []} choices={props.displayChoices} modules={site.modules} patch={patch}/>}
+      {type === 'intro' && block.variant !== 'locations' && !block.showcase?.article && !['specComparison','resourceSearch','usageFinder','honorsCredentials'].includes(block.showcase?.kind ?? '') && <label>站内目标
         <select data-field="targetPageId" value={block.targetPageId ?? ''} onChange={e => patch({ targetPageId: Number(e.target.value) || null })}>
           <option value="">不设置</option>
           <PageOptions pages={pages} target={block.targetPageId} />
@@ -154,14 +156,15 @@ export function BlockInspector(props: InspectorProps) {
       <label>布局变体<select data-field="variant" value={block.variant} disabled={block.variant === 'locations'}
         onChange={e => patch(e.target.value === 'locations' ? {variant:'locations',
           locations:[{key:'left',title:{}},{key:'right',title:{}}]} : { variant: e.target.value })}>
-        {blockRegistry[type].variants.filter(v => v !== 'locations' || block.variant === v ||
+        {blockRegistry[type].variants.filter(v => !listVariantIssue(v,block.source))
+          .filter(v => v !== 'locations' || block.variant === v ||
           (!block.showcase && props.page.role === 'home' && !index && props.canEditShared && !block.targetPageId &&
             (!block.motion?.key || block.motion.key === 'off') && !placementsOf(block).some(hasPlacement)))
           .map(v => <option value={v} key={v}>{variants[v] ?? v}</option>)}
       </select></label>
       {type === 'intro' && block.variant !== 'locations' &&
         <DisplayFields part="layout" block={block} layout={props.layout} choices={props.displayChoices} modules={site.modules} patch={patch}/>}
-      {props.leadGallery && type === 'contentList' && block.variant !== 'gallery' &&
+      {props.leadGallery && type === 'contentList' && block.variant === 'rows' &&
         <small>当前首屏指定为图廊。要显示清单，请先在页面属性中调整首屏布局。</small>}
       <label>色面<select data-field="tone" value={block.tone ?? 'inherit'} onChange={e => patch({ tone: e.target.value as EditableBlock['tone'] })}>
         <option value="inherit">跟随主题</option><option value="light">浅色</option><option value="dark">深色</option>
@@ -232,7 +235,7 @@ function ListFields({ block, patch, site, pages, canArrange, catalogue, page, le
     {canArrange && <>
       <label>内容来源<select data-field="source" value={block.source ?? 'pages'} onChange={e => {
         const source = e.target.value as EditableBlock['source']
-        const clear = block.source === 'products' ? {catalogView:null} : {}
+        const clear = {...(block.source === 'products' && {catalogView:null}), ...(listVariantIssue(block.variant,source) && {variant:'rows'})}
         if (source !== 'manual') return patch({ source, items: [], ...clear })
         if (!firstPage) return
         const label = firstPage.title.length <= 24 ? firstPage.title : ''

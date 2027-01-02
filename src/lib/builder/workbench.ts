@@ -193,6 +193,9 @@ function nativeActions(req: PayloadRequest, entry: Entry & { jobs: boolean }, ha
   if (legacy && moduleEnabled(site,'certificates') && hasAction(req.user,'read',id,'certificates')) native.certificates = true
   if (native.posts && moduleEnabled(site, 'news') && can(req.user, 'edit', id, 'posts')) native.writePost = true
   if (entry.jobs) native.jobs = true
+  if (scopes(req.user,'read','redirects').some(grant => grant.site === id)) native.redirects = true
+  if (moduleEnabled(site,'investorRelations') &&
+      scopes(req.user,'read','ir-reports').some(grant => grant.site === id)) native.irReports = true
   if (hasProducts && moduleEnabled(site, 'products')) native.products = true
   if (moduleEnabled(site,'products') && hasAction(req.user,'read',id,'product-categories')) native.productCategories = true
   if (native.products && can(req.user, 'edit', id, 'products')) native.editProduct = true

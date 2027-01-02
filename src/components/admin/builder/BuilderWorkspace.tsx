@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { Send } from 'lucide-react'
 import { BlockPreview, SitePlanPreview } from '../../site/preview'
 import '../../site/portal.css'
-import { BuilderDashboard, initialWorkbench } from './BuilderDashboard'
+import { BuilderDashboard, initialWorkbench, type DashboardProps } from './BuilderDashboard'
 import { ContentCatalogue } from './ContentCatalogue'
 import { JobManagement } from './JobManagement'
 import { StudioFrame, useStudioLeave } from './StudioHeader'
@@ -17,7 +17,7 @@ import { RedesignDesk } from './RedesignDesk'
 import type { LandingAction } from './workbench-actions'
 import { clearWorkbenchReturn } from './workbench-return'
 import { workPosition } from './work-position'
-import { deskTitles, type IntakeView, type WorkbenchQuery, type WorkbenchSite, type WorkPosition } from '../../../lib/builder/workbench-contract'
+import { type IntakeView, type WorkbenchQuery, type WorkbenchSite, type WorkPosition } from '../../../lib/builder/workbench-contract'
 import { IntakeDesk } from './IntakeDesk'
 import { IntakeManagement } from './IntakeManagement'
 import { DiscoveryDesk } from './DiscoveryDesk'
@@ -104,7 +104,7 @@ type Route =
   | { kind: 'project'; startHandover?:boolean }
   | { kind: 'proof' | 'redesign'; initialId?:string }
   | { kind: 'footage' | 'documents' | 'qualifications' | 'profiles' | 'units' | 'sharing' | 'delivery' | 'technical' | 'supply'; focusId?:number }
-  | { kind: 'prices' | 'procurement' | 'disclosures'; focusId?:number }
+  | { kind: 'prices' | 'procurement' | 'disclosures'; focusId?:number; productId?:string }
   | { kind: 'journal' | 'tour' | 'application'; focusId?:string }
   | NewsRoute
   | { kind: 'links' | 'accounts'; fromBrand?: boolean; focusId?:string }
@@ -139,9 +139,8 @@ type Scene =
   | { kind: 'loading' | 'denied' }
   | { kind: 'failed'; retry: () => void }
   | { kind: 'proofUnavailable'; access: BuilderAccess }
-  | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[]; initial?: WorkbenchQuery
-      startAction?: LandingAction; startProduct?: string; startLocale?: Locale; startPlatform?: boolean; startDomains?: boolean; startPeople?: boolean;
-      returnPoint: Awaited<ReturnType<typeof bootstrap>>['returnPoint'] }
+  | { kind: 'dashboard'; access: BuilderAccess; initial?: WorkbenchQuery
+      startAction?: LandingAction; startProduct?: string; startLocale?: Locale; startPlatform?: boolean; startDomains?: boolean; startPeople?: boolean }
   | { kind: 'intake'; access: BuilderAccess; site: WorkbenchSite; view: IntakeView | ProtectedQueue
       target?: { id: number; mine: boolean }
       focus?: { placement:string; locale:Locale } }
@@ -175,6 +174,8 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
   const returnPoint = useRef<Awaited<ReturnType<typeof bootstrap>>['returnPoint'] | undefined>(undefined)
   const discovery = useRef<{site:WorkbenchSite;point:DiscoveryPoint} | undefined>(undefined)
   const selectedSite = useRef<string | undefined>(undefined)
+  const receiptSites = useRef<SiteContext[]>([])
+  const intakeVisit = useRef(0)
   const contentSite = useRef<string | undefined>(undefined)
   const entry = useRef(landing)
   const peopleEntry = useRef(startPeople)
@@ -195,6 +196,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     cursor.current = undefined
     returnTo.current = undefined
     returnPoint.current = undefined
+    receiptSites.current = []
     discovery.current = undefined
     selectedSite.current = undefined
     contentSite.current = undefined
@@ -233,6 +235,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       }
       journal.current = start.publications
       returnPoint.current = start.returnPoint
+      receiptSites.current = start.sites
       setAssistActive(start.assistAvailable)
       const scopeKey = requestKey()
       activeScope.current = scopeKey
@@ -286,10 +289,10 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         returnTo.current = hint.query
         selectedSite.current = hint.siteId
       }
-      setScreen({ kind: 'dashboard', access, sites: start.sites, initial: returnTo.current,
+      setScreen({ kind: 'dashboard', access, initial: returnTo.current,
         startAction: target?.action, startProduct: target?.productId, startLocale: target?.locale,
         startPeople: peopleEntry.current, startPlatform: created === 'platform',
-        startDomains: created === 'domains' || target?.action === 'domains', returnPoint: start.returnPoint })
+        startDomains: created === 'domains' || target?.action === 'domains' })
       peopleEntry.current = false
     } catch (error) {
       if (signal.aborted) return
@@ -599,24 +602,13 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       return <DiscoveryDesk {...access} site={site} initial={screen.point} onBack={dashboard}
         backLabel={backLabel} openSource={openSource}/>
     }
-    if (screen.kind === 'intake') {
-      const { site, view } = screen
-      if (view === 'complaint' || view === 'report') {
-        return <ProtectedDesk {...access} site={site} queue={view} onBack={dashboard} backLabel={backLabel} />
-      }
-      if (view !== 'routes' && view !== 'contacts') {
-        return <StudioFrame navigation={{account:access.session.account,roleLabel:access.session.roleLabel,
-          overview:dashboard,area:'content',currentTaskLabel:deskTitles[view]}}>
-          <IntakeDesk {...access} site={site} queue={view} target={screen.target} onBack={dashboard} backLabel={backLabel} />
-        </StudioFrame>
-      }
-      return <IntakeManagement {...access} site={site} view={view} onBack={dashboard} backLabel={backLabel} focus={screen.focus}
-        onProfile={() => launch(site.id, { kind: 'settings', focusPath: '/site/contact' })}
-        onPage={(id, lang) => launch(site.id, { kind: 'edit', focusPath: '/intakePlacement' }, id, lang)} />
-    }
-    if (screen.kind === 'dashboard') return <BuilderDashboard {...access} initial={screen.initial}
-      startOverview={startOverview} startPeople={screen.startPeople} selectedId={selectedSite.current} startAction={screen.startAction}
-      startContent={contentSite.current} startProduct={screen.startProduct} startLocale={screen.startLocale}
+    const entryPoint = screen.kind === 'dashboard' ? screen : undefined
+    const workbench = (activity?: DashboardProps['activity']) => <BuilderDashboard {...access}
+      key={activity ? [activity.siteId, activity.active, intakeVisit.current].join('/') : 'dashboard'} activity={activity}
+      initial={entryPoint?.initial ?? returnTo.current} startOverview={!!activity || startOverview}
+      startPeople={entryPoint?.startPeople} selectedId={activity?.siteId ?? selectedSite.current}
+      startAction={entryPoint?.startAction} startContent={activity?.siteId ?? contentSite.current}
+      startProduct={entryPoint?.startProduct} startLocale={entryPoint?.startLocale}
       onPage={(id, page, locale, action) => launch(id, { kind: action }, page, locale)}
       remember={query => { returnTo.current = query }}
       rememberContent={id => { contentSite.current = id; if (id) selectedSite.current = id }}
@@ -636,7 +628,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         selectedSite.current = siteId
         const active = () => activeScope.current === access.session.scopeKey &&
           !signal.aborted && returnTo.current === query && selectedSite.current === siteId
-        if (query) await screen.returnPoint.save({ siteId, query }, active)
+        if (query) await returnPoint.current?.save({ siteId, query }, active)
         if (active()) window.location.assign(path)
       }}
       onCopy={create ? siteId => {
@@ -648,9 +640,12 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         const allowed = view === 'complaint' ? site.native.inbox : view === 'report' ? site.native.reports : site.intake?.[view]
         if (activeScope.current !== access.session.scopeKey || !allowed) return
         selectedSite.current = site.id
+        // The shell can return to the overview without tearing down this scene.
+        // Opening the same queue again must use the newly selected case.
+        intakeVisit.current++
         setScreen({ kind: 'intake', access, site, view, target })
       }}
-      startPlatform={screen.startPlatform} startDomains={screen.startDomains}
+      startPlatform={entryPoint?.startPlatform} startDomains={entryPoint?.startDomains}
       onCreateFor={create ? enterpriseId => void home('wizard', undefined, enterpriseId) : undefined}
       onEditions={access.session.platform?.editions
         ? () => setScreen({ kind:'editions', access, section:'catalog' }) : undefined}
@@ -663,7 +658,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
           模型与接口
         </button>}
       </>}
-      receipts={!!access.session.publications?.list().length && <PublicationInbox {...access} sites={screen.sites} refresh={dashboard}
+      receipts={!!access.session.publications?.list().length && <PublicationInbox {...access} sites={receiptSites.current} refresh={dashboard}
         open={entry => launch(entry.siteId, { kind: 'publish', scope: entry.scope, changeId:entry.changeId },
           entry.scope === 'page' ? entry.objects[0].id : undefined)} />}
       onCreate={create ? () => void home('wizard') : undefined}
@@ -673,6 +668,10 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
           if (activeScope.current !== access.session.scopeKey || !action.site.discovery || action.site.id !== siteId) return
           selectedSite.current = siteId
           return setScreen({kind:'discovery',access,site:action.site})
+        }
+        if (typeof action === 'object' && 'productId' in action) {
+          return launch(siteId, action.kind === 'technical' ? { kind: 'technical', focusId: Number(action.productId) }
+            : { kind: 'prices', productId: action.productId })
         }
         if (typeof action === 'object') return launch(siteId, action)
         if (action === 'newPage') return launch(siteId, { kind: 'edit', newPage: true })
@@ -703,6 +702,18 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         }
         launch(siteId, { kind: action }, undefined, locale)
       }} />
+    if (entryPoint) return workbench()
+    if (screen.kind === 'intake') {
+      const { site, view } = screen
+      const children = view === 'complaint' || view === 'report'
+        ? <ProtectedDesk {...access} site={site} queue={view} onBack={dashboard} backLabel={backLabel} />
+        : view === 'routes' || view === 'contacts'
+          ? <IntakeManagement {...access} site={site} view={view} onBack={dashboard} backLabel={backLabel} focus={screen.focus}
+              onProfile={() => launch(site.id, { kind: 'settings', focusPath: '/site/contact' })}
+              onPage={(id, lang) => launch(site.id, { kind: 'edit', focusPath: '/intakePlacement' }, id, lang)} />
+          : <IntakeDesk {...access} site={site} queue={view} target={screen.target} onBack={dashboard} backLabel={backLabel} />
+      return workbench({ siteId: site.id, active: view, children })
+    }
     if (screen.kind === 'example') {
       const plan = planFor({ ...defaultIntent, name: '示例网站', slug: 'example', starter: 'services' })
       return <div className={s.studio}><Dialog title="项目服务网站示例" size="wide" close={dashboard}>
@@ -744,10 +755,15 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     const enter = (next: Route, pageId = current?.id, language: Locale = 'zh') => launch(site.id, next, pageId, language)
     const edit = (id = current?.id, lang = locale, focusPath?: string) => enter({ kind: 'edit', focusPath }, id, lang)
     const back = () => current?.permissions?.readable ? edit() : dashboard()
+    const business = (children: React.ReactNode) => workbench({
+      siteId: site.id, active: route.kind, book, children,
+      productId: route.kind === 'prices' ? route.productId
+        : route.kind === 'technical' && route.focusId ? String(route.focusId) : undefined,
+    })
     const framed = (children: React.ReactNode) => {
       const review = route.kind === 'publish' || route.kind === 'history' || route.kind === 'releases'
       if (!review && route.kind !== 'appearance' && route.kind !== 'navigation' && route.kind !== 'edit' &&
-          route.kind !== 'images' && route.kind !== 'settings') return children
+          route.kind !== 'settings') return children
       const grant = site.permissions
       const lang = site.readLocale ?? locale
       const design = route.kind !== 'navigation' && grant.configure
@@ -762,7 +778,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       }
       return <StudioFrame inDialog={route.kind === 'navigation'} navigation={{
         account, roleLabel, overview, profile, design, content,
-        area: review ? 'releases' : route.kind === 'images' ? 'content' : route.kind === 'settings' ? 'platform' : 'design',
+        area: review ? 'releases' : route.kind === 'settings' ? 'platform' : 'design',
         releases: route.kind !== 'releases' && canOpenReleases(site) ? () => launch(site.id, { kind: 'releases' }, undefined, lang) : undefined,
         settings: grant.configure && route.kind !== 'settings' ? () => enter({ kind: 'settings' }) : undefined,
       }}>{children}</StudioFrame>
@@ -794,20 +810,21 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       }} />
     if (isNewsRoute(route)) {
       const manage = site.permissions.configure
-      return <NewsManagement {...access} site={site} onBack={dashboard} initialView={route.kind}
+      return business(<NewsManagement {...access} site={site} onBack={dashboard} initialView={route.kind}
         navigation={{ account, roleLabel, overview, profile,
           design: manage ? () => enter({ kind: 'navigation' }, current?.id, locale) : undefined,
           settings: manage ? () => enter({ kind: 'settings' }) : undefined,
           releases: manage && canOpenReleases(site) ? () => enter({ kind: 'releases' }, undefined, locale) : undefined,
         }}
-        focusId={route.focusId} focusPath={route.focusPath} scheduleId={route.scheduleId} returnLabel={originLabel} />
+        focusId={route.focusId} focusPath={route.focusPath} scheduleId={route.scheduleId} returnLabel={originLabel} />)
     }
     if (route.kind === 'profiles' || route.kind === 'units') {
       return <EnterpriseManagement {...access} site={site} kind={route.kind} onBack={dashboard} backLabel={backLabel} />
     }
     if (route.kind === 'prices' || route.kind === 'procurement' || route.kind === 'disclosures') {
-      return <MarketManagement {...access} site={site} kind={route.kind} onBack={dashboard}
+      const market = <MarketManagement {...access} site={site} kind={route.kind} onBack={dashboard}
         backLabel={backLabel} focusId={route.focusId} />
+      return route.kind === 'prices' ? business(market) : market
     }
     if (route.kind === 'journal' || route.kind === 'tour' || route.kind === 'application') {
       return <SpecialManagement {...access} site={site} kind={route.kind} onBack={dashboard}
@@ -819,14 +836,15 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       const Library = { footage:FootageManagement, documents:DocumentManagement,
         qualifications:CertificateManagement, sharing:SharingManagement,
         delivery:DeliveryManagement, technical:TechnicalManagement, supply:SupplyManagement }[route.kind]
-      return <Library {...access} site={site} onBack={dashboard} backLabel={backLabel} focusId={route.focusId} />
+      const library = <Library {...access} site={site} onBack={dashboard} backLabel={backLabel} focusId={route.focusId} />
+      return route.kind === 'sharing' || route.kind === 'qualifications' ? library : business(library)
     }
     if ((route.kind === 'links' || route.kind === 'accounts') && screen.channels) {
       return <ChannelManagement {...access} site={site} initial={screen.channels} focusId={route.focusId}
         onBack={route.fromBrand ? () => enter({ kind:'appearance',focusPath:'/site/brandIdentity' }) : dashboard}
         backLabel={route.fromBrand ? '品牌与页眉页脚' : backLabel} onReload={() => enter(route)} />
     }
-    if (route.kind === 'images') return framed(<ImageLibrary {...access} site={site} locale={locale}
+    if (route.kind === 'images') return business(<ImageLibrary {...access} site={site} locale={locale}
       position="manage" pageTitle="图片与使用位置" figure={false} close={dashboard} backLabel={backLabel} apply={() => {}}
       openLibrary={kind => launch(site.id, { kind }, undefined, locale)}
       onLocale={lang => launch(site.id,{kind:'images'},undefined,lang)}

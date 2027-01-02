@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { History, Upload } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { ManagedSiteImage } from '../../../lib/builder/media-picker'
 import { photoFileType, validPhotoText } from '../../../lib/builder/editorial-image'
 import type { BuilderAccess, BuilderReply, Locale, SiteContext } from './contracts'
@@ -8,6 +8,7 @@ import { api, failure, isObject, isRevision, requestKey } from './transport'
 import { Dialog, Notice, useLeaveWarning, useOperation } from './ui'
 import s from './studio.module.css'
 import css from './image-library.module.css'
+import h from './news-media.module.css'
 
 type Access = BuilderAccess & { site: SiteContext; locale: Locale }
 type Rights = { source: string; license: string; expiresAt: string | null; brandBackground?: 'light' | 'dark' | null }
@@ -120,12 +121,12 @@ export function ImageUploads(props: Access & {
     }
   }
   if (!site.permissions.upload) return null
-  return <div className={css.ops}>
+  return <div className={destination ? css.ops : h.tools}>
     <button type="button" disabled={disabled} className={css.history} onClick={() => { setCurrent(''); setOpen(true) }}>
-      <History size={17} />上传记录
+      <SymbolIcon name="history"/>上传记录
     </button>
-    <button type="button" disabled={disabled} className={s.primary} onClick={() => setOpen(true)}>
-      <Upload size={17} />上传图片{pending ? '（' + pending + '）' : ''}
+    <button type="button" disabled={disabled || open} data-primary className={destination ? '' : s.primary} onClick={() => setOpen(true)}>
+      <SymbolIcon name="add_photo_alternate"/>上传图片{pending ? '（' + pending + '）' : ''}
     </button>
     {open && <Dialog title="上传图片" close={() => setOpen(false)} busy={busy}>
       <strong>{site.name} · {locale === 'en' ? '英文' : '中文'} · 本站公开图片</strong>

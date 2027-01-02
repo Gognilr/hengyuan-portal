@@ -7,6 +7,7 @@ import { readSiteImageMap } from './media-picker'
 import { defaultNewsRules, newsCategories, type NewsLibrary, type NewsLocale, type NewsQueue, type NewsSummary } from './news-contract'
 import { newsDisplay } from './news-display-store'
 import { newsContext, newsEntry, taskOf, type NewsContext } from './news-state'
+import { canSchedule, scheduleItem, type ScheduleRow } from './schedule-records'
 import { database, firstRow } from './store'
 import { assignedDesignPack } from './brand-identity'
 import { groupStoryCover } from '../site/group-news'
@@ -60,6 +61,19 @@ export async function readNews(req:PayloadRequest,siteId:string):Promise<NewsLib
   if (!ctx) fail('NOT_FOUND')
   const {siteRevision,bilingual,create,design,publishRules,stories} = ctx
   const entries = stories.map(row=>newsEntry(req,ctx,row))
+  // Join only queued plans to readable, publishable stories in this same snapshot.
+  // Never send the underlying release command, actor, or another scope's plans.
+  const publishable = new Map(entries.filter(row=>row.publish).map(row=>[row.id,row]))
+  if (publishable.size) {
+    const plans = await (await database(req)).all<ScheduleRow>(sql`
+      SELECT * FROM release_schedules WHERE site_id=${siteId} AND scope='news' AND state='queued'`)
+    for (const plan of plans) {
+      const entry = publishable.get(plan.object_id)
+      if (!entry || !canSchedule(req.user,siteId,'news',entry.id)) continue
+      const {runAt,baseRevision} = scheduleItem(req,plan)
+      entry.schedule = {runAt,baseRevision}
+    }
+  }
   const ids = new Set<number>()
   for (const {post,live,work} of stories) {
     for (const image of [...work.body?.images ?? [],...work.liveBody?.images ?? []]) ids.add(image.id)

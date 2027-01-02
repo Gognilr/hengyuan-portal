@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useRef, useState } from 'react'
-import { Monitor, Smartphone, Tablet } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import {
   newsCategories, rankNews, type NewsEntry, type NewsLibrary, type NewsPreview, type NewsRules,
 } from '../../../lib/builder/news-contract'
@@ -16,7 +16,7 @@ import d from './news-display.module.css'
 
 const variants = {lead:'主次图文',cards:'并排卡片',list:'标题列表'}
 const modes = {draft:'含草稿',live:'仅已发布',empty:'无结果'}
-const devices = {desktop:Monitor,tablet:Tablet,phone:Smartphone}
+const devices = {desktop:'desktop_windows',tablet:'tablet',phone:'smartphone'}
 type Mode = keyof typeof modes
 type Device = keyof typeof devices
 
@@ -84,10 +84,9 @@ export function NewsDisplay({library,value,locked,dirty,change,open,publish}:Pro
           <div className={s.row}><h2>首页预览</h2><span className={d.blue}>{modes[mode]}</span></div>
           <div className={d.segment} role="group" aria-label="预览设备">
             {(Object.keys(devices) as Device[]).map(key => {
-              const Icon = devices[key]
               return <button type="button" key={key} aria-label={{desktop:'电脑',tablet:'平板',phone:'手机'}[key]}
                 data-width={key} aria-pressed={device ? device === key : undefined} onClick={() => setDevice(key)}>
-                <Icon size={16}/>
+                <SymbolIcon name={devices[key]}/>
               </button>
             })}
           </div>

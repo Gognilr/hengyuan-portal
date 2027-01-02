@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Folder, Image as Picture, ImageOff,
-  LayoutGrid, Link as LinkIcon, List, ListFilter, Maximize2, RefreshCw, Search, ShieldCheck, SquarePen,
-} from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
+import { FilterBar } from '../ui/FilterBar'
+import { MasterDetail } from '../ui/MasterDetail'
+import { StatusBadge } from '../ui/StatusBadge'
+import { AssetHeader } from './AssetHeader'
 import type { ManagedSiteImage } from '../../../lib/builder/media-picker'
 import { isoExpiry, photoFileType, validPhotoText } from '../../../lib/builder/editorial-image'
 import { language, type BuilderAccess, type BuilderRequest, type Locale, type MediaChoice, type SiteContext } from './contracts'
@@ -14,6 +15,7 @@ import { useStudioLeave } from './StudioHeader'
 import { Dialog, NoAccess, Notice, useOperation } from './ui'
 import s from './studio.module.css'
 import css from './image-library.module.css'
+import h from './news-media.module.css'
 
 type LibraryPage = { images: MediaChoice[]; managed?: ManagedSiteImage[]; page: number; nextPage: number | null }
 type Target = { key: string; label: string; current?: number }
@@ -36,7 +38,7 @@ type ImageProps = BuilderAccess & {
   openLibrary?: (kind: 'documents' | 'footage') => void
   onLocale?: (locale: Locale) => void
 }
-const positionNames = { insert: '新增图片与题注', default: '通用图', desk: '电脑图', tablet: '平板图', phone: '手机图', manage: '图片与使用位置' }
+const positionNames = { insert: '新增图片与题注', default: '通用图', desk: '电脑图', tablet: '平板图', phone: '手机图', manage: '图片与视频' }
 const mediaRoot = '/api/media/file/'
 
 function safeSource(src: unknown, type: MediaChoice['mimeType']) {
@@ -96,9 +98,11 @@ function unchanged(a: MediaChoice, b: MediaChoice) {
     a.expiresAt === b.expiresAt && a.src === b.src && a.category === b.category && a.label === b.label &&
     a.mimeType === b.mimeType && a.alt === b.alt && a.width === b.width && a.height === b.height
 }
+function format(image: MediaChoice) {
+  return image.mimeType === 'image/webp' ? 'WebP' : image.mimeType === 'image/jpeg' ? 'JPG' : 'PNG'
+}
 function dimensions(image: MediaChoice) {
-  return image.mimeType.slice(6).toUpperCase().replace('JPEG', 'JPG') +
-    (image.width && image.height ? ' · ' + image.width + ' × ' + image.height + ' px' : '')
+  return (image.width && image.height ? image.width + ' × ' + image.height + ' · ' : '') + format(image)
 }
 
 const currentAt = (image: MediaChoice, time: number) => !image.expiresAt || Date.parse(image.expiresAt) > time
@@ -126,6 +130,8 @@ function Picker(props: ImageProps & { selection: string }) {
   const { site, session, request, locale, position, current } = props
   const [location, setLocation] = useState<Location>({ page: 1, select: current ?? undefined })
   const [notice, setNotice] = useState('')
+  const [filter, setFilter] = useState('')
+  const [list, setList] = useState(false)
   const [data, setData] = useState<LibraryPage>()
   const [failed, setFailed] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -175,36 +181,23 @@ function Picker(props: ImageProps & { selection: string }) {
   const selected = location.uploadedRevision && !data?.images.some(image =>
     image.id === location.select && image.revision === location.uploadedRevision) ? undefined : location.select
   const backLabel = props.backLabel ?? '工作台'
-  const siteLabel = <b>{site.name}<ChevronsUpDown size={13} strokeWidth={1.75} aria-hidden="true" /></b>
+  const uploads = site.permissions.upload && <ImageUploads {...{site,session,request,locale}} disabled={checking}
+    onPending={setPending} destination={manage ? undefined : props.pageTitle + ' · ' + label}
+    reload={(id, revision) => {
+      setFilter('')
+      reset(1, id, id ? '已上传 #' + id + '，请核对后再选用。' : '', id ? '#' + id : '', revision)
+    }}/>
   const content = <div className={css.inner}>
-    <div className={css.heading}>
-      {manage ? <div>
-        <nav className={css.crumb} aria-label="当前位置">
-          <button type="button" className={s.action} onClick={close}>
-            {backLabel}<ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          {siteLabel}
-          <button type="button" className={s.action + ' ' + css.phoneBack} onClick={close}
-            aria-label={site.name + '，返回' + backLabel}>{siteLabel}</button>
-          <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />业务与内容
-        </nav>
-        <h1>{positionNames.manage}</h1>
-      </div> : <div>
+    {manage ? <AssetHeader active="images" site={site} backLabel={backLabel} onBack={close} disabled={checking}
+      openLibrary={props.openLibrary && (key=>leave(()=>props.openLibrary?.(key)))}>
+      {uploads}
+    </AssetHeader> : <div className={css.heading}>
+      <div>
         <strong>{site.name} / {props.pageTitle} · {language(locale)} · {label}</strong>
         <small>当前图片 {numberOf(current)}</small>
-      </div>}
-      {manage && props.openLibrary && (site.permissions.documents || site.permissions.footage) &&
-        <nav className={css.ops} aria-label="本站其他素材">
-          {site.permissions.documents && <button type="button" disabled={checking}
-            onClick={() => leave(() => props.openLibrary?.('documents'))}>资料与 PDF</button>}
-          {site.permissions.footage && <button type="button" disabled={checking}
-            onClick={() => leave(() => props.openLibrary?.('footage'))}>相册与视频</button>}
-        </nav>}
-      {site.permissions.upload && <ImageUploads {...{ site, session, request, locale }} disabled={checking} onPending={setPending}
-        destination={manage ? undefined : props.pageTitle + ' · ' + label}
-        reload={(id, revision) => reset(1, id, id ? '已上传 #' + id + '，请核对后再选用。' : '',
-          id ? '#' + id : '', revision)} />}
-    </div>
+      </div>
+      {uploads}
+    </div>}
     {notice && <Notice>{notice}</Notice>}
     {failed ? <Notice tone="danger">
       图片列表读取或授权核对未完成，原稿未变。<button type="button" onClick={() =>
@@ -213,7 +206,7 @@ function Picker(props: ImageProps & { selection: string }) {
       <Gallery key={props.selection} {...props} data={data} query={location.query ?? ''}
         onLocale={props.onLocale && (lang => leave(() => props.onLocale?.(lang)))}
         locate={props.locate && ((...args: Parameters<LocateImage>) => leave(() => props.locate?.(...args)))}
-        pending={pending}
+        pending={pending} {...{filter,setFilter,list,setList}}
         select={selected} reset={reset} setChecking={setChecking} />}
     {!manage && <button type="button" className={css.cancel} onClick={close}>取消，保留原稿</button>}
     {leaving && <Dialog title="还有未完成的上传" close={() => setLeaving(undefined)}>
@@ -224,7 +217,7 @@ function Picker(props: ImageProps & { selection: string }) {
       </div>
     </Dialog>}
   </div>
-  return manage ? <section className={s.studio + ' ' + css.library + ' ' + css.standalone} aria-label={positionNames.manage}>{content}</section> :
+  return manage ? <section className={s.studio + ' ' + css.library + ' ' + css.standalone + ' ' + h.page} aria-label={positionNames.manage}>{content}</section> :
     <Dialog title="选择本站图片" close={close} size="wide">
       <div className={css.library} data-picker="true">{content}</div>
     </Dialog>
@@ -232,6 +225,7 @@ function Picker(props: ImageProps & { selection: string }) {
 
 type GalleryProps = ImageProps & {
   data: LibraryPage; query:string; select?: number; pending:number
+  filter:string; setFilter:(value:string)=>void; list:boolean; setList:(value:boolean)=>void
   reset: (page: number, select?: number, message?: string, query?:string) => void; setChecking: (busy: boolean) => void
 }
 type Item = { info: ManagedSiteImage; image?: MediaChoice }
@@ -243,8 +237,7 @@ function Gallery(props: GalleryProps) {
   const rows = hasRecords ? data.managed! : data.images.map(image => ({ ...image, status: 'active' as const }))
   const [chosen, setChosen] = useState(props.select ?? (manage ? rows[0]?.id : undefined))
   const [query, setQuery] = useState(props.query)
-  const [filter, setFilter] = useState('')
-  const [list, setList] = useState(false)
+  const {filter,setFilter,list,setList} = props
   const [expanded, setExpanded] = useState(false)
   const [counts, setCounts] = useState<Record<number, number>>({})
   const [broken, setBroken] = useState<Record<number, boolean>>({})
@@ -277,39 +270,36 @@ function Gallery(props: GalleryProps) {
   })
   const selected = items.find(item => item.info.id === chosen)
   const pageLabel = data.nextPage || data.page > 1 ? '本页' : ''
-  return <div className={css.layout}>
+  return <div className={css.layout}><MasterDetail>
     <section className={css.cards} aria-label="本站图片">
-      <div className={css.tabs}>
-        <strong><Picture size={17} />图片<span className={css.count} aria-label={pageLabel + items.length + '张图片'}>{items.length}</span></strong>
-        {manage && site.locales.length > 1 && props.onLocale &&
-          <select aria-label="素材语言" value={props.locale}
-            onChange={e => props.onLocale?.(e.target.value as Locale)}>
-            {site.locales.map(locale => <option key={locale} value={locale}>{language(locale)}</option>)}
-          </select>}
-        <span><ListFilter size={16} />最近上传</span>
-      </div>
-      <div className={css.tools}>
-        <form role="search" className={css.search} onSubmit={e => {
+      <FilterBar label="筛选本站图片">
+        <form className={css.search} onSubmit={e => {
           e.preventDefault()
           if (!busy && (!query.trim() || validPhotoText(query.trim(),80))) reset(1,undefined,'',query.trim())
         }}>
-          <button type="submit" className={css.find} disabled={busy} aria-label="搜索本站图片"><Search size={16} /></button>
+          <button type="submit" className={css.find} disabled={busy} aria-label="搜索本站图片"><SymbolIcon name="search"/></button>
           <input type="search" value={query} placeholder="搜索本站图片、来源或编号" disabled={busy} maxLength={80}
             aria-label="搜索本站图片、来源或编号" onChange={e => {
               setQuery(e.target.value)
               if (!e.target.value && props.query) reset(1,undefined,'','')
             }} />
         </form>
-        {hasRecords && <label className={css.filter}><Folder size={16} />
+        {hasRecords && <label className={css.filter}>
           <select value={filter} aria-label="用途" disabled={busy} onChange={e => setFilter(e.target.value)}>
             <option value="">全部用途</option><option value="valid">页面选用</option><option value="other">仅可管理</option>
           </select>
         </label>}
+        {manage && site.locales.length > 1 && props.onLocale &&
+          <select aria-label="素材语言" value={props.locale} disabled={busy}
+            onChange={e=>props.onLocale?.(e.target.value as Locale)}>
+            {site.locales.map(locale=><option key={locale} value={locale}>{language(locale)}</option>)}
+          </select>}
         <div className={css.views}>
-          <button type="button" aria-label="网格视图" aria-pressed={!list} onClick={() => setList(false)}><LayoutGrid size={17} /></button>
-          <button type="button" aria-label="列表视图" aria-pressed={list} onClick={() => setList(true)}><List size={18} /></button>
+          <button type="button" aria-label="网格视图" aria-pressed={!list} onClick={() => setList(false)}><SymbolIcon name="grid_view"/></button>
+          <button type="button" aria-label="列表视图" aria-pressed={list} onClick={() => setList(true)}><SymbolIcon name="format_list_bulleted"/></button>
         </div>
-      </div>
+        <button type="button" className={css.reload} disabled={busy} onClick={() => reset(data.page,chosen)}>重新读取</button>
+      </FilterBar>
       {!items.length ? <div className={s.empty}>
         <h3>{query || filter ? pageLabel + '没有匹配的图片' : pageLabel ? '本页没有可选图片' : '本站目前没有可选图片'}</h3>
         {query || filter ? <button type="button" onClick={() => {
@@ -329,44 +319,39 @@ function Gallery(props: GalleryProps) {
             {image && !broken[info.id] ?
               <img src={image.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
                 onError={() => setBroken(old => ({ ...old, [info.id]: true }))} /> :
-              <span><ImageOff size={18} />{image ? '预览失败' : statuses[info.status]}</span>}
-            {info.id === chosen && <b><Check size={15} strokeWidth={2.6} /></b>}
+              <span><SymbolIcon name="broken_image"/>{image ? '预览失败' : statuses[info.status]}</span>}
+            {info.id === chosen && <b><SymbolIcon name="check"/></b>}
           </span>
           <span className={css.caption}>
-            <strong title={info.label}>{info.label}</strong>
-            <span>{counts[info.id] > 0 ? <><LinkIcon size={13} />可见 {counts[info.id]}</> :
-              current === info.id ? '当前图' : '#' + info.id}</span>
+            <strong title={info.label}>#{info.id} · {info.label}</strong>
+            <span>{[current===info.id && '当前图',counts[info.id] !== undefined && '可见引用 '+counts[info.id],
+              image && (counts[info.id] !== undefined ? format(image) : dimensions(image))].filter(Boolean).join(' · ')}</span>
           </span>
         </button>)}
       </div>}
-      {items.length > 4 && <button type="button" data-tablet={items.length > 8} className={css.more}
+      {!manage && items.length > 4 && <button type="button" data-tablet={items.length > 8} className={css.more}
         aria-expanded={expanded} onClick={() => setExpanded(old => !old)}>
-        {expanded ? '收起' : '查看' + (pageLabel || '全部') + ' ' + items.length + ' 张图片'}<ChevronDown size={16} />
+        {expanded ? '收起' : '查看' + (pageLabel || '全部') + ' ' + items.length + ' 张图片'}<SymbolIcon name="expand_more"/>
       </button>}
-      <div className={css.pages}>
-        {pageLabel && <>
+      <nav className={css.pages} aria-label="图片分页">
           <button type="button" disabled={busy || data.page <= 1} onClick={() => reset(data.page - 1)}>
-            <ChevronLeft size={16} />上一页
+            <SymbolIcon name="chevron_left"/>上一页
           </button>
           <span role="status">第 {data.page} 页</span>
           <button type="button" disabled={busy || !data.nextPage} onClick={() => data.nextPage && reset(data.nextPage)}>
-            下一页<ChevronRight size={16} />
+            下一页<SymbolIcon name="chevron_right"/>
           </button>
-        </>}
-        <button type="button" className={s.action} disabled={busy} onClick={() => reset(data.page, chosen)}>
-          <RefreshCw size={16} />重新读取
-        </button>
-      </div>
+      </nav>
     </section>
     <aside className={css.detail}>
-      <h2 tabIndex={-1} ref={heading}>图片详情</h2>
+      <h2 tabIndex={-1} ref={heading}>图片详情{selected && ' · #'+selected.info.id}</h2>
       {selected ? <Details {...props} key={selected.info.id + ':' + selected.info.revision}
         item={selected} managed={hasRecords} broken={!!broken[selected.info.id]} onCount={count}
         markBroken={() => setBroken(old => ({ ...old, [selected.info.id]: true }))}
         setChecking={busyChanged} /> :
         <small>选择一张本站图片，核对授权和引用位置。</small>}
     </aside>
-  </div>
+  </MasterDetail></div>
 }
 
 function Details(props: GalleryProps & {
@@ -413,32 +398,39 @@ function Details(props: GalleryProps & {
   }
   return <>
     {managed && <button type="button" className={css.edit} onClick={() => setEditing(true)}>
-      <SquarePen size={16} />编辑信息
+      编辑信息
     </button>}
     {image && !broken ? <div className={css.preview}>
       <img src={image.src} alt={image.alt} decoding="async" referrerPolicy="no-referrer"
         onLoad={() => setReady(true)} onError={markBroken} />
       <button type="button" aria-label="放大查看" disabled={!ready || busy} onClick={() => setZoom(true)}>
-        <Maximize2 size={15} />
+        <SymbolIcon name="open_in_full"/>
       </button>
       {zoom && <Dialog title={image.label} close={() => setZoom(false)} size="wide">
         <img className={css.large} src={image.src} alt={image.alt} referrerPolicy="no-referrer" onError={markBroken} />
       </Dialog>}
     </div> : <Notice tone="warning">{broken ? '图片预览失败，请重新读取或另选图片。' :
       permission.hint}</Notice>}
-    <div className={css.name}>
-      <h2>{info.label}</h2>
-      <span data-active={!!image && !permission.hint}>{permission.label}</span>
-    </div>
-    <small>{image && dimensions(image) + ' · '}#{info.id} · 版本 {info.revision}</small>
     <dl className={css.meta}>
-      <dt>类别</dt><dd>本站图片</dd>
-      <dt>来源</dt><dd>{info.source || '未记录'}</dd>
-      <dt>许可</dt><dd>{info.license || '未记录'}
-        {image && permission.hint && <small className={css.licenseHint}>{permission.hint}</small>}
+      <dt>分辨率与规格</dt><dd>{image && dimensions(image)+' · '}v{info.revision}</dd>
+      <dt>来源归属</dt><dd>{info.source || '未记录'}</dd>
+      <dt>许可状态</dt>
+      <dd>
+        <StatusBadge tone={image && !broken ? permission.hint ? 'neutral' : 'verified' : 'warning'}>
+          {broken ? '预览失败' : image ? info.expiresAt ? '有效至' : '未设期限' : permission.label}
+          {info.expiresAt && <time dateTime={info.expiresAt} title={new Date(info.expiresAt).toLocaleString('zh-CN')}>
+            {new Date(info.expiresAt).toLocaleDateString('sv-SE')}
+          </time>}
+        </StatusBadge>
       </dd>
-      <dt>失效</dt><dd>{info.expiresAt ? new Date(info.expiresAt).toLocaleString('zh-CN') : '未设期限'}</dd>
-      <dt>图注</dt><dd>{info.alt || '未填写替代文字'}</dd>
+      <dt>使用许可</dt><dd>{info.license || '未记录'}
+        {image && permission.hint && <details className={css.licenseHint}>
+          <summary>{permission.label}</summary><small>{permission.hint}</small>
+        </details>}
+      </dd>
+      <dt>底色授权</dt><dd>{info.brandBackground==='light' ? '仅限白底' :
+        info.brandBackground==='dark' ? '仅限深底' : '未授权作标志'}</dd>
+      <dt>替代文字</dt><dd>{info.alt || '未填写替代文字'}</dd>
     </dl>
     <ImageUsage {...{ request, session, site, locale }} id={info.id} onCount={props.onCount}
       locate={position === 'manage' ? props.locate : undefined} />
@@ -472,13 +464,13 @@ function Details(props: GalleryProps & {
       </details>}
       {extra.length > 0 && <small>另换 {targets.filter(item => extra.includes(item.key)).map(item => item.label).join('、')}
         {needsAlt ? '。所选位置一并使用上面的替代文字。' : ''}</small>}
-      <small><ShieldCheck size={14} />仅替换选中位置，保留共享原图</small>
+      <small><SymbolIcon name="verified_user"/>仅替换选中位置，保留共享原图</small>
       <label className={s.check}><input type="checkbox" checked={confirmed} disabled={busy || !ready || broken}
         onChange={e => setConfirmed(e.target.checked)} />已核对 {targetCount} 处位置、许可和图片说明</label>
       {error && <Notice tone="danger">{error}</Notice>}
       {!!props.pending && <Notice>请先在上传记录中继续或移除待上传的图片。</Notice>}
       <button type="button" className={s.primary} disabled={!valid || busy} onClick={() => void accept()}>
-        <Check size={16} />{busy ? '正在核对…' : extra.length ? '确认替换 ' + targetCount + ' 处' : '用于当前图位'}
+        <SymbolIcon name="check"/>{busy ? '正在核对…' : extra.length ? '确认替换 ' + targetCount + ' 处' : '用于当前图位'}
       </button>
     </section>}
     {editing && managed && <ImageRights {...{ request, session, site, locale }} image={info}

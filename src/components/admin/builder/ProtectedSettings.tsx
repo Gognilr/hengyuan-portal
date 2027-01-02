@@ -1,17 +1,20 @@
 'use client'
 
 import React, { useState } from 'react'
-import { Save, ShieldCheck } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
+import { MasterDetail } from '../ui/MasterDetail'
+import { PageHeader } from '../ui/PageHeader'
+import { useCaseLock } from './IntakeWorkspace'
 import type { ProtectedRoute, ProtectedSettings as Settings } from '../../../lib/intake/protected-contract'
 import { language, type Locale } from './contracts'
 import { same } from './merge'
 import { titles, useProtectedRead, useProtectedWrite, validSettings, type ProtectedScope } from './protected-view'
 import { Dialog, Notice, useLeaveWarning } from './ui'
 import a from './management.module.css'
-import n from './news-desk.module.css'
+import i from './intake.module.css'
 import s from './studio.module.css'
 
-type Props = { scope:ProtectedScope; name:string; onBack:()=>void; backLabel:string }
+type Props = { scope:ProtectedScope; name:string; onBack:()=>void; backLabel:string; onLock:(locked:boolean)=>void }
 type Action = 'save'|'cleanup'
 type Confirm = Action|'back'|'reload'
 const labels = { save:'保存受理设置', cleanup:'清理到期来件', back:'离开受理设置', reload:'重新读取' }
@@ -108,12 +111,12 @@ export function ProtectedSettings(props:Props) {
   const [notice,setNotice] = useState('')
   const [locale,select] = useState<Locale>('zh')
   const title = titles[props.scope.queue]+' · 受理设置'
-  return <section className={s.studio+' '+a.shell} aria-label={title}>
-    <div className={a.inner}>
+  return <section className={s.studio+' '+a.shell+' '+i.settings} aria-label={title}>
+    <div className={i.layout}>
       {data ? <Editor {...props} title={title} base={data} locale={locale} select={select}
         notice={notice} refresh={message => {setNotice(message);reload()}}/> :
         <>
-          <div className={s.split}><h1>{title}</h1><button type="button" onClick={props.onBack}>{props.backLabel}</button></div>
+          <PageHeader title={title} actions={<button type="button" onClick={props.onBack}>{props.backLabel}</button>}/>
           {failed ? <Notice tone="warning">暂时无法读取受理设置。<button type="button" onClick={reload}>重新读取</button></Notice>
             : <p role="status">正在读取受理设置…</p>}
         </>}
@@ -121,7 +124,7 @@ export function ProtectedSettings(props:Props) {
   </section>
 }
 
-function Editor({scope,name,onBack,backLabel,title,base,locale,select,notice,refresh}:Props & {
+function Editor({scope,name,onBack,backLabel,title,base,locale,select,notice,refresh,onLock}:Props & {
   title:string; base:Settings; locale:Locale; select:(locale:Locale)=>void; notice:string; refresh:(message:string)=>void
 }) {
   const [routes,setRoutes] = useState(base.routes)
@@ -137,6 +140,7 @@ function Editor({scope,name,onBack,backLabel,title,base,locale,select,notice,ref
   const locked = busy || pending || stale
   const invalid = routes.find(r => (r.locale === 'zh' || base.bilingual) && problem(r,base))
   useLeaveWarning(dirty || pending)
+  useCaseLock(dirty || busy || pending || !!confirm,onLock)
   function change(next:ProtectedRoute) {
     if (disabled || locked) return
     setRoutes(routes.includes(row) ? routes.map(r => r === row ? next : r) : [...routes,next])
@@ -150,15 +154,14 @@ function Editor({scope,name,onBack,backLabel,title,base,locale,select,notice,ref
     if (result === 'saved') refresh(action === 'save' ? '已保存受理设置。' : '已处理本批到期来件。')
   }
   return <>
-    <header className={s.split}>
-      <div><small>工作台　/　{name}　/　管理设置</small><h1>{title}</h1></div>
+    <PageHeader title={title} actions={
       <button type="button" disabled={busy} onClick={() => dirty || pending ? setConfirm('back') : onBack()}>{backLabel}</button>
-    </header>
+    }/>
     <div className={s.split}>
       <div className={a.tabs} role="group" aria-label="维护语言">{languages.map(lang =>
         <button type="button" key={lang} aria-pressed={lang === current} disabled={busy}
           onClick={() => select(lang)}>{language(lang)}</button>)}</div>
-      <span className={a.scope}><ShieldCheck size={16}/>仅限{name} · v{base.revision}</span>
+      <span className={a.scope}><SymbolIcon name="lock"/>仅限{name} · v{base.revision}</span>
     </div>
     {notice && !dirty && <Notice tone="success">{notice}</Notice>}
     {error && <Notice tone="warning">{error}</Notice>}
@@ -168,7 +171,7 @@ function Editor({scope,name,onBack,backLabel,title,base,locale,select,notice,ref
       <button type="button" disabled={busy} onClick={() => setConfirm('reload')}>重新读取</button>
     </div>}
     {disabled && <Notice>英文已停用，原有设置保留。</Notice>}
-    <div className={a.layout}>
+    <MasterDetail>
       <section className={a.panel}>
         <header className={a.head}><h2>受理规则 · {language(current)}</h2></header>
         <form autoComplete="off" onSubmit={e => e.preventDefault()}>
@@ -182,16 +185,16 @@ function Editor({scope,name,onBack,backLabel,title,base,locale,select,notice,ref
         <div className={a.body}>
           <Impact routes={routes} base={base}/>
           {invalid && <Notice tone="warning">{language(invalid.locale)} · {problem(invalid,base)}</Notice>}
-          <div className={n.bar}>
+          <div className={s.row}>
             {dirty && <button type="button" disabled={locked} onClick={() => setRoutes(base.routes)}>放弃修改</button>}
             <button type="button" className={s.primary} disabled={locked || !dirty || !!invalid}
-              onClick={() => setConfirm('save')}><Save size={17}/>{labels.save}</button>
+              onClick={() => setConfirm('save')}><SymbolIcon name="save"/>{labels.save}</button>
           </div>
           {base.expired && <button type="button" className={s.danger} disabled={locked || dirty}
             onClick={() => setConfirm('cleanup')}>{labels.cleanup}</button>}
         </div>
       </aside>
-    </div>
+    </MasterDetail>
     {confirm && <Dialog title={labels[confirm]} close={() => setConfirm(undefined)} busy={busy}>
       <strong>{name} · {titles[scope.queue]} · v{base.revision}</strong>
       {confirm === 'save' ? <Impact routes={routes} base={base}/> : confirm === 'cleanup' ?

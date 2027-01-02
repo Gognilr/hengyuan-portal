@@ -1,7 +1,7 @@
 'use client'
 
 import React from 'react'
-import { FileText, Upload } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { DocumentDraft, DocumentItem, DocumentLibrary } from '../../../lib/builder/document-contract'
 import { fileCategories, fileLanguages, fileModes, type Applicability } from '../../../lib/trust/document-policy'
 import { ChannelDate } from './ChannelFields'
@@ -110,7 +110,7 @@ export function DocumentFields({ value,library,change,upload,disabled,originalId
           originalId && <option value={originalId}>已关联的原件 #{originalId}</option>}
       </select></label>
       <div className={s.row}>
-        {library.canUpload && library.canCreate && <button type="button" onClick={upload}><Upload size={16}/>上传 PDF 原件</button>}
+        {library.canUpload && library.canCreate && <button type="button" onClick={upload}><SymbolIcon name="upload"/>上传 PDF 原件</button>}
         <small>{!library.canCreate ? '当前授权仅可保留或解除已有原件关联。' :
           value.accessMode === 'description' ? '只公开说明，上传的文件不会关联到本登记。' :
           !library.canUpload ? '请从本站登记用文件中选择原件。' :
@@ -152,7 +152,7 @@ export function OriginalReview({ entry,path }: { entry:DocumentItem; path:string
   if (!entry.canPublish || entry.state !== 'pending' || !entry.draft.fileId || !entry.digest) return null
   return <div>
     <a href={path + '/' + entry.id + '/original?revision=' + entry.revision} download referrerPolicy="no-referrer">
-      <FileText size={17}/>查看待核原件
+      <SymbolIcon name="description"/>查看待核原件
     </a>
     <small>SHA-256　{entry.digest}</small>
   </div>

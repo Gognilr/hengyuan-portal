@@ -1,7 +1,9 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { Building2, Save, ShieldCheck } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
+import { useBusinessNavigation } from './BusinessNavigation'
+import { IntakeHeader, useDeskLeave } from './IntakeWorkspace'
 import type { IntakeSettings } from '../../../lib/intake/contract'
 import { language, type BuilderRequest, type Issue } from './contracts'
 import { IntakeLinks, type IntakeProps } from './IntakeLinks'
@@ -12,11 +14,13 @@ import { accessLost, api, failure, isObject, issuesOf, numericId, requestKey } f
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
+import c from './intake-desk.module.css'
+import i from './intake.module.css'
 
 type Action = 'contacts' | 'routes' | 'cleanup'
 type Confirm = Action | 'back' | 'reload'
 type Attempt = { action: Action; command: BuilderRequest }
-const titles = { contacts: '联系与常见问题', routes: '渠道、表单与隐私' }
+const titles = { contacts: '联系部门与 FAQ', routes: '渠道、表单与隐私' }
 const operations = { contacts: '保存联系卡', routes: '保存受理规则', cleanup: '清理本批到期来件' }
 
 export function IntakeManagement(props: IntakeProps) {
@@ -90,6 +94,7 @@ function Impact({ draft, view, base }: { draft: IntakeSettings; view: IntakeProp
 
 function Workspace(props: IntakeProps) {
   const { site, request, session, view, onBack, backLabel } = props
+  const nav = useBusinessNavigation()
   const path = api + '/sites/' + site.id + '/intake-settings'
   const configure = site.intake?.routes === true
   const [load, reload] = useState(0)
@@ -108,6 +113,7 @@ function Workspace(props: IntakeProps) {
   const locked = busy || waiting || stale || !!attempt
   const issue = draft && firstIssue(draft, view)
   useLeaveWarning(!denied && (dirty || !!attempt))
+  useDeskLeave(dirty || busy || waiting || !!attempt || !!confirm)
 
   function reset(next: IntakeSettings) {
     const initial = initialDraft(next)
@@ -179,28 +185,29 @@ function Workspace(props: IntakeProps) {
         return
       }
       reset(fresh.body)
+      if (clear) nav?.refreshPending()
       setReceipt(clear ? '本批已清理 ' + base.expired + ' 件。' :
         '已应用本站' + (view === 'contacts' ? '联系卡' : '受理规则') + ' · v' + revision)
     } finally { setWaiting(false) }
   }
 
-  return <section className={s.studio + ' ' + a.shell} aria-label={titles[view]}>
-    <div className={a.inner}>
+  return <section className={c.desk} aria-label={titles[view]}>
+    <IntakeHeader active={view} locked={locked || dirty} onBack={onBack} backLabel={backLabel}/>
+    <div className={s.studio + ' ' + a.shell + ' ' + i.settings + ' ' + i.layout}>
       <div className={s.split}>
-        <div><small>工作台　/　{site.name}　/　{view === 'contacts' ? '内容运营' : '管理设置'}</small>
-          <h1>{titles[view]}</h1></div>
+        <h2>{titles[view]}</h2>
         <div className={s.row}>
-          <button type="button" disabled={waiting} onClick={() => dirty || attempt ? setConfirm('back') : onBack()}>
-            <Building2 size={17} />{backLabel}</button>
+          {(dirty || attempt) && <button type="button" disabled={waiting} onClick={() => setConfirm('back')}>
+            <SymbolIcon name="arrow_back"/>{backLabel}</button>}
           <button type="button" className={s.primary} disabled={locked || !dirty || !!issue} onClick={() => setConfirm(view)}>
-            <Save size={17} />{operations[view]}</button>
+            <SymbolIcon name="save"/>{operations[view]}</button>
         </div>
       </div>
       {failed ? <Notice tone="warning">本站设置读取失败。<button type="button" onClick={refresh}>重新读取</button></Notice>
         : !base || !draft ? <p role="status">正在读取本站设置…</p> : <>
           <div className={s.split}>
             <IntakeLinks {...props} locked={locked || dirty} />
-            <span className={a.scope}><ShieldCheck size={16} />仅限{site.name} · v{base.revision}</span>
+            <span className={a.scope}><SymbolIcon name="verified_user"/>仅限{site.name} · v{base.revision}</span>
           </div>
           {receipt && <Notice tone="success">{receipt}</Notice>}
           {message && <Notice tone="warning">{message}</Notice>}

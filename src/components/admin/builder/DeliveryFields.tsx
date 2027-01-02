@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import { formLimit, newDeliveryForm, type DeliveryDraft, type DeliveryForm, type DeliveryLibrary,
   type DeliveryText, type SubstanceDraft } from '../../../lib/builder/delivery-contract'
 import type { BuilderAccess, SiteContext } from './contracts'
@@ -75,8 +75,8 @@ export function FormFields({site,session,request,library,title,draft,disabled,ch
           <div className={s.split}>
             <strong>{form.name.zh || '新形态'}　<small>{form.key || '保存后分配标识'}</small></strong>
             <div className={s.row}>
-              <button type="button" aria-label={'上移第 '+(i+1)+' 个形态'} disabled={!i} onClick={() => move(i,-1)}><ArrowUp size={16}/></button>
-              <button type="button" aria-label={'下移第 '+(i+1)+' 个形态'} disabled={i+1 === forms.length} onClick={() => move(i,1)}><ArrowDown size={16}/></button>
+              <button type="button" aria-label={'上移第 '+(i+1)+' 个形态'} disabled={!i} onClick={() => move(i,-1)}><SymbolIcon name="arrow_upward"/></button>
+              <button type="button" aria-label={'下移第 '+(i+1)+' 个形态'} disabled={i+1 === forms.length} onClick={() => move(i,1)}><SymbolIcon name="arrow_downward"/></button>
               <button type="button" onClick={() => change({...draft,forms:forms.filter((_,n) => i !== n)})}>移除形态</button>
             </div>
           </div>
@@ -98,7 +98,7 @@ export function FormFields({site,session,request,library,title,draft,disabled,ch
         </div>
       </fieldset>)}
       <button type="button" disabled={forms.length >= formLimit} onClick={() => change({...draft,forms:[...forms,newDeliveryForm()]})}>
-        <Plus size={16}/>添加交付形态</button>
+        <SymbolIcon name="add"/>添加交付形态</button>
     </fieldset>
     {selected && picker !== undefined && !disabled && <ImageLibrary {...{site,session,request}} locale="zh"
       shared figure={false} position={selected.image ? 'default' : 'insert'} basis={library.siteRevision} current={selected.image ?? undefined}

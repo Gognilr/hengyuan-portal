@@ -62,6 +62,24 @@ test('P02 counts actionable open and assigned records once, including after a re
   assert.deepEqual(result.map(({ item }) => [item.id, item.mine]), [[2, true], [3, false], [4, true]])
 })
 
+test('business entries honor site grants and keep native collections scoped to the selected site', () => {
+  const opened = []
+  const actions = native => actionsFor({ id: '8', studio: true, native, permissions: {}, locales: ['zh'] },
+    noop, (site, section) => opened.push([site.id, section]), noop,
+    (path, siteId) => opened.push([siteId, path])).actions
+  const none = actions({})
+  const granted = actions({ jobs: true, redirects: true, irReports: true })
+  for (const key of ['jobs', 'redirects', 'irReports']) {
+    assert.equal(none.has(key), false)
+    granted.get(key).run()
+  }
+  assert.deepEqual(opened, [
+    ['8', 'jobs'],
+    ['8', '/admin/collections/redirects?where[site][equals]=8'],
+    ['8', '/admin/collections/ir-reports?where[site][equals]=8'],
+  ])
+})
+
 test('a conflict offers compare and reload, never replay', () => {
   const html = render(element(RecoveryBanner, { kind: 'conflict', compare: noop, discardAndReload: noop }))
   assert.match(html, /比较最新版本/)

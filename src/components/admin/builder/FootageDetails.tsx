@@ -1,5 +1,5 @@
 import React from 'react'
-import { PanelsTopLeft, SquarePen } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { FootageAsset, FootageEntry } from '../../../lib/builder/footage-contract'
 import { language, type MediaChoice } from './contracts'
 import { assetStatus, expiry, kindName, statusName, usedBy } from './FootageAssets'
@@ -21,7 +21,7 @@ export function AssetDetail({ library,site,locale,asset,time,edit,locate }:Detai
   const references = usedBy(library,asset)
   return <>
     {library.canUpload && <button type="button" className={a.edit} onClick={edit}>
-      <SquarePen size={16} />修改许可
+      <SymbolIcon name="edit"/>修改许可
     </button>}
     <div className={a.name}><h2>{asset.name}</h2><span data-active={status === 'active'}>{statusName[status]}</span></div>
     <small>{asset.kind === 'video' ? 'MP4' : 'WebVTT'} · {language(locale)} · #{asset.id} · 版本 {asset.version}</small>
@@ -38,7 +38,7 @@ export function AssetDetail({ library,site,locale,asset,time,edit,locate }:Detai
       {references.length === 0 && <small>当前可见的影像中没有引用。</small>}
       {references.map(row => <button type="button" key={row.id + row.stage} className={a.usage}
         onClick={() => locate(row.id)}>
-        <PanelsTopLeft size={16} />
+        <SymbolIcon name="web"/>
         <span>{row.title}<small>{row.stage} · {pageName(library,locale,row.page)}</small></span>
       </button>)}
     </section>
@@ -56,7 +56,7 @@ export function EntryDetail({ library,locale,time,entry,cover,edit,decide }:Deta
     return asset ? asset.name + ' · ' + statusName[assetStatus(asset,time)] : id ? '#' + id + ' 暂不可用' : '未设置'
   }
   return <>
-    {entry.canEdit && <button type="button" className={a.edit} onClick={edit}><SquarePen size={16} />编辑影像</button>}
+    {entry.canEdit && <button type="button" className={a.edit} onClick={edit}><SymbolIcon name="edit"/>编辑影像</button>}
     {cover && <div className={a.preview}><img src={cover.src} alt={cover.alt} referrerPolicy="no-referrer" /></div>}
     <div className={a.name}>
       <h2>{draft.title}</h2><span data-active={!!publishedVersion}>{publishedVersion ? '公开版 ' + publishedVersion :
@@ -79,7 +79,7 @@ export function EntryDetail({ library,locale,time,entry,cover,edit,decide }:Deta
       {draft.transcript && <details><summary>视频文字稿</summary><p className={f.text}>{draft.transcript}</p></details>}
       {published && <small>公开版「{published.title}」 · {pageName(library,locale,published.pageId)}。文件按当前许可显示。</small>}
       {warning && <Notice tone="warning">{warning}</Notice>}
-      {entry.canPublish && <button type="button" className={s.primary} disabled={!!warning}
+      {entry.canPublish && <button type="button" className={a.locate} disabled={!!warning}
         onClick={() => decide({ action:'publish',entry })}>{publishedVersion ? '重新发布影像' : '发布影像'}</button>}
       {entry.canWithdraw && publishedVersion && <button type="button" className={s.danger}
         onClick={() => decide({ action:'withdraw',entry })}>撤回公开版</button>}

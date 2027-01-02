@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ChevronRight, CircleCheck, Crop, Images, PanelsTopLeft, ShieldCheck } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { FootageImageUse } from '../../../lib/builder/footage-contract'
 import type { DeliveryImageUse } from '../../../lib/builder/delivery-contract'
 import type { SampleImageUse } from '../../../lib/builder/technical-contract'
@@ -122,43 +122,41 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
   const total = (uses?.length ?? 0) + accounts.length + footage.length + delivery.length + samples.length + records.length
   return <section className={css.uses} aria-label="引用位置">
     <div className={s.split}>
-      <h3>可见引用 {uses && !failed && total > 0 && <span className={css.count}>{total}</span>}</h3>
+      <h3>可见引用{uses && !failed && '（'+total+'）'}</h3>
       <small>{scope[locale]} · 含共用图位</small>
     </div>
-    <small className={css.coverage}>仅统计{site.name}内有权查看的图位，草稿与已发布记录分别计数。登记的图片可能未在前台显示。
-      其他语言、历史版本、静态链接等未完整核对，请勿据此删除图片。</small>
     {!failed && records.map(ref => <a key={[ref.kind,ref.id,ref.stage,ref.position,ref.stopIndex].join('/')}
       href={recordLink(ref,locale,siteId)} target="_blank" rel="noopener noreferrer" className={css.usage}>
-      <Images size={16} /><span>{ref.kind==='page' && ref.position==='cover' ? '期刊' : recordKinds[ref.kind]}{recordPositions[ref.position]}
+      <SymbolIcon name="photo_library"/><span>{ref.kind==='page' && ref.position==='cover' ? '期刊' : recordKinds[ref.kind]}{recordPositions[ref.position]}
         {ref.position==='stop' && ' · 点位 '+ref.stopIndex} · {ref.title || '未填'+scope[locale]+'标题'} #{ref.id}
         <small>{scope[locale]} · 共用图位 · {ref.stage==='draft' ? '草稿' : '已发布记录'}
           {ref.englishUnpublished && ' · 英文未发布'}
           {ref.revision ? ' · 图片 v'+ref.revision : ref.position!=='share' && ' · 图片版本未记录'}</small>
         <small>打开{recordKinds[ref.kind]}档案</small>
-      </span><ChevronRight size={16} />
+      </span><SymbolIcon name="chevron_right"/>
     </a>)}
     {!failed && accounts.map((ref,index) => <div className={css.usage} key={index}>
-      <ShieldCheck size={16} /><span>官方原码 · {ref.label}
+      <SymbolIcon name="verified_user"/><span>官方原码 · {ref.label}
         <small>{ref.position === 'footer' ? '全站页脚' : ref.position.replace('contact:','联系页 #').replace('sidebar:','侧栏 · 页面 #')}
           {' · '}{ref.stage === 'draft' ? '草稿' : '已发布'} · 原件 v{ref.revision}{!ref.enabled && ' · 已关闭'}</small>
         <small>请在“社交账号与二维码”按位置换码，保留完整原件。</small>
       </span>
     </div>)}
     {!failed && footage.map(ref => <div className={css.usage} key={[ref.id,ref.stage,ref.position].join('/')}>
-      <Images size={16} /><span>相册与视频 · {ref.title}
+      <SymbolIcon name="photo_library"/><span>相册与视频 · {ref.title}
         <small>{ref.position === 'poster' ? '视频海报' : '第 ' + ref.index + ' 张' + (ref.position === 'cover' ? ' · 封面' : '')}
           {' · '}{ref.stage === 'draft' ? '草稿' : '已发布'} · 影像 v{ref.revision}</small>
         <small>请在“相册与视频”中按位置更换图片。</small>
       </span>
     </div>)}
     {!failed && delivery.map(ref => <div className={css.usage} key={[ref.productId,ref.formKey,ref.stage].join('/')}>
-      <Images size={16}/><span>交付形态 · {ref.productName} #{ref.productId} · {ref.formName}
+      <SymbolIcon name="photo_library"/><span>交付形态 · {ref.productName} #{ref.productId} · {ref.formName}
         <small>{ref.formKey} · {ref.stage === 'draft' ? '草稿' : '已发布'} · 图片 v{ref.revision}</small>
         <small>请在“物质、形态与包装”中按形态更换图片。</small>
       </span>
     </div>)}
     {!failed && samples.map(ref => <div className={css.usage} key={JSON.stringify([ref.productId,ref.sampleId,ref.stage])}>
-      <Images size={16}/><span>样品 · {ref.productName} #{ref.productId} · {ref.name}
+      <SymbolIcon name="photo_library"/><span>样品 · {ref.productName} #{ref.productId} · {ref.name}
         <small>{ref.sampleId} · {ref.stage==='draft' ? '草稿' : '已发布'} · 图片 v{ref.revision}</small>
         <small>请在“用途、牌号与技术指标”中更换样品原图。</small>
       </span>
@@ -168,28 +166,27 @@ export function ImageUsage({ request, session, site, locale, id, locate, onCount
     </Notice> : !uses ? <small role="status">正在读取引用位置…</small> :
       total===0 ? <small role="status">当前可见范围内未发现引用，无法判断全站使用情况。</small> : uses.map((use, index) => {
         const selected = index === picked
-        const text = <><PanelsTopLeft size={16} />
-          <span>{use.title || '页面 #' + use.pageId} · {use.label || use.slot}
-            <small>区段 {use.blockKey}</small>
-            <small>{scope[use.scope]} · {device[use.device]} · {use.stage === 'draft' ? '草稿' : '已发布'} v{use.revision}
-              {use.hidden ? ' · 隐藏区段' : ''}{!use.editable ? ' · 只读' : ''}</small>
-            {use.devices && <small>{use.devices.length ? '显示于' + use.devices.map(d => device[d]).join('、') : '当前各端均未采用'}</small>}
+        const text = <><SymbolIcon name="web"/>
+          <span>{use.title || '页面 #' + use.pageId} · {use.label || use.slot} · {use.stage === 'draft' ? '草稿' : '已发布'} v{use.revision}
+            <small>区段 {use.blockKey} · {scope[use.scope]} · {device[use.device]}
+              {use.hidden ? ' · 隐藏区段' : ''}{!use.editable ? ' · 只读' : ''}
+              {use.devices && (use.devices.length ? ' · '+use.devices.map(d=>device[d]).join('、') : ' · 当前各端均未采用')}</small>
           </span>
         </>
         return locate && use.editable ?
           <button type="button" key={index} className={css.usage} aria-pressed={selected} onClick={() => setPicked(index)}>
-            {text}{selected ? <><b>已选</b><CircleCheck size={17} /></> : <ChevronRight size={16} />}
+            {text}<SymbolIcon name={selected ? 'check_circle' : 'chevron_right'}/>
           </button> : <div key={index} className={css.usage}>{text}</div>
       })}
-    {locate && selected?.editable && <>
-      <div className={css.tip}><Notice>可单独调整手机焦点。保存到草稿后，先预览再发布。</Notice></div>
-      <div className={css.end}>
-        <small><ShieldCheck size={15} />仅替换选中位置，保留共享原图</small>
-        <button type="button" className={s.primary} onClick={() =>
-          locate(selected.pageId, locale, selected.blockKey, [selected.slot, selected.scope, selected.device].join('/'))}>
-          <Crop size={17} />裁切与替换
-        </button>
-      </div>
-    </>}
+    {locate && selected?.editable && <button type="button" className={css.locate} onClick={() =>
+      locate(selected.pageId, locale, selected.blockKey, [selected.slot, selected.scope, selected.device].join('/'))}>
+      <SymbolIcon name="crop"/>定位并裁切替换
+    </button>}
+    <details className={css.coverage}>
+      <summary>引用范围与替换说明</summary>
+      <small>仅统计{site.name}内有权查看的图位，草稿与已发布记录分别计数。登记的图片可能未在前台显示。
+        其他语言、历史版本、静态链接等未完整核对，请勿据此删除图片。</small>
+      {locate && <small>仅替换选中位置，保留共享原图。可单独调整手机焦点。保存到草稿后，先预览再发布。</small>}
+    </details>
   </section>
 }

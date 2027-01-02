@@ -1,9 +1,12 @@
 'use client'
 
 import React, { useState } from 'react'
-import { FileText, Files, Folder, Languages, Search } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { DocumentItem, DocumentLibrary } from '../../../lib/builder/document-contract'
 import { fileCategories, fileLanguages, fileModes } from '../../../lib/trust/document-policy'
+import { DataTable } from '../ui/DataTable'
+import { FilterBar } from '../ui/FilterBar'
+import { StatusBadge } from '../ui/StatusBadge'
 import { sizeLabel, targetNames } from './DocumentFields'
 import s from './studio.module.css'
 import a from './management.module.css'
@@ -42,7 +45,7 @@ export function DocumentList({ library,now,open }: {
         <h2>资料分类</h2>
         <div className={c.nav}>
           {options.map(([key,title]) => <button key={key} type="button" aria-pressed={category === key}
-            onClick={() => setCategory(key)}>{key === 'files' ? <Folder size={18}/> : <Files size={18}/>}{title}</button>)}
+            onClick={() => setCategory(key)}>{key === 'files' ? <SymbolIcon name="folder"/> : <SymbolIcon name="file_copy"/>}{title}</button>)}
         </div>
         <select className={c.select} aria-label="资料分类" value={category} onChange={e => setCategory(e.target.value)}>
           {options.map(([key,title]) => <option key={key} value={key}>{title}</option>)}
@@ -50,8 +53,8 @@ export function DocumentList({ library,now,open }: {
       </div>
     </section>
     <section className={a.panel}>
-      <div className={a.head}>
-        <div className={c.search}><Search size={16} aria-hidden/>
+      <FilterBar label="筛选资料与文件">
+        <div className={c.search+' '+d.search}><SymbolIcon name="search"/>
           <input type="search" aria-label={files ? '搜索登记用文件' : '搜索资料或旧链'}
             placeholder={files ? '搜索原件说明或编号' : '搜索标题、编号、版次或旧链'}
             value={files ? fileQuery : query} onChange={e => (files ? setFileQuery : setQuery)(e.target.value)}/>
@@ -67,38 +70,39 @@ export function DocumentList({ library,now,open }: {
             <option value="expired">许可已失效</option>
           </select>
         </div>}
-      </div>
+      </FilterBar>
       {files ? matches.map(file => <div className={d.file} key={file.id}>
-        <FileText size={20}/><div><strong>{file.name}</strong><small>#{file.id} · 本站私有 PDF</small></div>
+        <SymbolIcon name="description"/><div><strong>{file.name}</strong><small>#{file.id} · 本站私有 PDF</small></div>
         <span>{sizeLabel(file.size)}</span>
-      </div>) : <>
-        <div className={c.labels}><span>标题与版次</span><span>语言</span><span>状态</span><span>操作</span></div>
+      </div>) : <div className={d.table}>
+        <DataTable label="资料与 PDF" columns={['标题与版次','语言','状态','操作']}
+          empty={rows.length ? undefined : library.entries.length ? '没有符合筛选条件的资料。' : '本站暂无可查看的资料。'}>
         {rows.map(row => {
           const value = row.draft
           const missing = value.languageTag !== 'zh' && (!value.titleEn.trim() || !value.summaryEn.trim())
           const editable = row.state === 'pending' && row.canEdit
-          return <div className={c.item} key={row.id}>
-            <div className={c.identity}>
-              <span><Files size={24}/></span>
+          return <tr key={row.id}>
+            <td><div className={c.identity}>
+              <span><SymbolIcon name="file_copy"/></span>
               <div><strong>{value.title || value.titleEn || value.docCode}</strong>
                 <small>{value.docCode} · {value.version || '未标版次'} · {fileModes[value.accessMode]}</small>
               </div>
-            </div>
-            {missing ? <span className={c.warning}><Languages size={15}/>英文待补</span> :
-              <span>{value.languageTag === 'zh-en' ? '中 / 英' : fileLanguages[value.languageTag]}</span>}
-            <div className={c.status}>
-              <span data-warning={row.state === 'pending'}>{states[row.state]}</span>
-              {expired(row,now) && <span data-warning>许可已失效</span>}
-            </div>
-            <button type="button" className={s.action} onClick={e => open(row,e.currentTarget)}>
+            </div></td>
+            <td>{missing ? <span className={c.warning}><SymbolIcon name="translate"/>英文待补</span> :
+              <span>{value.languageTag === 'zh-en' ? '中 / 英' : fileLanguages[value.languageTag]}</span>}</td>
+            <td><StatusBadge tone={row.state==='pending' ? 'warning' : row.state==='approved' && !expired(row,now) ? 'verified' : 'neutral'}>
+              {states[row.state]}
+            </StatusBadge>
+              {expired(row,now) && <StatusBadge tone="warning">许可已失效</StatusBadge>}
+            </td>
+            <td><button type="button" className={s.action} onClick={e => open(row,e.currentTarget)}>
               {editable && missing ? '补齐翻译' : row.canPublish && row.state === 'pending' ? '核对' : editable ? '编辑' : '查看'}
-            </button>
-          </div>
+            </button></td>
+          </tr>
         })}
-      </>}
-      {!(files ? matches : rows).length && <div className={a.body} role="status">
-        {files ? '没有符合条件的登记用文件。' : library.entries.length ? '没有符合筛选条件的资料。' : '本站暂无可查看的资料。'}
+        </DataTable>
       </div>}
+      {files && !matches.length && <div className={a.body} role="status">没有符合条件的登记用文件。</div>}
       <div className={a.head}><small>{files ? '上传后保持私有，登记与核准分别办理。' : '独立登记的原件按版次和语种分别维护。'}</small>
         <small>共 {files ? matches.length : rows.length} 条</small></div>
     </section>

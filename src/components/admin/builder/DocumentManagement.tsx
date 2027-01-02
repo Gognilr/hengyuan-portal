@@ -1,17 +1,20 @@
 'use client'
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Plus, Upload } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { DocumentDraft, DocumentItem, DocumentLibrary } from '../../../lib/builder/document-contract'
 import type { BuilderAccess, SiteContext } from './contracts'
 import { DocumentFields, DocumentHistory, DocumentSummary, initialDocument, OriginalReview } from './DocumentFields'
+import { AssetHeader } from './AssetHeader'
+import { MasterDetail } from '../ui/MasterDetail'
+import { useStudioLeave } from './StudioHeader'
 import { DocumentList, expired, states } from './DocumentList'
 import { DocumentWrite, readDocuments, type Decision } from './DocumentWrite'
 import { api, failure, numericId } from './transport'
 import { Dialog, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
-import i from './image-library.module.css'
+import h from './news-media.module.css'
 import d from './documents.module.css'
 
 type Props = BuilderAccess & { site:SiteContext; onBack:() => void; backLabel:string }
@@ -35,7 +38,8 @@ function Desk(props:Props) {
   const [notice,setNotice] = useState('')
   const [error,setError] = useState('')
   const [stale,setStale] = useState(false)
-  const [exit,setExit] = useState(false)
+  const [exit,setExit] = useState<true | {go:()=>void}>()
+  const form = useRef<HTMLFormElement>(null)
   const [now,setNow] = useState(() => Date.now())
   const heading = useRef<HTMLHeadingElement>(null)
   const caller = useRef<HTMLButtonElement | null>(null)
@@ -43,6 +47,7 @@ function Desk(props:Props) {
   const editable = entry ? entry.state === 'pending' && entry.canEdit : library?.canCreate
   const locked = stale || busy
   useLeaveWarning(!denied && !!dirty)
+  useStudioLeave(busy || decision ? false : go=>dirty ? setExit({go}) : go())
 
   async function load() {
     setError('')
@@ -119,23 +124,27 @@ function Desk(props:Props) {
     (entry.draft.accessMode === 'description' ? !entry.draft.fileId : !!entry.draft.fileId && !!entry.digest)
   const missingFile = library?.canCreate && draft?.fileId && !library.files.some(file => file.id === draft.fileId)
   const conflict = !!missingFile || draft?.accessMode === 'description' && !!draft.fileId
-  return <section className={s.studio + ' ' + a.shell + ' ' + d.desk} aria-label="资料与文件版本">
-    <div className={a.inner}>
-      <div className={s.split}>
-        <div>
-          <div className={i.crumb + ' ' + d.crumb}>
-            <button type="button" className={s.action} onClick={back} disabled={busy}>
-              {selected ? '返回列表' : backLabel}
-            </button> / <b>{site.name}</b> / 内容管理
-          </div>
-          <h1 ref={heading} className={d.deskTitle} tabIndex={-1}>{selected ? previous ? '上新版' : entry ? '资料详情' : '新建资料' : '资料与文件版本'}</h1>
-        </div>
-        {!selected && library && <div className={s.row}>
-          {library.canUpload && <button type="button" disabled={locked} onClick={upload}><Upload size={17}/>上传 PDF 原件</button>}
-          {library.canCreate && <button type="button" disabled={locked} className={s.primary}
-            onClick={e => open(undefined,e.currentTarget)}><Plus size={18}/>新建资料</button>}
+  return <section className={s.studio+' '+a.shell+' '+d.desk+' '+h.page} aria-label="资料与文件版本"
+    onKeyDown={event=>{
+      if (!selected || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229 ||
+        event.repeat || event.target instanceof Element && event.target.closest('dialog')) return
+      if (event.key==='Escape' && !busy) { event.preventDefault();back() }
+      else if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase()==='s') {
+        event.preventDefault()
+        if (editable && !locked && !conflict && (!entry || dirty)) form.current?.requestSubmit()
+      }
+    }}>
+    <div className={d.inner}>
+      {!selected ? <AssetHeader active="documents" {...{site,onBack,backLabel}} disabled={busy}>
+        {library && <div className={h.tools}>
+          {library.canUpload && <button type="button" disabled={locked} onClick={upload}><SymbolIcon name="upload"/>上传 PDF 原件</button>}
+          {library.canCreate && <button type="button" disabled={locked} className={s.primary} data-primary
+            onClick={e=>open(undefined,e.currentTarget)}><SymbolIcon name="add"/>新建资料</button>}
         </div>}
-      </div>
+      </AssetHeader> : <header className={s.row}>
+        <button type="button" onClick={back} disabled={busy}><SymbolIcon name="arrow_back"/>返回列表</button>
+        <h1 ref={heading} className={d.deskTitle} tabIndex={-1}>{previous ? '上新版' : entry ? '资料详情' : '新建资料'}</h1>
+      </header>}
       {busy && <Notice>正在读取本站资料…</Notice>}
       {library && !library.downloads && <Notice>本站下载暂未开放。可以维护登记，暂不能核准公开用途。</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
@@ -147,7 +156,7 @@ function Desk(props:Props) {
       {library && <div hidden={!!selected}>
         <DocumentList library={library} now={now} open={open}/>
       </div>}
-      {library && selected && draft && <div className={a.layout}>
+      {library && selected && draft && <MasterDetail>
         <section className={a.panel}>
           <div className={a.head}>
             <h2>{editable ? '资料登记' : '登记信息'}</h2>
@@ -155,7 +164,7 @@ function Desk(props:Props) {
           </div>
           <div className={a.body}>
             {previous && <Notice>从 #{previous.id} 新建独立版次。请重新选定适用对象、原件和许可，原版不会自动撤回。</Notice>}
-            {editable ? <form className={s.stack} onSubmit={event => {
+            {editable ? <form ref={form} className={s.stack} onSubmit={event => {
               event.preventDefault()
               if (!locked && !conflict && (!entry || dirty)) decide({ action:'save',entry,previous,draft })
             }}>
@@ -165,7 +174,7 @@ function Desk(props:Props) {
                   select({ ...selected,draft:value,dirty:true })
                 }}/>
               <div className={s.row}>
-                <button type="submit" className={s.primary} disabled={locked || conflict || !!entry && !dirty}>保存登记</button>
+                <button type="submit" className={dirty || !entry ? s.primary : ''} disabled={locked || conflict || !!entry && !dirty}>保存登记</button>
                 <button type="button" onClick={back} disabled={busy}>返回列表</button>
               </div>
             </form> : <DocumentSummary value={draft} library={library}/>}
@@ -193,7 +202,7 @@ function Desk(props:Props) {
             {(entry || previous) && <DocumentHistory entry={(entry ?? previous)!} library={library}/>}
           </div>
         </section>
-      </div>}
+      </MasterDetail>}
       {decision && library && <DocumentWrite {...props} name={site.name} path={path} library={library} decision={decision}
         close={uncertain => { decide(undefined); if (uncertain) setStale(true) }}
         done={(next,receipt) => {
@@ -207,15 +216,16 @@ function Desk(props:Props) {
             if (decision.action !== 'upload') setNotice(result[decision.action] + ' · #' + saved.id + ' · 修订 ' + saved.revision)
           }
         }}/>}
-      {exit && <Dialog title="返回资料列表" close={() => setExit(false)}>
+      {exit && <Dialog title={exit===true?'返回资料列表':'放弃未保存的登记'} close={() => setExit(undefined)}>
         <p>将放弃尚未保存的登记内容。已上传的独立文件仍保留在本站。</p>
         <div className={s.row}>
-          <button type="button" onClick={() => setExit(false)}>继续编辑</button>
+          <button type="button" onClick={() => setExit(undefined)}>继续编辑</button>
           <button type="button" className={s.danger} onClick={() => {
-            setExit(false)
-            if (stale) void load()
+            setExit(undefined)
+            if (exit!==true) exit.go()
+            else if (stale) void load()
             else select(undefined)
-          }}>放弃输入并返回</button>
+          }}>{exit===true?'放弃输入并返回':'放弃并离开'}</button>
         </div>
       </Dialog>}
     </div>

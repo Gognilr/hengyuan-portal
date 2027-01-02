@@ -3,7 +3,7 @@
 import { useConfirmation } from './ui'
 
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Plus } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { Job } from '../../../payload-types'
 import { language, type BuilderAccess, type Locale } from './contracts'
 import { api, failure, isObject, issuesOf, requestKey } from './transport'
@@ -173,7 +173,7 @@ export function JobManagement({ site, session, request, onEditingChange }: Props
     <header className={s.heading}>
       <div>
         {editor && <button type="button" className={s.back} onClick={leave} disabled={busy}>
-          <ArrowLeft size={16} aria-hidden />返回岗位列表</button>}
+          <SymbolIcon name="arrow_back" />返回岗位列表</button>}
         <h2>{editor ? title : '招聘岗位'}</h2>
       </div>
       <div className={s.tools}>
@@ -185,7 +185,7 @@ export function JobManagement({ site, session, request, onEditingChange }: Props
           setLocale(nextLocale)
         }}>{site.locales.map(value => <option key={value} value={value}>{language(value)}</option>)}</select></label>}
         {!editor && view?.create && <button type="button" className={s.primary} onClick={() => open()} disabled={busy || !!pending}>
-          <Plus size={17} aria-hidden />新增岗位
+          <SymbolIcon name="add" />新增岗位
         </button>}
       </div>
     </header>
@@ -237,16 +237,16 @@ export function JobManagement({ site, session, request, onEditingChange }: Props
         <div className={s.rowActions}>
           <button type="button" onClick={() => open(row)} disabled={busy || !!pending}>{row.actions.edit ? '编辑' : '查看'}</button>
           {row.actions.preview && row.complete && <a href={'/job-preview/' + site.id + '/' + row.id + '?lang=' + locale}
-            target="_blank" rel="noreferrer">预览<ExternalLink size={15} aria-hidden /></a>}
+            target="_blank" rel="noreferrer">预览<SymbolIcon name="open_in_new" /></a>}
           {row.actions.publish && row.complete && <button type="button" onClick={() => decide('publish', row)} disabled={busy || !!pending}>核准公开</button>}
           {row.actions.withdraw && <button type="button" onClick={() => decide('withdraw', row)} disabled={busy || !!pending}>撤回</button>}
         </div>
       </article>)}
       {view.pages > 1 && <nav className={s.pager} aria-label="岗位分页">
         <span>共 {view.total} 个岗位</span>
-        <button type="button" onClick={() => setPage(page - 1)} disabled={page <= 1 || busy || !!pending} aria-label="上一页"><ChevronLeft size={17} /></button>
+        <button type="button" onClick={() => setPage(page - 1)} disabled={page <= 1 || busy || !!pending} aria-label="上一页"><SymbolIcon name="chevron_left" /></button>
         <span>{page} / {view.pages}</span>
-        <button type="button" onClick={() => setPage(page + 1)} disabled={page >= view.pages || busy || !!pending} aria-label="下一页"><ChevronRight size={17} /></button>
+        <button type="button" onClick={() => setPage(page + 1)} disabled={page >= view.pages || busy || !!pending} aria-label="下一页"><SymbolIcon name="chevron_right" /></button>
       </nav>}
     </>}
   </section>

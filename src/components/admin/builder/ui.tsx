@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, CheckCircle2, X } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { BuilderAccess, BuilderRequest, Issue } from './contracts'
 import { accessLost } from './transport'
 import s from './studio.module.css'
@@ -9,9 +9,8 @@ import s from './studio.module.css'
 export function Notice({ children, tone = 'info' }: {
   children: ReactNode; tone?: 'danger' | 'warning' | 'info' | 'success'
 }) {
-  const Icon = tone === 'success' ? CheckCircle2 : AlertCircle
   return <div className={s.notice} data-tone={tone} role={tone === 'danger' ? 'alert' : 'status'}>
-    <Icon size={18} aria-hidden="true" /><div>{children}</div>
+    <SymbolIcon name={tone === 'success' ? 'check_circle' : 'error'} /><div>{children}</div>
   </div>
 }
 
@@ -121,7 +120,7 @@ export function Dialog({ title, children, close, size = 'standard', busy = false
       <h2 tabIndex={-1} id={label} ref={heading}>{title}</h2>
       {actions}
       <button type="button" className={s.icon} aria-label="关闭" disabled={busy} onClick={close}>
-        <X size={20} aria-hidden="true" />
+        <SymbolIcon name="close" />
       </button>
     </header>
     <div className={s.dialogContent}>{children}</div>

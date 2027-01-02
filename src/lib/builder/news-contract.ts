@@ -52,6 +52,7 @@ export type NewsQueueEntry = {id:string;revision:number;task:NewsTask}
 export type NewsQueue = {siteId:string;siteRevision:number;entries:NewsQueueEntry[];translate:boolean}
 export type NewsEntry = {
   id:string; revision:number; draft:NewsDraft; live?:NewsPreview & NewsText & {eventDate?:string;publicUntil?:string;body?:NewsBody}; coverUrl?:string; visitorPath?:string
+  schedule?:{runAt:string;baseRevision:number}
   canExpire?:boolean; publicUntil?:string
   liveTranslation?:NewsText; liveEnglishCoverUrl?:string; canPublishEnglish:boolean
   translation?:NewsText; original?:NewsText; terms:string[]; translationState?:NewsTranslation

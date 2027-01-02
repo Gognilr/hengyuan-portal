@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { deskQueues, deskTitles } from '../../../lib/builder/workbench-contract'
 import { stateLabels, type DeskItem, type DeskQueue } from '../../../lib/intake/desk-contract'
 import { SymbolIcon } from '../AdminBrand'
@@ -13,7 +13,8 @@ import type { BuilderAccess, Locale } from './contracts'
 import { useIngress, stamp as certificateDate } from './IngressControls'
 import { validDeskPage } from './IntakeDesk'
 import { AccessChanged, readSite, type SiteBook } from './reader'
-import { SiteHeader } from './StudioHeader'
+import { BusinessNavigation, businessTitle, type BusinessView } from './BusinessNavigation'
+import { BusinessGuards, SiteHeader } from './StudioHeader'
 import { accessLost, api } from './transport'
 import { stamp } from './WorkbenchHome'
 import type { OpenIntake } from './workbench-actions'
@@ -26,6 +27,12 @@ type Props = BuilderAccess & {
   actions: Map<string, SiteAction>
   go: (id: string, step: number) => void
   inbox?: SiteAction
+  business?: Pick<BusinessView, 'active' | 'productId' | 'onEditingChange'> & {
+    children: React.ReactNode
+    book?: SiteBook
+    guard: (go: () => void) => void
+    openProduct: (key: 'technical' | 'prices', id: string) => void
+  }
 } & ({
   onIntake?: OpenIntake
   onPage: (siteId: string, pageId: string, locale: Locale, action: 'edit' | 'preview') => void
@@ -66,6 +73,7 @@ export async function pendingQueue({ request, site }: Pick<Props, 'request' | 's
 
 function useSiteData(props: Props) {
   const { session, request, site } = props
+  const currentBook = props.business?.book
   const [book, setBook] = useState<SiteBook | null>()
   const [pending, setPending] = useState<Pending[] | null>()
   const [reload, setReload] = useState(0)
@@ -82,10 +90,10 @@ function useSiteData(props: Props) {
       if (error instanceof AccessChanged) session.onAccessLost()
       else reset()
     }
-    setBook(undefined)
+    setBook(currentBook)
     setPending(undefined)
     // Module access is independent of page read access. The server filters the page list.
-    const pages = site.studio
+    const pages = site.studio && !currentBook
       ? readSite(request, site.id, site.readLocale ?? 'zh', signal)
         .then(result => { if (!signal.aborted) setBook(result) })
         .catch(error => failed(error, () => setBook(null)))
@@ -99,20 +107,25 @@ function useSiteData(props: Props) {
       }).catch(error => failed(error, () => setPending(null)))
     void Promise.all([pages, inbox]).finally(() => clearTimeout(timeout))
     return () => { clearTimeout(timeout); controller.abort() }
-  }, [site, request, session, reload])
-  return { book, pending, retry: () => setReload(n => n + 1) }
+  }, [site, request, session, reload, currentBook])
+  const retry = useCallback(() => setReload(n => n + 1), [])
+  return { book: currentBook ?? book, pending, retry }
 }
 
 type SiteData = ReturnType<typeof useSiteData>
-function Sidebar({ site, view, actions, step, go, book, pending, inbox }: Props & SiteData) {
+function Sidebar({ site, view, actions, step, go, book, pending, inbox, business, navigate }: Props & SiteData & { navigate: (go: () => void) => void }) {
   const [expanded, setExpanded] = useState(false)
   const [mobile, setMobile] = useState(false)
   const enabled = new Set(book?.site.modules)
+  const selected = business && businessTitle(business.active)
+  const ordinary = deskQueues.map(key => actions.get(key)).find(Boolean)
+  const product = ['products', 'productCategories', 'delivery', 'technical', 'supply', 'prices']
+    .map(key => actions.get(key)).find(Boolean)
   const documents = enabled.has('downloads') ? actions.get('documents') : undefined
   const qualifications = enabled.has('certificates') ? actions.get('qualifications') : undefined
-  function item(icon: string, title: string, run?: () => void, active = false, count?: number) {
+  function item(icon: string, title: string, run?: () => void, active = title === selected, count?: number) {
     if (!run) return null
-    return <button type="button" onClick={run} aria-current={active ? 'page' : undefined}>
+    return <button type="button" onClick={() => navigate(run)} aria-current={active ? 'page' : undefined}>
       <SymbolIcon name={icon} />{title}{!!count && <span className={s.count}>{count}</span>}
     </button>
   }
@@ -123,7 +136,7 @@ function Sidebar({ site, view, actions, step, go, book, pending, inbox }: Props 
     </button>
     <nav className={s.nav} aria-label="站点导航" data-open={mobile}>
       <section><h2>概览</h2>
-        {item('space_dashboard', '工作台', view.content(site)?.run, step === undefined)}
+        {item('space_dashboard', '工作台', view.content(site)?.run, !business && step === undefined)}
       </section>
       <section><h2>页面与外观</h2>
         {item('web', '页面与导航', (actions.get('navigation') ?? actions.get('edit'))?.run)}
@@ -131,21 +144,23 @@ function Sidebar({ site, view, actions, step, go, book, pending, inbox }: Props 
         {work('translation', 'translate', '站点双语')}
       </section>
       <section><h2>内容与产品</h2>
-        {enabled.has('products') && work('products', 'deployed_code', '产品与服务')}
+        {enabled.has('products') && item('deployed_code', '产品与服务', product?.run)}
         {enabled.has('news') && work('news', 'newspaper', '新闻与公告')}
         {enabled.has('procurement') && item('gavel', '招采与公示', (actions.get('procurement') ?? actions.get('disclosures'))?.run)}
         {item('domain', '企业资料与单位', (actions.get('profiles') ?? actions.get('units'))?.run)}
         {work('journal', 'folder', '期刊')}
+        {enabled.has('investorRelations') && work('irReports', 'monitoring', '投资者报告')}
       </section>
       <section><h2>资产与收件</h2>
         {item('image', '图片与视频', (actions.get('images') ?? actions.get('footage'))?.run)}
         {item('folder_open', '资料与资质', (documents ?? qualifications)?.run)}
-        {item('mail', '询盘与收件', inbox?.run, false, pending?.length)}
+        {item('mail', '询盘与收件', (ordinary ?? inbox)?.run, selected === '询盘与收件', pending?.length)}
         {enabled.has('careers') && work('jobs', 'badge', '招聘岗位')}
       </section>
       <section><h2>审核与设置</h2>
         {item('approval', '审核与发布', (actions.get('releases') ?? view.publication(site))?.run)}
         {item('settings', '站点设置与备案', site.management?.read ? () => go(site.id, 0) : actions.get('settings')?.run, step === 0)}
+        {work('redirects', 'alt_route', '重定向规则')}
         {site.management?.read && item('language', '域名与证书', () => go(site.id, 1), !!step && step < 4)}
       </section>
     </nav>
@@ -264,13 +279,30 @@ function Overview({ site, actions, view, go, session, request, onPage, onIntake,
 }
 
 export function SiteWorkspace(props: Props) {
-  const { site, view, step, actions, go } = props
+  const { site, view, step, actions, go, business } = props
   const data = useSiteData(props)
-  const title = step === undefined ? '工作台' : step === 0 ? '站点设置与备案' : step === 4 ? '运行维护' : '域名与证书'
+  const title = business && businessTitle(business.active) || (step === undefined ? '工作台'
+    : step === 0 ? '站点设置与备案' : step === 4 ? '运行维护' : '域名与证书')
   const sites = view.data.sites.filter(row => row.id === site.id || (step === undefined ? row.studio : row.management?.read))
-  return <WorkspaceShell header={<SiteHeader site={site} view={view} title={title} actions={actions} sites={sites}
-    select={row => step === undefined ? view.content(row)?.run() : go(row.id, step)} />}
-    sidebar={<Sidebar {...props} {...data} />}>
-    {props.step === undefined ? <Overview {...props} {...data} /> : props.children}
-  </WorkspaceShell>
+  return <BusinessGuards>{leave => {
+    const navigate = (run: () => void) => business ? leave(() => business.guard(run)) : run()
+    const open = (key: string, id?: string) => {
+      const action = actions.get(key)
+      if (!action) return
+      if (business && id && (key === 'technical' || key === 'prices')) {
+        navigate(() => business.openProduct(key, id))
+      } else navigate(action.run)
+    }
+    const rows = data.pending
+    const pending = rows ? Object.fromEntries(deskQueues.filter(q => actions.has(q))
+      .map(q => [q, rows.filter(entry => entry.queue === q).length])) : undefined
+    return <WorkspaceShell header={<SiteHeader site={site} view={view} title={title} actions={actions} sites={sites}
+      navigate={navigate} select={row => step === undefined ? view.content(row)?.run() : go(row.id, step)} />}
+      sidebar={<Sidebar {...props} {...data} navigate={navigate} />}>
+      {business ? <BusinessNavigation.Provider value={{ active: business.active, actions, open, pending,
+        refreshPending: data.retry, productId: business.productId, onEditingChange: business.onEditingChange }}>
+        {business.children}
+      </BusinessNavigation.Provider> : props.step === undefined ? <Overview {...props} {...data} /> : props.children}
+    </WorkspaceShell>
+  }}</BusinessGuards>
 }

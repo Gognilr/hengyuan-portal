@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
-import { FileText, Images } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import { maxNewsImages, newsCategories, type NewsBody, type NewsDraft, type NewsEntry, type NewsLibrary } from '../../../lib/builder/news-contract'
 import type { Editing } from './NewsEditor'
 import { textFields } from './news-reader'
@@ -26,15 +26,15 @@ export function NewsCoverPicker({covers,current,url,original,invalid,choose,addI
     {!addImage && (url ? <div className={n.crops}>
       <div><img src={url} referrerPolicy="no-referrer" alt="封面列表裁切示意"/><small>列表示意 · 16∶9</small></div>
       <div><img src={url} referrerPolicy="no-referrer" alt="封面手机裁切示意"/><small>手机示意 · 3∶2</small></div>
-    </div> : <span className={n.noCover}><FileText size={18}/>{invalid ? '原封面不可用' : '未选封面'}</span>)}
+    </div> : <span className={n.noCover}><SymbolIcon name="description"/>{invalid ? '原封面不可用' : '未选封面'}</span>)}
     <button type="button" data-news-field={addImage ? undefined : '/cover'} aria-haspopup="dialog" onClick={()=>{setQuery('');setOpen(true)}}>
-      <Images size={17}/>{addImage ? '添加正文配图' : url ? '更换封面图' : '选择封面图'}
+      <SymbolIcon name="photo_library"/>{addImage ? '添加正文配图' : url ? '更换封面图' : '选择封面图'}
     </button>
     {open && <Dialog title={addImage ? '选择正文配图' : '选择封面图'} size="wide" close={()=>setOpen(false)} cycleFocus>
       <label>搜索本站图片<input type="search" value={query} onChange={event=>setQuery(event.target.value)}/></label>
       <div className={n.gallery}>
         {!addImage && <button type="button" aria-pressed={!current} onClick={()=>select(null)}>
-          {original ? <img src={original} alt="" referrerPolicy="no-referrer"/> : <FileText size={26}/>}
+          {original ? <img src={original} alt="" referrerPolicy="no-referrer"/> : <SymbolIcon name="description"/>}
           {original ? '使用该报道的定稿原图' : '不使用封面图'}
         </button>}
         {options.map(c=><button key={c.id} type="button" aria-pressed={current?.id===c.id && !invalid}

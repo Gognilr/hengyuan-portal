@@ -1,11 +1,14 @@
 'use client'
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Plus, RefreshCw } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type {
   MarketCheck, MarketCommand, MarketDraft, MarketEntry, MarketLibrary, MarketOperation, MarketReceipt, MarketView,
 } from '../../../lib/builder/market-contract'
 import type { BuilderAccess, Issue, SiteContext } from './contracts'
+import { useBusinessNavigation } from './BusinessNavigation'
+import { ProductHeader, useProductEditing } from './ProductHeader'
+import h from './product-header.module.css'
 import { MarketEditor } from './MarketEditor'
 import { editMarketDraft, startMarketDraft, type MarketInput } from './MarketFields'
 import { MarketList, marketKinds, marketStatus, marketViews, VisitorLink } from './MarketList'
@@ -93,6 +96,8 @@ export function MarketManagement(props:Props) {
 
 function Desk(props:Props) {
   const {site,kind,backLabel,onBack} = props
+  const navigation = useBusinessNavigation()
+  const embedded = kind === 'prices' && !!navigation
   const path = api + '/sites/' + site.id + '/market'
   const {run,busy,denied} = useOperation(props)
   const release = useReleaseRequest(props)
@@ -116,6 +121,7 @@ function Desk(props:Props) {
   const fromIssue = !!props.focusId && entry?.nativeId === props.focusId
   const back = review ? '返回编辑' : editor && !fromIssue ? '返回列表' : backLabel
   useLeaveWarning(dirty && !denied && !release.denied)
+  useProductEditing(embedded && !denied && !release.denied && (dirty || release.locked))
   function clear() {
     notify(undefined);report('');setIssues([]);release.clear()
   }
@@ -191,9 +197,20 @@ function Desk(props:Props) {
       return true
     })
   }
-  return <section className={s.studio + ' ' + a.shell + ' ' + n.desk} aria-label={title}>
-    <div className={n.inner}>
-      <header className={n.heading}>
+  const actions = library && !editor && <>
+          <button type="button" disabled={hold} onClick={() => exit('reload')} aria-label="刷新列表" className={embedded ? h.action : undefined}><SymbolIcon name="refresh"/></button>
+          {view.kinds.filter(key => library.create.includes(key)).map((key,index) =>
+            <button type="button" key={key} disabled={locked} className={index === 0 ? (embedded ? h.primary : s.primary) : undefined}
+              onClick={() => open({draft:startMarketDraft(key)})}><SymbolIcon name="add"/>新建{marketKinds[key]}</button>)}
+        </>
+  return <>
+    {embedded && <ProductHeader actions={actions}/>}
+    <section className={s.studio+' '+a.shell+' '+n.desk+(embedded ? ' '+h.embedded : '')} aria-label={title}>
+    <div className={embedded ? h.inner : n.inner}>
+      {embedded ? editor && <div className={s.split}>
+        <h2 tabIndex={-1} ref={heading}>{title}</h2>
+        <button type="button" disabled={hold} onClick={() => exit('back')}>{release.locked ? backLabel : back}</button>
+      </div> : <header className={n.heading}>
         <div>
           <div className={n.crumb}>
             <button type="button" disabled={hold} onClick={() => exit('back')}>{release.locked ? backLabel : back}</button>
@@ -201,13 +218,8 @@ function Desk(props:Props) {
           </div>
           <h1 tabIndex={-1} ref={heading}>{title}</h1>
         </div>
-        {library && !editor && <div className={s.row}>
-          <button type="button" disabled={hold} onClick={() => exit('reload')} aria-label="刷新列表"><RefreshCw size={17}/></button>
-          {view.kinds.filter(key => library.create.includes(key)).map((key,index) =>
-            <button type="button" key={key} disabled={locked} className={index === 0 ? s.primary : undefined}
-              onClick={() => open({draft:startMarketDraft(key)})}><Plus size={17}/>新建{marketKinds[key]}</button>)}
-        </div>}
-      </header>
+        {actions && <div className={s.row}>{actions}</div>}
+      </header>}
       {hold && <Notice>{release.busy ? '正在处理操作…' : review ? '正在核对本站记录…' : '正在读取本站记录…'}</Notice>}
       {feedback && <Notice tone="success">{feedback.text} <VisitorLink slug={site.slug} path={feedback.path}/></Notice>}
       {error && <Notice tone="warning">{error}</Notice>}
@@ -215,7 +227,7 @@ function Desk(props:Props) {
       {release.status}
       {stale && <div className={s.row}><button type="button" disabled={hold} onClick={() => exit('reload')}>重新读取</button></div>}
       {library && <div hidden={!!editor}>
-        <MarketList {...{library,kind,locked}} open={row => open({entry:row,draft:editMarketDraft(row.draft)})}/>
+        <MarketList {...{library,kind,locked}} initialProductId={embedded ? navigation.productId : undefined} open={row => open({entry:row,draft:editMarketDraft(row.draft)})}/>
       </div>}
       {library && editor && (entry && review ?
         <MarketReview key={review} {...{site,library,entry,locked,check}} operation={review}
@@ -236,5 +248,6 @@ function Desk(props:Props) {
         </div>
       </Dialog>}
     </div>
-  </section>
+    </section>
+  </>
 }

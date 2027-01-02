@@ -1,0 +1,61 @@
+.page.page.page {
+  border: 0;
+  border-radius: 0;
+  font: 400 14px/1.5 var(--qy-font);
+  background: transparent;
+}
+.page.page > div > header h1 {
+  margin: 0;
+  font: 650 21px/1.4 var(--qy-font);
+  letter-spacing: normal;
+}
+.tabs {
+  display: flex;
+  padding-top: 16px;
+  border-bottom: 1px solid var(--qy-line);
+  overflow-x: auto;
+}
+.page.page .tabs button {
+  flex: none;
+  min-block-size: 44px;
+  padding: 0 16px;
+  color: var(--qy-body);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font: 450 14px/1.5 var(--qy-font);
+}
+.page.page .tabs button:is([aria-current],:enabled:hover) {
+  color: var(--qy-accent);
+  border-bottom-color: currentColor;
+  background: none;
+}
+.page.page .tabs button[aria-current] { font-weight: 650; }
+.tabs button:focus-visible { outline-offset: -3px; }
+.tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.page.page .tools > button {
+  gap: 7px;
+  min-block-size: 36px;
+  padding: 0 13px;
+  border-color: var(--qy-accent);
+  border-radius: var(--qy-r-base);
+  font: 550 14px/1.5 var(--qy-font);
+  white-space: nowrap;
+}
+.page.page .tools > button:not([data-primary]) { color: var(--qy-accent); }
+.page:has(dialog[open]) .tools > button[data-primary] {
+  background: var(--qy-surface);
+  color: var(--qy-accent);
+}
+@media (max-width: 980px) {
+  .page.page .tabs button { padding-inline: 12px; }
+  .page.page .tools > button { min-block-size: 44px; padding-inline: 10px; }
+  .tools { gap: 8px; }
+}

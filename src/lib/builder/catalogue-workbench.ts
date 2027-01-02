@@ -5,6 +5,8 @@ import type { Product, ProductCategory } from '../../payload-types'
 import { fail, fields, id, key, language, positive, record, scoped, signature, type Language, type Obj } from './command-utils'
 import { beginRequest, completeRequest } from './store'
 import { hasVisiblePublicationText } from './publication-language'
+import { productDirectory, productFilters } from './catalogue-products'
+import type { SupplyState } from './supply-contract'
 
 export type CatalogueKind = 'products' | 'productCategories'
 export type CatalogueEntry = {
@@ -19,6 +21,10 @@ export type CatalogueEntry = {
   summary?: string | null
   seriesCode?: string | null
   category?: number | null
+  gradeCount?: number
+  indicatorCount?: number
+  version?: number
+  supply?: SupplyState
   featured?: boolean
   featuredOrder?: number | null
   catalogueOrder?: number | null
@@ -40,6 +46,7 @@ export type CatalogueProjection = {
   page: number
   totalPages: number
   totalDocs: number
+  uncategorized?: number
 }
 
 const collections = { products: 'products', productCategories: 'product-categories' } as const
@@ -122,18 +129,29 @@ async function readCatalogue(req: PayloadRequest, site: number, kind: CatalogueK
   const options = { ...scoped(req, locale), where, page, limit: 24, sort: '-updatedAt' } as const
   const categoryAccess = scopes(req.user, 'read', 'product-categories').some(grant =>
     grant.site === site && (!grant.locale || grant.locale === locale))
-  const rows = kind === 'products'
-    ? await req.payload.find({ ...options, collection: 'products', draft: true, select: productFields })
-    : await req.payload.find({ ...options, collection: 'product-categories', select: categoryFields })
   const categories = categoryAccess ? (await req.payload.find({ ...scoped(req, locale),
     collection: 'product-categories', sort: 'sortOrder', where: own, pagination: false, limit: 0,
     select: { id: true, site: true, name: true, slug: true },
   })).docs.filter(row => relation(row.site) === site).map(({ id, name, slug }) => ({ id, name, slug })) : []
   const collection = collections[kind]
+  const allowCreate = locale === 'zh' && can(req.user, 'edit', site, collection) &&
+    (kind === 'products' || can(req.user, 'publish', site, collection))
+  if (kind === 'products' && query.filters !== undefined) {
+    const filters = productFilters(query.filters)
+    const { docs } = await req.payload.find({ ...scoped(req, locale), collection: 'products', draft: true,
+      where: own, pagination: false, limit: 0, sort: ['name', 'id'],
+      select: { ...productFields, substanceId: true, grades: { gradeCode: true } } })
+    const published = await liveProducts(req, site, locale, docs.map(row => row.id))
+    const entries = docs.map(row => projection(req, site, kind, row, published.get(row.id)))
+    const listing = await productDirectory(req, site, locale, entries, docs, search, filters, page)
+    return { ...listing, categories, allowCreate } satisfies CatalogueProjection
+  }
+  const rows = kind === 'products'
+    ? await req.payload.find({ ...options, collection: 'products', draft: true, select: productFields })
+    : await req.payload.find({ ...options, collection: 'product-categories', select: categoryFields })
   const live = kind === 'products' ? await liveProducts(req, site, locale, rows.docs.map(row => row.id)) : undefined
   return { entries: rows.docs.map(row => projection(req, site, kind, row, live?.get(row.id))),
-    categories, allowCreate: locale === 'zh' && can(req.user, 'edit', site, collection) &&
-      (kind === 'products' || can(req.user, 'publish', site, collection)),
+    categories, allowCreate,
     page: rows.page ?? page, totalDocs: rows.totalDocs, totalPages: rows.totalPages } satisfies CatalogueProjection
 }
 
@@ -234,7 +252,8 @@ export async function catalogueWorkbench(req: PayloadRequest, method: string, pa
     return { status: 200, body: { entry: await readEntry(req, site, mode, locale, Number(id(action))) } }
   }
   if (method === 'POST' && parts.length === 6 && action === 'search') {
-    return { status: 200, body: await readCatalogue(req, site, mode, locale, fields(input, ['page', 'search'])) }
+    const names = mode === 'products' ? ['page', 'search', 'filters'] : ['page', 'search']
+    return { status: 200, body: await readCatalogue(req, site, mode, locale, fields(input, names)) }
   }
   if (method === 'POST' && parts.length === 5) return writeCatalogue(req, site, mode, locale, input)
   fail('NOT_FOUND')

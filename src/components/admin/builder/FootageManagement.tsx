@@ -1,13 +1,15 @@
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
-import {
-  Captions, Check, ChevronDown, ChevronRight, Folder, Images, LayoutGrid, List, Plus, Search, Upload, Video,
-} from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type {
   FootageAsset, FootageEntry, FootageKind, FootageLibrary, FootageReceipt,
 } from '../../../lib/builder/footage-contract'
 import { language, type BuilderAccess, type Locale, type SiteContext } from './contracts'
+import { AssetHeader } from './AssetHeader'
+import { FilterBar } from '../ui/FilterBar'
+import { MasterDetail } from '../ui/MasterDetail'
+import h from './news-media.module.css'
 import { assetStatus, FootageAssets, kindName, statusName } from './FootageAssets'
 import { AssetDetail, EntryDetail, FootageDecision, type Decision } from './FootageDetails'
 import { FootageEditor } from './FootageEditor'
@@ -23,10 +25,10 @@ type Tab = 'entries' | FootageKind
 type Selection = { tab:Tab; locale:Locale; id?:number }
 type Action = Decision | { action:'edit'; entry?:FootageEntry } | { action:'asset'; kind:FootageKind; asset?:FootageAsset }
 const names = { entries:'影像',...kindName }
-const icons = { entries:Images,video:Video,captions:Captions }
+const icons = { entries:'photo_library',video:'movie',captions:'closed_caption' }
 
 export function FootageManagement(props:Props) {
-  if (!numericId(props.site.id)) return <NoAccess />
+  if (!numericId(props.site.id) || !props.site.permissions.footage) return <NoAccess />
   return <Library key={JSON.stringify([props.session.scopeKey,props.site.id,props.site.revision])} {...props} />
 }
 function Library(props:Props) {
@@ -55,10 +57,10 @@ function Library(props:Props) {
     setFailed(false)
     setRead(value => value+1)
   }
-  return <section className={s.studio + ' ' + a.library} aria-label="相册与视频">
+  return <section className={s.studio + ' ' + a.library + ' ' + a.standalone + ' ' + h.page} aria-label="相册与视频">
     <div className={a.inner}>
       {library ? <Board {...props} library={library} update={update} reload={reload} /> : <>
-        <div className={a.heading}><h1>相册与视频</h1><button type="button" onClick={onBack}>{backLabel}</button></div>
+        <AssetHeader active="footage" {...{site,onBack,backLabel}}/>
         {failed ? <Notice tone="warning">未能读取本站影像。<button type="button" onClick={reload}>重新读取</button></Notice> :
           <p role="status" aria-busy="true">正在读取{site.name}的相册与视频…</p>}
       </>}
@@ -129,31 +131,24 @@ function Board(props:Props & { library:FootageLibrary; update:(next:FootageLibra
   const result = { done,close:() => open(undefined),reload }
   const hasPage = library.pages.some(page => page.locale === locale)
   return <>
-    <div className={a.heading}>
-      <div>
-        <div className={a.crumb}>
-          <button type="button" className={s.action} onClick={onBack}>{backLabel}</button><ChevronRight size={13} />
-          <b>{site.name}</b><ChevronRight size={13} />业务与内容
-        </div>
-        <h1>相册与视频</h1>
+    <AssetHeader active="footage" {...{site,onBack,backLabel}}>
+      <div className={h.tools}>
+        {tab === 'entries' ? library.canCreate && <button type="button" className={s.primary} data-primary
+          disabled={!hasPage} onClick={() => open({ action:'edit' })}><SymbolIcon name="add"/>新建影像</button> :
+          library.canUpload && <button type="button" className={s.primary} data-primary
+            onClick={() => open({ action:'asset',kind:tab })}><SymbolIcon name="upload"/>上传{kindName[tab]}</button>}
       </div>
-      <div className={a.ops}>
-        {tab === 'entries' ? library.canCreate && <button type="button" className={s.primary}
-          disabled={!hasPage} onClick={() => open({ action:'edit' })}><Plus size={17} />新建影像</button> :
-          library.canUpload && <button type="button" className={s.primary}
-            onClick={() => open({ action:'asset',kind:tab })}><Upload size={17} />上传{kindName[tab]}</button>}
-      </div>
-    </div>
+    </AssetHeader>
     {receipt && <Notice tone="success">{receipt}</Notice>}
     {tab === 'entries' && !hasPage && library.canCreate &&
       <Notice>本站还没有已发布的{language(locale)}页面。关联页面发布后即可新建影像。</Notice>}
-    <div className={a.layout}>
+    <div className={a.layout}><MasterDetail>
       <section className={a.cards} aria-label="本站影像和文件">
         <div className={a.tabs + ' ' + f.tabs}>
           {(Object.keys(names) as Tab[]).map(key => {
-            const Icon = icons[key]
+            const icon = icons[key]
             return <button type="button" key={key} aria-pressed={tab === key} onClick={() => show({ locale,tab:key })}>
-              <Icon size={17} />{names[key]}<span className={a.count}>{tabs[key].length}</span>
+              <SymbolIcon name={icon}/>{names[key]}<span className={a.count}>{tabs[key].length}</span>
             </button>
           })}
           {library.locales.length > 1 && <select value={locale} aria-label="影像语言"
@@ -161,12 +156,12 @@ function Board(props:Props & { library:FootageLibrary; update:(next:FootageLibra
             {library.locales.map(value => <option key={value} value={value}>{language(value)}</option>)}
           </select>}
         </div>
-        <div className={a.tools}>
-          <label className={a.search}><Search size={16} />
+        <FilterBar label="筛选影像与素材">
+          <label className={a.search}><SymbolIcon name="search"/>
             <input type="search" aria-label="搜索影像或素材" placeholder={tab === 'entries' ? '搜索标题或题注' : '搜索名称、来源或许可'}
               value={query} onChange={e => setQuery(e.target.value)} />
           </label>
-          <label className={a.filter}><Folder size={16} />
+          <label className={a.filter}>
             <select value={filter} aria-label="筛选状态" onChange={e => setFilter(e.target.value)}>
               <option value="">全部状态</option>
               {tab === 'entries' ? <><option value="draft">有草稿</option><option value="published">已发布</option></> :
@@ -174,10 +169,10 @@ function Board(props:Props & { library:FootageLibrary; update:(next:FootageLibra
             </select>
           </label>
           <div className={a.views}>
-            <button type="button" aria-label="网格视图" aria-pressed={!list} onClick={() => setList(false)}><LayoutGrid size={17} /></button>
-            <button type="button" aria-label="列表视图" aria-pressed={list} onClick={() => setList(true)}><List size={17} /></button>
+            <button type="button" aria-label="网格视图" aria-pressed={!list} onClick={() => setList(false)}><SymbolIcon name="grid_view"/></button>
+            <button type="button" aria-label="列表视图" aria-pressed={list} onClick={() => setList(true)}><SymbolIcon name="format_list_bulleted"/></button>
           </div>
-        </div>
+        </FilterBar>
         {!rows.length ? <div className={s.empty}>
           <h3>{query || filter ? '没有符合条件的' : '当前语言暂无'}{names[tab]}</h3>
           {(query || filter) && <button type="button" onClick={() => show({ locale,tab })}>清除筛选</button>}
@@ -186,14 +181,14 @@ function Board(props:Props & { library:FootageLibrary; update:(next:FootageLibra
             const isEntry = 'draft' in item
             const image = isEntry ? imageOf(item) : undefined
             const name = isEntry ? item.draft.title : item.name
-            const Icon = icons[tab]
+            const icon = icons[tab]
             return <button type="button" key={item.id} className={a.tile} aria-pressed={chosen.id === item.id}
               onClick={() => { select({ tab,locale,id:item.id }); heading.current?.focus() }}>
               <span className={a.frame}>
                 {image ? <img src={image.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
                   onError={() => setBroken(old => [...old,image.id])} /> :
-                  <span><Icon size={20} />{isEntry ? item.draft.videoId ? '视频' : '相册' : names[tab]}</span>}
-                {chosen.id === item.id && <b><Check size={15} strokeWidth={2.6} /></b>}
+                  <span><SymbolIcon name={icon}/>{isEntry ? item.draft.videoId ? '视频' : '相册' : names[tab]}</span>}
+                {chosen.id === item.id && <b><SymbolIcon name="check"/></b>}
               </span>
               <span className={a.caption}>
                 <strong title={name}>{name}</strong>
@@ -205,7 +200,7 @@ function Board(props:Props & { library:FootageLibrary; update:(next:FootageLibra
         </div>}
         {rows.length > 4 && <button type="button" className={a.more} data-tablet={rows.length > 8}
           aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
-          {expanded ? '收起' : '查看全部 ' + rows.length + ' 条'}<ChevronDown size={16} />
+          {expanded ? '收起' : '查看全部 ' + rows.length + ' 条'}<SymbolIcon name="expand_more"/>
         </button>}
       </section>
       <aside className={a.detail}>
@@ -217,7 +212,7 @@ function Board(props:Props & { library:FootageLibrary; update:(next:FootageLibra
             edit={() => open({ action:'asset',kind:chosen.kind,asset:chosen })}
             locate={id => show({ tab:'entries',locale,id })} />}
       </aside>
-    </div>
+    </MasterDetail></div>
     {action?.action === 'edit' ? <FootageEditor {...access} {...result} entry={action.entry} updated={update} time={time} /> :
       action?.action === 'asset' ? <FootageAssets {...access} {...result} asset={action.asset} kind={action.kind} /> :
         action && <FootageDecision {...access} {...result} decision={action} />}

@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useLayoutEffect, useRef, useState } from 'react'
-import { Eye, Languages, Save } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import {
   emptyNewsText, newNews, newsCategories, newsSummaryText, newsTranslationLabels,
   type NewsDraft, type NewsEntry, type NewsLibrary, type NewsLocale, type NewsOperation, type NewsText, type NewsVersion,
@@ -41,6 +41,7 @@ type Props = {
   change:(value:Editing) => void; write:(command:NewsWrite) => void
   review:(operation:NewsOperation) => void; back:() => void; backLabel:string
   getVersions:()=>Promise<NewsVersion[]|undefined>
+  saveButton?:React.Ref<HTMLButtonElement>
   saveState?:SaveState; readLatest?:()=>Promise<NewsEntry|undefined>
 }
 type ArticleProps = {
@@ -102,7 +103,7 @@ function CopyField({name,value,change,locale,readonly,summary}:{
   </label>
 }
 
-export function NewsEditor({library,site,entry,value,locked,change,write,review,back,backLabel,getVersions,saveState,readLatest}:Props) {
+export function NewsEditor({library,site,entry,value,locked,change,write,review,back,backLabel,getVersions,saveState,readLatest,saveButton}:Props) {
   const {draft,translation,locale} = value
   const en = locale === 'en'
   const dirty = editingChanged(value,entry)
@@ -179,10 +180,10 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
       <DraftStatus {...{value,entry,dirty,editable,readLatest}} state={saveState}/>
       <button type="button" data-return onClick={back} disabled={locked}>{backLabel}</button>
       <button type="button" onClick={() => setPreview(true)} disabled={locked}>
-        <Eye size={16}/>访客预览
+        <SymbolIcon name="visibility"/>访客预览
       </button>
       {displayTranslation && <button type="button" onClick={() => switchLanguage(en ? 'zh' : 'en')} disabled={locked || dirty}>
-        <Languages size={16}/>{en ? '返回原稿' : '翻译与校对'}
+        <SymbolIcon name="translate"/>{en ? '返回原稿' : '翻译与校对'}
       </button>}
       {entry?.withdraw && !!entry.published.length && !entry.withdrawn && !dirty &&
         <button type="button" className={s.danger} disabled={locked} onClick={() => review('withdraw')}>撤回整稿</button>}
@@ -200,9 +201,9 @@ export function NewsEditor({library,site,entry,value,locked,change,write,review,
       {proofReady && <button type="button" className={s.primary} disabled={locked || !!missing.length} onClick={() => setProof(true)}>
         标记校对完毕
       </button>}
-      {editable && <button type="button" className={s.primary}
+      {editable && <button type="button" ref={saveButton} className={dirty || confirmSource || !entry ? s.primary : ''}
         disabled={locked || !(dirty || confirmSource) || (en ? invalidTerms : invalidCover)} onClick={save}>
-        <Save size={16}/>{en ? confirmSource ? '按当前原文保存译文' : '保存译文' : '保存草稿'}
+        <SymbolIcon name="save"/>{en ? confirmSource ? '按当前原文保存译文' : '保存译文' : '保存草稿'}
       </button>}
     </div>
     {returned && returnedName && <Notice tone="warning">

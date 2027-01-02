@@ -1,11 +1,14 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { ClipboardCheck, Package, Search } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import {
   supplyKey, supplyLabels, supplyLibrary, supplyState, type SupplyEntry, type SupplyLibrary,
 } from '../../../lib/builder/supply-contract'
 import type { BuilderAccess, SiteContext } from './contracts'
+import { ProductHeader } from './ProductHeader'
+import { useBusinessNavigation } from './BusinessNavigation'
+import h from './product-header.module.css'
 import { SupplyEditor } from './SupplyEditor'
 import { accessLost, api, numericId } from './transport'
 import { NoAccess, Notice } from './ui'
@@ -34,6 +37,7 @@ export function SupplyManagement(props:Props) {
 }
 
 function Board({site,request,session,onBack,backLabel}:Props) {
+  const navigation = useBusinessNavigation()
   const path = api + '/sites/' + site.id + '/supply'
   const {onAccessLost} = session
   const [library,setLibrary] = useState<SupplyLibrary>()
@@ -88,12 +92,14 @@ function Board({site,request,session,onBack,backLabel}:Props) {
           !(filter === 'expired' && expired)) return false
       return [item.name,item.formName,supplyKey(item.productId,item.formKey)].some(text => text.toLowerCase().includes(query))
     }) ?? []
-  return <section className={s.studio + ' ' + a.shell} aria-label="生产与供应状态">
-    <div className={a.inner}>
-      <div className={s.split}>
+  return <>
+    {navigation && <ProductHeader/>}
+    <section className={s.studio+' '+a.shell+(navigation ? ' '+h.embedded : '')} aria-label="生产与供应状态">
+    <div className={navigation ? h.inner : a.inner}>
+      {!navigation && <div className={s.split}>
         <div><small>工作台　/　{site.name}　/　产品与服务</small><h1>生产与供应状态</h1></div>
         <button type="button" onClick={onBack}>{backLabel}</button>
-      </div>
+      </div>}
       {receipt && <Notice tone="success">{receipt}</Notice>}
       {failed ? <Notice tone="warning">未能读取供应记录。<button type="button" onClick={reload}>重新读取</button></Notice> :
         !library ? <p role="status" aria-busy="true">正在读取{site.name}的供应记录…</p> :
@@ -104,7 +110,7 @@ function Board({site,request,session,onBack,backLabel}:Props) {
               <div className={c.nav}>
                 {Object.entries(filters).map(([key,label]) => <button type="button" key={key}
                   aria-pressed={key === filter} onClick={() => setFilter(key)}>
-                  <ClipboardCheck size={17} aria-hidden/>{label}</button>)}
+                  <SymbolIcon name="assignment_turned_in"/>{label}</button>)}
               </div>
               <select className={c.select} aria-label="供应核实" value={filter} onChange={event => setFilter(event.target.value)}>
                 {Object.entries(filters).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
@@ -113,7 +119,7 @@ function Board({site,request,session,onBack,backLabel}:Props) {
           </section>
           <section className={a.panel}>
             <div className={a.head}>
-              <div className={c.search}><Search size={17} aria-hidden/>
+              <div className={c.search}><span className={h.searchIcon}><SymbolIcon name="search"/></span>
                 <input type="search" placeholder="搜索产品、形态或标识" aria-label="搜索产品、形态或标识"
                   value={search} onChange={event => setSearch(event.target.value)}/></div>
               <small>各形态单独核实，到期回到待核。</small>
@@ -121,7 +127,7 @@ function Board({site,request,session,onBack,backLabel}:Props) {
             <div className={c.labels}><span>产品与形态</span><span>生产记录</span><span>公开状态</span><span>操作</span></div>
             {rows.map(({item,state,reason,pending,live}) => <div key={supplyKey(item.productId,item.formKey)} className={c.item}>
               <div className={c.identity}>
-                <span><Package size={24} aria-hidden/></span>
+                <span><SymbolIcon name="inventory_2"/></span>
                 <div><strong>{item.name}{item.formName && ' · ' + item.formName}</strong>
                   <small>#{item.productId}{item.formKey && ' / ' + item.formKey}
                     {live && state !== 'unverified' && ' · 有效至 ' + new Date(live.evidence.validUntil).toLocaleString('zh-CN')}</small></div>
@@ -146,5 +152,6 @@ function Board({site,request,session,onBack,backLabel}:Props) {
             }}/>}
         </div>}
     </div>
-  </section>
+    </section>
+  </>
 }

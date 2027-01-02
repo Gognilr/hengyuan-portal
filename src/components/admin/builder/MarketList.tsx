@@ -1,12 +1,13 @@
 'use client'
 
 import React, { useState } from 'react'
-import { CalendarDays, ClipboardList, Files, ListChecks, Megaphone, ReceiptText, Search, Undo2 } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { MarketDraft, MarketEntry, MarketKind, MarketLibrary, MarketView } from '../../../lib/builder/market-contract'
 import { decodeRoutePath } from '../../../lib/site/routes'
 import { scheduleTime } from './ReleaseSchedule'
 import s from './studio.module.css'
 import a from './management.module.css'
+import h from './product-header.module.css'
 import n from './news-desk.module.css'
 
 export const marketViews:Record<MarketView,{title:string;kinds:MarketKind[]}> = {
@@ -36,10 +37,10 @@ export function VisitorLink({slug,path}:{slug:string;path?:string}) {
 }
 
 const menus = [
-  {key:'all',label:'全部记录',icon:ClipboardList},
-  {key:'pending',label:'待核队列',icon:ListChecks},
-  {key:'term',label:'计划与到期',icon:CalendarDays},
-  {key:'withdrawn',label:'撤回记录',icon:Undo2},
+  {key:'all',label:'全部记录',icon:'assignment'},
+  {key:'pending',label:'待核队列',icon:'checklist'},
+  {key:'term',label:'计划与到期',icon:'calendar_month'},
+  {key:'withdrawn',label:'撤回记录',icon:'undo'},
 ] as const
 type Menu = typeof menus[number]['key']
 const matches = (row:MarketEntry,menu:Menu) => {
@@ -52,11 +53,11 @@ const matches = (row:MarketEntry,menu:Menu) => {
   }
 }
 
-type Props = {library:MarketLibrary;kind:MarketView;locked:boolean;open:(entry:MarketEntry)=>void}
-export function MarketList({library,kind,locked,open}:Props) {
+type Props = {initialProductId?:string;library:MarketLibrary;kind:MarketView;locked:boolean;open:(entry:MarketEntry)=>void}
+export function MarketList({library,kind,locked,open,initialProductId}:Props) {
   const [menu,setMenu] = useState<Menu>('all')
   const [search,query] = useState('')
-  const [category,filter] = useState('')
+  const [category,filter] = useState(initialProductId ?? '')
   const [drafts,setDrafts] = useState(false)
   const term = search.trim().toLowerCase()
   const {title,kinds} = marketViews[kind]
@@ -77,8 +78,8 @@ export function MarketList({library,kind,locked,open}:Props) {
     <nav className={a.panel + ' ' + n.nav} aria-label={title}>
       <h2>{prices ? '报价管理' : '内容管理'}</h2>
       <div className={n.modes}>
-        {menus.map(({key,label,icon:Icon}) => <button type="button" key={key} aria-pressed={menu === key} disabled={locked}
-          onClick={() => navigate(key)}><Icon size={18}/>{label}
+        {menus.map(({key,label,icon}) => <button type="button" key={key} aria-pressed={menu === key} disabled={locked}
+          onClick={() => navigate(key)}><SymbolIcon name={icon}/>{label}
           {key === 'pending' && pending > 0 && <strong>{pending}</strong>}
         </button>)}
       </div>
@@ -88,11 +89,13 @@ export function MarketList({library,kind,locked,open}:Props) {
     </nav>
     <section className={a.panel + ' ' + n.list} aria-label={title}>
       <div className={n.tools}>
-        <div className={n.query}><Search size={17} aria-hidden/>
+        <div className={n.query}><span className={h.searchIcon}><SymbolIcon name="search"/></span>
           <input type="search" aria-label={placeholder} placeholder={placeholder} value={search} onChange={e => query(e.target.value)}/>
         </div>
         <select value={category} aria-label={prices ? '选择产品' : '选择栏目'} onChange={e => filter(e.target.value)}>
           <option value="">{prices ? '全部产品' : '全部栏目'}</option>
+          {prices && category && !library.products.some(item => String(item.id) === category) &&
+            <option value={category} disabled>原产品不可用</option>}
           {prices ? library.products.map(item => <option key={item.id} value={item.id}>{item.name}</option>) :
             kinds.filter(key => library.create.includes(key) || all.some(row => row.draft.kind === key))
               .map(key => <option key={key} value={key}>{marketKinds[key]}</option>)}
@@ -106,13 +109,13 @@ export function MarketList({library,kind,locked,open}:Props) {
       {rows.map(row => {
         const draft = row.draft
         const quote = draft.kind === 'quote'
-        const Icon = quote ? ReceiptText : draft.kind === 'notice' || draft.kind === 'result' ? Megaphone : Files
+        const icon = quote ? 'receipt_long' : draft.kind === 'notice' || draft.kind === 'result' ? 'campaign' : 'file_copy'
         const time = quote ? draft.quotedAt : draft.publishedAt
         const end = quote ? draft.validUntil : draft.until
         const waiting = matches(row,'pending')
         return <article key={row.id} className={n.entry}>
           <div className={n.info}>
-            <div className={n.art}><Icon size={23} aria-hidden/></div>
+            <div className={n.art}><SymbolIcon name={icon}/></div>
             <div><h3><button type="button" disabled={locked} onClick={() => open(row)}>{marketTitle(draft,library)}</button></h3>
               <small>{quote ? draft.quoteKind : marketKinds[draft.kind]} · {marketTime(time)}{end && ' 至 ' + marketTime(end)}</small>
               {!quote && draft.kind === 'result' && <small>原公告　{draft.originCode}</small>}

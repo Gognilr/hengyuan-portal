@@ -1,10 +1,13 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { Boxes, FlaskConical, Plus, Search } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import { deliveryDraft, newSubstance, substanceDraft, type DeliveryCommand, type DeliveryLibrary,
   type DeliveryDraft, type ProductDelivery, type SubstanceEntry } from '../../../lib/builder/delivery-contract'
 import type { BuilderAccess, SiteContext } from './contracts'
+import { ProductHeader, useProductEditing } from './ProductHeader'
+import { useBusinessNavigation } from './BusinessNavigation'
+import h from './product-header.module.css'
 import { productWorkspaceHref } from './content-modules'
 import { FormFields, SubstanceFields } from './DeliveryFields'
 import { same } from './merge'
@@ -42,6 +45,7 @@ export function DeliveryManagement(props:Props) {
 
 function Board(props:Props) {
   const {site,onBack,backLabel,request,session:{onAccessLost}} = props
+  const navigation = useBusinessNavigation()
   const path = api+'/sites/'+site.id+'/delivery'
   const [library,setLibrary] = useState<DeliveryLibrary>()
   const [failure,setFailure] = useState(false)
@@ -78,16 +82,19 @@ function Board(props:Props) {
     library.choices.find(c=>c.id === row.draft.substanceId)?.cas ?? '')) ?? []
   const records = library?.substances.filter(row => matches(row.draft.name.zh,row.draft.name.en,row.draft.cas,
     row.draft.edition,String(row.id))) ?? []
-  return <section className={s.studio+' '+a.shell} aria-label="物质、形态与包装">
-    <div className={a.inner}>
-      <div className={s.split}>
+  const register = identities && library?.editIdentity && <button type="button" className={navigation ? h.primary : s.primary}
+    onClick={() => select({substance:undefined})}><SymbolIcon name="add"/>登记物质</button>
+  return <>
+    {navigation && <ProductHeader actions={register}/>}
+    <section className={s.studio+' '+a.shell+(navigation ? ' '+h.embedded : '')} aria-label="物质、形态与包装">
+    <div className={navigation ? h.inner : a.inner}>
+      {!navigation && <div className={s.split}>
         <div><small>工作台　/　{site.name}　/　产品与服务</small><h1>物质、形态与包装</h1></div>
         <div className={s.row}>
           <button type="button" onClick={onBack}>{backLabel}</button>
-          {identities && library?.editIdentity && <button type="button" className={s.primary}
-            onClick={() => select({substance:undefined})}><Plus size={17}/>登记物质</button>}
+          {register}
         </div>
-      </div>
+      </div>}
       {notice && <Notice tone="success">{notice}</Notice>}
       {failure ? <Notice tone="warning">未能读取档案。<button type="button" onClick={reload}>重新读取</button></Notice> :
         !library ? <p role="status" aria-busy="true">正在读取本站产品与物质档案…</p> :
@@ -96,8 +103,8 @@ function Board(props:Props) {
             <div className={a.body}>
               <h2>交付资料</h2>
               <div className={c.nav}>
-                <button type="button" aria-pressed={!identities} onClick={() => tab(false)}><Boxes size={17}/>交付形态</button>
-                <button type="button" aria-pressed={identities} onClick={() => tab(true)}><FlaskConical size={17}/>物质档案</button>
+                <button type="button" aria-pressed={!identities} onClick={() => tab(false)}><SymbolIcon name="inventory_2"/>交付形态</button>
+                <button type="button" aria-pressed={identities} onClick={() => tab(true)}><SymbolIcon name="science"/>物质档案</button>
               </div>
               <select className={c.select} aria-label="交付资料" value={identities ? 'substance' : 'product'}
                 onChange={event => tab(event.target.value === 'substance')}>
@@ -107,7 +114,7 @@ function Board(props:Props) {
           </section>
           <section className={a.panel}>
             <div className={a.head}>
-              <div className={c.search}><Search size={17} aria-hidden/>
+              <div className={c.search}><span className={h.searchIcon}><SymbolIcon name="search"/></span>
                 <input type="search" aria-label="搜索名称、标识或 CAS" placeholder="搜索名称、标识或 CAS"
                   value={search} onChange={event => setSearch(event.target.value)}/></div>
               <small>{identities ? '已核准身份可供本站产品共用' : '基础档案、牌号和指标仍在产品档案维护'}</small>
@@ -132,7 +139,8 @@ function Board(props:Props) {
       {chosen && library && <Editor {...props} path={path} chosen={chosen} library={library} close={() => select(undefined)}
         reload={reload} done={(data,message) => {setLibrary(data);setNotice(message);select(undefined);setSearch('')}}/>}
     </div>
-  </section>
+    </section>
+  </>
 }
 
 function Editor(props:Props & {path:string;chosen:Selection;library:DeliveryLibrary;close:()=>void;reload:()=>void
@@ -152,6 +160,7 @@ function Editor(props:Props & {path:string;chosen:Selection;library:DeliveryLibr
   const dirty = product ? !same(product.draft,delivery) : !same(entry?.draft ?? newSubstance(),identity)
   const locked = !!pending || busy || stale
   useLeaveWarning(!denied && (dirty || !!pending))
+  useProductEditing(!denied && (dirty || !!pending))
   if (denied) return <NoAccess/>
   const title = product ? product.name+' · #'+product.id : entry ? entry.draft.name.zh+' · #'+entry.id : '登记物质'
   const canEdit = product ? product.canEdit : library.editIdentity

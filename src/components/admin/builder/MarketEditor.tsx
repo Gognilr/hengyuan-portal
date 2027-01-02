@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
-import { Save } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type {
   MarketDraft, MarketEntry, MarketLibrary, MarketOperation, QuoteDraft,
 } from '../../../lib/builder/market-contract'
@@ -125,15 +125,15 @@ export function MarketEditor(props:Props) {
       {source && <button type="button" className={s.primary} disabled={blocked} onClick={() => renew(source)}>续报</button>}
       {ready && editable && entry.status !== 'submitted' && <button type="button" disabled={blocked}
         onClick={() => review('submit')}>提交核对</button>}
-      {ready && entry.canPublish && <button type="button" className={s.primary} disabled={blocked}
+      {ready && entry.canPublish && <button type="button" className={editable && (dirty || resave) ? undefined : s.primary} disabled={blocked}
         onClick={() => review('publish')}>检查并发布</button>}
-      {editable && <button type="button" className={s.primary}
+      {editable && <button type="button" className={ready && entry.canPublish && !dirty && !resave ? undefined : s.primary}
         disabled={locked || !dirty && !resave || typeof candidate === 'string'} onClick={() => {
           if (typeof candidate !== 'string') {
             if (entry?.status === 'submitted') ask('save')
             else save(candidate)
           }
-        }}><Save size={16}/>{entry?.needsSave || entry?.status === 'withdrawn' ? '保存为待核稿' : '保存草稿'}</button>}
+        }}><SymbolIcon name="save"/>{entry?.needsSave || entry?.status === 'withdrawn' ? '保存为待核稿' : '保存草稿'}</button>}
     </div>
     {confirm && entry && <Dialog title={confirm === 'cancel' ? '取消排期' : '保存并撤销送核'} close={() => ask(undefined)}>
       <strong>{site.name} · {marketTitle(entry.draft,library)} · v{entry.revision}</strong>

@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { AlignLeft, CheckCircle2, Eye, Monitor, Smartphone } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { MarketCheck, MarketDraft, MarketEntry, MarketLibrary, MarketOperation } from '../../../lib/builder/market-contract'
 import type { SiteContext } from './contracts'
 import { marketKinds, marketTime, marketTitle, VisitorLink } from './MarketList'
@@ -105,22 +105,22 @@ export function MarketReview({site,library,entry,locked,operation,back,check,sub
           {candidate && <span className={c.count}>{candidate.fields.filter(row => row.before !== row.after).length} 处修改</span>}
         </div>
         <div className={c.switcher} role="group" aria-label="对比设备">
-          <button type="button" aria-label="电脑" aria-pressed={!phone} onClick={() => setPhone(false)}><Monitor size={16}/><span>电脑</span></button>
-          <button type="button" aria-label="手机" aria-pressed={phone} onClick={() => setPhone(true)}><Smartphone size={16}/><span>手机</span></button>
+          <button type="button" aria-label="电脑" aria-pressed={!phone} onClick={() => setPhone(false)}><SymbolIcon name="desktop_windows"/><span>电脑</span></button>
+          <button type="button" aria-label="手机" aria-pressed={phone} onClick={() => setPhone(true)}><SymbolIcon name="smartphone"/><span>手机</span></button>
         </div>
       </header>
       <div className={c.pair}>
         <section><div className={c.caption}><b>当前公开</b>
-          {before && <button type="button" aria-label="展开当前公开内容" onClick={() => show('before')}><Eye size={16}/></button>}
+          {before && <button type="button" aria-label="展开当前公开内容" onClick={() => show('before')}><SymbolIcon name="visibility"/></button>}
         </div><div className={c.shot}>{frame(before,true)}</div></section>
         <section data-version="draft"><div className={c.caption}>
           <b>{withdrawal ? '撤回后' : '本次草稿'}<span className={c.version}>v{entry.revision}</span></b>
-          {after && <button type="button" aria-label="展开本次草稿" onClick={() => show('after')}><Eye size={16}/></button>}
+          {after && <button type="button" aria-label="展开本次草稿" onClick={() => show('after')}><SymbolIcon name="visibility"/></button>}
         </div><div className={c.shot}>{frame(after,false)}</div></section>
       </div>
       {candidate ? <div className={c.matrix} role="table" aria-label="逐字段核对">
         {candidate.fields.map(field => <div className={c.record + ' ' + r.record} role="row" key={field.path}>
-          <div role="rowheader"><AlignLeft size={17} aria-hidden/>{field.label}</div>
+          <div role="rowheader"><SymbolIcon name="format_align_left"/>{field.label}</div>
           <span role="cell" aria-label={'当前公开，' + (field.before || '空')}>{field.before || '（空）'}</span>
           <strong role="cell" data-unchanged={field.before === field.after} aria-label={'本次内容，' + (field.after || '空')}>
             {field.after || '（空）'}
@@ -128,9 +128,9 @@ export function MarketReview({site,library,entry,locked,operation,back,check,sub
         </div>)}
       </div> : <p className={c.pending}>开始检查后，逐字段核对公开前后的差异。</p>}
       <footer className={c.footer}>
-        <span><CheckCircle2 size={16}/>已保存</span>
+        <span><SymbolIcon name="check_circle"/>已保存</span>
         <div><button type="button" className={c.edit} disabled={locked} onClick={back}>返回编辑</button>
-          {after && <button type="button" onClick={() => show('after')}><Eye size={16}/>文字预览</button>}
+          {after && <button type="button" onClick={() => show('after')}><SymbolIcon name="visibility"/>文字预览</button>}
         </div>
       </footer>
     </section>

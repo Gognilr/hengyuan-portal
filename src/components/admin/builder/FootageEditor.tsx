@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ImagePlus, Upload } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import { validPhotoText } from '../../../lib/builder/editorial-image'
 import {
   footageLimits as limits, type FootageDraft, type FootageEntry, type FootageKind, type FootageLibrary,
@@ -119,7 +119,7 @@ export function FootageEditor(props:Props) {
             </option>)}
           </select>
         </label>
-        {library.canUpload && <button type="button" onClick={() => setUpload(kind)}><Upload size={16} />上传{kindName[kind]}</button>}
+        {library.canUpload && <button type="button" onClick={() => setUpload(kind)}><SymbolIcon name="upload"/>上传{kindName[kind]}</button>}
       </div>
       {asset && <small>来源　{asset.source}　许可　{asset.license}　失效　{expiry(asset.expiresAt)}</small>}
     </div>
@@ -150,7 +150,7 @@ export function FootageEditor(props:Props) {
             <div className={s.split}>
               <h3>相册 · {draft.photos.length} / {limits.photos}</h3>
               <button type="button" disabled={draft.photos.length >= limits.photos} onClick={() => setPlace('add')}>
-                <ImagePlus size={16} />添加照片
+                <SymbolIcon name="add_photo_alternate"/>添加照片
               </button>
             </div>
             {error && <Notice tone="warning">{error}</Notice>}

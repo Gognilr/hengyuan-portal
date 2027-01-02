@@ -15,7 +15,7 @@ export type LandingAction = 'domains' | StudioLanding | ProtectedQueue | Content
 export type WorkAction = StudioLanding | TransferKey | 'preview' | 'history' | 'navigation' | 'translation' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'technical' | 'supply' |
-  'prices' | 'procurement' | 'disclosures' | 'project' | 'proof' | 'redesign' |
+  {kind: 'prices' | 'technical'; productId: string} | 'prices' | 'procurement' | 'disclosures' | 'project' | 'proof' | 'redesign' |
   'releases' | 'releaseRules' | 'releaseAudit' | NewsView | { kind: 'newsTasks'; focusId: string } |
   {kind:'discovery';site:WorkbenchSite} | {kind:'continuity';section:ContinuitySection} | {kind:'monitor';section:MonitorSection}
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
@@ -126,6 +126,8 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork,
   if (!studio && native.site) add('site', '原后台站点', () => openNative('/admin/collections/sites/' + id, id))
   if (!studio && native.posts) collection('posts', native.writePost ? '管理新闻' : '新闻与招采', 'posts')
   if (!studio && native.procurement) collection('procurement','招采与相关公示','posts','&where[category][in][0]=procurement&where[category][in][1]=disclosure')
+  if (native.redirects) collection('redirects', '重定向规则', 'redirects')
+  if (native.irReports) collection('irReports', '投资者报告', 'ir-reports')
   if (native.jobs) add('jobs', '岗位与招聘信息', () => openContent(site, 'jobs'))
   if (native.products) add('products', '产品与服务档案', () => openContent(site, 'products'))
   if (native.productCategories) add('productCategories', '目录分类', () => openContent(site, 'productCategories'))
@@ -136,7 +138,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork,
     'profiles','units','sharing','journal','tour','delivery','technical','prices','disclosures','application','supply',
     'contacts', 'routes', 'definitions', 'pages', 'site', 'jobs', ...deskQueues, 'complaint', 'report', 'forms',
     'posts', 'procurement', 'products', 'productCategories', 'history', 'publishAppearance', 'releases', 'releaseAudit',
-    'project', 'proof', 'redesign', 'incident', 'quality', 'runAudit', 'exchange', 'offboard', 'discovery', 'visit')
+    'project', 'proof', 'redesign', 'incident', 'quality', 'runAudit', 'exchange', 'offboard', 'discovery', 'redirects', 'irReports', 'visit')
   const primary = fallback?.key === 'edit' ? { ...fallback, label: '进入工作室' } : fallback
   return { actions, primary, preview: first('preview', 'visit'), publication: first('first', 'page', 'releases') }
 }

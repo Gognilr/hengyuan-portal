@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { AlignLeft, CheckCircle2, Eye, Monitor, Smartphone } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import {
   defaultNewsRules, newsDay, type NewsCheck, type NewsCommand, type NewsEntry, type NewsLibrary,
   type NewsLocale, type NewsOperation,
@@ -153,8 +153,8 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
           {candidate && <span className={c.count}>{changes} 处修改</span>}
         </div>
         <div className={c.switcher} role="group" aria-label="对比设备">
-          <button type="button" aria-label="电脑" aria-pressed={!phone} onClick={() => setPhone(false)}><Monitor size={16}/><span>电脑</span></button>
-          <button type="button" aria-label="手机" aria-pressed={phone} onClick={() => setPhone(true)}><Smartphone size={16}/><span>手机</span></button>
+          <button type="button" aria-label="电脑" aria-pressed={!phone} onClick={() => setPhone(false)}><SymbolIcon name="desktop_windows"/><span>电脑</span></button>
+          <button type="button" aria-label="手机" aria-pressed={phone} onClick={() => setPhone(true)}><SymbolIcon name="smartphone"/><span>手机</span></button>
         </div>
       </header>
       {locales.length > 1 && <div className={s.row} role="group" aria-label="对照语言">
@@ -163,16 +163,16 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
       </div>}
       <div className={c.pair}>
         <section><div className={c.caption}><b>当前公开</b>
-          {current && <button type="button" aria-label="查看当前公开正文" onClick={() => setExpanded('current')}><Eye size={16}/></button>}
+          {current && <button type="button" aria-label="查看当前公开正文" onClick={() => setExpanded('current')}><SymbolIcon name="visibility"/></button>}
         </div><div className={c.shot}>{frame(true)}</div></section>
         <section data-version="draft"><div className={c.caption}>
           <b>{withdraw ? '撤回后' : '本次草稿'}<span className={c.version}>v{base.baseRevision}</span></b>
-          {next && <button type="button" aria-label="查看本次草稿正文" onClick={() => setExpanded('next')}><Eye size={16}/></button>}
+          {next && <button type="button" aria-label="查看本次草稿正文" onClick={() => setExpanded('next')}><SymbolIcon name="visibility"/></button>}
         </div><div className={c.shot}>{frame(false)}</div></section>
       </div>
       {candidate ? <div className={c.matrix} role="table" aria-label="逐字段核对">
         {fields.map(field => <div className={c.record + ' ' + r.record} role="row" key={field.path + field.locale}>
-          <div role="rowheader"><AlignLeft size={17} aria-hidden/>
+          <div role="rowheader"><SymbolIcon name="format_align_left"/>
             {field.locale !== 'shared' && languageName(field.locale)}{field.label}
           </div>
           <span role="cell" aria-label={'当前公开，' + (field.before || '空')}>{field.before || '（空）'}</span>
@@ -181,9 +181,9 @@ export function NewsReview({site,library,entry,locked,operation,language,check,w
           </strong>
         </div>)}
       </div> : <p className={c.pending}>选定范围并开始检查后，逐项核对公开前后的差异。</p>}
-      <footer className={c.footer}><span><CheckCircle2 size={16}/>已保存</span>
+      <footer className={c.footer}><span><SymbolIcon name="check_circle"/>已保存</span>
         <div><button type="button" className={c.edit} disabled={locked} onClick={back}>返回编辑</button>
-          {next && <button type="button" onClick={() => setExpanded('next')}><Eye size={16}/>完整预览</button>}
+          {next && <button type="button" onClick={() => setExpanded('next')}><SymbolIcon name="visibility"/>完整预览</button>}
         </div>
       </footer>
     </section>

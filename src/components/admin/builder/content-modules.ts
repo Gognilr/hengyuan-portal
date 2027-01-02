@@ -24,7 +24,7 @@ export const contentGroups = [
   { key: 'editorial', title: '资讯与企业资料', links: [
     { title: '新闻与公告', detail: '维护新闻稿件、英文译文和资讯区展示。', keys: ['news', 'posts', 'translations', 'newsDisplay'] },
     { title: '企业资料', detail: '维护企业介绍、文化、成员单位和期刊。', keys: ['profiles', 'units', 'journal', 'tour'] },
-    { title: '采购与公示', detail: '维护招采公告、结果和对外披露。', keys: ['procurement', 'disclosures'] },
+    { title: '采购与公示', detail: '维护招采公告、结果和对外披露。', keys: ['procurement', 'disclosures', 'irReports'] },
   ] },
   { key: 'catalogue', title: '产品与业务内容', links: [
     { title: '产品与服务', detail: '维护产品、服务、目录分类及展示顺序。', keys: ['products', 'productCategories'] },
@@ -36,6 +36,7 @@ export const contentGroups = [
     { title: '下载与资质', detail: '维护资料文件、证书和荣誉。', keys: ['documents', 'qualifications', 'sharing'] },
   ] },
   { key: 'operations', title: '发布与运营', links: [
+    { title: '重定向规则', detail: '维护旧链接与本站目标地址。', keys: ['redirects'] },
     { title: '发布与版本', detail: '核对待发布内容，查看操作记录和历史版本。', keys: ['first', 'releases', 'history', 'releaseAudit'] },
     { title: '业务收件', detail: '处理咨询、供方申请和网站表单。', keys: ['inquiry', 'supplier', 'form', 'complaint', 'report', 'routes'] },
   ] },

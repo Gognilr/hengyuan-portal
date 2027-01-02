@@ -1,147 +1,176 @@
 'use client'
 
 import React, { useState } from 'react'
-import { FileText, Languages, ListChecks, Newspaper, Search, Settings2 } from 'lucide-react'
 import {
-  newsCategories, newsDay, newsTranslationLabels, type NewsEntry, type NewsLibrary,
+  newsDay, newsTranslationLabels, type NewsCategory, type NewsEntry, type NewsLibrary,
   type NewsQueue, type NewsQueueEntry, type NewsView,
 } from '../../../lib/builder/news-contract'
-import { statusOf, translationOf } from './news-reader'
+import { stamp } from './WorkbenchHome'
+import { SymbolIcon } from '../AdminBrand'
+import { DataTable } from '../ui/DataTable'
+import { FilterBar } from '../ui/FilterBar'
+import { StatusBadge } from '../ui/StatusBadge'
+import type { SiteContext } from './contracts'
+import { NewsPreviewDialog } from './NewsEditor'
+import { statusOf } from './news-reader'
 import { Dialog } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
-import n from './news-desk.module.css'
+import n from './news-list.module.css'
 
-export type NewsListView = Extract<NewsView,'news'|'translations'|'newsTasks'>
-type Menu = {view:NewsListView;locked:boolean;navigate:(view:NewsView) => void}
-type Props = Menu & {
-  library:NewsLibrary
-  planButton?:React.ReactNode
+export type NewsListView = Extract<NewsView,'news'|'translations'|'newsTasks'> | NewsCategory
+type Props = {
+  site:SiteContext; library:NewsLibrary; view:NewsListView; locked:boolean
   open:(entry:NewsEntry,destination:'edit'|'translate'|'review',path?:string) => void
+  withdraw:(entry:NewsEntry) => void
+  reload:() => void
 }
-type QueueProps = Omit<Menu,'view'> & {
-  queue:NewsQueue; focusId?:string
+type QueueProps = {
+  queue:NewsQueue; focusId?:string; locked:boolean
   open:(row:NewsQueueEntry) => void
   claim:(row:NewsQueueEntry) => void
   defer:(row:NewsQueueEntry,until:string,reason:string) => void
+  reload:() => void
 }
-const sections = {news:'新闻与公告',translations:'翻译与校对',newsTasks:'我的待办'}
-function NewsMenu({view,locked,navigate,translate,count,canHandle,children}:Menu & {
-  translate:boolean;count:number;canHandle:boolean;children?:React.ReactNode
-}) {
-  const views:NewsListView[] = ['news']
-  if (translate) views.push('translations')
-  if (canHandle) views.push('newsTasks')
-  return <nav className={a.panel + ' ' + n.nav} aria-label="新闻与公告">
-      <h2>内容管理</h2>
-      <div className={n.modes}>
-        {views.map(key => {
-          const Icon = key === 'news' ? Newspaper : key === 'translations' ? Languages : ListChecks
-          return <button type="button" key={key} aria-pressed={view === key} disabled={locked}
-            onClick={() => navigate(key)}><Icon size={18}/>{sections[key]}
-            {key === 'newsTasks' && count > 0 && <strong>{count}</strong>}
-          </button>
-        })}
-      </div>
-      <select aria-label="内容管理" value={view} disabled={locked} onChange={e => navigate(e.target.value as NewsListView)}>
-        {views.map(key => <option key={key} value={key}>{sections[key]}{key === 'newsTasks' && count ? ' · ' + count : ''}</option>)}
-      </select>
-      {children && <div className={n.phoneTools}>{children}</div>}
-  </nav>
+export const newsTabs = {
+  news:'全部文章',company_news:'公司新闻',industry_news:'行业动态',translations:'翻译与校对',newsTasks:'新闻待办',
 }
-export function NewsList({library,view,open,navigate,locked,planButton}:Props) {
-  const [query,setQuery] = useState('')
-  const [category,setCategory] = useState('')
-  const [state,setState] = useState('')
-  const [draftOnly,setDraftOnly] = useState(false)
-  const translation = view === 'translations'
-  const term = query.trim().toLowerCase()
-  const rows = library.entries.filter(row => (!category || row.draft.category === category) &&
-    (translation ? row.translate && !!row.translationState && (!state || state === row.translationState)
-      : !draftOnly || row.pending && !row.withdrawn) &&
-    (!term || row.draft.title.toLowerCase().includes(term) || row.translation?.title.toLowerCase().includes(term)))
-  const count = library.entries.filter(row => row.task).length
-  const canHandle = library.create || library.entries.some(row => row.edit || row.publish || row.translate || row.task)
-  const draftFilter = <label className={s.check + ' ' + n.drafts}><input type="checkbox" checked={draftOnly}
-    onChange={e => setDraftOnly(e.target.checked)}/>仅看草稿</label>
-  return <div className={n.layout}>
-    <NewsMenu {...{view,locked,navigate,count,canHandle}} translate={library.bilingual && library.entries.some(row => row.translate)}>
-      {!translation && <>{draftFilter}{planButton}</>}
-    </NewsMenu>
-    <section className={a.panel + ' ' + n.list} aria-label={sections[view]}>
-      <div className={n.tools}>
-        <div className={n.query}><Search size={17} aria-hidden/>
-          <input type="search" placeholder="搜索标题" aria-label="搜索标题" value={query} onChange={e => setQuery(e.target.value)}/>
-        </div>
-        <select value={category} aria-label="选择栏目" onChange={e => setCategory(e.target.value)}>
-          <option value="">全部栏目</option>
-          {Object.entries(newsCategories).map(([key,name]) => <option key={key} value={key}>{name}</option>)}
-        </select>
-        {translation ? <select value={state} aria-label="译校状态" onChange={e => setState(e.target.value)}>
-          <option value="">全部状态</option>
-          {Object.entries(newsTranslationLabels).map(([key,name]) => <option key={key} value={key}>{name}</option>)}
-        </select> : draftFilter}
-        {(library.design || library.publishRules) && <button type="button" className={s.action}
-          aria-label="展示设置" disabled={locked} onClick={() => navigate('newsDisplay')}>
-          <Settings2 size={17}/><span>展示设置</span>
-        </button>}
-      </div>
-      <div className={n.entry + ' ' + n.labels}><span>标题与栏目</span><span>语言</span><span>状态</span><span>操作</span></div>
-      {rows.map(row => {
-        const pending = row.translationState && row.translationState !== 'checked'
-        const review = !!row.submitted.length && row.publish
-        const translate = row.translate && !row.withdrawn && !row.submitted.length &&
-          (translation || (row.returned ? row.returned.path.startsWith('/en/') : pending))
-        const destination = review ? 'review' : translate ? 'translate' : 'edit'
-        return <article key={row.id} className={n.entry} data-news-row={row.id}>
-          <div className={n.info}>
-            <div className={n.art}>{row.coverUrl ? <img src={row.coverUrl} alt="" referrerPolicy="no-referrer"/> :
-              <FileText size={23} aria-label="文字版"/>}</div>
-            <div><h3><button type="button" disabled={locked} onClick={() => open(row,'edit')}>
-              {row.draft.title || '未命名稿件'}
-            </button></h3>
-              <small>{[newsCategories[row.draft.category],row.draft.publishedAt || '未定刊发日',row.draft.recommended && '推荐'].filter(Boolean).join(' · ')}</small>
-            </div>
-          </div>
-          <span className={n.language} data-warning={!!pending}>
-            {pending && <Languages size={15}/>}{translationOf(row)}
-          </span>
-          <div className={n.status}><span className={n.tag} data-warning={!!(row.returned || row.pending || row.submitted.length)}>
-            {statusOf(row)}
-          </span></div>
-          <div className={n.actions}>
-            <button type="button" className={s.action} disabled={locked}
-              onClick={() => open(row,destination,row.returned?.path)}>
-              {review ? '去核对' : translate ? pending ? '补齐翻译' : '查看译文' :
-                row.edit && !row.withdrawn && !row.submitted.length ? '编辑' : '查看'}
-            </button>
-          </div>
-        </article>
-      })}
-      {!rows.length && <div className={a.body} role="status">
-        {term || category || (translation ? state : draftOnly) ? '没有符合筛选条件的稿件。' :
-          translation ? '本站暂无可译校的稿件。' : '本站暂无可查看的稿件。'}
-      </div>}
-      <footer className={n.foot}><small>{translation ? '原文变更后须重新校对。' : '未发布稿件仅在内部预览中显示。'}</small>
-        <small>共 {rows.length} 条</small></footer>
-    </section>
+const pageSize = 20
+const states = ['草稿','已发布','待核对','已退回','已撤回','已到期']
+const translations = {missing:'英文待补',changed:'原文变更',pending:'英文待校',checked:'中 / 英 完整'}
+
+function Version({row}:{row:NewsEntry}) {
+  const status = statusOf(row)
+  const pending = status==='草稿' || status==='待核对' || status==='已退回'
+  const needsEnglish = row.translationState && row.translationState !== 'checked'
+  const plan = row.schedule
+  return <div className={n.version}>
+    <StatusBadge tone={pending && !needsEnglish ? 'warning' : 'neutral'}>v{row.revision} {status}</StatusBadge>
+    {plan && <StatusBadge tone="verified"><SymbolIcon name="schedule"/>
+      <time dateTime={plan.runAt} title={'北京时间 · 锁定版本 v'+plan.baseRevision}>
+        定时 {stamp(plan.runAt)}{plan.baseRevision !== row.revision && ' · v'+plan.baseRevision}
+      </time>
+    </StatusBadge>}
   </div>
 }
 
-export function NewsTasks({queue,focusId,open,locked,claim,defer,navigate}:QueueProps) {
+export function NewsList({site,library,view,open,locked,withdraw,reload}:Props) {
+  const [query,setQuery] = useState('')
+  const [language,setLanguage] = useState('')
+  const [state,setState] = useState('')
+  const [draftOnly,setDraftOnly] = useState(false)
+  const [order,setOrder] = useState('date')
+  const [page,setPage] = useState(1)
+  const [preview,setPreview] = useState<NewsEntry>()
+  const [more,setMore] = useState<NewsEntry>()
+  const translation = view === 'translations'
+  const term = query.trim().toLowerCase()
+  const rows = library.entries.filter(row => {
+    if (view !== 'news' && !translation && row.draft.category !== view) return false
+    if (translation && (!row.translate || !row.translationState)) return false
+    if (state && (translation ? row.translationState : statusOf(row)) !== state) return false
+    if (draftOnly && (!row.pending || row.withdrawn)) return false
+    const languages = [row.draft,row.translation].filter((text,i)=>text && (!language || language === (i ? 'en' : 'zh')))
+    return languages.some(text=>text && [text.title,text.summary,text.source].some(value=>
+      value.trim() && value.toLowerCase().includes(term))) || !term && !language
+  }).sort((a,b)=>(order==='date' ? b.draft.publishedAt.localeCompare(a.draft.publishedAt) :
+    order==='title' ? a.draft.title.localeCompare(b.draft.title,'zh-CN') : 0) || Number(b.id)-Number(a.id))
+  const last = Math.max(1,Math.ceil(rows.length/pageSize))
+  const current = Math.min(page,last)
+  const visible = rows.slice((current-1)*pageSize,current*pageSize)
+  return <section className={n.list} aria-label={newsTabs[view]}>
+    <FilterBar label="筛选新闻">
+      <div className={n.query}><SymbolIcon name="search"/>
+        <input type="search" placeholder="搜索文章标题、摘要或来源" aria-label="搜索文章标题、摘要或来源" value={query}
+          onChange={e => {setQuery(e.target.value);setPage(1)}}/>
+      </div>
+      {library.bilingual && <select value={language} aria-label="文章语言" onChange={e=>{setLanguage(e.target.value);setPage(1)}}>
+        <option value="">全部语言</option><option value="zh">中文</option><option value="en">英文</option>
+      </select>}
+      <select value={state} aria-label={translation ? '译校状态' : '文章状态'} onChange={e=>{setState(e.target.value);setPage(1)}}>
+        <option value="">全部状态</option>
+        {translation ? Object.entries(newsTranslationLabels).map(([key,name])=><option key={key} value={key}>{name}</option>)
+          : states.map(value=><option key={value}>{value}</option>)}
+      </select>
+      <label><input type="checkbox" checked={draftOnly}
+        onChange={e=>{setDraftOnly(e.target.checked);setPage(1)}}/>仅看草稿</label>
+      <select className={n.sort} value={order} aria-label="文章排序" onChange={e=>{setOrder(e.target.value);setPage(1)}}>
+        <option value="date">排序　刊发日期</option><option value="title">排序　文章标题</option>
+        <option value="id">排序　最新创建</option>
+      </select>
+    </FilterBar>
+    <div className={n.table}>
+      <DataTable label={newsTabs[view]} columns={['文章标题','栏目分类','双语状态','版本与排期','刊发日期','操作']}
+        empty={!rows.length ? (term || language || state || draftOnly ? '没有符合筛选条件的稿件。' :
+          translation ? '本站暂无可译校的稿件。' : '暂无可查看的稿件。') : undefined}>
+        {visible.map(row => {
+          const {draft,translationState} = row
+          const pending = translationState && translationState !== 'checked'
+          const editable = !row.withdrawn && !row.submitted.length
+          const canTranslate = row.translate && editable
+          const canWithdraw = row.withdraw && !!row.published.length && !row.withdrawn
+          const canReview = row.publish && !row.withdrawn && (row.pending || !row.published.length)
+          const title = draft.title || '未命名稿件'
+          return <tr key={row.id} data-news-row={row.id}>
+            <td><button type="button" className={n.title} title={title} disabled={locked}
+              onClick={()=>open(row,'edit')}>{title}</button></td>
+            <td>{newsTabs[draft.category]}<small>{draft.body?.kind==='poster' ? '海报模式' : '图文稿'}</small></td>
+            <td><StatusBadge tone={pending ? 'warning' : 'neutral'}>
+              {translationState ? translations[translationState] : '仅中文'}
+            </StatusBadge></td>
+            <td><Version row={row}/></td>
+            <td>{draft.publishedAt || '未定'}</td>
+            <td><div className={n.actions}>
+              {translation && canTranslate ?
+                <button type="button" disabled={locked} onClick={()=>open(row,'translate',row.returned?.path)}>
+                  {pending ? '去译校' : '查看译文'}</button> :
+                <button type="button" disabled={locked} onClick={()=>open(row,'edit',row.returned?.path)}>
+                  {row.edit && editable ? '编辑' : '查看'}</button>}
+              <button type="button" disabled={locked} onClick={()=>setPreview(row)}>预览</button>
+              {canReview ? <button type="button" disabled={locked} onClick={()=>open(row,'review')}>核对发布</button>
+                : canWithdraw && <button type="button" disabled={locked} onClick={()=>withdraw(row)}>撤回</button>}
+              <button type="button" disabled={locked} aria-haspopup="dialog" aria-label={'更多操作 · '+title}
+                onClick={()=>setMore(row)}><SymbolIcon name="more_horiz"/></button>
+            </div></td>
+          </tr>
+        })}
+      </DataTable>
+    </div>
+    <footer className={n.foot}>
+      <span>共 {rows.length} 篇文章</span>
+      <button type="button" disabled={locked} aria-label="刷新列表" onClick={reload}><SymbolIcon name="refresh"/></button>
+      <button type="button" disabled={current===1} aria-label="上一页" onClick={()=>setPage(current-1)}><SymbolIcon name="chevron_left"/></button>
+      <strong aria-current="page">{current}</strong>
+      <button type="button" disabled={current===last} aria-label="下一页" onClick={()=>setPage(current+1)}><SymbolIcon name="chevron_right"/></button>
+    </footer>
+    {preview && <NewsPreviewDialog site={site} text={preview.draft} locale="zh" date={preview.draft.publishedAt}
+      eventDate={preview.draft.eventDate} body={preview.draft.body} covers={library.covers}
+      cover={preview.coverUrl} close={()=>setPreview(undefined)}/>}
+    {more && <Dialog title="稿件操作" close={()=>setMore(undefined)}>
+      <strong>{more.draft.title || '未命名稿件'} · #{more.id} · v{more.revision}</strong>
+      <button type="button" disabled={locked} onClick={()=>{setMore(undefined);open(more,'edit')}}>查看原稿</button>
+      {more.translate && !more.withdrawn && <button type="button" disabled={locked}
+        onClick={()=>{setMore(undefined);open(more,'translate')}}>翻译与校对</button>}
+      {more.publish && !more.withdrawn && !!more.published.length && !more.pending &&
+        <button type="button" disabled={locked} onClick={()=>{setMore(undefined);open(more,'review')}}>核对发布</button>}
+      {more.withdraw && more.pending && !!more.published.length && !more.withdrawn && <button type="button" disabled={locked}
+        className={s.danger} onClick={()=>{setMore(undefined);withdraw(more)}}>撤回整稿</button>}
+    </Dialog>}
+  </section>
+}
+
+export function NewsTasks({queue,focusId,open,locked,claim,defer,reload}:QueueProps) {
   const [selected,select] = useState<NewsQueueEntry>()
   const [until,setUntil] = useState('')
   const [reason,setReason] = useState('')
   const tasks = queue.entries
-  return <div className={n.layout}>
-    <NewsMenu view="newsTasks" locked={locked} navigate={navigate} translate={queue.translate} count={tasks.length} canHandle/>
-    <section className={a.panel + ' ' + n.queue} aria-label="我的待办">
-    <div className={n.head}><h2>我的待办</h2>{tasks.length > 0 && <small>共 {tasks.length} 件</small>}</div>
+  return <section className={a.panel + ' ' + n.queue} aria-label="我的待办">
+    <div className={n.head}><h2>新闻待办</h2><button type="button" disabled={locked} onClick={reload}><SymbolIcon name="refresh"/>刷新列表</button></div>
     {focusId && !tasks.some(row => row.id === focusId) && <p role="status">该任务已更新或改派，请按最新列表处理。</p>}
     {tasks.map(row => {
       const task = row.task
       return <article className={n.task} key={row.id} data-news-row={row.id} data-highlight={row.id === focusId}>
-        <FileText size={18} aria-hidden/>
+        <SymbolIcon name="description"/>
         <div><h3>{task.title || '未命名新闻'} · #{row.id}</h3>
           <small>{task.locale && (task.locale === 'en' ? '英文 · ' : '中文 · ')}{task.label}</small>
           {task.mine && <small>{[task.until && '延期至 ' + task.until,task.reason].filter(Boolean).join(' · ')}</small>}
@@ -172,6 +201,5 @@ export function NewsTasks({queue,focusId,open,locked,claim,defer,navigate}:Queue
         </div>
       </form>
     </Dialog>}
-    </section>
-  </div>
+  </section>
 }

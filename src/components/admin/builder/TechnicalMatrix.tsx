@@ -1,10 +1,11 @@
 import React, { useId, useState } from 'react'
-import { Plus } from 'lucide-react'
-import type { PublicCell, TechnicalCell, TechnicalRow, TechnicalSheet } from '../../../lib/site/materials/technical-contract'
+import { SymbolIcon } from '../AdminBrand'
+import { DataTable } from '../ui/DataTable'
+import type { TechnicalCell, TechnicalRow, TechnicalSheet } from '../../../lib/site/materials/technical-contract'
 import { projectSheet } from '../../../lib/site/materials/technical-projection'
-import { compareCells, parseTechnicalValue, validTechnicalValue } from '../../../lib/site/materials/technical-values'
+import { parseTechnicalValue, validTechnicalValue } from '../../../lib/site/materials/technical-values'
 import { blankText, columnLabel, LocalText, methodLabel, moved } from './TechnicalFields'
-import { TechnicalImport } from './TechnicalImport'
+import { compareTechnicalRow } from './technical-comparison'
 import { emptyCell, type SheetFields } from './TechnicalSheetFields'
 import { requestKey } from './transport'
 import { Dialog, Notice } from './ui'
@@ -13,7 +14,6 @@ import e from './enterprise.module.css'
 import s from './studio.module.css'
 import t from './technical.module.css'
 
-const states = {different:'有差异',same:'一致',missing:'未提供',incomparable:'不可直接比较',unlabelled:'缺少名称'}
 type Selection = {rowId:string;columnId:string}
 
 function CellEditor({sheet,product,draft,english,disabled,update,row,columnId,close,choose}:SheetFields & {
@@ -61,7 +61,7 @@ function CellEditor({sheet,product,draft,english,disabled,update,row,columnId,cl
          　{cell.upper ? '下限 '+cell.lower+'　上限 '+cell.upper : '数值 '+cell.lower}　小数位　{cell.precision}</small>}
       {original && <small>已发布原值　{original.raw || '未提供'}　{original.unit}</small>}
       {original && previous?.version === sheet.version && original.unit !== cell.unit &&
-        <Notice tone="warning">单位已更改，请核对来源并在“用途、牌号与样品”更新表版本。</Notice>}
+        <Notice tone="warning">单位已更改，请核对来源并在“用途与样品”更新表版本。</Notice>}
       <label>检测方法与条件<select value={cell.methodId} onChange={event => edit({methodId:event.target.value})}>
         <option value="">未注明，不能直接比较</option>
         {cell.methodId && !method && <option disabled value={cell.methodId}>原方法不可用</option>}
@@ -90,108 +90,104 @@ function CellEditor({sheet,product,draft,english,disabled,update,row,columnId,cl
   </Dialog>
 }
 
-function MatrixCell({cell,open}: {cell?:PublicCell;open:()=>void}) {
-  return <button type="button" className={t.cell} onClick={open}>
-    {cell ? <>
-      <strong>{cell.raw.trim() ? cell.raw : '未提供'}{cell.pending && ' · 待核'}</strong>
-      <small>单位　{cell.unit || '未注明'}</small>
-      <small>{cell.method || '未列方法'}　{cell.version}</small>
-      {cell.condition && <small>{cell.condition}</small>}
-    </> : <span>待核对</span>}
-  </button>
-}
-
-export function TechnicalMatrix(props:SheetFields) {
-  const {product,sheet,update,draft,english,disabled} = props
+export function TechnicalMatrix(props:SheetFields & {
+  different:boolean; showAll:()=>void; beforeImport?:TechnicalSheet; undo?:()=>void
+}) {
+  const {product,sheet,update,draft,english,disabled,different,showAll,beforeImport,undo} = props
   const [locale,setLocale] = useState<'zh'|'en'>('zh')
-  const [first,chooseFirst] = useState(sheet.columns[0]?.id)
-  const [second,chooseSecond] = useState(sheet.columns[1]?.id)
-  const [different,filter] = useState(false)
   const [selected,choose] = useState<Selection>()
-  const [importing,show] = useState(false)
-  const [backup,setBackup] = useState<{before:TechnicalSheet;after:TechnicalSheet}>()
   const [indicator,select] = useState('')
   const view = projectSheet(sheet,draft.methods,product,locale)
   const projected = new Map(view.rows.map(row => [row.id,row]))
-  const left = sheet.columns.find(c => c.id === first) ?? sheet.columns[0]
-  const right = sheet.columns.find(c => c.id === second && c !== left) ?? sheet.columns.find(c => c !== left)
   const labels = new Map(view.columns.map(c => [c.id,c.label]))
+  const columns = sheet.columns.map(col => {
+    const name = labels.get(col.id) || (locale === 'en' ? '缺英文列名' : '缺列名')
+    return view.columns.some(other => other.id !== col.id && other.label === name) || !labels.has(col.id)
+      ? name+' · '+col.target : name
+  })
+  const methods = new Map(draft.methods.map(method => [method.id,methodLabel(method)]))
+  const describe = (cell:TechnicalCell) => methods.get(cell.methodId) ?? (cell.methodId ? '原方法不可用' : '未列方法')
+  const previous = new Map(beforeImport?.rows.map(row => [row.id,new Map(row.cells.map(cell => [cell.columnId,cell]))]))
   const rows = sheet.rows.map(row => {
     const display = projected.get(row.id)
-    const one = display?.cells.find(c => c.columnId === left?.id)
-    const two = display?.cells.find(c => c.columnId === right?.id)
-    const named = display && left && labels.has(left.id) && (!right || labels.has(right.id))
-    const state:keyof typeof states = named ? compareCells(one,two) : 'unlabelled'
-    return {row,one,two,label:display?.name,state}
+    const cells = sheet.columns.map(col => row.cells.find(cell => cell.columnId === col.id))
+    const state = !display || labels.size !== sheet.columns.length ? 'unlabelled' :
+      compareTechnicalRow(sheet.columns.map(col => display.cells.find(c => c.columnId === col.id)))
+    return {row,cells,name:display?.name,state}
   })
   const diff = rows.filter(row => row.state === 'different')
-  const visible = right && different ? diff : rows
+  const visible = different && columns.length > 1 ? diff : rows
   const chosen = sheet.rows.find(row => row.id === selected?.rowId)
   const available = product.indicators.filter(item => !item.legacy && !sheet.rows.some(row => row.id === item.id))
   function add() {
     const original = available.find(item => item.id === indicator)
-    if (!left || disabled || sheet.rows.length >= 200) return
+    if (!sheet.columns.length || disabled || sheet.rows.length >= 200) return
     const row = {id:original?.id ?? requestKey(),name:original?.name ?? blankText(),summary:false,cells:sheet.columns.map(emptyCell)}
     update({rows:[...sheet.rows,row]})
-    select('');filter(false);choose({rowId:row.id,columnId:left.id})
+    select('');showAll();choose({rowId:row.id,columnId:sheet.columns[0].id})
   }
-  const label = (id:string) => labels.get(id) || (locale === 'en' ? '缺英文列名' : '缺列名')
-  if (!left) return <Notice>请先在“用途、牌号与样品”选择适用列。</Notice>
-  return <section className={s.stack} aria-label="逐格核对">
-    <div className={s.split}>
-      <div><h3>{view.title || (locale === 'en' ? '缺英文表名' : '新表')} · {sheet.version || '未填版本'}</h3>
-        <small>{sheet.active ? '启用' : '停用'}　{sheet.source || '未登记出处'}</small></div>
-      {english && <div className={a.tabs} role="group" aria-label="核对语言">
-        <button type="button" aria-pressed={locale === 'zh'} onClick={() => setLocale('zh')}>中文</button>
-        <button type="button" aria-pressed={locale === 'en'} onClick={() => setLocale('en')}>英文</button>
-      </div>}
+  if (!columns.length) return <Notice>请先在“用途与样品”选择适用列。</Notice>
+  return <section className={t.panel} aria-label="逐格核对">
+    <div className={t.matrixHeading}>
+      <div><h2>技术指标矩阵</h2>
+        <small>{product.name} · {view.title || (locale === 'en' ? '缺英文表名' : '新表')} · {sheet.version || '未填版本'}
+          {!sheet.active && ' · 停用'}</small></div>
+      <div className={s.row}>
+        {english && <div className={t.segments} role="group" aria-label="核对语言">
+          <button type="button" aria-pressed={locale === 'zh'} onClick={() => setLocale('zh')}>中文</button>
+          <button type="button" aria-pressed={locale === 'en'} onClick={() => setLocale('en')}>英文</button>
+        </div>}
+        {!disabled && <>
+          {!!available.length && <select aria-label="指标来源" value={indicator} onChange={event => select(event.target.value)}>
+            <option value="">新指标</option>
+            {available.map(item => <option key={item.id} value={item.id}>{item.name.zh} · {item.id}</option>)}
+          </select>}
+          <button type="button" disabled={sheet.rows.length >= 200} onClick={add}><SymbolIcon name="add"/>添加指标</button>
+          {undo && <button type="button" onClick={undo}>撤销本次导入</button>}
+        </>}
+      </div>
     </div>
-    {!disabled && <div className={s.row}>
-      {!!available.length && <select aria-label="指标来源" value={indicator} onChange={event => select(event.target.value)}>
-        <option value="">新指标</option>
-        {available.map(item => <option key={item.id} value={item.id}>{item.name.zh} · {item.id}</option>)}
-      </select>}
-      <button type="button" disabled={sheet.rows.length >= 200} onClick={add}><Plus size={16}/>添加指标</button>
-      <button type="button" disabled={!sheet.rows.length || !sheet.version.trim()} onClick={() => show(true)}>导入预检</button>
-      {backup && sheet.rows === backup.after.rows && <button type="button" onClick={() => {
-        update({rows:backup.before.rows});setBackup(undefined)
-      }}>撤销本次导入</button>}
-    </div>}
-    {right && <>
-      <div className={e.fields}>
-        <label>第一列<select value={left.id} onChange={event => {
-          if (event.target.value === right.id) chooseSecond(left.id)
-          chooseFirst(event.target.value)
-        }}>
-          {sheet.columns.map(c => <option key={c.id} value={c.id}>{label(c.id)} · {c.target}</option>)}
-        </select></label>
-        <label>换一列<select value={right.id} onChange={event => chooseSecond(event.target.value)}>
-          {sheet.columns.filter(c => c !== left).map(c => <option key={c.id} value={c.id}>{label(c.id)} · {c.target}</option>)}
-        </select></label>
-      </div>
-      <div className={s.split}>
-        <label className={a.switch}><input type="checkbox" checked={different} onChange={event => filter(event.target.checked)}/>只看差异</label>
-        <small role="status">共 {rows.length} 项　差异 {diff.length} 项　未提供 {rows.filter(row => row.state === 'missing').length} 项
-         　不可直接比较 {rows.filter(row => row.state === 'incomparable').length} 项</small>
-      </div>
-    </>}
     {rows.some(row => row.state === 'unlabelled') && <Notice tone="warning">
       {locale === 'en' ? '缺少英文指标名或列名。请补齐译文后再核对相应行。' : '请先补齐指标名和列名。'}
       这些行暂不计入差异或缺值。
     </Notice>}
-    <small>选择指标格核对原文和方法。中英文共用原值、单位和方法编号。</small>
-    {visible.length ? <table className={t.matrix}>
-      <thead><tr><th scope="col">指标</th><th scope="col">{label(left.id)}</th>{right && <th scope="col">{label(right.id)}</th>}</tr></thead>
-      <tbody>{visible.map(({row,label:name,one,two,state}) => <tr key={row.id} data-different={!!right && state === 'different'}>
-        <th scope="row">{name || (locale === 'en' ? '缺英文指标名' : '未填写指标')}
-          {row.summary && <small>摘要引用</small>}{right && <small>{states[state]}</small>}</th>
-        <td><MatrixCell cell={one} open={() => choose({rowId:row.id,columnId:left.id})}/></td>
-        {right && <td><MatrixCell cell={two} open={() => choose({rowId:row.id,columnId:right.id})}/></td>}
-      </tr>)}</tbody>
-    </table> : <Notice>{rows.length ? '当前两列没有可列出的差异。' : '本表尚未登记指标。'}</Notice>}
+    <div className={t.matrix} role="region" aria-label="技术表横向滚动区" tabIndex={0}>
+      <DataTable label="技术指标矩阵" columns={['检验项目','单位','试验方法',...columns]}
+        empty={visible.length ? undefined : rows.length ? '当前各列没有可列出的差异。' : '本表尚未登记指标。'}>
+        {visible.map(({row,cells,name,state}) => {
+          const mixedUnits = new Set(cells.map(cell => cell?.unit)).size > 1
+          const mixedMethods = new Set(cells.map(cell => cell?.methodId)).size > 1
+          const first = cells[0]
+          return <tr key={row.id} data-different={state === 'different'}>
+            <th scope="row">{name || (locale === 'en' ? '缺英文指标名' : '未填写指标')}
+              {row.summary && <small>摘要引用</small>}
+              {state === 'incomparable' && <small>不可直接比较</small>}
+            </th>
+            <td>{mixedUnits ? '分列标注' : first?.unit || '未注明'}</td>
+            <td>{mixedMethods ? '分列标注' : first ? describe(first) : '未列方法'}</td>
+            {cells.map((cell,index) => {
+              const columnId = sheet.columns[index].id
+              const before = previous.get(row.id)?.get(columnId)
+              const changed = !!cell && !!before && (before.raw !== cell.raw || before.missingReason !== cell.missingReason)
+              return <td key={columnId} data-changed={changed}>
+                <button type="button" className={t.cell} onClick={() => choose({rowId:row.id,columnId})}>
+                  {cell ? <>
+                    <span>{cell.raw.trim() ? cell.raw : '未提供'}{cell.pending && ' · 待核'}</span>
+                    {mixedUnits && <small>{cell.unit || '未注明单位'}</small>}
+                    {mixedMethods && <small>{describe(cell)}</small>}
+                  </> : '待核对'}
+                </button>
+              </td>
+            })}
+          </tr>
+        })}
+      </DataTable>
+    </div>
+    <footer className={t.legend}>
+      <small>单元格空值须注明原因，零值填 0；不自动换算单位</small>
+      <small role="status">共 {rows.length} 项　差异 {diff.length} 项　未提供 {rows.filter(row => row.state === 'missing').length} 项
+       　不可直接比较 {rows.filter(row => row.state === 'incomparable').length} 项</small>
+    </footer>
     {selected && chosen && <CellEditor {...props} row={chosen} columnId={selected.columnId} choose={choose} close={() => choose(undefined)}/>}
-    {importing && !disabled && <TechnicalImport sheet={sheet} methods={draft.methods} close={() => show(false)} apply={next => {
-      setBackup({before:sheet,after:next});update({rows:next.rows});show(false);filter(false)
-    }}/>}
   </section>
 }

@@ -1,7 +1,13 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { LockKeyhole, Search } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
+import { DataTable } from '../ui/DataTable'
+import { FilterBar } from '../ui/FilterBar'
+import { StatusBadge } from '../ui/StatusBadge'
+import { useBusinessNavigation } from './BusinessNavigation'
+import { ProductHeader, useProductEditing } from './ProductHeader'
+import { TechnicalImport } from './TechnicalImport'
 import type { TechnicalCommand, TechnicalLibrary, TechnicalProduct } from '../../../lib/builder/technical-contract'
 import { technicalDraft, technicalIssue } from '../../../lib/site/materials/technical-validation'
 import type { TechnicalDraft, TechnicalSheet } from '../../../lib/site/materials/technical-contract'
@@ -14,13 +20,13 @@ import { SheetReferences, SheetScope, SheetSelection } from './TechnicalSheetFie
 import { same } from './merge'
 import { accessLost, api, failure, isObject, isRevision, issuesOf, numericId, requestKey } from './transport'
 import { Dialog, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
-import a from './management.module.css'
-import c from './certificate.module.css'
+import t from './technical.module.css'
+import h from './product-header.module.css'
 import d from './catalogue-display.module.css'
 import s from './studio.module.css'
 
 type Props = BuilderAccess & {site:SiteContext;onBack:()=>void;backLabel:string;focusId?:number}
-const tabs = {scope:'用途、牌号与样品',matrix:'技术指标与对比',methods:'检测方法与条件'}
+const tabs = {scope:'用途与样品',matrix:'技术指标矩阵',methods:'检测方法与条件'}
 const actions = {save:'保存草稿',publish:'核准发布',restore:'恢复为草稿'}
 const text = (v:unknown) => isObject(v) && typeof v.zh === 'string' && typeof v.en === 'string'
 const targets = (v:unknown) => Array.isArray(v) && v.every(row => isObject(row) && isRevision(row.id) &&
@@ -51,6 +57,8 @@ export function TechnicalManagement(props:Props) {
 
 function Board(props:Props) {
   const {site,onBack,backLabel,request,session:{onAccessLost}} = props
+  const navigation = useBusinessNavigation()
+  const focus = props.focusId ?? (numericId(navigation?.productId) ? Number(navigation?.productId) : undefined)
   const path = api+'/sites/'+site.id+'/technical'
   const [library,setLibrary] = useState<TechnicalLibrary>()
   const [failed,fail] = useState(false)
@@ -69,14 +77,16 @@ function Board(props:Props) {
         if (reply.status !== 200 || !valid(reply.body,site.id)) fail(true)
         else {
           setLibrary(reply.body)
-          if (props.focusId && !attempt) select(reply.body.products.find(row => row.id === props.focusId))
+          const products = reply.body.products
+          select(focus ? products.find(row => row.id === focus) :
+            products.find(row => row.draft.sheets.length) ?? products[0])
         }
       } catch { if (!controller.signal.aborted) fail(true) }
       finally { clearTimeout(timeout) }
     }
     void load()
     return () => {clearTimeout(timeout);controller.abort()}
-  },[attempt,path,request,site.id,onAccessLost,props.focusId])
+  },[attempt,path,request,site.id,onAccessLost,focus])
   function reload() {
     notify('');select(undefined);fail(false);setLibrary(undefined);retry(i => i+1)
   }
@@ -86,37 +96,37 @@ function Board(props:Props) {
     ...p.grades.map(row => row.gradeCode),...p.draft.sheets.flatMap(row => [row.title.zh,row.title.en]),
     ...p.draft.samples.flatMap(row => [row.name.zh,row.name.en,row.batch]),
   ].some(v => v.toLowerCase().includes(term))) ?? []
-  return <section className={s.studio+' '+a.shell} aria-label="用途、牌号与技术指标">
-    <div className={a.inner}>
-      <div className={s.split}>
-        <div><small>工作台　/　{site.name}　/　产品与服务</small><h1>用途、牌号与技术指标</h1></div>
-        <button type="button" onClick={onBack}>{backLabel}</button>
-      </div>
+  return <section aria-label="用途、牌号与技术指标">
+    <ProductHeader actions={!navigation && <button type="button" className={h.action} onClick={onBack}>{backLabel}</button>}/>
+    <div className={s.studio+' '+h.embedded+' '+t.board}>
       {notice && <Notice tone="success">{notice}</Notice>}
-      {library && props.focusId && !library.products.some(row => row.id === props.focusId) &&
+      {library && focus && !library.products.some(row => row.id === focus) &&
         <Notice tone="warning">原技术档案已变化或不可用，请返回重新检查。</Notice>}
       {failed ? <Notice tone="warning">未能读取技术档案。<button type="button" onClick={reload}>重新读取</button></Notice> :
         !library ? <p role="status" aria-busy="true">正在读取本站技术档案…</p> :
-        <section className={a.panel}>
-          <div className={a.head}>
-            <div className={c.search}><Search size={17} aria-hidden/>
-              <input type="search" aria-label="搜索产品、用途、牌号、样品或批次" placeholder="搜索产品、用途、牌号、样品或批次"
-                value={search} onChange={event => query(event.target.value)}/></div>
+        chosen ? <Editor {...props} key={chosen.id+'-'+chosen.version} path={path} basis={library.siteRevision}
+          product={chosen} products={library.products} selectProduct={id => {
+            notify('');select(library.products.find(row => row.id === id))
+          }} reload={reload} done={(data,message) => {
+            setLibrary(data);notify(message);select(data.products.find(row => row.id === chosen.id))
+          }}/> :
+        <section className={t.list}>
+          <FilterBar label="筛选技术档案">
+            <SymbolIcon name="search"/>
+            <input type="search" aria-label="搜索产品、用途、牌号、样品或批次" placeholder="搜索产品、用途、牌号、样品或批次"
+              value={search} onChange={event => query(event.target.value)}/>
             <small>用途和牌号来自本站产品档案。样品、技术表和检测方法分别维护。</small>
-          </div>
-          <div className={c.labels}><span>产品</span><span>技术表与样品</span><span>状态</span><span>操作</span></div>
-          {products.map(row => <div key={row.id} className={c.item}>
-            <div className={c.identity}><div><strong>{row.name}</strong>#{row.id}　{row.slug}</div></div>
-            <span>{row.draft.sheets.length} 张表 · {row.draft.samples.length} 份样品</span>
-            <span>{row.pending ? row.published ? '另有草稿' : '草稿' : row.published ? '已发布' : '未发布'}</span>
-            <button type="button" onClick={() => select(row)}>{row.canEdit ? '维护技术档案' : '查看技术档案'}</button>
-          </div>)}
-          {!products.length && <div className={a.body}>{term ? '没有匹配的档案。' : '暂无可管理的本站产品档案。'}</div>}
+          </FilterBar>
+          <DataTable label="技术档案列表" columns={['产品','技术表与样品','状态','操作']}
+            empty={products.length ? undefined : term ? '没有匹配的档案。' : '暂无可管理的本站产品档案。'}>
+            {products.map(row => <tr key={row.id}>
+              <td><strong>{row.name}</strong><small>#{row.id}　{row.slug}</small></td>
+              <td>{row.draft.sheets.length} 张表 · {row.draft.samples.length} 份样品</td>
+              <td>{row.pending ? row.published ? '另有草稿' : '草稿' : row.published ? '已发布' : '未发布'}</td>
+              <td><button type="button" onClick={() => select(row)}>{row.canEdit ? '维护技术档案' : '查看技术档案'}</button></td>
+            </tr>)}
+          </DataTable>
         </section>}
-      {chosen && library && <Editor {...props} path={path} basis={library.siteRevision} product={chosen}
-        close={() => select(undefined)} reload={reload} done={(data,message) => {
-          setLibrary(data);notify(message);select(undefined)
-        }}/>}
     </div>
   </section>
 }
@@ -141,15 +151,16 @@ function Sources({product,draft,site}: {product:TechnicalProduct;draft:Technical
           </div>)}
         </li>)}</ul>
       </details>}
-      <div className={s.row}><LockKeyhole size={15}/>档案来源只读</div>
+      <div className={s.row}><SymbolIcon name="lock"/>档案来源只读</div>
       <TechnicalReview {...{product,draft}}/>
     </div>
   </aside>
 }
 
-function Editor(props:Props & {path:string; basis:number; product:TechnicalProduct; close:()=>void; reload:()=>void
+function Editor(props:Props & {path:string; basis:number; product:TechnicalProduct; products:TechnicalProduct[]
+  selectProduct:(id?:number)=>void; reload:()=>void
   done:(value:TechnicalLibrary,message:string)=>void}) {
-  const {site,session,request,path,product,basis,close,done} = props
+  const {site,session,request,path,product,products,basis,selectProduct,done} = props
   const [draft,change] = useState(product.draft)
   const [tab,show] = useState<keyof typeof tabs>(draft.sheets.length ? 'matrix' : 'scope')
   const [sheetId,select] = useState('')
@@ -158,11 +169,15 @@ function Editor(props:Props & {path:string; basis:number; product:TechnicalProdu
   const [pending,setPending] = useState<TechnicalCommand>()
   const [message,setMessage] = useState('')
   const [stale,setStale] = useState(false)
-  const [exit,leave] = useState(false)
+  const [exit,leave] = useState<number|'list'|'reload'>()
+  const [different,filter] = useState(false)
+  const [importing,showImport] = useState(false)
+  const [backup,setBackup] = useState<{before:TechnicalSheet;after:TechnicalSheet}>()
   const {run,busy,denied} = useOperation(props)
   const dirty = !same(product.draft,draft)
   const locked = !!pending || busy || stale
   useLeaveWarning(!denied && (dirty || !!pending))
+  useProductEditing(!denied && (dirty || !!pending || busy))
   if (denied) return <NoAccess/>
   const disabled = locked || !product.canEdit
   const editable = {product,draft,change,disabled,english:site.locales.includes('en')}
@@ -174,10 +189,25 @@ function Editor(props:Props & {path:string; basis:number; product:TechnicalProdu
   const canPublish = product.canPublish && product.pending && !product.fullReview
   const problem = dirty || canPublish ? technicalIssue(draft,product,!dirty,product.live ?? undefined) : undefined
   const reference = !draft.sheets.length && !draft.methods.length && product.referenceDraft
-  function cancel() {
+  function navigate(next:number|'list'|'reload',confirmed=false) {
     if (busy) return
-    if (dirty || pending || stale) leave(true)
-    else close()
+    if (!confirmed && (dirty || pending || stale)) return leave(next)
+    if (next === 'reload') props.reload()
+    else selectProduct(next === 'list' ? undefined : next)
+  }
+  function save() {
+    if (dirty && !disabled && !problem && !importing) decide({...stamp(),action:'save',draft})
+  }
+  function shortcut(event:React.KeyboardEvent) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+        event.target instanceof Element && event.target.closest('dialog')) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      if (!event.repeat) navigate('list')
+    } else if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+      event.preventDefault()
+      if (!event.repeat) save()
+    }
   }
   async function send(cmd:TechnicalCommand) {
     if (busy || stale) return
@@ -202,11 +232,44 @@ function Editor(props:Props & {path:string; basis:number; product:TechnicalProdu
     }
     done(fresh.body,product.name+' · '+actions[cmd.action]+'已完成'+(cmd.action === 'publish' ? '。' : '，公开版未变。'))
   }
-  return <Dialog size="wide" title={product.name+' · 技术档案'} close={cancel} busy={busy}>
-    <div className={a.tabs} role="group" aria-label="技术档案">
-      {(Object.keys(tabs) as (keyof typeof tabs)[]).map(key =>
-        <button type="button" key={key} aria-pressed={tab === key} onClick={() => show(key)}>{tabs[key]}</button>)}
+  return <div className={t.editor} onKeyDown={shortcut}>
+    <div className={t.selectors}>
+      <select aria-label="产品技术档案" value={product.id} disabled={busy} onChange={e => navigate(Number(e.target.value))}>
+        {products.map(row => <option key={row.id} value={row.id}>{row.name} · {row.slug}{row.version ? ' v'+row.version : ''}</option>)}
+      </select>
+      {tab !== 'methods' && <SheetSelection {...editable} current={sheet} select={id => {
+        select(id);filter(false)
+        if (!draft.sheets.some(row => row.id === id)) show('scope')
+      }}/>}
+      <StatusBadge tone={dirty || product.pending ? 'warning' : 'neutral'}>
+        {dirty ? '尚未保存' : product.pending ? '当前草稿' : product.published ? '已发布' : '未发布'}
+      </StatusBadge>
+      <button type="button" className={t.back} disabled={busy} onClick={() => navigate('list')}>返回列表</button>
     </div>
+    <div className={t.toolbar}>
+      <div className={t.segments} role="group" aria-label="技术档案">
+        {(Object.keys(tabs) as (keyof typeof tabs)[]).map(key =>
+          <button type="button" key={key} aria-pressed={tab === key} onClick={() => show(key)}>{tabs[key]}</button>)}
+      </div>
+      {tab === 'matrix' && sheet && sheet.columns.length > 1 && <label className={t.check}>
+        <input type="checkbox" checked={different} onChange={event => filter(event.target.checked)}/>仅看列值差异
+      </label>}
+      <div className={t.actions}>
+        {tab === 'matrix' && sheet && product.canEdit && <button type="button"
+          disabled={locked || !sheet.rows.length || !sheet.version.trim()} onClick={() => showImport(true)}>
+          <SymbolIcon name="upload"/>导入 TSV 预检
+        </button>}
+        {stale ? <button type="button" onClick={() => navigate('reload')}>重新读取</button> : pending ?
+          <button type="button" disabled={busy} onClick={() => void send(pending)}>原请求重试</button> : <>
+            {canPublish && <button type="button" disabled={dirty || !!problem || locked || importing}
+              onClick={() => decide({...stamp(),action:'publish',confirmed:true})}><SymbolIcon name="check_circle"/>核准发布</button>}
+            {product.canEdit && <button type="button" className={s.primary} disabled={!dirty || !!problem || locked || importing}
+              onClick={save}>保存草稿</button>}
+          </>}
+      </div>
+    </div>
+    {problem && <Notice tone="warning">{problem}</Notice>}
+    {message && <Notice tone="warning">{message}</Notice>}
     {reference && !disabled && <Notice>仅供核对 R14 设计依据。请核实出处和实际版次后再启用。
       {draft.samples.length ? '保留已有样品。' : '同时载入原目录的样品与粒度标识。'}
       <button type="button" onClick={() => {
@@ -215,25 +278,27 @@ function Editor(props:Props & {path:string; basis:number; product:TechnicalProdu
         select(sheets[0]?.id ?? '');show('scope')
       }}>载入碳材定稿用途表</button>
     </Notice>}
-    <div className={d.grid}>
-      <section className={d.panel}>
-        <div className={d.head}><h3>{tabs[tab]}</h3><small>{dirty ? '尚未保存' : product.pending ? '当前草稿' : '当前版本'}</small></div>
-        <div className={d.fields}>
-          {tab !== 'methods' && <SheetSelection {...editable} current={sheet} select={id => {
-            select(id)
-            if (!draft.sheets.some(row => row.id === id)) show('scope')
-          }}/>}
-          {tab === 'scope' ? <>
-            {sheet && <SheetScope {...fields} key={sheet.id}/>}
-            <SampleFields {...editable} {...{site,session,request,basis}}/>
-          </> : tab === 'methods' ? <MethodFields {...editable}/> : sheet && <>
-            <TechnicalMatrix {...fields} key={sheet.id}/>
-            <SheetReferences {...fields}/>
-          </>}
-        </div>
-      </section>
+    {tab === 'matrix' && sheet ? <>
+      <TechnicalMatrix {...fields} key={sheet.id} different={different} showAll={() => filter(false)}
+        beforeImport={backup?.before.id === sheet.id ? backup.before : undefined}
+        undo={backup && sheet.rows === backup.after.rows ? () => {
+          update({rows:backup.before.rows});setBackup(undefined);filter(false)
+        } : undefined}/>
+      <details className={t.more}>
+        <summary>推荐与资料引用 · {draft.references.filter(ref => ref.sheetId === sheet.id).length} 处</summary>
+        <SheetReferences {...fields}/>
+      </details>
+    </> : <section className={t.panel}>
+      <h2>{tabs[tab]}</h2>
+      {tab === 'methods' ? <MethodFields {...editable}/> : <>
+        {sheet && <SheetScope {...fields} key={sheet.id}/>}
+        <SampleFields {...editable} {...{site,session,request,basis}}/>
+      </>}
+    </section>}
+    <details className={t.more}>
+      <summary>产品档案与影响位置</summary>
       <Sources {...{product,draft,site}}/>
-    </div>
+    </details>
     {product.fullReview && <Notice>首次发布或另有产品改动，请到产品档案核对整版。</Notice>}
     {!!product.versions.length && <div className={s.row}>
       <select aria-label="历史版本" disabled={dirty || locked} value={restore} onChange={event => setRestore(Number(event.target.value))}>
@@ -243,18 +308,10 @@ function Editor(props:Props & {path:string; basis:number; product:TechnicalProdu
       <button type="button" disabled={!restore || locked || dirty}
         onClick={() => decide({...stamp(),action:'restore',versionId:restore})}>恢复为草稿</button>
     </div>}
-    {problem && <Notice tone="warning">{problem}</Notice>}
-    {message && <Notice tone="warning">{message}</Notice>}
-    <div className={s.row}>
-      <button type="button" disabled={busy} onClick={cancel}>返回列表</button>
-      {stale ? <button type="button" onClick={() => leave(true)}>重新读取</button> : pending ?
-        <button type="button" disabled={busy} onClick={() => void send(pending)}>原请求重试</button> : <>
-          {product.canEdit && <button type="button" className={s.primary} disabled={!dirty || !!problem || locked}
-            onClick={() => decide({...stamp(),action:'save',draft})}>保存草稿</button>}
-          {canPublish && <button type="button" className={s.primary} disabled={dirty || !!problem || locked}
-            onClick={() => decide({...stamp(),action:'publish',confirmed:true})}>核准发布</button>}
-        </>}
-    </div>
+    {importing && sheet && !disabled && <TechnicalImport sheet={sheet} methods={draft.methods} close={() => showImport(false)}
+      apply={next => {
+        setBackup({before:sheet,after:next});update({rows:next.rows});showImport(false);filter(false)
+      }}/>}
     {confirm && <Dialog title={actions[confirm.action]} close={() => decide(undefined)}>
       {confirm.action === 'restore' ? <p>将版本 #{confirm.versionId} 的技术资料恢复为新草稿，公开版不变。请核对方法、样品与引用后再发布。</p> : <>
         <p>{confirm.action === 'publish' ? '确认发布当前技术资料。请核对每项原值、方法、版本和适用范围。' : '核对后仅保存草稿，公开版不变。'}</p>
@@ -265,10 +322,12 @@ function Editor(props:Props & {path:string; basis:number; product:TechnicalProdu
         <button type="button" className={s.primary} onClick={() => void send(confirm)}>{actions[confirm.action]}</button>
       </div>
     </Dialog>}
-    {exit && <Dialog title="放弃输入并重新读取" close={() => leave(false)}>
+    {exit && <Dialog title={exit === 'reload' ? '放弃输入并重新读取' : '离开当前技术档案'} close={() => leave(undefined)}>
       <p>未保存的更改会丢失，已提交的操作以重新读取的版本为准。</p>
-      <div className={s.row}><button type="button" onClick={() => leave(false)}>继续核对</button>
-        <button type="button" className={s.danger} onClick={props.reload}>放弃并重新读取</button></div>
+      <div className={s.row}><button type="button" onClick={() => leave(undefined)}>继续核对</button>
+        <button type="button" className={s.danger} onClick={() => navigate(exit,true)}>
+          {exit === 'reload' ? '放弃并重新读取' : '放弃并离开'}
+        </button></div>
     </Dialog>}
-  </Dialog>
+  </div>
 }

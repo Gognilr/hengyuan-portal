@@ -1,7 +1,10 @@
 'use client'
 
 import React, { useRef, useState } from 'react'
-import { Plus, Search, Trash2 } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
+import { DataTable } from '../ui/DataTable'
+import { MasterDetail } from '../ui/MasterDetail'
+import { StatusBadge } from '../ui/StatusBadge'
 import { deskTitles } from '../../../lib/builder/workbench-contract'
 import { protectedContact, type ContactEntry, type IntakePosition, type IntakeRoute, type IntakeSettings } from '../../../lib/intake/contract'
 import { serviceKeys, serviceLabel } from '../../../lib/site/service-channels'
@@ -12,7 +15,6 @@ import { requestKey } from './transport'
 import { Notice } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
-import c from './certificate.module.css'
 import i from './intake.module.css'
 
 type Row = {
@@ -111,12 +113,12 @@ export function IntakeTable({ settings, view, locked, change, focus }: Props) {
     </div>
     {!enabled && <Notice tone="warning">英文已停用，原有设置仍保留。重新启用前请核对。</Notice>}
     {full && <Notice>已达 100 条上限，移除不用的设置后可继续新增。</Notice>}
-    <div className={a.layout}>
+    <MasterDetail balanced>
       <section className={a.panel}>
         <header className={a.head}>
           <h2>{contacts ? '部门联系卡' : '渠道表'}　{rows.length}</h2>
           <div className={s.row}>
-            <label className={c.search}><Search size={17} aria-hidden />
+            <label className={i.search}><SymbolIcon name="search"/>
               <input type="search" value={keyword} aria-label={contacts ? '搜索部门' : '搜索位置或收件人'}
                 placeholder={contacts ? '搜索部门' : '搜索位置或收件人'}
                 onChange={event => { search(event.target.value); select(undefined) }} /></label>
@@ -133,20 +135,23 @@ export function IntakeTable({ settings, view, locked, change, focus }: Props) {
               search('')
               saveContact(newContact(key, locale))
               choose(key)
-            }}><Plus size={16} />新增部门</button>}
+            }}><SymbolIcon name="add"/>新增部门</button>}
           </div>
         </header>
-        <div className={i.labels}>{columns.map(title => <span key={title}>{title}</span>)}<span>操作</span></div>
         <div className={i.list}>
-          {rows.map(row => <div key={row.key} className={i.item} data-selected={row.key === current?.key}>
-            <strong>{row.title}</strong><span>{row.direction}</span><span>{row.detail}</span>
-            <span data-warning={!!row.issue || contacts && !row.contact?.verified}>{row.state}</span>
-            <button className={s.action} type="button" aria-label={'维护' + row.title}
-              onClick={() => choose(row.key)}>{contacts && !row.contact ? '补译' : '维护'}</button>
-          </div>)}
+          <DataTable label={contacts ? '部门联系卡' : '渠道表'} columns={[...columns, '操作']}
+            empty={!rows.length ? keyword ? '没有匹配的结果。' : contacts ? '暂无部门联系卡。' :
+              '当前语言暂无可受理位置。请先启用对应模块，发布联系页受理入口或启用自定义表单。' : undefined}>
+            {rows.map(row => <tr key={row.key} aria-selected={row.key === current?.key}>
+              <td><strong>{row.title}</strong></td><td>{row.direction}</td><td>{row.detail}</td>
+              <td><StatusBadge tone={row.issue || contacts && !row.contact?.verified ? 'warning' :
+                row.contact?.verified || row.route?.approved && row.route.mode === 'open' ? 'verified' : 'neutral'}>
+                {row.state}</StatusBadge></td>
+              <td><button className={s.action} type="button" aria-label={'维护' + row.title}
+                onClick={() => choose(row.key)}>{contacts && !row.contact ? '补译' : '维护'}</button></td>
+            </tr>)}
+          </DataTable>
         </div>
-        {!rows.length && <p className={a.body}>{keyword ? '没有匹配的结果。' : contacts ?
-          '暂无部门联系卡。' : '当前语言暂无可受理位置。请先启用对应模块，发布联系页受理入口或启用自定义表单。'}</p>}
         <div className={a.body}><small>{contacts ? '公开联系方式与后台收件人分别维护。' :
           '首页仅作引导。未指定收件人或告知未核准时仅展示说明。'}</small></div>
       </section>
@@ -165,11 +170,11 @@ export function IntakeTable({ settings, view, locked, change, focus }: Props) {
                 change={saveRoute} selfService={settings.selfService} enabled={enabled} />}
             {current.issue && <Notice tone="warning">{current.issue}</Notice>}
             {stored && <button className={s.danger} type="button" onClick={remove}>
-              <Trash2 size={16} />移除本条{language(locale)}设置</button>}
+              <SymbolIcon name="delete"/>移除本条{language(locale)}设置</button>}
           </div>
         </fieldset> : <p className={a.body}>{missing ? '原受理位置已变化，请返回重新检查。' :
           '请先选择' + (contacts ? '部门' : '受理位置') + '。'}</p>}
       </aside>
-    </div>
+    </MasterDetail>
   </>
 }

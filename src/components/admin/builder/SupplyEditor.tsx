@@ -3,6 +3,7 @@ import {
   supplyDraft, supplyIssue, supplyLabels, supplyLibrary, supplySources,
   type SupplyCommand, type SupplyDraft, type SupplyEntry, type SupplyLibrary,
 } from '../../../lib/builder/supply-contract'
+import { useProductEditing } from './ProductHeader'
 import { ChannelDate } from './ChannelFields'
 import type { BuilderAccess, SiteContext } from './contracts'
 import { same } from './merge'
@@ -37,6 +38,7 @@ export function SupplyEditor(props:Props) {
   const issue = supplyDraft(draft) ? supplyIssue(draft,'',now) : '请填写独立凭证、适用范围和有效期限。'
   const locked = !!pending || stale || busy
   useLeaveWarning(!denied && (changed || !!pending))
+  useProductEditing(!denied && (changed || !!pending))
   if (denied) return <NoAccess/>
   const title = [site.name,entry.name,'#' + productId,entry.formName,formKey].filter(Boolean).join(' · ')
   const base = () => ({requestId:requestKey(),productId,formKey,productVersion,id:head?.id ?? null,version:head?.version ?? 0})

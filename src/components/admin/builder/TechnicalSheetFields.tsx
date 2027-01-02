@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { TechnicalProduct } from '../../../lib/builder/technical-contract'
 import type { TechnicalCell, TechnicalColumn, TechnicalDraft, TechnicalReference, TechnicalSheet } from '../../../lib/site/materials/technical-contract'
 import { blankText, columnLabel, LocalText, moved, type TechnicalFields } from './TechnicalFields'
@@ -27,7 +27,7 @@ export function SheetSelection({draft,change,disabled,current,select}:Pick<Techn
         {i+1}　{row.title.zh || '新表'} · {row.version || '待填版本'} · {row.active ? '启用' : '停用'}
       </option>)}
     </select> : <small>尚未登记技术表。</small>}
-    {!disabled && <button type="button" disabled={draft.sheets.length >= 16} onClick={create}><Plus size={16}/>新建技术表</button>}
+    {!disabled && <button type="button" disabled={draft.sheets.length >= 16} onClick={create}><SymbolIcon name="add"/>新建技术表</button>}
   </div>
 }
 
@@ -85,7 +85,7 @@ export function SheetScope({sheet,update,english,draft,change,disabled,product}:
         </div>
       })}
     </fieldset>
-    {!columns.length && <Notice>请按用途或牌号添加列，再到“技术指标与对比”登记指标。若缺少对应选项，请先核对产品档案。</Notice>}
+    {!columns.length && <Notice>请按用途或牌号添加列，再到“技术指标矩阵”登记指标。若缺少对应选项，请先核对产品档案。</Notice>}
     {remove && <Dialog title={remove === 'sheet' ? '移除技术表' : '移除适用列'} close={() => setRemove(undefined)}>
       <p>将从本次编辑移除 {remove === 'sheet' ? sheet.title.zh || '新表' : columnLabel(product,remove)} 和其中 {rows.length} 行数据。公开版暂时不变。</p>
       <div className={s.row}>

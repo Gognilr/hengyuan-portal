@@ -6,7 +6,7 @@ import type { BuilderAccess, Locale } from './contracts'
 import { DirectorySettings } from './DirectorySettings'
 import { PlatformSettings, SiteFlow } from './PlatformFlow'
 import { MonitorSummary } from './MonitorSummary'
-import { AccessChanged } from './reader'
+import { AccessChanged, type SiteBook } from './reader'
 import { creationStorageKey, pendingCreation, resumableCreation } from './starter'
 import { api, isObject, requestKey } from './transport'
 import { Dialog, Notice, useConfirmation, useOperation } from './ui'
@@ -23,6 +23,7 @@ import type { SiteAction, WorkbenchPage, WorkbenchQuery, WorkbenchSite, Workbenc
 import s from './studio.module.css'
 
 export type DashboardProps = BuilderAccess & {
+  activity?: { siteId: string; active: string; productId?: string; book?: SiteBook; children: React.ReactNode }
   initial?: WorkbenchQuery
   selectedId?: string
   startAction?: LandingAction
@@ -77,7 +78,8 @@ export function BuilderDashboard(props: DashboardProps) {
   const [platform, setPlatform] = useState<number | undefined>(props.startPlatform ? 0 : undefined)
   const [flow, setFlow] = useState<{id:string; step?:number} | undefined>(
     props.startDomains && props.selectedId ? { id:props.selectedId, step:1 } : undefined)
-  const [content, setContent] = useState<{ id: string; section?: ContentSection; productId?: string; locale?: Locale } | undefined>(
+  const [content, setContent] = useState<{ id: string; section?: ContentSection; productId?: string; locale?: Locale; inModule?: boolean } | undefined>(
+    props.activity ? { id: props.activity.siteId, inModule: true } :
     props.startContent && !props.startDomains && !props.startPlatform ? { id: props.startContent } : undefined)
   const { ask, confirmation } = useConfirmation()
   const contentEditing = useRef(false)
@@ -108,7 +110,7 @@ export function BuilderDashboard(props: DashboardProps) {
   }, [session, onCreate])
 
   useEffect(() => {
-    if (!content?.section) return
+    if (!content?.section && !content?.inModule) return
     function beforeUnload(event: BeforeUnloadEvent) {
       if (!contentEditing.current) return
       event.preventDefault()
@@ -116,7 +118,7 @@ export function BuilderDashboard(props: DashboardProps) {
     }
     window.addEventListener('beforeunload', beforeUnload)
     return () => window.removeEventListener('beforeunload', beforeUnload)
-  }, [content?.section])
+  }, [content?.section, content?.inModule])
 
   useLayoutEffect(() => {
     const signal = new AbortController()
@@ -211,7 +213,7 @@ export function BuilderDashboard(props: DashboardProps) {
     site.studio || visibleContentGroups(actions(site).actions).length
       ? { key: 'content', label: '管理内容', run: () => showContent(site) } : undefined
   const contentSites = data.sites.filter(contentAction)
-  const activeContent = contentSites.find(site => site.id === content?.id)
+  const activeContent = (content?.inModule ? data.sites : contentSites).find(site => site.id === content?.id)
   const queues = (site: WorkbenchSite) => [...actions(site).actions.values()]
     .filter(item => inboxKeys.has(item.key))
   function inbox(site: WorkbenchSite): SiteAction | undefined {
@@ -248,6 +250,14 @@ export function BuilderDashboard(props: DashboardProps) {
     grants?.assistant || grants?.recovery || grants?.environment
   const site = visible.find(row => row.id === flow?.id && row.management?.read)
   const confirmLeave = () => ask('离开当前编辑界面？未保存的修改将丢失。')
+  async function guard(run: () => void) {
+    if (!contentEditing.current) return run()
+    if (!await confirmLeave()) return
+    // The destination can be another dashboard section with its own leave check.
+    // Suppress the duplicate prompt only during this synchronous navigation.
+    contentEditing.current = false
+    try { run() } finally { contentEditing.current = true }
+  }
   function locationFor(siteId?: string, action?: 'content' | 'domains' | 'people') {
     setPeople(action === 'people')
     const url = new URL(window.location.href)
@@ -266,7 +276,7 @@ export function BuilderDashboard(props: DashboardProps) {
     props.rememberContent(undefined)
   }
   async function showContent(site: WorkbenchSite, section?: ContentSection, productId?: string, locale?: Locale) {
-    if (content?.id === site.id && content.section === section && content.productId === productId && content.locale === locale) return
+    if (!content?.inModule && content?.id === site.id && content.section === section && content.productId === productId && content.locale === locale) return
     if (contentEditing.current && !await confirmLeave()) return
     locationFor(site.id, 'content')
     close(); setFlow(undefined); setPlatform(undefined); setSelected(site.id)
@@ -377,6 +387,16 @@ export function BuilderDashboard(props: DashboardProps) {
   const preferenceWarning = preferenceError && <Notice tone="warning">{preferenceError}
     <button type="button" onClick={() => window.location.reload()}>重新读取</button></Notice>
   const section = activeContent && content?.section && actions(activeContent).actions.has(content.section) ? content.section : undefined
+  const activity = content?.inModule ? props.activity : undefined
+  const active = section ?? activity?.active
+  const business = activeContent && active ? {
+    active, productId: content?.productId ?? activity?.productId,
+    book: activity?.book, guard, onEditingChange: onContentEditing,
+    openProduct: (kind: 'technical' | 'prices', productId: string) => onOpen(activeContent.id, { kind, productId }),
+    children: section ? <React.Fragment key={activeContent.id + ':' + section}>
+      {props.renderContent(activeContent, section, content?.productId, content?.locale, onContentEditing)}
+    </React.Fragment> : activity?.children,
+  } : undefined
   return <>
     {confirmation}
     {!modal && preferenceWarning && <div className={s.studio}>{preferenceWarning}</div>}
@@ -389,7 +409,8 @@ export function BuilderDashboard(props: DashboardProps) {
     </SiteFrame> : flow && site ? <SiteFlow session={session} request={request} step={flow.step}
       view={view} site={site} key={site.id} open={onOpen} go={showSite} platform={showPlatform}
       actions={actions(site).actions} inbox={inbox(site)} refresh={retry} /> :
-      activeContent?.studio && !section ? <SiteWorkspace key={activeContent.id} session={session} request={request}
+      activity && loading ? <p role="status">正在读取站点权限…</p> :
+      activeContent && (activeContent.studio || activity) ? <SiteWorkspace key={activeContent.id} business={business} session={session} request={request}
         site={activeContent} view={view} actions={actions(activeContent).actions} go={showSite}
         onPage={props.onPage} onIntake={onIntake} inbox={inbox(activeContent)} /> :
       activeContent ? <SiteFrame view={view}>
@@ -398,9 +419,7 @@ export function BuilderDashboard(props: DashboardProps) {
           manage={section ? undefined : actions(activeContent).actions.get('settings')?.run ??
             (activeContent.management?.read ? () => showSite(activeContent.id, 0) : undefined)}
           section={section && sectionNames[section]} closeSection={() => showContent(activeContent)}>
-          {section && <React.Fragment key={activeContent.id + ':' + section}>
-            {props.renderContent(activeContent, section, content?.productId, content?.locale, onContentEditing)}
-          </React.Fragment>}
+          {business?.children}
         </ContentDesk>
       </SiteFrame> :
       <SiteCenter {...view} />}

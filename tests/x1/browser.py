@@ -107,9 +107,9 @@ def verify_selection(browser,visitor,receipt,sel,use,meta):
    '提交位置':meta['placement'],'渠道版本':meta['version'],'告知版次':'X1-en-product','提交用途':'Respond to synthetic material inquiries',
    '意向产品':'Needle coke (fixture) · C-A · C-C','选材快照':'Needle coke (fixture)','所选牌号':'C-A / C-C',
    '应用':use,'产品版本':secret['productUpdatedAt'],'提交语言':'en'}
- dialog=desk.get_by_role('dialog',name='来件详情')
- expect(dialog.get_by_text('Fixture contact',exact=True)).to_be_visible()
- expect(dialog.get_by_text('C-A / C-C',exact=True)).to_be_visible()
+ detail_panel=queue.get_by_role('region',name='来件详情',exact=True)
+ expect(detail_panel.get_by_text('Fixture contact',exact=True)).to_be_visible()
+ expect(detail_panel.get_by_text('C-A / C-C',exact=True)).to_be_visible()
  saved=stored_selection(rid,receipt)
  assert str(saved['productId'])==sel['productId'] and saved['gradeCodes']==sel['gradeCodes'] and saved['applicationId']==sel['applicationId'] and saved['applicationLabel']==use and saved['locale']=='en'
  assert saved['productName']==fields['选材快照'] and saved['productUpdatedAt']==fields['产品版本']

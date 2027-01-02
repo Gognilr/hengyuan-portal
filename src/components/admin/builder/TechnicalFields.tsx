@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { TechnicalProduct } from '../../../lib/builder/technical-contract'
 import type { TechnicalColumn, TechnicalDraft, TechnicalMethod, TechnicalSample, TechnicalSheet,
   TechnicalText } from '../../../lib/site/materials/technical-contract'
@@ -66,7 +66,7 @@ export function SampleFields({product,draft,change,disabled,english,site,request
           change({...draft,samples:[...samples,{id,name:blankText(),processing:blankText(),particleSize:'',
             batch:'',source:'',sheetId:'',columnId:'',image:null,imageRevision:null}]})
           expand(id)
-        }}><Plus size={16}/>登记样品</button>
+        }}><SymbolIcon name="add"/>登记样品</button>
       </div>
       <small>粒度照录原文，未标单位请保留原样。试验条件在检测方法中维护。批次记录仅供内部核对。</small>
       {samples.length > 0 && <small>首页按顺序选用当前语言首个可公开的样品。若各粒度单独建档，请在产品档案设置首页精选顺序。</small>}
@@ -123,7 +123,7 @@ export function SampleFields({product,draft,change,disabled,english,site,request
 }
 
 export function methodLabel(method:TechnicalMethod) {
-  return (method.code || '新方法')+' · '+(method.version || '版次未注明')+(method.conflict ? ' · 依据冲突' : '')
+  return (method.code || '新方法')+' · '+(method.version.trim() || '未注明版次')+(method.conflict ? ' · 依据冲突' : '')
 }
 
 function usage(sheets:TechnicalSheet[],product:TechnicalProduct,method?:TechnicalMethod) {
@@ -162,7 +162,7 @@ export function MethodFields({product,draft,change,disabled,english}:TechnicalFi
       {method && <select aria-label="检测方法与版本" value={method.id} onChange={event => select(event.target.value)}>
         {methods.map(row => <option key={row.id} value={row.id}>{methodLabel(row)} · {row.id}</option>)}
       </select>}
-      {!disabled && <button type="button" disabled={methods.length >= 500} onClick={() => create()}><Plus size={16}/>登记方法</button>}
+      {!disabled && <button type="button" disabled={methods.length >= 500} onClick={() => create()}><SymbolIcon name="add"/>登记方法</button>}
       {method && !disabled && <button type="button" disabled={methods.length >= 500} onClick={() => create(method)}>另建版本</button>}
     </div>
     {method ? <>

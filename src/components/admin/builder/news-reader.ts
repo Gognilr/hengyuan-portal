@@ -71,6 +71,9 @@ export function readNewsQueue(body:unknown,siteId:string):body is NewsQueue {
 function entry(value:unknown):value is NewsEntry {
   if (!isObject(value) || !numericId(value.id) || !isRevision(value.revision)) return false
   const {draft,live,task,returned,translationState} = value
+  if (value.schedule !== undefined && (!isObject(value.schedule) || value.publish !== true ||
+      !isRevision(value.schedule.baseRevision) || !string(value.schedule.runAt) ||
+      !optionalDeadline(value.schedule.runAt))) return false
   if (!isObject(draft) || !newsText(draft) || !newsBody(draft.body) || !category(draft.category) || !string(draft.slug) ||
       !string(draft.publishedAt) || !string(draft.eventDate) || !bool(draft.recommended) ||
       !(draft.cover === null || isObject(draft.cover) && isRevision(draft.cover.id) && revision(draft.cover.revision))) return false

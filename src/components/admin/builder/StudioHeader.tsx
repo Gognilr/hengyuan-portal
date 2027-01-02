@@ -1,5 +1,6 @@
 'use client'
 
+import { useBusinessNavigation } from './BusinessNavigation'
 import { WorkspaceShell } from '../ui/WorkspaceShell'
 import { AdminLogo, SymbolIcon } from '../AdminBrand'
 import React, { createContext, useContext, useId, useLayoutEffect, useState } from 'react'
@@ -44,6 +45,21 @@ export function useStudioLeave(leave: Leave) {
   }, [id, leave, register])
 }
 
+// The site shell routes both header/sidebar clicks and tab changes through
+// the same editor guard. An empty registry means a read-only page can leave.
+export function BusinessGuards({ children }: { children: (leave: (go: Go) => void) => React.ReactNode }) {
+  const guards = React.useRef<Record<string, Leave>>({})
+  const register = React.useCallback<React.Dispatch<React.SetStateAction<Record<string, Leave>>>>(change => {
+    guards.current = typeof change === 'function' ? change(guards.current) : change
+  }, [])
+  const leave = React.useCallback((go: Go) => {
+    const active = Object.values(guards.current)
+    if (!active.length) go()
+    else if (active.length === 1 && active[0]) active[0](go)
+  }, [])
+  return <Guards.Provider value={register}>{children(leave)}</Guards.Provider>
+}
+
 export function StudioFrame({ navigation, children, inDialog }: {
   navigation: Header
   children: React.ReactNode
@@ -51,6 +67,8 @@ export function StudioFrame({ navigation, children, inDialog }: {
 }) {
   const [guards, register] = useState<Record<string, Leave>>({})
   const active = Object.values(guards)
+  const business = useBusinessNavigation()
+  if (business && !inDialog) return <Navigation.Provider value={navigation}>{children}</Navigation.Provider>
   // A09 owns a native modal. Its header must be in that same top layer.
   return <Navigation.Provider value={navigation}>
     {inDialog ? children : <Guards.Provider value={register}>
@@ -70,38 +88,39 @@ export function AccountStudio({ header, children }: { header: React.ReactNode; c
   </Guards.Provider>
 }
 
-export function SiteHeader({ site, sites, view, title, actions, select }: {
+export function SiteHeader({ site, sites, view, title, actions, select, navigate }: {
   site: WorkbenchSite; sites: WorkbenchSite[]; view: WorkbenchView
   title: string; actions: Map<string, SiteAction>; select: (site: WorkbenchSite) => void
+  navigate: (go: Go) => void
 }) {
   const publication = actions.get('releases') ?? view.publication(site)
   const preview = actions.get('preview')
   const visit = actions.get('visit')
   return <header className={overview.header + ' ' + work.header}>
-    <button type="button" className={overview.brand} onClick={view.home} aria-label="千屿工作室，返回多站总览"><AdminLogo /></button>
+    <button type="button" className={overview.brand} onClick={() => navigate(view.home)} aria-label="千屿工作室，返回多站总览"><AdminLogo /></button>
     <label className={work.select}>
       <select aria-label="切换网站" value={site.id} onChange={event => {
         const next = sites.find(row => row.id === event.target.value)
-        if (next) select(next)
+        if (next) navigate(() => select(next))
       }}>
         {sites.map(row => <option key={row.id} value={row.id}>{taskSiteName(row, sites)}</option>)}
       </select>
       <SymbolIcon name="expand_more" />
     </label>
     <nav className={work.crumb} aria-label="工作室路径">
-      <button type="button" onClick={view.home}>多站总览</button>
+      <button type="button" onClick={() => navigate(view.home)}>多站总览</button>
       <span>/</span><strong>{site.shortName || site.name}</strong><span>/</span><b>{title}</b>
     </nav>
     <div className={overview.profile}>
-      {preview && <button type="button" className={overview.button} onClick={preview.run} aria-label="预览草稿">
+      {preview && <button type="button" className={overview.button} onClick={() => navigate(preview.run)} aria-label="预览草稿">
         <SymbolIcon name="description" /><span>预览草稿</span>
       </button>}
-      {visit && <button type="button" className={overview.button} onClick={visit.run} aria-label="打开前台">
+      {visit && <button type="button" className={overview.button} onClick={() => navigate(visit.run)} aria-label="打开前台">
         <SymbolIcon name="open_in_new" /><span>打开前台</span>
       </button>}
       {publication && <button type="button" className={overview.button + ' ' + (title === '工作台' ? overview.primary : '')}
-        onClick={publication.run}>{publication.key === 'releases' ? publication.label : '发布中心'}</button>}
-      <button type="button" className={overview.user} onClick={view.profile} aria-label={view.account + '，账号菜单'}>
+        onClick={() => navigate(publication.run)}>{publication.key === 'releases' ? publication.label : '发布中心'}</button>}
+      <button type="button" className={overview.user} onClick={() => navigate(view.profile)} aria-label={view.account + '，账号菜单'}>
         <span className={overview.avatar}>{Array.from(view.account.trim()).slice(0, 2).join('').toUpperCase()}</span>
         <span>{view.roleLabel || view.account}</span><SymbolIcon name="arrow_drop_down" />
       </button>

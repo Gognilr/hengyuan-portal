@@ -20,9 +20,10 @@ with sync_playwright() as w:
  assert login.ok,login.status
  p=c.new_page();p.on('crash',lambda _:print('X1_BROWSER_CRASH: admin',flush=True));p.on('pageerror',lambda e:print('X1_PAGE_ERROR:',re.sub(r'[A-Za-z0-9_+=/-]{20,}','[ref]',str(e)[:270]),flush=True));p.set_default_navigation_timeout(180000);p.set_default_timeout(30000)
  assert p.goto(inbox,wait_until='networkidle').status==200
- widget=p.locator('.hy-kpi-card').filter(has=p.locator('.hy-kpi-label',has_text=re.compile(r'^碳材验收站 · 原后台未闭环线索$')))
+ widget=p.locator('.hy-kpi-card').filter(has=p.locator('.hy-kpi-label',has_text=re.compile(r'^碳材验收站 未闭环线索$')))
+ expect(widget).to_have_count(1)
  expect(widget.locator('.hy-kpi-value')).to_have_text('1',timeout=30000)
- expect(widget.locator('.hy-kpi-meta')).to_have_text(re.compile(r'^查看未闭环明细\s*→\s*商务询价 1$'))
+ expect(widget.locator('.hy-kpi-meta')).to_have_text(re.compile(r'^查看未闭环明细\s*商务询价 1$'))
  expect(p.locator('a[href*="studioAction=complaint"],a[href*="studioAction=report"]')).to_have_count(0)
  expect(p.locator('#inbox')).not_to_contain_text('旧件合成联系人')
  expect(p.locator('#inbox')).not_to_contain_text('未归类历史合成件')
@@ -33,7 +34,7 @@ with sync_playwright() as w:
  expect(p.locator('#inbox .hy-table tbody tr a.hy-row-link')).to_have_attribute('href','/admin/collections/inquiries/'+oldest)
  assert len(set(secret['legacyIds']))==3 and secret['oldestId'] not in secret['legacyIds']
  # Use the actual anchor; verify Payload's own paginated list, not a reconstruction.
- detail=widget.get_by_role('link');href=detail.get_attribute('href')
+ detail=widget.get_by_role('link',name='查看未闭环明细',exact=True);href=detail.get_attribute('href')
  assert href.startswith('/admin/collections/inquiries?')
  assert parse_qs(urlsplit(href).query)=={'where[site][equals]':[str(secret['siteId'])],
    'where[status][in][0]':['new'],'where[status][in][1]':['processing']}

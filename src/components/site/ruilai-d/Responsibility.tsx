@@ -1,5 +1,6 @@
 import React from 'react'
 import { ruilaiStories } from '../../../lib/site/ruilai-news'
+import { newsDate } from '../../../lib/site/news'
 import type { RuilaiProcurementData, RuilaiRecord } from '../../../lib/site/ruilai-procurement'
 import { disclosureCopy, ruilaiDisclosureDraft } from '../../../lib/site/ruilai-procurement-disclosure'
 import { ordinal } from './CatalogueParts'
@@ -16,10 +17,10 @@ type Props = {data:CorporateView;procurement?:RuilaiProcurementData}
 // publication. It has no working links, originals or external destinations.
 function previewRecords():RuilaiRecord[] {
   const records:RuilaiRecord[] = ruilaiStories.filter(s=>s.scene==='RD91' || s.scene==='RD92').map(s=>({
-    title:s.title,label:s.label[0],date:'2026.06.23',href:'',
+    title:s.title,label:s.label[0],date:newsDate(s.publishedAt) ?? '',href:'',
   }))
-  const {title,content} = ruilaiDisclosureDraft
-  return [...records,{title,href:'',project:true,date:'2025.10.21',label:'环境公示',
+  const {title,content,publishedAt} = ruilaiDisclosureDraft
+  return [...records,{title,href:'',project:true,date:newsDate(publishedAt) ?? '',label:'环境公示',
     steps:disclosureCopy(content).steps}]
 }
 
@@ -32,7 +33,7 @@ function Hero({data}:{data:CorporateView}) {
     <Photo image={lead.binding.image} lead art="R-M09"/><div className="cp-dim bleed"/>
     <div className="flex cp-top">
       <Label a={lead.title} b={t('安全环保','Safety and environment')}/>
-      <span className="cp-loc row"><Icon name="pin"/>{t('山东 · 德州 · 临邑','Linyi · Dezhou · Shandong')}</span>
+      {data.site.contact?.address && <span className="cp-loc row"><Icon name="pin"/>{data.site.contact.address}</span>}
     </div>
     <article><h1>{lead.title}<i className="cp-stop"/></h1>{lead.body && <p>{lead.body}</p>}
       {topics && <Go link={to(label,'#rd-responsibility')} className="cta red">{label}<Icon name="down"/></Go>}
@@ -50,12 +51,12 @@ function Chapter({data,row,project}:{data:CorporateView;row:HomePart;project?:Ru
   const key = row.block.key
   if (key==='rd75-lead') {
     if (!project) return <Action link={to(t('公示披露','Disclosures'),links.disclosure)} arrow/>
-    const filing = project.steps?.at(-1)?.stage==='报批前公示'
+    const stage = project.steps?.at(-1)?.stage
     const href = appendParams(project.href,{from:'RD75'})
     return <>
       {row.body && <p>{row.body}</p>}
       {project.steps && <DisclosureDates steps={project.steps}/>}
-      <Action link={to(filing?t('阅读报批前公示','Read the pre-submission notice'):project.title,href)} arrow/>
+      <Action link={to(stage ? t('阅读','Read ')+stage : project.title,href)} arrow/>
     </>
   }
   if (key==='rd17-safety') return <>
@@ -77,11 +78,9 @@ function Topic({data,row,group,index,open,project}:{
   </>
   const quality = row.block.key==='rd17-quality'
   if (quality || row.block.key==='rd17-society') {
-    const label = quality ? t('管理体系与产品质量资料','Management systems and product quality documents') :
-      t('公开报道与活动记录','Public reports and activities')
-    const text = row.body && row.body!==label ? row.body : quality && (links.quality || links.research)
+    const text = row.body || (quality && (links.quality || links.research)
       ? t('可从技术与质量查阅检测方法和批次依据。','See Technology and quality for test methods and batch documentation.')
-      : t('暂无更多公开资料。','No further public information is available.')
+      : t('暂无更多公开资料。','No further public information is available.'))
     return <ResponsibilityNote name={group} attributes={row.props} title={row.title} text={text} back={t('返回','Back')}>
       {heading}
     </ResponsibilityNote>

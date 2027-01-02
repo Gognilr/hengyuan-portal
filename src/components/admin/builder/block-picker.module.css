@@ -17,6 +17,8 @@
 .library .filters button { border:0; background:transparent; font-size:13px; padding-inline:13px; }
 .library .filters button[aria-pressed="true"] { background:var(--qy-fill); color:var(--qy-accent); }
 .library .filters input { flex:0 1 240px; margin-inline-start:auto; }
+.standard { display:flex; gap:12px; align-items:center; margin-bottom:16px; }
+.standard select { flex:1; min-width:0; }
 .cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px; }
 .card { position:relative; border-radius:10px; border:1px solid var(--studio-line); padding:9px; }
 .card[data-selected="true"] { border-color:var(--qy-accent); background:var(--qy-accent-50); box-shadow:0 0 0 1px var(--qy-accent); }

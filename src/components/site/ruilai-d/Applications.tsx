@@ -3,6 +3,7 @@ import type { Locale } from '../../../lib/design/public-model'
 import { ruilaiAsset } from '../../../lib/design/ruilai-assets'
 import { productLinkRoot } from '../../../lib/site/product-routes'
 import { supplyLabel } from '../../../lib/site/applications'
+import type { ApplicationSections } from '../../../lib/site/ruilai-application'
 import type { ApplicationLinks } from '../roles/models'
 import { articles, labels, introQuestions, keys, narratives, questionNames } from './ApplicationCopy'
 import { LineArt, Wave } from './ApplicationArt'
@@ -12,15 +13,14 @@ import type { RuilaiLinks } from './model'
 import { ReturnFocus } from './ReturnFocus'
 
 type Props = {links:RuilaiLinks;lang:Locale}
+type Application = ApplicationLinks & {sections?:ApplicationSections}
+type DetailProps = Props & {application:Application}
 type Use = NonNullable<RuilaiLinks['uses']>[number]
 type Link = {href?:string;title:string;text?:string}
 const steps = ['sample','batch','conditions','acceptance']
-const stage = (item:Pick<Use,'slug'|'title'|'summary'>) => steps.findIndex((key,i)=>
-  item.slug==='applications/'+key || item.title===questionNames[i] ||
-  item.title===labels[i]+' · '+questionNames[i] || item.title===labels[i] && item.summary===questionNames[i])
+const stage = (item:Pick<Use,'slug'>) => steps.findIndex(key=>item.slug==='applications/'+key)
 const lineBreak = (text:string) => {
-  const [a,b] = text.split('<br>')
-  return <>{a}{b && <><br/>{b}</>}</>
+  return text.split(/<br>|\r?\n/).map((line,i)=><React.Fragment key={i}>{!!i && <br/>}{line}</React.Fragment>)
 }
 const tone = (i:number) => ({'--tone':narratives[i][5]} as React.CSSProperties)
 
@@ -31,14 +31,19 @@ function stories(links:RuilaiLinks) {
   })
 }
 
-function stepHref(links:RuilaiLinks,i:number) {
-  return selectionPage(links,steps[i])?.href ?? (links.selection && links.selection+'&step='+steps[i])
-}
-
 export function selectionPage(links:RuilaiLinks,step:string) {
-  const i = Math.max(0,steps.indexOf(step))
+  const i = steps.indexOf(step)
+  if (i < 0) return
   const pages = links.uses?.filter(row=>stage(row)===i)
   return pages?.length===1 ? pages[0] : undefined
+}
+
+function questions(links:RuilaiLinks) {
+  return steps.map((step,i)=>{
+    const page = selectionPage(links,step)
+    return {title:page?.title || questionNames[i],text:page?.summary || introQuestions[i],
+      href:page?.href ?? (links.selection && links.selection+'&step='+step)}
+  })
 }
 
 function Rows({items}:{items:Link[]}) {
@@ -89,8 +94,7 @@ export function ApplicationDirectory({links,lang}:Props) {
   const en = lang==='en'
   const cards = en ? [] : stories(links)
   const others = links.uses?.filter(row=>!cards.some(card=>card.use.id===row.id) &&
-    (en || stage(row)<0 || links.uses?.some(other=>other.id!==row.id &&
-      (other.title===row.title || stage(other)===stage(row))))) ?? []
+    (en || stage(row)<0 || links.uses?.some(other=>other.id!==row.id && stage(other)===stage(row)))) ?? []
   return <ReturnFocus className="rd-apps rd-use-section tech">
     <section className="tx-aplead pad">
       <Tag a={en?'Applications':'材料应用'} b={en?'By application':'行业故事'}/>
@@ -102,7 +106,7 @@ export function ApplicationDirectory({links,lang}:Props) {
         {cards.map(({use,i})=><article key={use.id} style={tone(i)}>
           <img className="shot bleed" src={ruilaiAsset(narratives[i][3])} alt=""/>
           <div className="flex"><span><em>{ordinal(i)}</em>　{use.title}</span><Icon name="ne"/></div>
-          <h3><a id={'rd-origin-app-'+use.id} href={use.href} className="rd-row-link">{lineBreak(narratives[i][1])}</a></h3>
+          <h3><a id={'rd-origin-app-'+use.id} href={use.href} className="rd-row-link">{lineBreak(use.summary || use.title)}</a></h3>
         </article>)}
       </section>
       <section className="pad tx-disclaimer">行业影像与应用路径仅作说明，不代表瑞来实际供货。</section>
@@ -110,7 +114,7 @@ export function ApplicationDirectory({links,lang}:Props) {
     <OtherUses items={others} lang={lang}/>
     {!en && <section className="pad section tx-split tx-wash">
       <div className="tx-ttl"><Tag a="选型指南"/><h2 className="hd">带着问题查<i/></h2></div>
-      <div><Rows items={questionNames.map((title,i)=>({title,text:introQuestions[i],href:stepHref(links,i)}))}/></div>
+      <div><Rows items={questions(links)}/></div>
     </section>}
     {links.products && <section className="pad section tx-lookup">
       <h2>{en?'Product name or CAS number':'已有品名或 CAS 号？'}</h2>
@@ -128,68 +132,78 @@ export function ApplicationDirectory({links,lang}:Props) {
   </ReturnFocus>
 }
 
-function Film({application,links,lang,index}:{application:ApplicationLinks;index:number}&Props) {
+function Film({application,links,lang,index}:{application:Application;index:number}&Props) {
   const cards = stories(links)
   const position = cards.findIndex(row=>row.use.id===application.id)
   const next = cards.length>1 ? cards[(position+1)%cards.length] : undefined
-  const [,title,sub,cover,art,,ribbon,question,body,l1,d1,l2,d2,q2,explain,tip] = narratives[index]
+  const [,,sub,cover,art,,ribbon,question,body,l1,d1,l2,d2,q2,explain,tip] = narratives[index]
+  const {lead,feature,chapter,path:route} = application.sections ?? {}
   const coating = index===2
   const maleic = application.products.find(row=>row.href===links.maleic && !row.formKey && !row.service)
-  const path = [['化工原料','顺酐'],['树脂体系',coating?'醇酸树脂':'不饱和聚酯树脂'],
-    [coating?'涂层应用':'复合材料应用',application.title]]
+  const material = maleic?.title || '顺酐'
+  const path = route?.items.length ? route.items : [
+    {title:'化工原料',body:material},{title:'树脂体系',body:coating?'醇酸树脂':'不饱和聚酯树脂'},
+    {title:coating?'涂层应用':'复合材料应用',body:application.title}]
+  const notes = feature?.items.length ? feature.items : [{title:l1,body:d1},{title:l2,body:d2}]
   return <div className={'tx-film tx-f'+index} style={tone(index)}>
     <section className="pad tx-cinema fit">
       <img className="shot bleed" src={ruilaiAsset(cover)} alt=""/><div className="tx-fade bleed"/>
       <div className="tx-chapter flex">
         <Tag a="材料应用" b={application.title}/><span><i>{ordinal(position)}</i>　/　{ordinal(cards.length-1)}</span>
       </div>
-      <article><h1>{lineBreak(title)}</h1><p>{application.summary || sub}</p></article>
+      <article><h1>{lineBreak(lead?.title || application.title)}</h1><p>{lead?.body || application.summary || sub}</p></article>
       <div className="tx-filmfoot flex">
         <a className="row" href="#reading"><i className="circle"><Icon name="down"/></i>阅读故事</a>
         <span>行业影像　/　{application.title}</span>
       </div>
     </section>
     <section className="pad section tx-reading" id="reading" tabIndex={-1}>
-      <article><Tag a="材料剖面" b={ribbon}/><h2>{lineBreak(question)}</h2>
-        <p className="rd-application-copy">{application.body || body}</p></article>
+      <article><Tag a="材料剖面" b={feature?.eyebrow || ribbon}/><h2>{lineBreak(feature?.title || question)}</h2>
+        <p className="rd-application-copy">{application.body || feature?.body || body}</p>
+        {application.body && feature?.body && <p className="rd-application-copy">{feature.body}</p>}</article>
       <figure><Wave index={index}/><figcaption>结构示意　/　非等比</figcaption></figure>
-      <div className="tx-twos">{[[l1,d1],[l2,d2]].map(([label,text],j)=>
-        <div key={label}><em>{ordinal(j)}</em><b>{label}</b><span>{text}</span></div>)}</div>
+      <div className="tx-twos">{notes.map((item,j)=>
+        <div key={j}><em>{ordinal(j)}</em><b>{item.title}</b><span>{item.body}</span></div>)}</div>
     </section>
     <section className="pad section tx-art">
       <figure><img className="shot" src={ruilaiAsset(art)} alt="" loading="lazy"/><figcaption>行业示意影像</figcaption></figure>
-      <article><Tag a="原料的去向" b="顺酐"/><h2>{q2}</h2><p>{explain}</p><p>{tip}</p>
-        <Quiet id="rd-origin-maleic" href={maleic?.href} straight>了解顺酐</Quiet></article>
+      <article><Tag a={chapter?.eyebrow || '原料的去向'} b={route ? maleic?.title : material}/><h2>{chapter?.title || q2}</h2>
+        {chapter ? <>{chapter.body && <p>{chapter.body}</p>}{chapter.caption && <p>{chapter.caption}</p>}</> : <><p>{explain}</p><p>{tip}</p></>}
+        <Quiet id="rd-origin-maleic" href={maleic?.href} straight>了解{material}</Quiet></article>
     </section>
     <section className="pad section tx-trail">
-      <div className="flex"><h2 className="hd">材料路径<i/></h2><span className="desk"><Quiet href={links.applications}>按应用查找</Quiet></span></div>
-      <div className="tx-route">{path.map(([label,text],j)=>
-        <article key={label}><small>{ordinal(j)}　/　{label}</small><h3>{text}</h3>
-          {j===0 && <Molecule index={0}/>}{j<2 && <Icon name="ar"/>}</article>)}</div>
+      <div className="flex"><h2 className="hd">{route?.title || '材料路径'}<i/></h2><span className="desk"><Quiet href={links.applications}>按应用查找</Quiet></span></div>
+      {route?.body && <p>{route.body}</p>}
+      <div className="tx-route">{path.map((item,j)=>
+        <article key={j}><small>{ordinal(j)}　/　{item.title}</small><h3>{item.body}</h3>
+          {j===0 && (!route || maleic) && <Molecule index={0}/>}{j<path.length-1 && <Icon name="ar"/>}</article>)}</div>
       <p>仅介绍一种行业应用路径。图片展示行业场景，不代表瑞来供货、客户关系或成品性能。</p>
       {application.products.some(row=>row.href!==maleic?.href) &&
         <ProductLinks application={application} links={links} lang={lang}/>}
     </section>
     {next && <a className="tx-next pad fit" href={next.use.href}>
       <img className="shot bleed" src={ruilaiAsset(narratives[next.i][3])} alt="" loading="lazy"/>
-      <article><Tag a="下一篇" b={next.use.title}/><h2>{narratives[next.i][1].replace('<br>','')}</h2></article>
+      <article><Tag a="下一篇" b={next.use.title}/><h2>{next.use.summary || next.use.title}</h2></article>
       <i className="circle"><Icon name="ar"/></i>
     </a>}
   </div>
 }
 
-export function SelectionGuide({links,step,application}:{links:RuilaiLinks;step?:string;application?:ApplicationLinks}) {
+export function SelectionGuide({links,step,application}:{links:RuilaiLinks;step?:string;application?:Application}) {
   const i = Math.max(0,steps.indexOf(step ?? ''))
   const [title,body,r1,r2,r3,ask,answer] = articles[i]
+  const {lead,feature,questions:faq} = application?.sections ?? {}
+  const notes = feature?.items.length ? feature.items : [r1,r2,r3].map(([title,body])=>({title,body}))
+  const replies = faq?.items.length ? faq.items : faq?.body ? [faq] : [{title:ask,body:answer}]
   const next = (i+1)%4
-  const summary = application?.summary
+  const pages = questions(links)
   const more = [{title:'质量管理',text:'查看资料核对顺序',href:links.quality},
-    {title:'选型指南',text:questionNames[next],href:stepHref(links,next)}]
+    {title:'选型指南',text:pages[next].title,href:pages[next].href}]
   return <ReturnFocus className="rd-apps rd-use-section tech">
     <section className="tx-diaghead pad tx-wash">
       <article>
-        <Tag a="材料应用" b={labels[i]}/><h1 className="hd">{questionNames[i]}<i/></h1>
-        <p>{summary && summary!==questionNames[i] ? summary : introQuestions[i]}</p>
+        <Tag a="材料应用" b={lead?.eyebrow || labels[i]}/><h1 className="hd">{lead?.title || application?.title || pages[i].title}<i/></h1>
+        <p>{lead?.body || application?.summary || pages[i].text}</p>
         <div className="tx-progress row">
           <strong>{ordinal(i)}</strong><i style={{'--pc':25*(i+1)+'%'} as React.CSSProperties}/>04
         </div>
@@ -197,20 +211,24 @@ export function SelectionGuide({links,step,application}:{links:RuilaiLinks;step?
       <figure><LineArt index={i}/></figure>
     </section>
     <div className="ui-tabs pad">
-      {questionNames.map((question,j)=><span key={question} className={i===j?'selected':''}>
-        <a href={stepHref(links,j)} aria-current={i===j?'page':undefined}>{question}</a></span>)}
+      {pages.map((page,j)=><span key={steps[j]} className={i===j?'selected':''}>
+        <a href={page.href} aria-current={i===j?'page':undefined}>{page.title}</a></span>)}
     </div>
     <section className="pad section tx-guide">
-      <div className="tx-ttl"><Tag a="选型指南" b={keys[i]}/><h2>{lineBreak(title)}</h2>
-        <p className="rd-application-copy">{application?.body || body}</p></div>
-      <div className="tx-notes">{[r1,r2,r3].map(([label,text],j)=>
-        <article key={label}><em>{ordinal(j)}</em><div><h3>{label}</h3><p>{text}</p></div></article>)}</div>
+      <div className="tx-ttl"><Tag a="选型指南" b={feature?.eyebrow || keys[i]}/><h2>{lineBreak(feature?.title || title)}</h2>
+        <p className="rd-application-copy">{application?.body || feature?.body || body}</p>
+        {application?.body && feature?.body && <p className="rd-application-copy">{feature.body}</p>}</div>
+      <div className="tx-notes">{notes.map((item,j)=>
+        <article key={j}><em>{ordinal(j)}</em><div><h3>{item.title}</h3><p>{item.body}</p></div></article>)}</div>
     </section>
-    <section className="pad section tx-ask">
-      <div className="tx-q"><span>Q</span><h2>{ask}</h2></div>
-      <div className="tx-a"><span>A</span><article><p>{answer}</p>
-        <Quiet id="rd-origin-technical" straight href={technicalContact(links) ?? links.contact}>咨询技术问题</Quiet></article></div>
-    </section>
+    {!!faq?.items.length && <div className="pad tx-ttl">
+      <h2>{faq.title}</h2>{faq.body && <p className="rd-application-copy">{faq.body}</p>}
+    </div>}
+    {replies.map((item,j)=><section className="pad section tx-ask" key={j}>
+      <div className="tx-q"><span>Q</span><h2>{item.title}</h2></div>
+      <div className="tx-a"><span>A</span><article><p>{item.body}</p>
+        {j===replies.length-1 && <Quiet id="rd-origin-technical" straight href={technicalContact(links) ?? links.contact}>咨询技术问题</Quiet>}</article></div>
+    </section>)}
     <section className="pad section tx-more">
       {application ? <ProductLinks application={application} links={links} lang="zh"/> :
         <div><Quiet href={links.applications}>按应用查找</Quiet></div>}
@@ -219,14 +237,31 @@ export function SelectionGuide({links,step,application}:{links:RuilaiLinks;step?
   </ReturnFocus>
 }
 
-export function ApplicationDetail({application,lang,links}:Props&{application:ApplicationLinks}) {
+function applicationView({application,lang,links}:DetailProps) {
   const current = links.uses?.find(item=>item.id===application.id && item.href===application.href)
   const film = current && lang==='zh' && stories(links).find(row=>row.use.id===current.id)
+  const i = current && lang==='zh' ? stage(current) : -1
+  return {film,step:i>=0 ? steps[i] : undefined}
+}
+
+// Only the application component owns these projected sections. A sitemap or
+// another branded page can use the same display kinds without consuming them.
+export function applicationBlockKeys(body:React.ReactNode) {
+  if (!React.isValidElement<DetailProps>(body) || body.type!==ApplicationDetail) return
+  const {film,step} = applicationView(body.props)
+  const {lead,feature,chapter,path,questions} = body.props.application.sections ?? {}
+  const faq = questions?.items.length || questions?.body ? questions : undefined
+  const sections = film ? [lead,feature,chapter,path] : step ? [lead,feature,faq] : []
+  return new Set(sections.flatMap(section=>section ? [section.key,...section.items.map(item=>item.key)] : []))
+}
+
+export function ApplicationDetail(props:DetailProps) {
+  const {application,lang,links} = props
+  const {film,step} = applicationView(props)
   if (film) return <ReturnFocus className="rd-apps rd-use-section tech">
     <Film application={application} lang={lang} links={links} index={film.i}/>
   </ReturnFocus>
-  const i = current && lang==='zh' ? stage(current) : -1
-  if (i>=0) return <SelectionGuide application={application} step={steps[i]} links={links}/>
+  if (step) return <SelectionGuide application={application} step={step} links={links}/>
   const en = lang==='en'
   return <ReturnFocus className="rd-apps rd-use-section tech">
     <section className="pad ui-lead fit">

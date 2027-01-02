@@ -1,14 +1,18 @@
 import { resolveImage, slotsOf, validImageBlock } from '../builder/image-slots'
 import { resolveBlockMotion, type MotionConfig } from '../motion/options'
 import { catalogueView } from '../site/catalogue-contract'
-import { displayOf, hasItems } from './showcase'
+import { displayOf, editorialVariants, hasItems } from './showcase'
 import { readingLines, record, words } from './text'
+import type { BlockType as StandardType, StandardBlock } from './block-contracts'
+import type { DesignV1 } from './resolve'
+import type { Showcase } from './showcase'
+export { pageTemplates } from './page-templates'
 
 const roles = ['home', 'standard', 'contact', 'feature'] as const
 const leadModes = ['auto', 'story', 'finder', 'split', 'gallery', 'none'] as const
 export type PageRole = typeof roles[number]
 export type LeadMode = typeof leadModes[number]
-export type Dependency = 'media' | 'pages' | 'products' | 'news' | 'procurement' | 'customForms' | 'certificates' | 'footprint' | 'careers'
+export type Dependency = 'media' | 'pages' | 'products' | 'news' | 'procurement' | 'customForms' | 'certificates' | 'footprint' | 'careers' | 'downloads'
 export type LayoutIssue = { path: string; code: string; message: string; severity: 'error' | 'warning' }
 export type LayoutRequest = {
   layout: readonly unknown[]
@@ -17,6 +21,8 @@ export type LayoutRequest = {
   leadMode?: LeadMode
   /** Resolved from the site, never from a block's editable fields. */
   catalogStarter?: boolean
+  /** Visitor rows have already been projected to display-only bindings. */
+  projected?: boolean
   enabledModules?: Readonly<Record<string, unknown>> | null
   /** For diagnostics on historic documents only. Production legacy routing stays separate. */
   legacy?: boolean
@@ -34,7 +40,7 @@ export const blockRegistry = {
   intro: describe('intro', '引言', ['text', 'split', 'locations'], ['title', 'body', 'media', 'targetPageId', 'locations', 'imageSlots', 'showcase'], '无图按文字排版'),
   richText: describe('richText', '正文', ['reading'], ['title', 'body'], '不输出空段落'),
   mediaFigure: describe('mediaFigure', '图片与题注', ['wide', 'portrait'], ['media', 'alt', 'body', 'imageSlots'], '撤图保留核准题注'),
-  contentList: describe('contentList', '内容索引', ['rows', 'gallery'], ['title', 'source', 'limit', 'items', 'catalogView'], '推荐收起，目录提供重置'),
+  contentList: describe('contentList', '内容索引', ['rows', 'gallery', 'featuredAndList', 'threeColEditorial', 'minimalDateRows', 'procurementSplit', 'precisionTwoCol', 'categoryFourCol'], ['title', 'source', 'limit', 'items', 'catalogView'], '推荐收起，目录提供重置'),
   contactInfo: describe('contactInfo', '联系说明', ['inline', 'columns'], ['title', 'body'], '不补默认联系方式'),
   heroSlider: describe('heroSlider', '首屏专题', ['story'], ['slides'], '无图保留索引和标题'),
   editorialSplit: describe('editorialSplit', '图文分栏', ['split'], ['eyebrow', 'heading', 'body', 'image', 'imagePosition', 'bullets', 'ctaLabel', 'ctaHref'], '正文独立成栏'),
@@ -52,6 +58,176 @@ export const blockRegistry = {
 } as const
 
 export type BlockType = keyof typeof blockRegistry
+
+// P03 describes contracts. Their executors are the same allow-listed layouts,
+// site shell and contact placement that preview, release and restore already use.
+// A read-only historical executor never becomes a new studio write permission.
+export const blockCategories = ['首屏与导语','产品与数据','行业与叙事','动态内容联动','转化与联络','页眉与页脚'] as const
+export type StandardVariant<T extends StandardType> = Extract<StandardBlock, {type:T}>['variant']
+type NewsVariant = Extract<StandardVariant<'newsFeed'>,'featuredAndList'|'threeColEditorial'|'minimalDateRows'>
+export function newsLayoutFor(variant:unknown) {
+  return variant === 'featuredAndList' ? 'lead' as const : variant === 'threeColEditorial' ? 'cards' as const :
+    variant === 'minimalDateRows' ? 'list' as const : undefined
+}
+export type ProductGrid = Extract<StandardVariant<'productCatalog'>,'precisionTwoCol'|'categoryFourCol'>
+export function isProductGrid(variant:unknown):variant is ProductGrid {
+  return variant === 'precisionTwoCol' || variant === 'categoryFourCol'
+}
+export function listVariantIssue(variant:unknown,source?:unknown) {
+  if (newsLayoutFor(variant) && source !== 'news') return '头条与列表、三列画报、日期行只能使用本站新闻。'
+  if (variant === 'procurementSplit' && source !== 'procurement') return '招采双栏只能使用本站招采与公示。'
+  if (isProductGrid(variant) && source !== 'products') return '精密双列卡、四列分类索引只能使用本站产品与服务档案。'
+}
+type Runtime =
+  | { blockType:'intro'; variant:'split'|'text'|'locations'; showcase?:Showcase; tone?:'dark'|'light' }
+  | { blockType:'contentList'; variant:'rows'|'gallery'; source:'products'|'news'|'procurement'; limit:number; catalogView?:{order:'category'|'recommended'} }
+  | { blockType:'contentList'; variant:'procurementSplit'; source:'procurement'; limit:number }
+  | { blockType:'contentList'; variant:NewsVariant; source:'news'; limit:number }
+  | { blockType:'contentList'; variant:ProductGrid; source:'products'; limit:number; catalogView?:{order:'category'} }
+  | { blockType:'mediaFigure'; variant:'wide' }
+  | { original:BlockType }
+  | { intakePlacement:'contact' }
+  | { header:DesignV1['shell']['header'] } | { footer:DesignV1['shell']['footer'] }
+export type StandardLayout = { label:string; runtime:Runtime }
+
+export function standardModule(runtime:Runtime) {
+  if (!('blockType' in runtime)) return
+  if (runtime.blockType==='contentList') return runtime.source
+  if (runtime.blockType!=='intro') return
+  switch (runtime.showcase?.kind) {
+    case 'usageFinder':
+    case 'samples':
+    case 'specComparison': return 'products'
+    case 'resourceSearch': return 'downloads'
+    case 'honorsCredentials': return 'certificates'
+  }
+}
+type StandardDescriptor<K extends StandardType> = {
+  type:K
+  label:string
+  category:typeof blockCategories[number]
+  variants:Record<StandardVariant<K>,StandardLayout>
+  sources:readonly string[]
+  fields:readonly (keyof Extract<StandardBlock, {type:K}>)[]
+  origin:string
+}
+const intro = (label:string, kind:Showcase['kind'], tone?:'dark'|'light'):StandardLayout =>
+  ({label,runtime:{blockType:'intro',variant:'split',showcase:{kind},...(tone && {tone})}})
+const editorialSection = (label:string,kind:keyof typeof editorialVariants):StandardLayout =>
+  ({label,runtime:{blockType:'intro',variant:'split',showcase:{kind,sectionVariant:editorialVariants[kind],
+    ...(kind==='related' && {sourceMode:'enterpriseUnits'})}}})
+const list = (label:string,source:'products'|'news'|'procurement',variant:'rows'|'gallery',order?:'category'|'recommended'):StandardLayout =>
+  ({label,runtime:{blockType:'contentList',source,variant,limit:source==='products'?8:5,...(order && {catalogView:{order}})}})
+const comparison = (label:string,sectionVariant:StandardVariant<'specComparison'>):StandardLayout =>
+  ({label,runtime:{blockType:'intro',variant:'split',showcase:{kind:'specComparison',sectionVariant}}})
+const credentials = (label:string,sectionVariant:StandardVariant<'honorsCredentials'>):StandardLayout =>
+  ({label,runtime:{blockType:'intro',variant:'split',showcase:{kind:'honorsCredentials',sectionVariant,categories:['iso','license','patent','honor']}}})
+const documents = (label:string,sectionVariant:StandardVariant<'resourceSearch'>,docCategories:NonNullable<Showcase['docCategories']>):StandardLayout =>
+  ({label,runtime:{blockType:'intro',variant:'split',showcase:{kind:'resourceSearch',sectionVariant,docCategories}}})
+
+export const standardBlockRegistry = {
+  hero: {
+    type:'hero', label:'多形态首屏', category:'首屏与导语', sources:[], fields:['slides','locations'], origin:'恒源股份 GD01',
+    variants:{
+      fullCarousel:intro('全幅轮播','cover'),
+      productFocus:intro('单品图谱','samples'),
+      dualLocations:{label:'双城入口',runtime:{blockType:'intro',variant:'locations'}},
+      textMasthead:{label:'纯文字刊头',runtime:{blockType:'intro',variant:'text'}},
+    },
+  },
+  specComparison: {
+    type:'specComparison', label:'核心指标对照', category:'产品与数据', sources:['products','technical'],
+    fields:['productId','sheetId','columnIds'], origin:'恒源碳材料 CD01',
+    variants:{dualUsageCards:comparison('双牌号对照卡','dualUsageCards'), fullMatrixLink:comparison('完整参数入口','fullMatrixLink')},
+  },
+  productCatalog: {
+    type:'productCatalog', label:'产品选型矩阵', category:'产品与数据', sources:['products','prices'],
+    fields:['sourceMode','productIds','categoryIds'], origin:'产品与服务目录',
+    variants:{
+      precisionTwoCol:{label:'精密双列卡',runtime:{blockType:'contentList',source:'products',variant:'precisionTwoCol',limit:8}},
+      categoryFourCol:{label:'四列分类索引',runtime:{blockType:'contentList',source:'products',variant:'categoryFourCol',limit:8,catalogView:{order:'category'}}},
+      compactTable:list('紧凑表','products','rows'),
+      usageFinder:intro('用途快查','usageFinder'),
+    },
+  },
+  statsMetrics: {
+    type:'statsMetrics', label:'共享指标墙', category:'产品与数据', sources:['enterprise'], fields:['sharedMetricIds','items'],
+    origin:'企业资料与文化',
+    variants:{dividerWall:intro('分割线数字墙','measurements'),capacityBars:editorialSection('产能标尺','capacities'),sharedEnterpriseRef:intro('共享数据','figures')},
+  },
+  newsFeed: {
+    type:'newsFeed', label:'新闻与招采流', category:'动态内容联动', sources:['posts'], fields:['postTypes','limit'],
+    origin:'新闻与公告',
+    variants:{
+      featuredAndList:{label:'头条与列表',runtime:{blockType:'contentList',source:'news',variant:'featuredAndList',limit:5}},
+      threeColEditorial:{label:'三列画报',runtime:{blockType:'contentList',source:'news',variant:'threeColEditorial',limit:5}},
+      minimalDateRows:{label:'日期行',runtime:{blockType:'contentList',source:'news',variant:'minimalDateRows',limit:5}},
+      procurementSplit:{label:'招采双栏',runtime:{blockType:'contentList',source:'procurement',variant:'procurementSplit',limit:5}},
+    },
+  },
+  editorialSplit: {
+    type:'editorialSplit', label:'图文分栏', category:'首屏与导语', sources:['enterprise','media'], fields:['body','mediaSlotKey','enterpriseSectionKey'],
+    origin:'企业概况与文化',
+    variants:{mediaLeft:editorialSection('左图右文','overview'),mediaRight:editorialSection('右图左文','chapter'),textColumn:intro('阅读专栏','prose'),cultureStrip:intro('文化方针条','values')},
+  },
+  processTimeline: {
+    type:'processTimeline', label:'工艺与历程', category:'产品与数据', sources:['enterprise'], fields:['steps','milestoneIds'],
+    origin:'生产工艺与发展历程',
+    variants:{topologyTrack:intro('工艺轨道','sequence'),milestoneTimeline:intro('历程时间轴','timeline')},
+  },
+  industryShowcase: {
+    type:'industryShowcase', label:'产业与应用专题', category:'行业与叙事', sources:['enterprise','special'], fields:['sourceMode','items'],
+    origin:'产业布局与行业应用',
+    variants:{horizontalAccordion:editorialSection('产业手风琴','disclosure'),applicationStories:intro('应用故事卡','feature'),memberDirectory:editorialSection('成员单位名录','related')},
+  },
+  mediaGallery: {
+    type:'mediaGallery', label:'图片与影像', category:'行业与叙事', sources:['media','footage'], fields:['assetIds','footageCollectionId'],
+    origin:'媒体库与厂区导览',
+    variants:{singleFigure:{label:'单图与题注',runtime:{blockType:'mediaFigure',variant:'wide'}},plantSwitcher:intro('厂区多图切换','album'),footageArchive:intro('影像相册','footageArchive')},
+  },
+  honorsCredentials: {
+    type:'honorsCredentials', label:'荣誉与资质', category:'行业与叙事', sources:['certificates'], fields:['categories','showValidity'],
+    origin:'资质与证书',
+    variants:{fourColGrid:credentials('四列资质卡','fourColGrid'),certBadgeStrip:credentials('认证徽章条','certBadgeStrip')},
+  },
+  resourceSearch: {
+    type:'resourceSearch', label:'资料快捷检索', category:'动态内容联动', sources:['documents'], fields:['docCategories','pinnedDocIds'],
+    origin:'瑞来新材料 RD01',
+    variants:{quickSearchBar:documents('快捷搜索条','quickSearchBar',['tds','msds']),categoryEntryCards:documents('分类入口卡','categoryEntryCards',['brochure','compliance'])},
+  },
+  contactHub: {
+    type:'contactHub', label:'联络与渠道', category:'转化与联络', sources:['sites.contacts','channels','faqs'], fields:['displayScope','departmentIds'],
+    origin:'联系页与官方渠道',
+    variants:{hqAndDepartments:intro('总部与部门目录','departments'),procurementChannels:intro('采购合作通道','routes'),officialQrLinks:intro('官方渠道','officialQrLinks')},
+  },
+  intakeForm: {
+    type:'intakeForm', label:'商务咨询与表单', category:'转化与联络', sources:['intake','custom-forms'], fields:['mode','customFormId'],
+    origin:'联系页受理入口',
+    variants:{businessInquiry:{label:'商务询盘',runtime:{intakePlacement:'contact'}},customFormEmbed:{label:'自定义表单',runtime:{original:'embeddedForm'}},localChecklist:intro('本地咨询清单','localChecklist')},
+  },
+  ctaBanner: {
+    type:'ctaBanner', label:'行动横幅', category:'转化与联络', sources:['page-routes'], fields:['title','primaryAction','secondaryAction'],
+    origin:'页面导航与引导',
+    variants:{navyFullWidth:intro('深底全幅','banner','dark'),subtleDividerStrip:intro('浅色引导条','message','light')},
+  },
+  siteHeader: {
+    type:'siteHeader', label:'站点页眉', category:'页眉与页脚', sources:['sites.navigation','brandIdentity'], fields:['navigationSource','showLanguageSwitch','showSearch'],
+    origin:'站点外观与导航',
+    variants:{top:{label:'顶部',runtime:{header:'top'}},overlay:{label:'叠加',runtime:{header:'overlay'}},
+      masthead:{label:'刊头',runtime:{header:'masthead'}},side:{label:'侧边',runtime:{header:'rail'}}},
+  },
+  siteFooter: {
+    type:'siteFooter', label:'站点页脚', category:'页眉与页脚', sources:['sites.filing','channels'], fields:['showFiling','showOfficialChannels','showFriendLinks'],
+    origin:'备案、版权与官方渠道',
+    variants:{compact:{label:'简洁',runtime:{footer:'simple'}},directory:{label:'目录',runtime:{footer:'directory'}}},
+  },
+} satisfies { [K in StandardType]:StandardDescriptor<K> }
+
+export function standardLayout(type:unknown, variant:unknown): StandardLayout | undefined {
+  if (typeof type !== 'string' || !Object.hasOwn(standardBlockRegistry,type)) return
+  const layouts:Record<string,StandardLayout> = standardBlockRegistry[type as StandardType].variants
+  if (typeof variant === 'string' && Object.hasOwn(layouts,variant)) return layouts[variant]
+}
 export interface PlannedBlock {
   key: string
   type: BlockType
@@ -119,6 +295,7 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
     report('/layout', 'FORMAT', '区块列表格式错误。')
     return { blocks, issues, dependencies: [], finder: false }
   }
+  let archivePlaced = false
   let hero: PlannedBlock | undefined
   for (const [index, input] of request.layout.entries()) {
     const path = '/layout/' + index
@@ -150,12 +327,25 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
       report(path + '/catalogView', 'FORMAT', '产品与服务的展示规则无效，请核对来源和筛选条件。')
       continue
     }
+    const sourceIssue = type === 'contentList' && listVariantIssue(f.variant,f.source)
+    if (sourceIssue) {
+      report(path + '/variant', 'BAD_SOURCE', sourceIssue)
+      continue
+    }
     const show = displayOf(f.showcase)
     if (f.showcase!=null && (!show || type!=='intro' || f.variant==='locations')) {
       report(path+'/showcase','FORMAT','该区段的展示方式或引用无效。')
       continue
     }
     if (f.hidden === true) continue
+    if (show?.sectionVariant==='capacityBars' && !request.projected && !show.facts?.length) {
+      report(path+'/showcase','FORMAT','请为产能标尺选择至少一项已发布的共享企业数据。')
+      continue
+    }
+    if (show?.kind==='footageArchive') {
+      if (archivePlaced) { report(path+'/showcase','FORMAT','本页的影像和选帧相册已放置，请移动已有版块。'); continue }
+      archivePlaced = true
+    }
     const required = show?.kind==='hiring' ? 'careers' : show?.kind==='notices'||show?.kind==='tenders' ? 'procurement' :
       show?.destination
     if (required) {
@@ -171,7 +361,19 @@ export function planLayout(request: LayoutRequest): LayoutPlan {
         continue
       }
     }
-    if (show?.kind==='samples') {
+    if (show?.kind==='honorsCredentials') {
+      if (!enabled('certificates')) { report(path+'/showcase','MODULE_OFF','请先开启资质与证书。'); continue }
+      dependencies.add('certificates')
+    }
+    if (show?.kind==='resourceSearch') {
+      if (!enabled('downloads')) { report(path+'/showcase','MODULE_OFF','请先开启资料下载。'); continue }
+      dependencies.add('downloads')
+    }
+    if (show?.kind==='specComparison' && !show.specification && !request.projected) {
+      report(path+'/showcase','FORMAT','请选择本站核准的技术指标表和 2 至 4 个对照列。')
+      continue
+    }
+    if (show?.kind==='samples' || show?.kind==='specComparison' || show?.kind==='usageFinder') {
       if (!enabled('products')) { report(path+'/showcase','MODULE_OFF','请先开启产品与服务。'); continue }
       dependencies.add('products')
     }

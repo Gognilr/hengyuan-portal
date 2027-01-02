@@ -4,7 +4,9 @@ import { can, positiveId, scopes } from '../../access/policy'
 import { moduleEnabled } from '../../access/publicSite'
 import type { Product } from '../../payload-types'
 import { planLayout } from '../design/registry'
-import { displayFor } from '../design/showcase'
+import { selectedSpecifications, type Specification } from '../design/portable-sections'
+import { specificationProducts } from '../site/section-specifications'
+import { displayOf, displayFor } from '../design/showcase'
 import { records, words } from '../design/text'
 import { catalogueTree, catalogueView, selectCatalogue, type CatalogueView, type CatalogueItem, type CatalogueCategory } from '../site/catalogue-contract'
 import { technicalProjection } from '../site/materials/technical-access'
@@ -68,8 +70,17 @@ function eligible<T extends Pick<Product,'id'|'site'|'slug'|'name'|'_status'>>(d
 export async function validateCatalogueViews(req: PayloadRequest, site: Obj, layout: Obj[],
   locale: Language, previous?: Obj[]) {
   const before = new Map(previous?.map(row => [row.blockKey,row]))
+  const specifications: {ref:Specification;path:string}[] = []
   const checks: {view:CatalogueView;path:string}[] = []
   for (const [index,row] of layout.entries()) {
+    const display = displayOf(row.showcase)
+    if (display?.kind === 'specComparison') {
+      if (previous && isDeepStrictEqual(display,before.get(row.blockKey)?.showcase)) continue
+      const path = '/layout/' + index + '/showcase'
+      if (!display.specification || !canReadSource(req,site,locale)) fail('INVALID_PLAN',path,'请从本站选择已核准的技术指标。')
+      specifications.push({ref:display.specification,path})
+      continue
+    }
     if (row.blockType !== 'contentList' || row.source !== 'products') continue
     const prior = before.get(row.blockKey)
     const stored = prior?.source === 'products' ? prior.catalogView : null
@@ -82,6 +93,16 @@ export async function validateCatalogueViews(req: PayloadRequest, site: Obj, lay
       fail('INVALID_PLAN',path,'当前无法核对本站档案与展示规则，请确认模块和读取权限。')
     }
     checks.push({view,path})
+  }
+  if (specifications.length) {
+    const ids = new Set(specifications.map(({ref})=>Number(ref.productId)))
+    const products = await specificationProducts(req.payload,positive(site.id),locale,ids,req)
+    for (const {ref,path} of specifications) {
+      const product = products.find(p=>String(p.id)===ref.productId)
+      if (selectedSpecifications(ref,product?.sheets)?.columns.length !== ref.columnIds.length) {
+        fail('INVALID_PLAN',path,'产品、核准指标表或对照列已不可用，请重新选择。')
+      }
+    }
   }
   if (!checks.length) return
   const siteId = positive(site.id)
@@ -207,6 +228,7 @@ async function recommendationPages(req:PayloadRequest,live:Obj,locale:Language,
       const plan = planLayout({layout:target.layout ?? [],pageRole:target.pageRole,locale,enabledModules:{products:true}})
       for (const block of plan.blocks) {
         const display=displayFor(block)
+        if (display?.specification) used.add(Number(display.specification.productId))
         if (display?.kind==='samples') {
           for (const row of selectCatalogue(rows,[],{kind:'product',featuredOnly:true},locale).slice(0,display.sampleLimit??5)) used.add(row.id)
           continue

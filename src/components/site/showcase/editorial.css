@@ -1,4 +1,3 @@
-@import "./catalogue.css";
 /* Scoped to the published layout or the page studio. */
 .hy-ed{--sans:IndustrySC,"PingFang SC","Microsoft YaHei",sans-serif;--head:var(--hy-display-head,80px);--edge:5.45vw;--blue:#004a98;--ink:#18232d;--ease:cubic-bezier(.22,.66,.24,1);--sub:clamp(15px,1.1vw,24px);background:white;color:var(--ink);font-family:var(--sans);text-align:left}
 .hy-ed :is(p,h1,h2,h3,figure,ol,ul,dl,dd,blockquote){margin:0;padding:0}
@@ -203,6 +202,16 @@
 .ed-line-link{display:flex;justify-content:space-between;align-items:center;padding:1.23vw 0;font-size:clamp(20px,1.72vw,45px);font-weight:500;border-bottom:1px solid var(--rail)}
 .ed-line-link .hy-icon{color:var(--blue);width:1em}
 .ed-notice{padding-bottom:1.7vw}
+.hy-ed .ed-notice[data-dark]{background:var(--blue);color:white;padding-block:var(--space)}
+.hy-ed .ed-notice[data-dark] :is(p,.hy-link){color:inherit}
+.hy-ed .ed-notice[data-dark] a:focus-visible{outline-color:currentColor}
+.hy-ed .ed-notice>.hy-link{margin-top:1.5em}
+.ed-checklist fieldset{min-width:0;margin:0 0 1em;padding:0;border:0}
+.ed-checklist legend{padding:0;margin-bottom:1em;font-weight:580}
+.ed-checklist label{display:flex;align-items:baseline;gap:.75em;padding:.625em 0;border-top:1px solid var(--rail);cursor:pointer}
+.ed-checklist input[type=checkbox]{accent-color:var(--blue);width:1em;height:1em;flex:none;margin:0}
+.ed-checklist-summary:not(:empty){margin-top:1em;padding:1em;white-space:pre-wrap;user-select:text;background:var(--soft)}
+.ed-checklist-actions{display:flex;gap:2em;margin-top:1em}
 .ed-ribbon{aspect-ratio:4.8}
 .ed-notice .ed-split{padding:4.4vw 0 5vw}
 .ed-actions{margin-top:2vw;flex-wrap:wrap}
@@ -390,3 +399,86 @@
 .hy-ed .ed-tabs{overflow:auto;white-space:nowrap}
 }
 @media(prefers-reduced-motion:reduce){.hy-ed *{transition:none!important;animation:none!important}}
+
+/* Opt-in standard sections. The unmarked edition selectors above remain unchanged. */
+.hy-ed .ed-standard{
+  --blue:var(--hy-accent,#004a98);--ink:var(--hy-ink,#18232d);--paper:var(--hy-paper,#fff);
+  --soft:color-mix(in srgb,var(--ink) 5%,var(--paper));
+  --rail:color-mix(in srgb,var(--ink) 19%,var(--paper));
+  --tone:color-mix(in srgb,var(--ink) 78%,var(--paper));
+  background:var(--paper);color:var(--ink);padding:var(--space) var(--edge)
+}
+.hy-ed .ed-standard :is(p,.ed-reading,.ed-pairs article){max-inline-size:72ch}
+.hy-ed .ed-standard :is(p,.hy-link,.ed-facts){margin-block-start:1em}
+.hy-ed .ed-standard :is(article,div,figure){min-width:0}
+.hy-ed .ed-standard .ed-art:not(:has(img)){display:none}
+.hy-ed .ed-standard .ed-art .ed-photo{aspect-ratio:16/9}
+.hy-ed .ed-standard figcaption{color:var(--tone);font-size:var(--fine);margin-block-start:.6em}
+.hy-ed .ed-empty{border:1px dashed #CBD5E1}
+.hy-ed .ed-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:5vw}
+.hy-ed .ed-edit .ed-art .ed-photo{aspect-ratio:4/3}
+.hy-ed .ed-edit:not(:has(img)){display:block}
+.hy-ed .ed-edit:not(:has(img)) .ed-reading{margin-inline:auto}
+.hy-ed .ed-reading .ed-facts{display:flex;flex-wrap:wrap;gap:1.2em;padding:0}
+.hy-ed .ed-reading .ed-facts>div{flex:1 1 42%;border-top:1px solid var(--rail);padding-top:1em}
+.hy-ed .ed-reading .ed-facts strong{font-size:clamp(1.5rem,2.4vw,3.4rem)}
+.hy-ed .ed-standard :is(.ed-pairs,.ed-accordion,.ed-scales,.ed-directory){margin-top:clamp(24px,2.8vw,72px)}
+.hy-ed .ed-standard .ed-pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2vw}
+.hy-ed .ed-standard .ed-pairs article{padding:clamp(20px,2vw,56px);background:var(--soft)}
+.hy-ed .ed-standard .ed-pairs article:only-child{grid-column:1/-1}
+.hy-ed .ed-standard .ed-pairs .ed-art{margin-bottom:1em}
+.hy-ed .ed-accordion{display:flex;overflow-x:auto;gap:clamp(6px,.65vw,16px);padding:6px;margin-inline:-6px}
+.hy-ed .ed-accordion article{display:flex;flex-direction:column;flex:0 0 clamp(68px,7vw,156px);background:var(--soft)}
+.hy-ed .ed-accordion article[data-open=true]{flex:1 0 46%;background:var(--paper);box-shadow:inset 0 0 0 1px var(--rail)}
+.hy-ed .ed-accordion article[data-open=false] h3{display:flex;flex:1}
+.hy-ed .ed-accordion button{display:flex;align-items:center;justify-content:space-between;gap:.8em;width:100%;text-align:start;padding:clamp(14px,1.6vw,36px)}
+.hy-ed .ed-accordion button[aria-expanded=true]{color:var(--paper);background:var(--ink)}
+.hy-ed .ed-accordion button[aria-expanded=false]{flex-direction:column;min-height:13em}
+.hy-ed .ed-accordion button[aria-expanded=false] span:first-child{writing-mode:vertical-rl;max-height:16em}
+.hy-ed .ed-accordion [role=region]{padding:clamp(20px,2vw,56px)}
+.hy-ed .ed-accordion [role=region] p:first-child{margin-top:0}
+.hy-ed .ed-scales{display:grid;gap:2.5em}
+.hy-ed .ed-scale[data-radar=true]{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:center;gap:4vw}
+.hy-ed .ed-scale ol{display:grid;gap:1.25em;list-style:none;margin-block:1em}
+.hy-ed .ed-scale li>div:first-child{display:flex;justify-content:space-between;align-items:baseline;gap:.7em;flex-wrap:wrap}
+.hy-ed .ed-scale li small{display:inline-grid;place-items:center;width:1.7em;aspect-ratio:1;margin-right:.6em;background:var(--soft)}
+.hy-ed .ed-scale strong{font-size:1.45em;font-variant-numeric:tabular-nums}
+.hy-ed .ed-ruler{height:.66em;background:var(--rail);margin-top:.42em;position:relative}
+.hy-ed .ed-ruler span{display:block;height:100%;background:var(--blue)}
+.hy-ed .ed-ruler::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--paper) calc(10% - 1px) 10%)}
+.hy-ed .ed-radar{display:block;width:100%;max-width:26em;margin:auto;fill:none;stroke:var(--rail)}
+.hy-ed .ed-radar text{fill:var(--ink);stroke:none;font-size:12px}
+.hy-ed .ed-radar .ed-readings{fill:var(--blue);fill-opacity:.17;stroke:var(--blue);stroke-width:1.8}
+.hy-ed .ed-directory :is(.ed-filters,label){display:flex;align-items:center;flex-wrap:wrap;gap:.65em}
+.hy-ed .ed-directory :is(.ed-filters button,select,input){font:inherit;background:var(--paper);color:var(--ink);border:1px solid var(--rail);padding:.42em 1em;max-width:100%}
+.hy-ed .ed-directory .ed-filters :is(button:hover,button[aria-pressed=true]){background:var(--ink);color:var(--paper)}
+.hy-ed .ed-member-group{margin-top:2.4em}
+.hy-ed .ed-member{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:2vw;border-top:1px solid var(--rail);padding-block:1.25em}
+.hy-ed .ed-member-group h3{margin-block-end:1em}
+.hy-ed .ed-member[data-photo=true]{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,3fr)}
+.hy-ed .ed-member img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover}
+.hy-ed .ed-member h4{font-size:1.16em;margin-block:.5em}
+.hy-ed .ed-member :is(a,.ed-outbound){color:var(--blue);text-decoration:underline;text-underline-offset:.2em}
+.hy-ed .ed-member .ed-business p{margin-block:0 .5em;white-space:pre-line}
+.hy-ed .ed-business li{display:flex;flex-wrap:wrap;gap:.8em;align-items:baseline;padding-block:.25em}
+.hy-ed .ed-destination{width:min(90vw,28em);border:0;padding:2em;background:var(--paper);color:var(--ink)}
+.hy-ed .ed-destination::backdrop{background:rgb(0 0 0/.55)}
+.hy-ed .ed-destination .ed-close{position:absolute;right:1em;top:1em}
+.hy-ed .ed-destination footer{display:flex;gap:1.25em;flex-wrap:wrap;margin-top:1em}
+@media(min-width:1200px){
+  .hy-ed .ed-standard .ed-art:has([data-no-desk]){display:none}
+  .hy-ed .ed-edit:has([data-no-desk]){display:block}
+}
+@media(min-width:768px) and (max-width:1199px){
+  .hy-ed .ed-standard .ed-art:has([data-no-tablet]){display:none}
+  .hy-ed .ed-edit:has([data-no-tablet]){display:block}
+}
+@media(max-width:767px){
+  .hy-ed .ed-standard .ed-art:has([data-no-phone]){display:none}
+  .hy-ed .ed-edit,.hy-ed .ed-standard .ed-pairs,.hy-ed .ed-scale[data-radar=true],
+  .hy-ed .ed-member,.hy-ed .ed-member[data-photo=true]{grid-template-columns:minmax(0,1fr);gap:1.2em}
+  .hy-ed .ed-accordion{flex-direction:column;overflow:visible}
+  .hy-ed .ed-accordion article,.hy-ed .ed-accordion article[data-open=true]{flex:0 0 auto}
+  .hy-ed .ed-accordion button[aria-expanded=false]{flex-direction:row;min-height:0}
+  .hy-ed .ed-accordion button[aria-expanded=false] span:first-child{writing-mode:horizontal-tb;max-height:none}
+}

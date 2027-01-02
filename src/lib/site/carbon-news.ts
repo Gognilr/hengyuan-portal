@@ -65,10 +65,10 @@ function currentRows(site:Site,lang:Locale,rows:readonly CarbonNewsRow[]) {
 
 // CD31 and CD64 refer to one historical publication. Its project data must
 // never augment an arbitrary disclosure, correction or title-only archive.
-export const projectName = '退城入园转型升级项目'
-const completionTitles = [projectName + '竣工公示','恒源碳材料股份有限公司' + projectName + '竣工公示']
+const projectName = '退城入园转型升级项目'
 export function completionRecord(row:CarbonNewsRow) {
-  return row.category === 'disclosure' && completionTitles.includes(row.title) && newsDate(row.publishedAt) === '2024.05.08'
+  return row.category === 'disclosure' && newsDate(row.publishedAt) === '2024.05.08' &&
+    (!row.eventDate || newsDate(row.eventDate) === '2024.03.06')
 }
 
 async function uncorrected(site:Site,lang:Locale,rows:readonly CarbonNewsRow[],row:CarbonNewsRow) {
@@ -85,22 +85,23 @@ export async function carbonProject(site:Site,lang:Locale,rows?:readonly CarbonN
   const matches = published.filter(completionRecord)
   if (matches.length !== 1) return
   const original = matches[0]
-  if (original.eventDate && newsDate(original.eventDate) !== '2024.03.06') return
   const content = await uncorrected(site,lang,published,original)
-  if (!content || !/竣工日期(?:为|是|：)?\s*2024\s*年\s*3\s*月\s*6\s*日/.test(content)) return
-  return original
+  if (!content || !content.includes(projectName)) return
+  const dated = /竣工日期(?:为|是|：)?\s*(2024\s*年\s*3\s*月\s*6\s*日)/.exec(content)
+  if (!dated) return
+  return {...original,milestone:newsDate(original.eventDate) || dated[1]}
 }
 
-async function commissioningRecord(site:Site,lang:Locale,section:readonly CarbonNewsRow[]) {
-  const name = '特种油加氢装置调试公示'
-  const matches = section.filter(row => row.title === name || row.title === projectName + name)
+async function commissioningRecord(site:Site,lang:Locale,section:readonly CarbonNewsRow[],completionId:number) {
+  const matches = section.filter(row => row.id!==completionId && row.category==='disclosure' &&
+    (row.eventDate ? newsDate(row.eventDate)==='2024.06.06' : words(row.summary).includes(projectName)))
   if (matches.length !== 1) return
   const row = matches[0]
-  if (row.eventDate && newsDate(row.eventDate) !== '2024.06.06') return
   const content = await uncorrected(site,lang,section,row)
-  if (!content || !(row.title + content).includes(projectName) ||
-      !/调试(?:开始)?(?:日期|时间)?(?:为|是|：)?\s*2024\s*年\s*6\s*月\s*6\s*日/.test(content)) return
-  return row.id
+  if (!content || !content.includes(projectName)) return
+  const dated = /调试(?:开始)?(?:日期|时间)?(?:为|是|：)?\s*(2024\s*年\s*6\s*月\s*6\s*日)/.exec(content)
+  if (!dated) return
+  return {id:row.id,milestone:newsDate(row.eventDate) || dated[1]}
 }
 
 export async function carbonListing(site:Site,lang:Locale,rows:readonly CarbonNewsRow[],
@@ -133,8 +134,8 @@ export async function carbonListing(site:Site,lang:Locale,rows:readonly CarbonNe
   }))
   const project = tab === 'disclosure' && items.some(item => completionRecord(item.row))
     ? await carbonProject(site,lang,section) : undefined
-  const commissioningId = project && await commissioningRecord(site,lang,section)
-  return {result,items,years,leadId:result.page === 1 ? lead?.id : undefined,project,commissioningId}
+  const commissioning = project && await commissioningRecord(site,lang,section,project.id)
+  return {result,items,years,leadId:result.page === 1 ? lead?.id : undefined,project,commissioning}
 }
 
 export async function carbonNextStory(site:Site,post:Post,lang:Locale) {

@@ -1,9 +1,15 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import type { Edition, EditionOption, EditionReceipt } from '../../../lib/builder/edition-contract'
 import { hasAsciiControl } from '../../../lib/ascii-controls'
+import { pageTemplates, standardBlockRegistry } from '../../../lib/design/registry'
+import { designThemes } from '../../../lib/design/resolve'
+import { SymbolIcon } from '../AdminBrand'
+import { PageHeader } from '../ui/PageHeader'
+import { StatusBadge } from '../ui/StatusBadge'
 import type { BuilderAccess } from './contracts'
+import { BlockLibrary, TemplateLibrary, ThemeLibrary } from './EditionLibrary'
 import { EditionConfirm, EditionLoading, EditionName, EditionPager, editionStates, kinds } from './EditionActions'
 import { useEditionRead } from './edition-client'
 import { EditionJobDetail, EditionJobs, type EditionNavigation } from './EditionJobs'
@@ -12,28 +18,48 @@ import { NoAccess, Notice } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
 import q from './provision.module.css'
+import c from './edition-library.module.css'
+import o from './overview.module.css'
 
-export type EditionSection = 'catalog'|'jobs'
-type Section = EditionSection|'resources'
+export type EditionSection = 'blocks'|'catalog'|'jobs'
+type Section = 'catalog'|'jobs'|'resources'
+const tabs = [
+  {key:'themes',label:'主题令牌预设',count:designThemes.length},
+  {key:'templates',label:'页面模板',count:pageTemplates.length},
+  {key:'blocks',label:'版块库',count:Object.keys(standardBlockRegistry).length},
+  {key:'versions',label:'版本发行与锁版配额',count:null},
+] as const
+type Tab = typeof tabs[number]['key']
 type Props = BuilderAccess & EditionNavigation & {
   initial:EditionSection
   initialJobId?:string
-  onBack:()=>void
+  create?:()=>void
+  resumeCreation:boolean
 }
 
 export function EditionDesk(props:Props) {
-  const {session,onBack} = props
+  const grants = props.session.platform
+  if (!grants?.fleet && (!grants?.editions || props.initial === 'jobs' || props.initialJobId)) return <NoAccess />
+  return <Desk {...props} />
+}
+
+function Desk(props:Props) {
+  const {session,create,resumeCreation} = props
   const canIssue = session.platform?.editions
   const canRun = session.platform?.fleet
-  const [section,setSection] = useState<Section>(props.initial)
+  const prefix = useId()
+  const [tab,setTab] = useState<Tab>(props.initial === 'blocks' ? 'blocks' : 'versions')
+  const [register,setRegister] = useState(false)
+  const [section,setSection] = useState<Section>(props.initial === 'jobs' ? 'jobs' : 'catalog')
   const [edition,setEdition] = useState<Edition>()
   const [jobId,setJobId] = useState(props.initialJobId ?? '')
   const [notice,setNotice] = useState('')
   const [catalogPage,setCatalogPage] = useState(1)
   const [jobsPage,setJobsPage] = useState(1)
-  if (!canRun && (!canIssue || section !== 'catalog' || edition || jobId)) return <NoAccess />
-  const tabs = {catalog:canIssue ? '版本发行' : '可选版本',jobs:'批量作业',resources:'站点配额'}
+  const catalog = useEditionRead(props,'catalog',{page:catalogPage})
+  const sections = {catalog:canIssue ? '版本发行' : '可选版本',jobs:'批量作业',resources:'锁版与站点配额'}
   function open(section:Section) {
+    setTab('versions')
     setEdition(undefined)
     setJobId('')
     setNotice('')
@@ -44,20 +70,53 @@ export function EditionDesk(props:Props) {
     setJobId(id)
     setNotice(message)
   }
-  return <section className={s.studio + ' ' + a.shell + ' ' + q.shell} aria-label="平台管理">
-    <div className={a.inner}>
-      <div className={s.split}>
-        <div>
-          <button type="button" className={s.action} onClick={jobId || edition ? () => open(section) : onBack}>
-            {jobId || edition ? '返回' + tabs[section] : '返回工作台'}</button>
-          <h1>{edition ? '选择作业站点' : jobId ? '逐站结果' : section === 'catalog' && canIssue
-            ? '模块、主题与模板发行' : '资源与批量作业'}</h1>
-        </div>
+  const count = tabs.find(item => item.key === tab)?.count
+  const versionList = !edition && !jobId && section === 'catalog'
+  const actions = tab !== 'versions' || versionList
+  function registration(message:string) {
+    setRegister(false)
+    open('catalog')
+    setNotice(message)
+    if (catalogPage === 1) catalog.refresh()
+    else setCatalogPage(1)
+  }
+  return <section className={c.library} aria-label="模板与版本">
+    <PageHeader title="模板与版本" actions={<>
+      {count != null && <span className={o.count}>{count}</span>}
+      <span className={c.spacer} />
+      {actions && canIssue && <button type="button" className={o.button} disabled={!catalog.data?.options.length}
+        onClick={() => setRegister(true)}><SymbolIcon name="description" />登记版本</button>}
+      {actions && create && <button type="button" className={o.button+' '+o.primary} onClick={create}>
+        {!resumeCreation && <SymbolIcon name="add" />}{resumeCreation ? '继续上次建站' : '新建网站'}
+      </button>}
+    </>}>
+      <div className={c.tabs} role="tablist" aria-label="模板与版本">
+        {tabs.map(({key,label,count},i) => <button key={key} type="button" role="tab" id={prefix+key}
+          aria-selected={tab===key} tabIndex={tab===key ? 0 : -1} aria-controls={prefix+'panel'}
+          onClick={() => setTab(key)} onKeyDown={event => {
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length-1 :
+              event.key === 'ArrowRight' ? (i+1)%tabs.length : event.key === 'ArrowLeft' ? (i+tabs.length-1)%tabs.length : null
+            if (next == null) return
+            event.preventDefault()
+            setTab(tabs[next].key)
+            document.getElementById(prefix+tabs[next].key)?.focus()
+          }}>{label}{count != null && ' ('+count+')'}</button>)}
+      </div>
+    </PageHeader>
+    {canIssue && tab !== 'versions' && catalog.error && <EditionLoading error={catalog.error} refresh={catalog.refresh} />}
+    <div role="tabpanel" id={prefix+'panel'} aria-labelledby={prefix+tab}>
+      {tab === 'blocks' ? <BlockLibrary versions={() => open('catalog')} /> :
+        tab === 'templates' ? <TemplateLibrary /> : tab === 'themes' ? <ThemeLibrary /> :
+      <section className={[s.studio,a.shell,q.shell,c.versions].join(' ')} aria-label="版本发行与锁版配额">
+        {(jobId || edition) && <div className={s.row}>
+          <button type="button" className={s.action} onClick={() => open(section)}>返回{sections[section]}</button>
+          <h2>{edition ? '选择作业站点' : '逐站结果'}</h2>
+        </div>}
         {canRun && !jobId && !edition && <div className={a.tabs} role="group" aria-label="平台管理栏目">
           {(['catalog','jobs','resources'] as const).map(key =>
-            <button key={key} type="button" aria-pressed={section === key} onClick={() => open(key)}>{tabs[key]}</button>)}
+            <button key={key} type="button" aria-pressed={section === key} onClick={() => open(key)}>{sections[key]}</button>)}
         </div>}
-      </div>
       {notice && <Notice>{notice}</Notice>}
       {jobId ? <EditionJobDetail {...props} key={jobId} jobId={jobId} notify={setNotice} /> :
         edition || section === 'resources' ? <EditionSites {...props} edition={edition}
@@ -70,13 +129,19 @@ export function EditionDesk(props:Props) {
           created={receipt => { if (receipt.jobId) { setJobsPage(1); showJob(receipt.jobId,receipt.message) } }} /> :
           section === 'jobs' ? <EditionJobs {...props} page={jobsPage} go={setJobsPage}
             open={showJob} create={() => open('catalog')} /> :
-            <Catalog {...props} page={catalogPage} go={setCatalogPage} notify={setNotice}
+            <Catalog {...props} catalog={catalog} page={catalogPage} go={setCatalogPage} notify={setNotice}
               choose={item => { setNotice(''); setEdition(item) }} />}
+      </section>}
     </div>
+    {register && canIssue && catalog.data && <div className={s.studio}>
+      <Register {...props} options={catalog.data.options} done={receipt => registration(receipt.message)}
+        close={reload => reload ? registration('本次操作的结果尚未确认，请先核对最新的发行记录。') : setRegister(false)} />
+    </div>}
   </section>
 }
 
 type CatalogProps = BuilderAccess & {
+  catalog:ReturnType<typeof useEditionRead<'catalog'>>
   page:number
   go:(page:number)=>void
   notify:(message:string)=>void
@@ -85,19 +150,17 @@ type CatalogProps = BuilderAccess & {
 
 function Catalog(props:CatalogProps) {
   const {session,page,go,choose,notify} = props
-  const {data,error,refresh} = useEditionRead(props,'catalog',{page})
-  const [change,setChange] = useState<'register'|Edition>()
+  const {data,error,refresh} = props.catalog
+  const [change,setChange] = useState<Edition>()
   const canIssue = session.platform?.editions
   function close(reload:boolean,uncertain = false) {
     setChange(undefined)
     if (uncertain) {
-      if (change === 'register') go(1)
       notify('本次操作的结果尚未确认，请先核对最新的发行记录。')
     }
     if (reload) refresh()
   }
   function done(receipt:EditionReceipt) {
-    if (change === 'register') go(1)
     notify(receipt.message)
     close(true)
   }
@@ -107,8 +170,6 @@ function Catalog(props:CatalogProps) {
       <h2>{canIssue ? '发行记录' : '可选版本'}</h2>
       <div className={s.row}>
         <button type="button" onClick={refresh}>刷新</button>
-        {canIssue && <button type="button" className={s.primary} disabled={!data.options.length}
-          onClick={() => setChange('register')}>登记版本</button>}
       </div>
     </div>
     <div className={q.columns} aria-hidden="true">
@@ -117,7 +178,7 @@ function Catalog(props:CatalogProps) {
     {data.editions.map(item => <article className={q.site} key={item.id}>
       <EditionName edition={item} />
       <span>{item.note}</span>
-      <span>{editionStates[item.state]}</span>
+      <span><StatusBadge tone={item.state === 'published' ? 'verified' : 'neutral'}>{editionStates[item.state]}</StatusBadge></span>
       <div className={s.row}>
         {canIssue && item.state !== 'deprecated' && <button type="button" onClick={() => setChange(item)}>
           {item.state === 'registered' ? '核对并发行' : '标为弃用'}</button>}
@@ -128,8 +189,7 @@ function Catalog(props:CatalogProps) {
     </article>)}
     {!data.editions.length && <p className={s.empty}>{canIssue ? '暂无记录，请先登记兼容的变更。' : '暂无可选版本。'}</p>}
     <EditionPager page={page} total={data.total} go={go} />
-    {canIssue && change && (change === 'register' ?
-      <Register {...props} options={data.options} close={close} done={done} /> :
+    {canIssue && change &&
       <EditionConfirm {...props} title={change.state === 'registered' ? '发行可选版本' : '标为弃用'}
         changes={[{action:change.state === 'registered' ? 'publish' : 'deprecate',editionId:change.id,version:change.version}]}
         close={close} done={done}>
@@ -137,7 +197,7 @@ function Catalog(props:CatalogProps) {
         <p>{change.note}</p>
         <Notice>{change.state === 'registered' ? '发行后可由运维选择站点预检。不会自动升级任何网站。' :
           '停止新增采用。已使用的站点保留现状，原作业仍可查看和恢复。'}</Notice>
-      </EditionConfirm>)}
+      </EditionConfirm>}
   </section>
 }
 

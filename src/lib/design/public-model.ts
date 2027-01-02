@@ -29,6 +29,7 @@ export type PlacedImage = (ImageView | { src: null; alt: '' }) & {
 }
 export interface PortalItem {
   title: string
+  bulletinType?: 'procurement' | 'disclosure'
   seriesCode?: string
   href?: string
   disabledReason?: string
@@ -40,8 +41,13 @@ export interface PortalItem {
   anchor?: string
 }
 export interface BlockBinding {
+  specification?: { name:string; sheet:import('../site/materials/technical-contract').PublicTechnicalSheet; href?:string }
+  credentials?: readonly import('../trust/certificate').PublicCertificate[]
+  finder?: PortalSearch
+  documentLibrary?: string
   citation?:{label:string;href:string}
   highlights?:readonly Omit<import('../builder/enterprise-contract').PublicFact,'id'|'order'>[]
+  members?:import('../builder/enterprise-public').PublicUnit[]
   departments?:readonly import('../intake/contract').ContactCard[]
   samples?:readonly PortalItem[]
   categories?: readonly PortalLink[]
@@ -135,6 +141,8 @@ export interface PortalSite extends DesignInput {
 }
 export interface PortalPageModel {
   title: string
+  /** The remaining public content when the page has placed its units in a section. */
+  enterpriseSupplement?:import('../builder/enterprise-public').PublicEnterprise|null
   ruilai?: {scene:string;preview:boolean}
   carbon?: {scene:string;preview:boolean;feature?:import('../../components/site/carbon-d/model').CarbonFeature}
   group?: {
@@ -143,10 +151,12 @@ export interface PortalPageModel {
     enterprise?:import('../builder/enterprise-public').PublicEnterprise
   }
   /** Read-only, signed preview. Related items have labels but no live actions. */
-  special?: {title:string;body:string;image?:ImageView;links:string[]}[]
+  special?: {key?:string;title:string;body:string;image?:ImageView;links:string[]}[]
   pageRole: PageRole
   leadMode?: LeadMode
   layout: readonly unknown[]
+  /** A placed or intentionally hidden archive replaces the historical page-end slot. */
+  positionsFootage?: boolean
   breadcrumbs?: readonly PortalLink[]
   back?: PortalLink
   description?: string

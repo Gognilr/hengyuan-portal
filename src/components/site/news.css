@@ -87,6 +87,15 @@
 .hyp-portal .hyn-read { display: inline-flex; align-items: center; gap: 20px; margin-block-start: 28px; font-size: 1rem; }
 .hyp-portal .hyn-read > span { color: var(--brand-line, currentColor); font-size: 1.25em; }
 .hyp-portal .hyn-feed[data-layout="cards"] { grid-template-columns: repeat(auto-fit,minmax(min(100%, 300px),1fr)); gap: 28px; }
+.hyp-portal [data-layout="threeColEditorial"] .hyn-feed[data-layout="cards"] {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+}
+@media (max-width: 860px) {
+  .hyp-portal [data-layout="threeColEditorial"] .hyn-feed[data-layout="cards"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 540px) {
+  .hyp-portal [data-layout="threeColEditorial"] .hyn-feed[data-layout="cards"] { grid-template-columns: minmax(0,1fr); }
+}
 .hyp-portal .hyn-feed[data-layout="cards"] .hyb-figure { margin-block-end: 20px; }
 .hyp-portal .hyn-feed[data-layout="cards"] .hyb-figure img { aspect-ratio: 3 / 2; }
 .hyp-portal .hyn-meta { font-size: .9rem; line-height: 1.6; }

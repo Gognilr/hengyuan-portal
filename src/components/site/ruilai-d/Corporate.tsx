@@ -34,8 +34,9 @@ function Hero({data,base=false}:{base?:boolean}&ViewProps) {
     <Photo image={lead.binding.image} art={base?'R-M08':'R-M12'} lead/>
     <div className="cp-dim bleed"/>
     <div className="flex cp-top">
-      <Label a={t('走进瑞来','About us')} b={base?t('临邑化工产业园','Linyi Chemical Industrial Park'):t('企业简介','Company profile')}/>
-      <span className="cp-loc row"><Icon name="pin"/>{t('山东 · 德州 · 临邑','Linyi · Dezhou · Shandong')}</span>
+      <Label a={data.page.eyebrow || data.page.title} b={base?lead.title:t('企业简介','Company profile')}/>
+      {(part('rd31-lead')?.body || data.site.contact?.address) && <span className="cp-loc row"><Icon name="pin"/>
+        {part('rd31-lead')?.body || data.site.contact?.address}</span>}
     </div>
     <article><h1>{lead.title}<i className="cp-stop"/></h1>
       {lead.body && <p>{lead.body}</p>}<Action link={to(label,target)} button arrow={base}/>
@@ -73,7 +74,7 @@ function About({data}:ViewProps) {
     <div id="rd-company-details" tabIndex={-1}/>
     {(profile || factory) && <section className="pad section cp-about">
       {profile && <div className="cp-split" {...profile.props}>
-        <div><Label a={t('公司概况','Overview')} b={t('临邑化工产业园','Linyi Chemical Industrial Park')}/>
+        <div><Label a={t('公司概况','Overview')} b={part('rd31-lead')?.body}/>
           <h2><Break text={profile.title.replace(/。$/u,'')}/>{profile.title.endsWith('。') && <span>。</span>}</h2></div>
         <div>{lines(profile.body).map((line,i)=><p key={i}>{line}</p>)}
           <Action link={to(t('查看化工产品','View chemical products'),links.products)} arrow/></div>
@@ -86,13 +87,13 @@ function About({data}:ViewProps) {
       </div>}
     </section>}
     {culture && <section className="cp-seal fit pad" {...culture.props}>
-      <Paths/><div><Label a={t('企业文化','Culture')} b={t('瑞来新材料','Ruilai New Materials')}/>
+      <Paths/><div><Label a={t('企业文化','Culture')} b={data.site.shortName || data.site.name}/>
         <h2><Culture title={culture.title}/></h2></div>
       <div><Action link={to(t('查看历程与文化','Our history and culture'),pageHref('RD30'))}/></div>
     </section>}
     {drill && <section className="cp-pair pad section cp-reverse cp-story" {...drill.props}>
       <article><div className="cp-body"><Label a={t('瑞来纪实','Ruilai stories')} b={t('安全生产','Workplace safety')}/>
-        <h2><Break text={drill.title} after="镜头里的"/></h2>
+        <h2><Break text={drill.title} width={4}/></h2>
         {drill.body && <p>{drill.body}</p>}<Action link={to(t('阅读现场报道','Read the report'),links.drill)} arrow/>
       </div></article>
       <article><Picture row={drill}/></article>
@@ -111,11 +112,11 @@ function History({data}:ViewProps) {
   const lead = part('rd30-lead'),history = part('rd30-history'),end = part('rd30-end')
   const years = data.blocks.flatMap(({key})=>{
     const row = part(key)
-    return row && /^rd30-year-202[2-6]$/.test(key) ? [{year:key.slice(-4),row}] : []
+    return row && /^rd30-year-\d{4}$/.test(key) ? [{year:key.slice(-4),row}] : []
   })
   if (data.preview && data.view==='RD80' && lead) return <section className="p-secure fit pad" {...lead.props}>
     <Threads/><div><Label a={t('企业文化','Culture')} b={part('rd80-lead')?.title}/>
-      <h1><Culture title={t('做精做细','Precision Care')}/></h1><p>{t('内部评审　/　其余企业文案暂不展示','Internal review / Other company text is hidden')}</p>
+      <h1><Culture title={lead.title}/></h1><p>{t('内部评审　/　其余企业文案暂不展示','Internal review / Other company text is hidden')}</p>
     </div>
   </section>
   return <>

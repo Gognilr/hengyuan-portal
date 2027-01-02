@@ -1,5 +1,6 @@
 import React from 'react'
 import { words } from '../../../lib/design/text'
+import { headlineParts } from '../../../lib/site/editorial-lines'
 import { isPublicPath } from '../links'
 import { homeView } from './HomeParts'
 import type { RuilaiHomeProps } from './model'
@@ -35,10 +36,11 @@ export type ViewProps = {data:CorporateView}
 export const lines = (value?:string)=>(value ?? '').split(/\r?\n/).map(words).filter(Boolean)
 export const cells = (value:string)=>value.split('|').map(words)
 
-export function Break({text,after='，'}:{text:string;after?:string}) {
-  const at = text.indexOf(after)
-  const split = at+after.length
-  return at>=0 && split<text.length ? <>{text.slice(0,split)}<br/>{text.slice(split)}</> : <>{text}</>
+export function Break({text,width,words}:{text:string;width?:number;words?:number}) {
+  const [first,last] = headlineParts(text,width,words)
+  if (last) return <>{first}<br/>{last}</>
+  const at = width == null ? text.indexOf('，') + 1 : 0
+  return at && at<text.length ? <>{text.slice(0,at)}<br/>{text.slice(at)}</> : <>{text}</>
 }
 
 export function Label({a,b}:{a:string;b?:string}) {

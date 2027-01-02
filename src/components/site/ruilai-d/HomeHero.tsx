@@ -1,6 +1,7 @@
 import React from 'react'
 import { ruilaiAsset } from '../../../lib/design/ruilai-assets'
 import { record } from '../../../lib/design/text'
+import { headlineParts } from '../../../lib/site/editorial-lines'
 import { isPublicPath, linkAttributes, visibleLink } from '../links'
 import { designs, formulaLabel, identities, Library, Molecule, ordinal, Tag } from './CatalogueParts'
 import { Icon, Threads } from './Icon'
@@ -32,7 +33,7 @@ function Catalogue({view}:{view:HomeView}) {
   const {links,en,to} = view
   const items = identities.flatMap((item,index) => {
     const name = index === 0 ? 'Maleic anhydride' : item.en
-    const link = to(en ? name : item.zh,links[products[index]])
+    const link = to(links.productNames?.[products[index]] || (en ? name : item.zh),links[products[index]])
     return visibleLink(link) ? [{name,link,index}] : []
   })
   return items.length ? <section className="catalog">
@@ -49,7 +50,7 @@ function TextOpening({view}:{view:HomeView}) {
   const works = part('rd-works')
   const rows = [0,4,1,2,3].flatMap(i => {
     const product = designs[i]
-    const link = to(en ? product.en : product.zh,links[products[i]])
+    const link = to(links.productNames?.[products[i]] || (en ? product.en : product.zh),links[products[i]])
     return visibleLink(link) ? [{i,product,link}] : []
   })
   // RD48 has no visual material. Never replace a revoked hero with a second
@@ -81,7 +82,10 @@ function Hero({view,row}:{view:HomeView;row:HomePart}) {
   const {motion,fields} = row.block
   const disabled = motion ? motion.key !== 'ribbon' : typeof fields.motion === 'string' || record(fields.motion)?.key != null
   const title = row.title || view.page.title
-  const original = row.title === t(maleic.zh,maleic.en)
+  // A custom action takes its destination from the block. Product facts
+  // belong only to the approved product slot, independently of the heading.
+  const original = row.block.key === 'rd-maleic' && !row.binding.action && fields.targetPageId == null && fields.target == null
+  const [first,last] = headlineParts(title,0,en && original ? 1 : 0)
   const image = row.binding.image
   const model = ruilaiAsset('R-M20')
   // Never load a packaged secondary view over a replacement or suppression,
@@ -94,7 +98,6 @@ function Hero({view,row}:{view:HomeView;row:HomePart}) {
   const selected = original && (view.preview || isPublicPath(links.maleic))
   const identity = selected ? view.preview && artwork ? maleic : links.maleicIdentity : undefined
   const solid = original ? to(t('固酐产品','Solid grade'),links.solid) : undefined
-  const body = !original && row.body === t(maleic.term,'01 / 04') ? undefined : row.body
   const custom = !original && artwork
   return <div className="rd-mast" data-custom-title={custom || undefined}>
     <section className="hero fit pad" data-scene={story}>
@@ -104,8 +107,8 @@ function Hero({view,row}:{view:HomeView;row:HomePart}) {
           d={`M${300+i*13} 710 C${765+i*12} 507 ${538+i*18} ${64+i*21} 1490 ${i*7-61}`}/>)}
       </svg>
       <article>
-        <Tag a={t('产品图谱','Product index')} b={body}/>
-        <h1>{en && title === maleic.en ? <>Maleic<br/>Anhydride</> : title}<i/></h1>
+        <Tag a={t('产品图谱','Product index')} b={row.body}/>
+        <h1>{last ? <>{first.trimEnd()}<br/>{last}</> : title}<i/></h1>
         {!en && original && <div lang="en" className="eng">{maleic.en}</div>}
       </article>
       {!custom && <div className="molecule">

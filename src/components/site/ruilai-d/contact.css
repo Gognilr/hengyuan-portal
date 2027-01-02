@@ -6,7 +6,7 @@
   .sv-where p{max-width:455px;margin-bottom:28px}
   .sv-contact{min-height:536px;background:#141f2e;color:white;display:flex;flex-direction:column;justify-content:space-between;padding-block:150px 47px}
   .sv-contact>.rd-photo{position:absolute;inset:0;opacity:.85;filter:saturate(.8) contrast(1.16)}
-  .sv-contact::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#081d30df,transparent 90%),linear-gradient(0deg,#011a2eaa,transparent 70%)}
+  .sv-contact::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#081d30df,transparent 90%),linear-gradient(transparent 30%,#011a2eaa)}
   .sv-contact>article,.sv-contact>aside{position:relative;z-index:2}
   .sv-contact h1{margin:27px 0 12px}
   .sv-contact h1 i{display:inline-block;width:.18em;height:.18em;background:var(--red);margin-left:.12em}

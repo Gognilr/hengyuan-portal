@@ -1,5 +1,8 @@
 'use client'
 import {Comparison} from './Comparison'
+import {emptySection} from './visibility'
+import {CapacityBars} from './CapacityBars'
+import {EnterpriseUnits} from '../EnterpriseUnits'
 import React, {useId, useRef, useState} from 'react'
 import type {DisplayGroup, DisplayRow} from '../../../lib/design/showcase'
 import type {PortalLink,Locale,BlockBinding} from '../../../lib/design/public-model'
@@ -22,6 +25,31 @@ function Copy({text,en}:{text:string;en:boolean}) {
     try { await navigator.clipboard.writeText(text);set(en?'Copied':'已复制') }
     catch {set(en?'Select and copy the text':'请选中文字复制')}
   }}>{status||(en?'Copy':'复制')}</button>
+}
+function LocalChecklist({title,body,en,preview}:{title:string;body:string;en:boolean;preview?:boolean}) {
+  const [chosen,select]=useState<string[]>([])
+  const lines=Array.from(new Set(body.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)))
+  const options=lines.length ? lines : en
+    ? ['Product or service','Application and specifications','Supporting documents','Supply and delivery']
+    : ['产品或服务','用途与规格','所需资料','供货与交付']
+  const selected=options.filter(line=>chosen.includes(line))
+  const summary=[title,...selected.map(line=>'□ '+line)].join('\n')
+  return <div className="ed-checklist">
+    <fieldset data-field="body">
+      <legend>{en?'What do you need to confirm?':'需要确认哪些信息？'}</legend>
+      {options.map(line=><label key={line}>
+        <input type="checkbox" checked={chosen.includes(line)}
+          onChange={event=>select(event.target.checked ? [...chosen,line] : chosen.filter(item=>item!==line))}/>
+        <span>{line}</span>
+      </label>)}
+    </fieldset>
+    <p>{en?'Selections stay on this page. Nothing is sent.':'勾选结果仅在本页生成，不会发送给企业。'}</p>
+    <div aria-live="polite" className="ed-checklist-summary">{!!selected.length && summary}</div>
+    {!!selected.length && <div className="ed-checklist-actions">
+      {!preview && <Copy key={summary} text={summary} en={en}/>}
+      <button className="hy-link" type="button" onClick={()=>select([])}>{en?'Clear':'清空'}</button>
+    </div>}
+  </div>
 }
 export function Expand({image,en}:{image:BlockBinding['image'];en:boolean}) {
   const modal=useRef<HTMLDialogElement>(null)
@@ -66,6 +94,67 @@ function Series({main,items,en,selected,preview}:{main:DisplayRow;items:DisplayR
       <button type="button" onClick={()=>move(1)} aria-label={en?'Next':'下一张'}>→</button></div>}</div></div>}</>
 }
 
+function available(image:BlockBinding['image']) {
+  if (!image) return false
+  const views='tablet' in image ? [image,image.tablet,image.phone] : [image]
+  return views.some(view=>isImagePath(view?.src) && !!view?.alt.trim() && !view.src.includes(','))
+}
+function SectionPhoto({row,lead}:{row:DisplayRow;lead?:boolean}) {
+  if (!available(row.binding.image)) return null
+  return <figure className="ed-art">
+    <Photo row={row} lead={lead}/>
+    {row.view.caption && <figcaption>{row.view.caption}</figcaption>}
+  </figure>
+}
+function ItemCards({items}:{items:DisplayRow[]}) {
+  return <div className="ed-pairs">{items.map(item=>
+    <article data-block-key={item.key} key={item.key}>
+      <SectionPhoto row={item}/><h3 data-field="title">{item.title}</h3>
+      <Text text={item.body}/><StoryLink link={item.binding.action}/>
+    </article>)}</div>
+}
+function DirectoryItems({items,en}:{items:DisplayRow[];en:boolean}) {
+  const [query,setQuery]=useState('')
+  const term=query.trim().toLocaleLowerCase()
+  const visible=items.filter(item=>[item.title,item.body].some(value=>value.toLocaleLowerCase().includes(term)))
+  return <div className="ed-directory">
+    <label>{en?'Filter entries':'筛选条目'}
+      <input type="search" maxLength={120} placeholder={en?'Search title or summary':'搜索标题或简介'}
+        value={query} onChange={event=>setQuery(event.target.value)}/>
+    </label>
+    {visible.length ? <ItemCards items={visible}/> : <p role="status">{en?'No matching entries.':'没有符合条件的条目。'}</p>}
+  </div>
+}
+function Industries({main,items,selected}:{main:DisplayRow;items:DisplayRow[];selected?:string}) {
+  const id=useId()
+  const [chosen,setChosen]=useState('')
+  const buttons=useRef<Array<HTMLButtonElement|null>>([])
+  if (items.length<3) return <ItemCards items={items}/>
+  const current=items.find(item=>item.key===selected) ?? items.find(item=>item.key===chosen) ?? items[(main.view.initial??1)-1] ?? items[0]
+  function navigate(event:React.KeyboardEvent,index:number) {
+    const next=event.key==='Home' ? 0 : event.key==='End' ? items.length-1 :
+      event.key==='ArrowLeft'||event.key==='ArrowUp' ? (index+items.length-1)%items.length :
+      event.key==='ArrowRight'||event.key==='ArrowDown' ? (index+1)%items.length : undefined
+    if (next===undefined) return
+    event.preventDefault()
+    setChosen(items[next].key)
+    buttons.current[next]?.focus()
+  }
+  return <div className="ed-accordion">{items.map((item,i)=>{
+    const open=current.key===item.key
+    const label=id+'-label-'+i, panel=id+'-panel-'+i
+    return <article key={item.key} data-block-key={item.key} data-open={open}>
+      <h3><button type="button" id={label} aria-controls={panel} aria-expanded={open}
+        ref={node=>{buttons.current[i]=node}} onClick={()=>setChosen(item.key)} onKeyDown={event=>navigate(event,i)}>
+        <span data-field="title">{item.title}</span><span aria-hidden="true">{open?'−':'＋'}</span>
+      </button></h3>
+      <div id={panel} aria-labelledby={label} role="region" hidden={!open}>
+        <SectionPhoto row={item}/><Text text={item.body}/><StoryLink link={item.binding.action}/>
+      </div>
+    </article>
+  })}</div>
+}
+
 export function Editorial({main,items,lang,preview,selected}:{lang:Locale;preview?:boolean;selected?:string}&DisplayGroup) {
   const {view,binding,title,body,lead}=main
   const H=lead?'h1':'h2'
@@ -81,7 +170,33 @@ export function Editorial({main,items,lang,preview,selected}:{lang:Locale;previe
   const secondary=items.map(item=><StoryLink link={item.binding.action} key={item.key}>{item.title}</StoryLink>)
   const phone=(v:string)=>preview?<span>{v}</span>:<a href={'tel:'+v.replace(/[^0-9+]/g,'')}>{v}</a>
   const address=binding.departments?.[0]
+  const layout=view.sectionVariant
+  const members=view.sourceMode==='manual' ? undefined : binding.members
+  const empty=emptySection(main,items)
+  if (empty && !preview) return null
   function section(){
+    if (empty) return <div className="ed-standard ed-empty">{heading}
+      <p>{en?'No published content. This section will be hidden on the public page.':'当前无已发布数据，公开页将自动隐藏此区段'}</p></div>
+    if (layout==='mediaLeft'||layout==='mediaRight') {
+      const mode=available(binding.image)?layout:'textColumn'
+      const art=<SectionPhoto row={main} lead={lead}/>
+      return <div className="ed-standard ed-edit" data-layout={mode}>
+        {mode==='mediaLeft' && art}
+        <div className="ed-reading">{tag}{heading}<Text text={body}/>{numbers}{action}</div>
+        {mode==='mediaRight' && art}
+      </div>
+    }
+    if (layout==='horizontalAccordion'||layout==='memberDirectory'||layout==='capacityBars') {
+      return <div className="ed-standard" data-layout={layout}>
+        {tag}{heading}<Text text={body}/>
+        {layout==='horizontalAccordion' ? <Industries {...{main,items,selected}}/> :
+          layout==='capacityBars' ? <CapacityBars facts={facts??[]} en={en}/> : <>
+            {!!members?.length && <EnterpriseUnits units={members} locale={lang} preview={preview}/>}
+            {!!items.length && <DirectoryItems {...{items,en}}/>}
+          </>}
+        {action}
+      </div>
+    }
     switch(view.kind){
       case 'matrix':return <div className="ed-journal ed-mwrap"><H>{title}</H><Text text={body}/>
         {view.matrix&&<Comparison table={view.matrix} title={title} en={en}/>}<StoryLink link={binding.action}/></div>
@@ -97,7 +212,7 @@ export function Editorial({main,items,lang,preview,selected}:{lang:Locale;previe
       case 'chapter':return <div className={'ed-lab'+(!lead?' ed-soft ed-hire':'')}><div>{tag}{heading}<Text text={body}/>{action}</div>{photo}</div>
       case 'impactStory':return <div className="ed-green">{photo}<div className="ed-green-title">{heading}
         {facts?.map(f=><React.Fragment key={f.key}><div>{metric(f)}</div><p>{f.title}</p></React.Fragment>)}<Text text={body}/>{action}</div></div>
-      case 'banner':return <div className="ed-notice">{heading}<Photo row={main} style="ed-ribbon" lead={lead}/><Text text={body}/></div>
+      case 'banner':return <div className="ed-notice" data-dark={main.dark}>{heading}<Photo row={main} style="ed-ribbon" lead={lead}/><Text text={body}/>{action}</div>
       case 'routes':return <div className="ed-purchase"><div>{heading}{items.map(s=>
         <StoryLink link={s.binding.action} key={s.key} style="ed-line-link">{s.title}</StoryLink>)}</div>{photo}</div>
       case 'location':return <div className="ed-location"><div>{heading}
@@ -110,6 +225,10 @@ export function Editorial({main,items,lang,preview,selected}:{lang:Locale;previe
           {d.fax&&<span>{en?'Fax':'传真'}　{d.fax}</span>}{d.address&&<p>{d.address}</p>}{d.hours&&<small>{d.hours}</small>}
           {!preview&&d.external&&<a href={d.external} rel="noopener noreferrer">{en?'Visit':'访问渠道'} ↗</a>}</div>)}</div>
       case 'message':return <div className="ed-message">{heading}<Text text={body}/>{action}{photo}</div>
+      case 'localChecklist':return <div className="ed-split">
+        <div>{tag}{heading}{photo}{action}</div>
+        <LocalChecklist key={main.key+lang+body} {...{title,body,en,preview}}/>
+      </div>
       case 'measurements':return <>{lead&&heading}{numbers}</>
       case 'related':return items.some(s=>visibleLink(s.binding.action))?<div className="ed-related">{secondary}</div>:null
       default:return <div className={'ed-split'+(view.kind==='disclosure'||view.kind==='capacities'||view.kind==='prose'&&binding.image?' ed-soft':'')}>

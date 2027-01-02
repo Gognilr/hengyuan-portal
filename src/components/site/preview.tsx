@@ -4,7 +4,7 @@ import React, { useState } from 'react'
 import { resolveImage, slotLabel, slotsOf, type ImageSlot } from '../../lib/builder/image-slots'
 import type { SitePlanV1 } from '../../lib/builder/site-plan-schema'
 import { blockRegistry, type BlockType } from '../../lib/design/registry'
-import { resolveDesign, type DesignTheme } from '../../lib/design/resolve'
+import { currentThemeVersion, resolveDesign, type DesignTheme } from '../../lib/design/resolve'
 import { readingLines, record, records, words } from '../../lib/design/text'
 import { isPublicPath } from './links'
 import { palette } from './surface'
@@ -13,7 +13,7 @@ import { palette } from './surface'
 // a URL from the editable block. The owning canvas button handles slot clicks.
 // A15 and the visitor view must render the real PortalPage with the proper server-side scope.
 function themeTokens(theme: DesignTheme) {
-  const result = resolveDesign({ designVersion: 'v1', themeVersion: 1, theme })
+  const result = resolveDesign({ designVersion: 'v1', themeVersion: currentThemeVersion, theme })
   return result.kind === 'v1' ? result : null
 }
 

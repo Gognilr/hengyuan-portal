@@ -35,6 +35,7 @@ export function ServiceChecklist({intro,related,privacy,list,summary,data,previe
   const product = useRef<HTMLSelectElement>(null)
   const choice = choices[index]
   const title = (choice?.title ?? '其他咨询')+'　/　'+topics[direction]
+  const instructions = list?.body.split(/(?<=。)|\r?\n/u).filter(Boolean)
   function edit() {
     finish(false)
     report('')
@@ -78,8 +79,8 @@ export function ServiceChecklist({intro,related,privacy,list,summary,data,previe
       {intro}
       {list && <article className="xt-form" {...list.props}>
         <div className="xt-formhd flex"><h2>{list.title}</h2><Icon name="file"/></div>
-        <p data-field="body">{list.body === '只在本页整理需求，生成后可自行复制。内容不会自动发送。'
-          ? <>只在本页整理需求，生成后可自行复制。<br className="mob"/>内容不会自动发送。</> : list.body}</p>
+        <p data-field="body">{instructions?.map((line,i) =>
+          <React.Fragment key={i}>{i>0 && <br className="mob"/>}{line}</React.Fragment>)}</p>
         <label>产品
           <select ref={product} value={index} disabled={preview} onChange={e => {
             edit()

@@ -22,8 +22,8 @@ export function categoryDesigns(lang: Locale) {
     },
     {
       slug: 'zzj3', scene: 'r51', image: 'C-M33', title: 'By-products', label: en ? 'By-products' : '针状焦副产品',
-      intro: en ? 'Tell the market service team the product and use. Check specifications and delivery documents.'
-        : '向市场服务部说明具体品名与用途，核对产品规格及交付文件。',
+      intro: en ? 'Specify the product and use. Check specifications and delivery documents.'
+        : '说明具体品名与用途，核对产品规格及交付文件。',
       requirements: en ? [['Product', 'Give the exact name and stage of use'], ['Technical data', 'Specify the quality or safety documents required']]
         : [['意向品种', '请提供具体品名与使用环节'], ['技术资料', '请注明所需的质量或安全文件']],
     },

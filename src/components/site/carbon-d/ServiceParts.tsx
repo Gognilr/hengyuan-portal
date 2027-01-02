@@ -1,6 +1,7 @@
 import React, { type ReactNode } from 'react'
 import type { ContactCard } from '../../../lib/intake/contract'
 import type { CarbonServiceData } from '../../../lib/site/carbon-services'
+import { headlineParts } from '../../../lib/site/editorial-lines'
 import type { PortalLink, PortalSite } from '../../../lib/design/public-model'
 import { visibleLink } from '../links'
 import { Action, Go, Icon, Photo, type HomePart, type HomeView } from './HomeParts'
@@ -49,10 +50,11 @@ export function Hero({part,name,kind='',caption=true,body,lead}:{
 
 export function Reveal({part,name,link,products=false}:{part?:HomePart;name:string;link?:PortalLink;products?:boolean}) {
   if (!part) return null
+  const [first,last] = headlineParts(part.title,products ? 4 : 0)
   return <section className="pad xt-sec xt-reveal" {...part.props}>
     {part.binding.image && <Photo image={part.binding.image}/>}
     <article><article className="xt-title"><div className="route">{name}</div>
-      <h2>{products && part.title === '希望采购恒源碳材的产品？' ? <>希望采购<br/>恒源碳材的产品？</> : part.title}</h2>
+      <h2>{last ? <>{first}<br/>{last}</> : part.title}</h2>
       {part.body && <p data-field="body">{part.body}</p>}
     </article>
       <Action link={link} icon={products ? 'arrow' : 'go'}/>

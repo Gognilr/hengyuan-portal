@@ -5,6 +5,9 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import type { Showcase } from '../../src/lib/design/showcase'
+import type { PageFields } from '../../src/components/admin/builder/contracts'
+import { templateDraft } from '../../src/components/admin/builder/template-draft'
+import { pageTemplates } from '../../src/lib/design/page-templates'
 import { checkTarget, sqliteFixture } from './sqlite-fixture'
 
 type Locale = 'zh' | 'en'
@@ -43,7 +46,7 @@ await sqliteFixture(import.meta.url,'e05',async (dir,attach) => {
   const { getPublicSitePage } = await import('../../src/lib/site/queries')
   const email = 'editor@example.invalid', password = randomBytes(28).toString('hex')
   await initializeFirstAdmin(db,{email,password,displayName:'隔离测试人员'})
-  const {token} = await db.login({collection:'users',data:{email,password}})
+  const {token,user} = await db.login({collection:'users',data:{email,password}})
   assert.ok(token)
   let session = ''
   async function send(method:'GET'|'POST'|'PATCH',path:string,data?:object,status=200) {
@@ -171,4 +174,99 @@ await sqliteFixture(import.meta.url,'e05',async (dir,attach) => {
       await published('zh',zh)
     }
   }
+
+  // Exercise the native select columns and the localized display JSON together
+  // on a fresh site. No fixture data or reference belongs to another tenant.
+  const slug='layout-library'
+  const created=await send('POST','sites',{requestId:randomUUID(),plan:{
+    schemaVersion:'1.0',site:{name:'模板验证',shortName:'模板验证',slug,primaryLocale:'zh',locales:['zh'],
+      starterKey:'brand',theme:'precision-carbon',catalogMode:'standard',modules:['news','products','procurement']},
+    pages:[{key:'home',slug:'home',role:'home',leadMode:'auto',title:'测试首页',blocks:[]},
+      {key:'supply',slug:'supply',role:'standard',leadMode:'auto',title:'供应合作',blocks:[]}],
+    navigation:[],
+  }},201)
+  await refresh()
+  const root='sites/'+created.siteId+'/'
+  const {home,supply}=created.pageIds
+  async function readPage(id:string):Promise<{fields:PageFields;revision:number;imageBasis:string}> {
+    const doc=await send('GET',root+'pages/'+id+'/zh')
+    assert.ok(doc.canArrange && doc.editableLayout)
+    return doc
+  }
+  const save=async (id:string,layout:PageFields['layout'],status=200) => {
+    const {revision,imageBasis}=await readPage(id)
+    const response=await send('PATCH','pages/'+id+'/draft',{requestId:randomUUID(),locale:'zh',
+      baseRevision:revision,imageBasis,changes:{layout}},status)
+    const next=await readPage(id)
+    assert.equal(next.revision,status===200 ? revision+1 : revision)
+    if (status!==200) assert.equal(response.code,'INVALID_PLAN')
+    return next.fields.layout
+  }
+  const t01=templateDraft(pageTemplates.find(t=>t.scene==='T01')!,'home',(await readPage(home)).fields,['news'])!
+  const t08=templateDraft(pageTemplates.find(t=>t.scene==='T08')!,'standard',(await readPage(supply)).fields,['news','procurement'])!
+  const slides=await save(home,t01.next.layout)
+  assert.equal(slides[0].showcase?.kind,'cover')
+  assert.equal(slides.filter(row=>row.showcase?.parent===slides[0].blockKey).length,2)
+  const feed=slides.find(row=>row.source==='news')!
+  assert.equal(feed.variant,'threeColEditorial')
+  const unchanged=await save(home,slides.map(row=>row===feed ? {...row,source:'pages'} : row),422)
+  assert.equal(unchanged.find(row=>row.blockKey===feed.blockKey)?.source,'news')
+  const dated=templateDraft(pageTemplates.find(t=>t.scene==='T02')!,'home',(await readPage(home)).fields,['news'])!
+    .next.layout.find(row=>row.source==='news')!
+  const panel=await save(supply,[...t08.next.layout.map(row=>row.showcase?.kind==='banner' ?
+    {...row,targetPageId:Number(home)} : row),dated,
+    {blockKey:'site-films',title:'影像与选帧',blockType:'intro',variant:'split',version:1,hidden:false,
+      body:'',imageSlots:[],showcase:{kind:'footageArchive'}}])
+  assert.ok(panel.some(row=>row.source==='procurement' && row.variant==='procurementSplit'))
+  assert.ok(panel.some(row=>row.showcase?.kind==='footageArchive'))
+  assert.ok(panel.some(row=>row.showcase?.kind==='localChecklist'))
+  async function publishLibrary(first:boolean) {
+    const targets=[...(first ? [{kind:'site',id:created.siteId},{kind:'page',id:supply}] : []),{kind:'page',id:home}]
+    const plan={scope:first?'first':'page',targets,locales:['zh']}
+    const check=await send('POST',root+'check',plan)
+    assert.equal(check.canPublish,true,JSON.stringify(check.issues))
+    await send('POST',root+'publish',{...plan,requestId:randomUUID(),locales:check.affectedLocales,revisionSet:check.revisionSet})
+  }
+  await publishLibrary(true)
+  const first=await getPublicSitePage(slug,'home','zh')
+  assert.equal(first?.bindings?.[feed.blockKey]?.news?.layout,'cards')
+  const supplyPage=await getPublicSitePage(slug,'supply','zh')
+  assert.equal(supplyPage?.bindings?.[dated.blockKey]?.news?.layout,'list')
+  assert.equal(supplyPage?.page.positionsFootage,true)
+  const banner=panel.find(row=>row.showcase?.kind==='banner')!
+  assert.equal(supplyPage?.bindings?.[banner.blockKey]?.action?.href,'/sites/'+slug)
+  const changed=await save(home,slides.map(row=>row===feed ? {...row,variant:'featuredAndList'} : row))
+  assert.equal(changed.find(row=>row.id===feed.id)?.variant,'featuredAndList')
+  assert.equal((await getPublicSitePage(slug,'home','zh'))?.bindings?.[feed.blockKey]?.news?.layout,'cards')
+  await publishLibrary(false)
+  assert.equal((await getPublicSitePage(slug,'home','zh'))?.bindings?.[feed.blockKey]?.news?.layout,'lead')
+
+  // Use the same approved record without an image for both grids and the
+  // original gallery. Only the new grids get the series code as a cover.
+  const site=Number(created.siteId)
+  const category=await db.create({collection:'product-categories',user,overrideAccess:false,depth:0,
+    data:{site,name:'测试分类',slug:'sample-category'}})
+  await db.create({collection:'products',user,overrideAccess:false,depth:0,
+    data:{site,category:category.id,_status:'published',seriesCode:'SYN-01',name:'测试产品',slug:'sample-product',
+      summary:'隔离测试档案，无实际商业含义。'}})
+  const fields=(await readPage(home)).fields
+  const grids=['T03','T10'].map(scene=>{
+    const template=pageTemplates.find(row=>row.scene===scene)!
+    return templateDraft(template,template.roles[0],fields,['products'])!.next.layout.find(row=>row.source==='products')!
+  })
+  const gallery={...grids[0],variant:'gallery',blockKey:'original-gallery'}
+  const saved=await save(home,[...fields.layout,...grids,gallery])
+  assert.deepEqual(saved.slice(-3).map(row=>row.variant),['precisionTwoCol','categoryFourCol','gallery'])
+  await save(home,saved.map(row=>row.variant==='precisionTwoCol'?{...row,source:'news'}:row),422)
+  await publishLibrary(false)
+  const products=await getPublicSitePage(slug,'home','zh')
+  for (const row of grids) {
+    const result=products?.bindings?.[row.blockKey]?.items?.[0]
+    assert.equal(result?.seriesCode,'SYN-01')
+    assert.equal(result?.eyebrow,row.variant==='categoryFourCol'?'测试分类':undefined)
+    assert.equal(result?.image,undefined)
+  }
+  const original=products?.bindings?.[gallery.blockKey]?.items?.[0]
+  assert.equal(original?.title,'测试产品')
+  assert.equal(original?.seriesCode,undefined)
 },run => test('通用页面版式经真实迁移、草稿、发布、恢复，中文与英文独立保存',{timeout:180_000},run))

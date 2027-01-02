@@ -25,6 +25,7 @@ import { groupIndustryLinks } from '@/lib/site/group-industries'
 import { readGroupServices } from '@/lib/site/group-services'
 import { enterpriseContent } from '@/components/site/Enterprise'
 import { getPublicSitePage } from '@/lib/site/queries'
+import { portalPresentation } from '@/lib/site/portal-presentation'
 import { discoveryLanguage, hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { signedPage } from '@/lib/site/signed-preview'
 import { encodeRouteSlug, readablePageSlug, readableSegment, routeEnabled } from '@/lib/site/routes'
@@ -111,7 +112,7 @@ export default async function CustomSiteSubpage({
     if (!signed) notFound()
     if (!signed.legacy) {
       const {props,scene} = signed.value
-      const archive = props.site.identity?.key === 'group' && /^journal(?:\/[^/]+)?$/.test(pageSlug) &&
+      const archive = portalPresentation(props.site, props.page)?.journal && /^journal(?:\/[^/]+)?$/.test(pageSlug) &&
         !!props.page.special?.length
       return <div data-preview-candidate={signed.value.candidateId} style={{display:'contents'}}>
         <LivePreviewListener enabled /><PortalPage {...props} carbonView={scene} ruilaiData={{view:scene}} groupBody={archive ?
@@ -132,15 +133,16 @@ export default async function CustomSiteSubpage({
     if (preview) notFound()
     const published = await getPublicSitePage(slug, pageSlug, lang)
     if (!published) notFound()
-    const props = published.site.identity?.key === 'group' && ['GD05','GD81'].includes(published.page.group?.scene ?? '')
+    const templates = portalPresentation(published.site, published.page)
+    if (!templates) notFound()
+    const props = ['GD05','GD81'].includes(published.page.group?.scene ?? '')
       ? await groupIndustryLinks(site,published) : published
     const contact = !props.page.state && props.page.pageRole === 'contact'
-    const services = !props.page.state && pageSlug === 'services' && props.site.identity?.key === 'group'
+    const services = !props.page.state && pageSlug === 'services' && templates.services
     const scope = contact || services ? await contactScope(site, lang, sp, services) : null
-    const group = !props.page.state && props.site.identity?.key === 'group'
-    const servicePage = group && ['GD14','GD38','GD60','GD70','GD90'].includes(props.page.group?.scene ?? '')
+    const servicePage = !props.page.state && ['GD14','GD38','GD60','GD70','GD90'].includes(props.page.group?.scene ?? '')
     const serviceData = servicePage ? await readGroupServices(site,lang,pageSlug,scope,sp,props.page.group?.enterprise) : undefined
-    const ruilai = !props.page.state && props.site.identity?.key==='ruilai' && props.site.ruilaiLinks
+    const ruilai = !props.page.state && templates.applications
     const rdScene = ruilai ? props.page.ruilai?.scene : undefined
     const tour = rdScene==='RD19' ? entry :
       rdScene==='RD04' && ruilai && ruilai.tour ? await readIndustryPage(site,'tour',lang) : null
@@ -162,13 +164,13 @@ export default async function CustomSiteSubpage({
     const research = rdScene==='RD16' || rdChecklist ? await readRuilaiResearch(site,lang,sp) : undefined
     const procurement = rdScene==='RD11' || rdScene==='RD17'
       ? await readRuilaiProcurement(site,lang,props.site.navigation ?? [],rdScene) : undefined
-    const carbonScene = !props.page.state && props.site.identity?.key==='carbon' ? props.page.carbon?.scene : undefined
+    const carbonScene = !props.page.state ? props.page.carbon?.scene : undefined
     const carbonContact = contact && carbonScene==='CD71'
     const checklist = rdChecklist || carbonContact && (sp.tab==='sales' || sp.product!==undefined || sp.grade!==undefined ||
       sp.form!==undefined || sp.compare!==undefined)
     const carbonServices = carbonScene && ['CD71','CD32','CD68'].includes(carbonScene)
       ? await readCarbonServices(site,lang,pageSlug,scope,sp) : undefined
-    const journal = group && entry?.kind === 'journal' ? entry : undefined
+    const journal = !props.page.state && templates.journal && entry?.kind === 'journal' ? entry : undefined
     const page = contact ? { ...props.page, layout:contactLayout(props.page.layout),
       description:contactSummary(props.page.description) } : props.page
     const channel = contact && !checklist && canReceive ? await publicIntake(site.id, lang, 'page:' + props.publicPageId) : null
@@ -181,7 +183,7 @@ export default async function CustomSiteSubpage({
     const embedded = records(props.page.layout).find(block => block.blockType === 'embeddedForm')
     const presentation = modulePresentation(site)
     const enterprise = props.page.group ? undefined :
-      await enterpriseContent({siteId:site.id,pageId:props.publicPageId,locale:lang})
+      await enterpriseContent({siteId:site.id,pageId:props.publicPageId,locale:lang,supplement:props.page.enterpriseSupplement})
     // Keep only explicit filters in the current anonymous projection.
     const activeIssue = entry?.kind === 'journal' && 'issue' in entry ? entry.issue : undefined
     const year = entry?.kind === 'journal' && typeof sp.year === 'string'
@@ -255,7 +257,7 @@ export default async function CustomSiteSubpage({
     } else if (ruilai && pageSlug==='sitemap' && page.pageRole==='standard') {
       ruilaiBody = <RuilaiMap site={shell} lang={lang}/>
     }
-    const carbon = !page.state && shell.identity?.key==='carbon' && shell.carbonLinks
+    const carbon = !page.state && templates.materials
     let carbonBody:React.ReactNode
     if (carbon && entry?.kind==='application' && carbon.products && entry.data.href===sourcePage+(lang==='en'?'?lang=en':'')) {
       const [{categories,products},{records}] = await Promise.all([getSiteProducts(site.id,lang),carbonDirectory(site,lang)])
@@ -280,8 +282,9 @@ export default async function CustomSiteSubpage({
         carbonServices={carbonServices} carbonView={sp.view} ruilaiBody={ruilaiBody}
         ruilaiData={rdScene ? {view:rdView,sp,points,research,procurement,contactPublished:!!scope?.cards.length} : undefined}
         contactPanels={contact && !checklist && scope && <ProtectedPanels siteId={site.id} siteSlug={slug} lang={lang}
-          brand={props.site.identity?.key} channels={scope.channels}
+          brand={templates.brand} channels={scope.channels}
           privacyHref={serviceData?.links.privacy ?? shell.carbonLinks?.privacy ?? shell.ruilaiLinks?.privacy} />}
+        footageFor={block=>!journal && <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} block={block}/>}
         formFor={key =>
         intake?.kind === 'form' && embedded && key === embedded.blockKey
           ? <EmbeddedCustomForm intake={intake} siteSlug={slug} theme={site.theme} lang={lang}
@@ -289,9 +292,9 @@ export default async function CustomSiteSubpage({
           : null}>
         {!journal && !carbonBody && !ruilaiBody && rdScene!=='RD19' && roleContent}
         {enterprise?.content}
-        {!journal && <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />}
+        {!journal && !page.positionsFootage && <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />}
         {!servicePage && !carbonContact && !rdChecklist && !props.site.fullCover && scope && <ContactDetails site={site} lang={lang}
-          brand={props.site.identity?.key} query={sp} scope={scope} hidePlanner={rdContact}/>}
+          brand={templates.brand} query={sp} scope={scope} hidePlanner={rdContact}/>}
         {!embedded && intake?.kind === 'inquiry' && <InquirySection intake={intake} site={inquirySite(site)}
           lang={lang} presentation={presentation} sourcePage={sourcePage} messageMode={message} defaultProductInterest={interest} />}
       </PortalPage>

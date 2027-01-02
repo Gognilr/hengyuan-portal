@@ -20,11 +20,14 @@ type Stop = {
 function stops(data:CorporateView,plant=false) {
   const rooms = ruilaiRooms(data.lang)
   const source:readonly Stop[] = !data.preview ? (data.points ?? []) : data.page.special?.length && !plant
-    ? data.page.special.map((item,i)=>({...item,key:'draft-'+i,anchor:'tour-stop-draft-'+i,
+    ? data.page.special.map((item,i)=>({...item,key:item.key || 'draft-'+i,anchor:'tour-stop-draft-'+i,
       reading:item.links.length?{title:item.links[0],href:''}:undefined}))
     : rooms.map(room=>({key:room.key,title:room.title,body:room.intro,anchor:'tour-stop-'+room.key}))
   return source.map(point=>{
-    const room = rooms.find(item=>item.title===point.title || (!plant && data.part(item.key)?.title===point.title))
+    // Legacy studio stops got generated keys. Only the original room text
+    // may recover their still, never the position or a shared display name.
+    const room = rooms.find(item=>item.key===point.key) ??
+      (point.key.startsWith('p-') ? rooms.find(item=>item.intro===point.body) : undefined)
     const row = room && !plant ? data.part(room.key) : undefined
     const [subject,heading] = lines(row?.body)
     const art = room && ruilaiAsset(room.asset)
@@ -85,6 +88,7 @@ export function Tour({data}:ViewProps) {
   const txt = mode==='text' || (preview && view==='RD59') || (!image && !point.assignedImage)
   const failed = (preview && view==='RD77') || (point.assignedImage && !image)
   const info = part(failed?'rd77-lead':'rd76-lead')
+  const defaultRoom = ruilaiRooms(data.lang).find(item=>item.key==='rd32-lead')
   const selected = address(data,key)
   const textOnly = address(data,key,'text')
   const close = t('关闭','Close')
@@ -121,9 +125,9 @@ export function Tour({data}:ViewProps) {
         {info && <TourOverlay preview={preview} label={t('360° 全景说明','360° availability')} close={close}
           href={address(data,key,'panorama')} back={selected}
           open={preview ? view==='RD76' || view==='RD77' : mode==='panorama'}>
-          <div className="flex" {...info.props}><Label a={t('瑞来新材料','Ruilai New Materials')} b={lead.title}/></div>
+          <div className="flex" {...info.props}><Label a={data.site.shortName || data.site.name} b={lead.title}/></div>
           <h2>{info.title}</h2>
-          <p>{failed ? info.body.replace('材料展厅',title).replace('Materials',title) :
+          <p>{failed ? defaultRoom ? info.body.replace(defaultRoom.title,()=>title) : info.body :
             rows.length===3 ? info.body : t('这里暂时没有可公开的全景影像。','No panorama is currently available.')}</p>
           <div className="cp-where row">
             {image && <Photo image={image} slot={false}/>}

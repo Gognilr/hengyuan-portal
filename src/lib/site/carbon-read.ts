@@ -12,10 +12,11 @@ import { planLayout } from '../design/registry'
 import { carbonLayout } from '../design/carbon-layout'
 import { expandModules } from './context'
 import { carbonStories, carbonStoryOrigin } from './carbon-stories'
+import { carbonShortcut } from './carbon-content'
 import { postIdentity, visiblePost } from './news'
 import { publicProtected } from '../intake/protected-public'
 
-type Owner = Pick<Site,'id'|'slug'|'siteStatus'|'_status'|'designVersion'|'enabledModules'> & Pick<PortalSite,'identity'>
+type Owner = Pick<Site,'id'|'slug'|'siteStatus'|'_status'|'designVersion'|'enabledModules'> & Pick<PortalSite,'identity'> & {name?:string}
 export type CarbonDirectory = {records:CarbonRecord[]; categories:NonNullable<CarbonLinks['categories']>}
 type CarbonCategory = CarbonDirectory['categories'][number]
 const empty = ():CarbonDirectory => ({records:[],categories:[]})
@@ -48,7 +49,7 @@ export function carbonSheetHref(href:string,sheet:string,columns:string[]) {
 // published application pair. A duplicate identity cannot choose an owner.
 export function carbonFeature(records:readonly CarbonRecord[]):CarbonFeature|undefined {
   const candidates = records.flatMap(record=>(record.technical?.sheets ?? []).flatMap(sheet=>{
-    return applicationPair(sheet).length === 2 && sheet.rows.length > 0 ?
+    return applicationPair(sheet,record.technical?.samples).length === 2 && sheet.rows.length > 0 ?
       [{sheet,href:record.href,samples:record.technical?.samples ?? []}] : []
   }))
   const original = candidates.filter(c=>c.sheet.id==='r14-needle-coke')
@@ -96,10 +97,10 @@ export async function carbonLinks(payload:Payload,site:Owner,lang:Locale,home:st
   const downloads = moduleEnabled(site,'downloads')
   const {records,categories} = directory
   const feature = carbonFeature(records)
-  const use = (names:string[],kind:Use) => {
-    const matches = records.filter(row=>names.includes(row.name.trim().toLowerCase()))
+  const use = (kind:Use) => {
+    const matches = records.filter(row=>carbonShortcut(row)===kind)
     if (matches.length===1) return matches[0].href
-    const columns = feature?.sheet.columns.filter(c=>columnUse(c)===kind)
+    const columns = feature?.sheet.columns.filter(c=>columnUse(c,feature.sheet.id,feature.samples)===kind)
     return feature && columns?.length===1 ? feature.href+(en?'&':'?')+'app='+encodeURIComponent(columns[0].target) : undefined
   }
   const institute = scene==='CD24' ? at('/'+path) : page('institute') ?? page('research') ??
@@ -134,8 +135,8 @@ export async function carbonLinks(payload:Payload,site:Owner,lang:Locale,home:st
       (channel.open || channel.guidance.trim())) feedback=contact+'#complaint'
   }
   const compare = feature && carbonSheetHref(feature.href,feature.sheet.id,
-    applicationPair(feature.sheet).map(c=>c.id))
-  return {home,categories,compare,institute,research:institute,plant:page('plant'),tour:menuPage('tour'),about:page('about'),
+    applicationPair(feature.sheet,feature.samples).map(c=>c.id))
+  return {home,ownerName:site.name,categories,compare,institute,research:institute,plant:page('plant'),tour:menuPage('tour'),about:page('about'),
     contact,sitemap:menuPage('sitemap') ?? at('','sitemap'),privacy:page('privacy'),responsibility:page('responsibility'),
     sales:sales ? at('/contact','sales')+'#sales' : undefined,greenStory,feedback,procurementBranches,
     microstructure:subpage(institute,'CD24','CD25'),greenCoke:subpage(page('plant'),'CD20','CD79'),
@@ -148,9 +149,7 @@ export async function carbonLinks(payload:Payload,site:Owner,lang:Locale,home:st
     certificates:moduleEnabled(site,'certificates') ? at('/certificates') : undefined,
     ...(products && {products:at('/products'),catalogue:at('/products'),uses:at('/products','uses'),
       applications:at('/products','applications'),
-      nipple:use(['接头焦','nipple coke','joint coke'],'nipple'),
-      electrode:use(['电极焦','electrode coke'],'electrode'),
-      anode:use(['负极焦','anode coke'],'anode')}),
+      nipple:use('nipple'),electrode:use('electrode'),anode:use('anode')}),
     ...(downloads && {downloads:at('/downloads'),methods:products ? at('/downloads','methods') : undefined,
       quality:menuPage('quality') ?? at('/downloads','quality')})}
 }

@@ -107,7 +107,7 @@ function Settings(props: SiteSettingsProps) {
   const { run, busy, denied } = useOperation(props)
   const changes: Record<string, unknown> = {}
   if (style) {
-    if (theme !== site.theme) { changes.theme = theme; changes.themeVersion = 1 }
+    if (theme !== site.theme) { changes.theme = theme; changes.themeVersion = site.themeVersion ?? 1 }
     if (style.colorMode !== props.appearance?.colorMode) changes.colorMode = style.colorMode
     for (const key of ['brandPrimary', 'brandAccent'] as const) {
       if (style.colorMode === 'custom' && style[key] !== props.appearance?.[key]) changes[key] = style[key]
@@ -116,7 +116,9 @@ function Settings(props: SiteSettingsProps) {
     if (style.brandIdentity && !same(style.brandIdentity, props.appearance?.brandIdentity)) changes.brandIdentity = style.brandIdentity
   }
   const dirty = Object.keys(changes).length > 0 && !completed
-  const lookup = resolveDesign({ designVersion: 'v1', themeVersion: 1, theme, ...style })
+  const baseTheme = { designVersion:'v1', themeVersion:site.themeVersion ?? 1, theme }
+  const lookup = resolveDesign({ ...baseTheme, ...style })
+  const defaults = resolveDesign(baseTheme)
   const invalid = lookup.kind !== 'v1' || !!lookup.issues.length || !!style && requiresMarkSelection(style)
   function cancelConfirmation() {
     if (confirm === 'save' && theme !== site.theme && !pending) setTheme(site.theme)
@@ -209,7 +211,7 @@ function Settings(props: SiteSettingsProps) {
                 {(Object.keys(fonts) as (keyof typeof fonts)[]).map(fontPreset =>
                   <button type="button" key={fontPreset} aria-pressed={style.shell.fontPreset === fontPreset}
                     autoFocus={props.focusPath === '/site/shell/fontPreset' && style.shell.fontPreset === fontPreset}
-                    data-font={fontPreset === 'inherit' ? theme === 'editorial-gallery' ? 'editorial' : 'sans' : fontPreset}
+                    data-font={fontPreset === 'inherit' && defaults.kind === 'v1' ? defaults.shell.fontPreset : fontPreset}
                     onClick={() => setStyle({ ...style, shell: { ...style.shell, fontPreset } })}>
                     <strong aria-hidden="true">{Array.from(style.brandReview?.shortName || site.name).slice(0,2).join('')}</strong>
                     {fonts[fontPreset]}
@@ -259,7 +261,7 @@ function Settings(props: SiteSettingsProps) {
       {confirm && <Dialog title={confirm === 'save' ? '核对草稿改动' : '离开本页？'} busy={busy} close={cancelConfirmation}>
         <p>{site.name} · v{site.revision} · 仅外观</p>
         {confirm === 'save' ? <>
-          {theme !== site.theme && <p>{themeNames[site.theme]} v1 改为 {themeNames[theme]} v1。保留当前导航和页面内容。</p>}
+          {theme !== site.theme && <p>{themeNames[site.theme]} 改为 {themeNames[theme]}。保留当前导航和页面内容。</p>}
           <ul>{Object.keys(changes).map(k => <li key={k}>{fieldNames[k] ?? k}</li>)}</ul>
           <p>不会更新公开网站。不会同时修改其他站点、页面、图片或业务记录。</p>
         </> : <p>{pending ? '上次请求尚未确认，请核对服务器版本。' : '未保存的输入将丢失，公开页面不会改变。'}</p>}

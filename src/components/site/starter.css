@@ -35,6 +35,20 @@
     --st-accent: #e3ddcf; --st-soft: #ede9e0; --st-height: 0px; --st-row: 60px;
     --st-h1: 5rem; --st-display: var(--st-serif);
   }
+  &[data-theme-version="5"]:is([data-theme="enterprise-navy"],[data-theme="modern-chemical"]),
+  &[data-theme="precision-carbon"] {
+    --st-paper: var(--hy-paper); --st-ink: var(--hy-ink); --st-dark: var(--hy-ink);
+    --st-soft: color-mix(in srgb, var(--hy-ink) 6%, var(--hy-paper));
+    & .st-station { border-block-start: 4px solid var(--hy-accent); }
+    & .st-lead .st-action { background: var(--hy-action); color: var(--hy-on-action); }
+  }
+  &[data-theme-version="5"][data-theme="enterprise-navy"][data-font="editorial"] { --st-display: var(--st-serif); }
+  &[data-theme-version="5"][data-theme="modern-chemical"] { --st-soft: #eff2f4; }
+  &[data-theme="precision-carbon"] {
+    --st-height: 500px; --st-row: 72px; --st-space: 64px; --st-h1: 3.75rem;
+    & :is(.st-num,.hyp-meta,td) { font-family: var(--hyp-mono); font-variant-numeric: tabular-nums; }
+    & .st-head { border-block-end: 3px solid var(--hy-accent); }
+  }
   &:lang(en) { font-family: Arial, "Microsoft YaHei", sans-serif; --st-display: Arial, "Microsoft YaHei", sans-serif; }
   & .st-frame, & [data-starter-footer] .hyb-foot-inner {
     inline-size: min(calc(100% - 2 * var(--st-gutter)), 1520px); margin-inline: auto;

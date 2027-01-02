@@ -1,5 +1,6 @@
 /* RD10 and RD41–43 use the shared R14 lead, tabs and related links. */
-.ledger {scroll-margin-top:90px;font-variant-numeric:tabular-nums}
+.ledger {scroll-margin-top:90px}
+section.ledger {font-variant-numeric:tabular-nums}
 /* Preserve both old fragment destinations without appending RD10 to RD05. */
 @supports selector(:has(*)) {
   :global(.rd-site) .ledger[data-embedded]:not(:target):not(:has(:target)) {display:none}

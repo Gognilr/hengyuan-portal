@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
-import { Search } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import type { Edition, EditionReceipt, EditionSite, EditionTarget } from '../../../lib/builder/edition-contract'
 import { hasAsciiControl } from '../../../lib/ascii-controls'
 import { themeKeys, themeNames, type BuilderAccess } from './contracts'
@@ -70,7 +70,7 @@ export function EditionSites(props:Props) {
       </div>
       <div className={s.row + ' ' + q.filters} role="search">
         <label className={s.search}>
-          <Search size={17} />
+          <SymbolIcon name="search" />
           <input type="search" maxLength={160} placeholder="搜索站名、简称或路径" aria-label="搜索站名、简称或路径"
             value={search} onChange={e => {
               const value = e.target.value

@@ -1,5 +1,6 @@
 import {OriginalDownload} from '@/components/OriginalDownload'
 import { bulletinPolicy, bulletinWindow, corrections } from '@/lib/site/bulletins'
+import { investorHeading, investorOverview } from '@/lib/site/investor-relations'
 import React from 'react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -21,7 +22,7 @@ export const dynamic = 'force-dynamic'
 const IR_CATS: Record<string, { zh: string; en: string }> = {
   periodic: { zh: '定期报告', en: 'Periodic Report' },
   governance: { zh: '公司治理制度', en: 'Corporate Governance' },
-  hrc_filing: { zh: '海外 HRC 上市公告', en: 'HRC Bursa Filing' },
+  hrc_filing: { zh: '交易所公告', en: 'Exchange filing' },
   esg: { zh: 'ESG 报告', en: 'ESG Report' },
 }
 
@@ -38,10 +39,7 @@ export async function generateMetadata({
   const site = await getSiteBySlug(slug, lang)
   if (!site?.enabledModules.investorRelations) return hiddenMetadata(lang)
   return siteMetadata(site,sp,'/ir',{
-    title:
-      lang === 'en'
-        ? `Investor Relations & Governance | ${site.shortName}`
-        : `投资者关系与公司治理 | ${site.shortName}`,
+    title: investorHeading(site,lang).label + ' | ' + site.shortName,
   })
 }
 
@@ -67,32 +65,25 @@ export default async function SiteIrPage({
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
   const reports = await getSiteIrReports(site.id, lang)
+  const heading = investorHeading(site,lang)
+  const cards = investorOverview(site,reports,lang)
 
   return (
     <PublicModuleFrame site={site} lang={lang} path="/ir"
-      publicHeading={{ title: lang === 'en' ? 'Investor relations' : '投资者关系' }}
+      publicHeading={{ title: heading.label }}
       legacyHero={
         <SubpageHero
           site={site}
           lang={lang}
-          eyebrow={lang === 'en' ? 'INVESTOR RELATIONS & CORPORATE GOVERNANCE' : '投资者关系与现代化公司治理'}
-          title={
-            lang === 'en'
-              ? `${site.shortName} Governance & Listed Platform`
-              : `${site.shortName}公司治理与海外上市平台`
-          }
-          summary={
-            lang === 'en'
-              ? 'Transparent state-controlled governance architecture alongside Bursa Malaysia-listed Hengyuan Refining Company Berhad (HRC · 4324).'
-              : '规范履行大型国有控股企业现代化董事会治理机制，同步公开控股马来西亚吉隆坡主板上市炼油平台（HRC · 股票代码 4324）定期报告与重大治理文件。'
-          }
-          imageUrl="/images/hero-group-hq.jpg"
-          breadcrumbs={[{ label: lang === 'en' ? 'Investor Relations' : '投资者关系与治理' }]}
+          eyebrow={site.shortName}
+          title={heading.label}
+          summary={heading.summary}
+          breadcrumbs={[{ label: heading.label }]}
         />
       }>
 
         {/* 上市平台与治理概览栏 */}
-        {site.designVersion !== 'v1' && <section
+        {cards.length > 0 && <section
           className="py-16 border-b"
           style={{
             backgroundColor: isDark ? tokens.surfaceDarkAlt : tokens.surfaceLightAlt,
@@ -104,68 +95,24 @@ export default async function SiteIrPage({
               className="grid grid-cols-1 md:grid-cols-3 border-t border-l"
               style={{ borderColor: borderCol }}
             >
-              <div
-                className="border-r border-b p-8"
-                style={{
-                  borderColor: borderCol,
-                  backgroundColor: isDark ? '#080D17' : '#FFFFFF',
-                }}
-              >
-                <Globe2 className="h-5 w-5 mb-4" style={{ color: tokens.accent }} />
-                <div className="text-[11px] font-mono uppercase tracking-widest" style={{ color: mutedText }}>
-                  BURSA MALAYSIA MAIN MARKET
+              {cards.map(card => {
+                const CardIcon = card.kind === 'exchange' ? Globe2 : card.kind === 'contact' ? ShieldCheck : Building2
+                return <div key={card.kind}
+                  className="border-r border-b p-8"
+                  style={{ borderColor: borderCol, backgroundColor: isDark ? '#080D17' : '#FFFFFF' }}
+                >
+                  <CardIcon className="h-5 w-5 mb-4" style={{ color: tokens.accent }} />
+                  <div className="text-[11px] font-mono uppercase tracking-widest" style={{ color: mutedText }}>
+                    {card.label}
+                  </div>
+                  <div className={'mt-2 text-[22px] font-bold' + (card.kind === 'contact' ? ' font-mono tabular-nums' : '')}>
+                    {card.title}
+                  </div>
+                  {card.summary && <p className="mt-2 text-[13px] leading-relaxed" style={{ color: mutedText }}>
+                    {card.summary}
+                  </p>}
                 </div>
-                <div className="mt-2 text-[22px] font-bold">
-                  {lang === 'en' ? 'Hengyuan Refining (4324)' : '马来西亚恒源炼油 HRC'}
-                </div>
-                <p className="mt-2 text-[13px] leading-relaxed" style={{ color: mutedText }}>
-                  {lang === 'en'
-                    ? '51.02% majority-owned subsidiary listed on Bursa Malaysia since 1962, located in Port Dickson.'
-                    : '山东恒源石化持股 51.02%，1962 年吉隆坡主板上市（代码 4324），马来西亚第二大炼厂。'}
-                </p>
-              </div>
-
-              <div
-                className="border-r border-b p-8"
-                style={{
-                  borderColor: borderCol,
-                  backgroundColor: isDark ? '#080D17' : '#FFFFFF',
-                }}
-              >
-                <Building2 className="h-5 w-5 mb-4" style={{ color: tokens.accent }} />
-                <div className="text-[11px] font-mono uppercase tracking-widest" style={{ color: mutedText }}>
-                  BOARD & AUDIT GOVERNANCE
-                </div>
-                <div className="mt-2 text-[22px] font-bold">
-                  {lang === 'en' ? 'State-Controlled Governance' : '三会一层现代化治理'}
-                </div>
-                <p className="mt-2 text-[13px] leading-relaxed" style={{ color: mutedText }}>
-                  {lang === 'en'
-                    ? 'Independent audit committee, statutory financial disclosures, and compliant state-owned asset stewardship.'
-                    : '严格落实党委会、董事会、监事会及审计内控机制，保障国有资产保值增值与合规透明运作。'}
-                </p>
-              </div>
-
-              <div
-                className="border-r border-b p-8"
-                style={{
-                  borderColor: borderCol,
-                  backgroundColor: isDark ? '#080D17' : '#FFFFFF',
-                }}
-              >
-                <ShieldCheck className="h-5 w-5 mb-4" style={{ color: tokens.accent }} />
-                <div className="text-[11px] font-mono uppercase tracking-widest" style={{ color: mutedText }}>
-                  IR & SHAREHOLDER DESK
-                </div>
-                <div className="mt-2 text-[22px] font-bold font-mono tabular-nums">
-                  0534-4233715
-                </div>
-                <p className="mt-2 text-[13px] leading-relaxed" style={{ color: mutedText }}>
-                  {lang === 'en'
-                    ? 'Headquarters Board Office · No.67 Hongtan Street, Linzi Town, Linyi, Shandong.'
-                    : '董事会办公室与资本联络 · 临邑县林子镇红坛大街 67 号 · 传真 0534-4225918。'}
-                </p>
-              </div>
+              })}
             </div>
           </div>
         </section>}
@@ -186,8 +133,7 @@ export default async function SiteIrPage({
                 const window = bulletinWindow(rep,lang)
                 if (!window) return null
                 const {original,updates} = corrections(rep,reports)
-                const cat = site.designVersion === 'v1' && rep.category === 'hrc_filing'
-                  ? { zh: '交易所公告', en: 'Exchange filing' } : IR_CATS[rep.category] || IR_CATS.periodic
+                const cat = IR_CATS[rep.category] || IR_CATS.periodic
                 return (
                   <div
                     key={rep.id}

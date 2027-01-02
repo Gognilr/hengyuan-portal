@@ -8,12 +8,14 @@ import { rankNews, type NewsRules } from '../builder/news-contract'
 import { publicNewsRules } from '../builder/news-display-store'
 import config from '@payload-config'
 import type { PortalPageProps, PortalSite, PortalMenu, PortalItem, PortalSearch, PlacedImage, ImageView, BlockBinding, Locale } from '../design/public-model'
-import { displayFor, pickKeys, publicDisplay, editorial, usesContacts } from '../design/showcase'
+import { displayFor, positionsFootage, pickKeys, publicDisplay, editorial, usesContacts, usesMemberDirectory } from '../design/showcase'
 import { displayDepartments } from '../builder/display-options'
 import { publishedFacts } from '../builder/enterprise-public'
+import { selectedSpecifications } from '../design/portable-sections'
+import { specificationProducts } from './section-specifications'
 import { productShowcase } from './product-showcase'
 import { publicContacts } from '../intake/public'
-import { planLayout } from '../design/registry'
+import { isProductGrid, newsLayoutFor, planLayout, type ProductGrid } from '../design/registry'
 import { ruilaiLayout } from '../design/ruilai-layout'
 import { ruilaiLinks } from './ruilai-read'
 import { carbonLayout } from '../design/carbon-layout'
@@ -22,7 +24,8 @@ import { groupBinding, groupLayout, groupPageMatches } from '../design/group-lay
 import { enterprisePreview, publishedEnterprise } from '../builder/enterprise-public'
 import { resolveDesign } from '../design/resolve'
 import { record, records, words } from '../design/text'
-import { getSiteBySlug, getSitePage, getSiteJobs } from '../portal-data'
+import { sharedDocuments } from '../builder/sharing-public'
+import { getSiteBySlug, getSitePage, getSiteJobs, getSiteCertificates, getSiteDocuments } from '../portal-data'
 import { relId } from '../trust/records'
 import { canReadPage, expandModules } from './context'
 import { approvedDestinations } from '../builder/navigation-destinations'
@@ -30,7 +33,7 @@ import { visitorMenu } from './public-navigation'
 import { encodeRouteSlug, pageRouteEnabled, readablePageSlug, routeEnabled, validSlug } from './routes'
 import { publicModulePath } from './module-path'
 import { newsCategory, newsDate, newsLabel, postIdentity, visiblePost } from './news'
-import { bulletinProjection, bulletinWindow, eligibleBulletins, noticeFields } from './bulletins'
+import { bulletinColumns, bulletinProjection, bulletinWindow, eligibleBulletins, noticeFields } from './bulletins'
 import { newsCovers } from './news-covers'
 import { groupNewsDate, groupNewsLabel, groupStoryCover } from './group-news'
 import { carbonStoryCover } from './carbon-stories'
@@ -52,7 +55,7 @@ import { getRevision } from '../builder/store'
 import { resolveImage, slotsOf } from '../builder/image-slots'
 
 type Row = Readonly<Record<string,unknown>>
-type ProductIndex = { key:string; view:CatalogueView; gallery:boolean; limit:number }
+type ProductIndex = { key:string; view:CatalogueView; gallery:boolean; grid?:ProductGrid; limit:number }
 const num = (v: unknown) => Number(relId(v))
 function dimensions(width: unknown, height: unknown) {
   if (typeof width !== 'number' || !Number.isSafeInteger(width) || width < 1 ||
@@ -410,7 +413,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const categoryLinks:PortalMenu[] = []
   const options: {value:string;label:string}[] = []
   let hasServices = false
-  const finderEnabled = !missing && plan.finder
+  const finderEnabled = !missing && (plan.finder || plan.blocks.some(b=>displayFor(b)?.kind==='usageFinder'))
   const indexes = plan.blocks.flatMap<ProductIndex>(block => {
     const {fields:f} = block
     if (block.type === 'featuredProducts') {
@@ -419,8 +422,9 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     if (block.type !== 'contentList' || f.source !== 'products') return []
     const view = catalogueView(f.catalogView)
     if (!view) return []
-    const gallery = block.variant === 'gallery' || (page.leadMode === 'gallery' && block === plan.blocks[0])
-    return [{key:block.key,view,gallery,limit:Number(f.limit)}]
+    const grid = isProductGrid(block.variant) ? block.variant : undefined
+    const gallery = !!grid || block.variant === 'gallery' || (page.leadMode === 'gallery' && block === plan.blocks[0])
+    return [{key:block.key,view,gallery,grid,limit:Number(f.limit)}]
   })
   const products = (indexes.length || finderEnabled) && enabledModules.products &&
     (!visitor || visitor.enabledModules?.products === true) ? listScope('products') : undefined
@@ -430,13 +434,14 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     const {docs} = await payload.find({...products,collection:'products',where:permitted,
       sort:['name','id'],limit:0,pagination:false,select:{site:true,slug:true,name:true,_status:true,updatedAt:true,
         applications:true,summary:true,entryKind:true,featured:true,catalogueOrder:true,featuredOrder:true,category:true,
-        ...(plan.finderIndexKey && {seriesCode:true as const}),
+        ...((plan.finderIndexKey || indexes.some(index=>index.grid)) && {seriesCode:true as const}),
         image:true,imageRevision:true,focalX:true,focalY:true,mobileFocalX:true,mobileFocalY:true,
         ...(finderEnabled && visitor && {forms:{key:true as const,name:true as const}})}})
     const rows = addressableProducts(docs,site.id).filter(row => hasVisiblePublicationText(row.name) &&
       (visitor || req && can(req.user,'read',site.id,'products',row.id,lang)))
     const categories:(CatalogueCategory & {slug:string})[] = []
-    const categoryScope = rows.length && (plan.finderIndexKey || indexes.some(({view}) => view.categoryId || view.order === 'category'))
+    const categoryScope = rows.length && (plan.finderIndexKey || indexes.some(({view,grid}) =>
+      view.categoryId || view.order === 'category' || grid === 'categoryFourCol'))
       ? listScope('product-categories') : undefined
     if (categoryScope) {
       const categoryRows = await payload.find({...categoryScope,collection:'product-categories',
@@ -457,6 +462,7 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         }
       }
     }
+    const cardCategories = indexes.some(index=>index.grid === 'categoryFourCol') ? catalogueTree(categories) : undefined
     const selectedIndexes = indexes.map(index => ({...index,
       rows:selectCatalogue(rows,categories,index.view,lang).slice(0,index.limit)}))
     // A rows-only block cannot mint a grant, even when another block uses the
@@ -466,8 +472,11 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     for (const index of selectedIndexes) {
       productLists.set(index.key,index.rows.map(row => {
         if (req) referencesUsed.push(['product',index.key,row.id,row.updatedAt])
+        const category = index.grid === 'categoryFourCol' ? cardCategories?.get(num(row.category))?.category : undefined
+        if (req && category) referencesUsed.push(['category',category.id,category.slug,category.name,category.sortOrder])
         return {title:row.name,summary:words(row.summary),image:index.gallery ? covers.get(row.id) : undefined,
-          ...(index.key === plan.finderIndexKey && row.entryKind !== 'service' && 'seriesCode' in row &&
+          ...(category && {eyebrow:words(category.name)}),
+          ...((index.grid || index.key === plan.finderIndexKey) && row.entryKind !== 'service' && 'seriesCode' in row &&
             {seriesCode:words(row.seriesCode)}),
           ...(visitor ? {href:href(productPath(row.slug)!)} : {disabledReason})}
       }))
@@ -495,9 +504,18 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   // Resolve shared references once per site and language. All placements use
   // the same immutable projection. Only selected rows enter the page model.
   const shows = plan.blocks.flatMap(b=>displayFor(b) ?? [])
+  const certificates = shows.some(s=>s.kind==='honorsCredentials') && enabledModules.certificates &&
+    visitor?.enabledModules?.certificates ? await getSiteCertificates(site.id,lang) : []
+  const library = shows.some(s=>s.kind==='resourceSearch') && enabledModules.downloads &&
+    visitor?.enabledModules?.downloads && !req && !overlay &&
+    ((await getSiteDocuments(site.id,lang)).length || (await sharedDocuments(payload,String(site.id),slug,lang)).length)
+    ? root+'/downloads' : undefined
   const facts = shows.some(s=>s.facts?.length) ? await publishedFacts(payload,site.id,lang,req) : []
   const departments = shows.some(s=>usesContacts(s.kind)) ?
     req ? await displayDepartments(req,{...site},lang) : await publicContacts(site.id,lang) : []
+  const specificationIds = new Set(shows.flatMap(s=>s.specification ? [Number(s.specification.productId)] : []))
+  const specificationRows = specificationIds.size && enabledModules.products && (!visitor || visitor.enabledModules?.products===true)
+    ? await specificationProducts(payload,site.id,lang,specificationIds,req) : []
   const sampleLimit = Math.max(0,...shows.map(s=>s.kind==='samples' ? s.sampleLimit??5 : 0))
   const showcase = sampleLimit>0 && enabledModules.products && (!visitor || visitor.enabledModules?.products===true)
     ? await productShowcase(visitor ?? site,lang,req,media,false,sampleLimit) : undefined
@@ -509,7 +527,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   const articles = new Map<number,PortalMenu>()
   let newsRules:NewsRules|undefined
   const notices:Record<'notices'|'tenders',PortalItem[]>={notices:[],tenders:[]}
-  const needBulletins=shows.some(s=>s.kind==='notices'||s.kind==='tenders')
+  const needBulletins=shows.some(s=>s.kind==='notices'||s.kind==='tenders') ||
+    plan.blocks.some(b=>b.variant==='procurementSplit' && b.fields.source==='procurement')
   const openJobs:PortalItem[]=[]
   if (!req && !overlay && shows.some(s=>s.kind==='hiring') && visitor?.enabledModules?.careers && enabledModules.careers) {
     for (const row of await getSiteJobs(site.id,lang)) {
@@ -564,8 +583,9 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     }
     const rules = topic === 'news' ? newsRules : undefined
     const selected = (topic === 'news' ? rankNews(rows,rules) : rows).slice(0,rules?.limit ?? listLimits[topic])
-    const layout = rules?.layout ?? (site.identity?.key ? 'lead' :
-      plan.blocks.some(b => b.fields.source === 'news' && b.variant === 'gallery') ? 'cards' : 'list')
+    const layouts = plan.blocks.filter(b=>b.fields.source==='news').map(b=>newsLayoutFor(b.variant) ??
+      rules?.layout ?? (site.identity?.key ? 'lead' : b.variant==='gallery' ? 'cards' : 'list'))
+    const layout = layouts.includes('cards') ? 'cards' : layouts.includes('lead') ? 'lead' : 'list'
     const illustrated = topic !== 'news' || layout === 'list' ? []
       : layout === 'lead' ? selected.slice(0,1) : selected
     const covers = await newsCovers(payload,site.id,lang,illustrated,req ? {req,media} : undefined)
@@ -643,9 +663,10 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
         return dest ? [{title:dest.label,href:dest.href,disabledReason:dest.disabledReason}] : []
       }) : f.source === 'products' ? productLists.get(b.key) ?? [] : lists[words(f.source)] ?? []
       const rules = f.source === 'news' ? newsRules : undefined
-      out.items = items.slice(0,rules?.limit ?? Number(f.limit))
+      out.items = f.source==='procurement' && b.variant==='procurementSplit'
+        ? bulletinColumns(notices,Number(f.limit)) : items.slice(0,rules?.limit ?? Number(f.limit))
       if (b.key === plan.finderIndexKey && categoryLinks.length) out.categories = categoryLinks
-      if (f.source === 'news') out.news = {brand:site.identity?.key,layout:rules?.layout ??
+      if (f.source === 'news') out.news = {brand:site.identity?.key,layout:newsLayoutFor(b.variant) ?? rules?.layout ??
         (site.identity?.key ? 'lead' : b.variant === 'gallery' ? 'cards' : 'list')}
       if (req && !out.items.length && !visitor && f.source !== 'manual' && f.source !== 'products') out.directory = {
         message:lang === 'en' ? 'No public items are available yet.' : '当前列表尚无可公开访问的内容。',
@@ -678,6 +699,20 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
       if (show.article) out.action=articles.get(show.article)
       if (out.action && show.button?.trim()) out.action={...out.action,label:show.button.trim()}
       if ((req || overlay) && out.action) out.action={label:out.action.label,href:'',disabledReason}
+      if (show.kind==='resourceSearch' && library) out.documentLibrary=library
+      if (show.kind==='honorsCredentials') {
+        out.credentials=certificates.filter(row=>show.categories?.includes(row.category==='system'?'iso':row.category)).slice(0,8)
+        if (req) referencesUsed.push(['certificates',b.key,out.credentials])
+      }
+      if (show.specification) {
+        const product = specificationRows.find(p=>String(p.id)===show.specification?.productId)
+        const sheet = selectedSpecifications(show.specification,product?.sheets)
+        if (product && sheet) {
+          const path = productPath(product.slug)
+          out.specification = {name:product.name,sheet,...(!req && !overlay && path ? {href:href(path)} : {})}
+          if (req) referencesUsed.push(['product',b.key,product.id,product.revision,sheet.id,sheet.version])
+        }
+      }
       if (show.kind==='samples') out.samples=featured.slice(0,show.sampleLimit??5).map(row=>({
         title:row.name,summary:row.summary,seriesCode:row.seriesCode,
         image:row.sample?.image ?? row.image,caption:row.sample?.particleSize,
@@ -750,9 +785,19 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
     ...((req || overlay) && {disabledReason:!visitor?.enabledModules?.products ? disabledReason :
       lang === 'en' ? 'Search is unavailable in read-only preview.' : '只读预览不可提交查询。'}),
   } : undefined
-  const enterprise = template && page.id ? await publishedEnterprise(payload,site.id,page.id,lang,req) : undefined
-  const group = template && {scene:template.scene,preview:!!(preview || overlay),
-    enterprise:overlay && enterprise ? enterprisePreview(enterprise) : enterprise}
+  if (finder && enabledModules.products && (!visitor || visitor.enabledModules?.products)) {
+    for (const block of plan.blocks) {
+      if (displayFor(block)?.kind==='usageFinder' && bindings[block.key]) bindings[block.key].finder=finder
+    }
+  }
+  const directories = plan.blocks.filter(block=>usesMemberDirectory(displayFor(block)))
+  const published = (template || directories.length) && page.id ? await publishedEnterprise(payload,site.id,page.id,lang,req) : undefined
+  const enterprise = overlay && published ? enterprisePreview(published) : published
+  for (const block of directories) {
+    bindings[block.key].members = enterprise?.units ?? []
+    if (req) referencesUsed.push(['members',block.key,bindings[block.key].members])
+  }
+  const group = template && {scene:template.scene,preview:!!(preview || overlay),enterprise}
   const groupLinks = site.identity?.key === 'group' && !req && !overlay
     ? await publicGroupLinks(payload,site,lang,path,template?.scene) : undefined
   const ruilai = ruilaiTemplate && {scene:ruilaiTemplate.scene,preview:!!(preview || overlay)}
@@ -781,6 +826,8 @@ async function readPortalProjection(slug: string, path: string, lang: Locale, mo
   }) : menu
   return result({lang,site:{...chrome,navigation:coverNavigation,alternate,...((fullCover || shows.length>0) && {fullCover,displayMode:req || overlay ? 'preview' as const : 'live' as const}),...(destinations && {ruilaiLinks:destinations}),...(groupLinks && {groupLinks}),...(links && {carbonLinks:links})},
     page:{title:words(page.title),breadcrumbs,pageRole:page.pageRole,leadMode:page.leadMode??'auto',layout,
+      ...(positionsFootage(page.layout) && {positionsFootage:true}),
       ...(group && {group}),...(carbon && {carbon}),...(ruilai && {ruilai}),
-      ...(finder && {finder}),description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings})
+      ...(directories.length>0 && !req && !overlay && {enterpriseSupplement:enterprise ? {...enterprise,units:[]} : null}),
+      ...(plan.finder && finder && {finder}),description:words(page.pageHero?.summary),eyebrow:words(page.pageHero?.eyebrow)},bindings})
 }

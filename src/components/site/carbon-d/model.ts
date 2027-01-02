@@ -4,6 +4,7 @@ import type { PublicTechnical, PublicTechnicalSheet } from '../../../lib/site/ma
 
 export type CarbonLinks = {
   home:string
+  ownerName?:string
   products?:string
   catalogue?:string
   uses?:string
@@ -46,6 +47,8 @@ export type CarbonRecord = {
   slug:string
   href:string
   name:string
+  summary?:string
+  seriesCode?:string
   category?:string
   image?:PortalImage
   technical?:PublicTechnical

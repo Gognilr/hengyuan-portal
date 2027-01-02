@@ -7,7 +7,6 @@ import {publicNewsMatches,type PublicNewsBody} from '../../../lib/site/news-body
 import type {PortalImage,PortalSite} from '../../../lib/design/public-model'
 import {detailPath,field,listingHref,type SearchParams} from '../operation-paths'
 import {Expand} from './Editorial'
-import './editorial.css'
 
 type Rows=Awaited<ReturnType<typeof getSitePosts>>
 type NewsProps={site:PortalSite;siteId:number;path:string;sp:SearchParams}

@@ -3,7 +3,7 @@
  * 返回的 plan 仍须经 SitePlan 共用校验器和服务端授权检查。这里不建站、不保存、不发布。
  */
 type Starter = 'blank' | 'brand' | 'catalog' | 'services'
-type Theme = 'enterprise-navy' | 'industrial-blue-dark' | 'modern-chemical' | 'editorial-gallery'
+type Theme = 'enterprise-navy' | 'industrial-blue-dark' | 'modern-chemical' | 'editorial-gallery' | 'precision-carbon'
 
 export type OfflineBrief = {
   name: string
@@ -84,7 +84,7 @@ type Pending = {
 }
 
 const themes: readonly Theme[] = [
-  'enterprise-navy', 'industrial-blue-dark', 'modern-chemical', 'editorial-gallery',
+  'enterprise-navy', 'industrial-blue-dark', 'modern-chemical', 'editorial-gallery', 'precision-carbon',
 ]
 const defaults: Record<Starter, Theme> = {
   blank: 'enterprise-navy',

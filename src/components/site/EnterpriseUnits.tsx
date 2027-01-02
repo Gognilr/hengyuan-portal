@@ -4,11 +4,14 @@ import React, { useId, useRef, useState } from 'react'
 import { ArrowUpRight, Globe, X } from 'lucide-react'
 import { unitCategories } from '../../lib/builder/enterprise-contract'
 import type { PublicUnit } from '../../lib/builder/enterprise-public'
-import s from './Enterprise.module.css'
+
+type Styles = Readonly<Record<string,string>>
+const sectionStyles = {directory:'ed-directory',filters:'ed-filters',unit:'ed-member',business:'ed-business',
+  outbound:'ed-outbound',destination:'ed-destination',close:'ed-close'}
 
 const english = { domestic:'Domestic',overseas:'Overseas',support:'Support services',other:'Other businesses' }
 
-function Destination({site,en}:{site:NonNullable<PublicUnit['website']>;en:boolean}) {
+function Destination({site,en,s}:{site:NonNullable<PublicUnit['website']>;en:boolean;s:Styles}) {
   const title = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   return <>
@@ -34,24 +37,24 @@ function Destination({site,en}:{site:NonNullable<PublicUnit['website']>;en:boole
   </>
 }
 
-function Unit({unit,en}:{unit:PublicUnit;en:boolean}) {
+function Unit({unit,en,s,preview}:{unit:PublicUnit;en:boolean;s:Styles;preview?:boolean}) {
   const {id,image,title,location,unitType,detail,website,body,businesses} = unit
   return <article id={'unit-' + id} className={s.unit} data-photo={!!image}>
     {image && <img src={image.src} alt={image.alt} loading="lazy" />}
     <div>
       <small>{[location,unitType].filter(Boolean).join(' · ')}</small>
-      <h4>{detail ? <a href={detail}>{title}</a> : title}</h4>
-      {website && <Destination site={website} en={en} />}
+      <h4>{detail && !preview ? <a href={detail}>{title}</a> : title}</h4>
+      {website && !preview && <Destination site={website} en={en} s={s} />}
     </div>
     <div className={s.business}>
       <p>{body}</p>
       <ul>{businesses.map((line,index) => {
-        const href = line.product || line.detail
+        const href = !preview && (line.product || line.detail)
         return <li key={index}>
           <small>{line.kind === 'product' ? en ? 'Product' : '产品' : en ? 'Service' : '服务'}</small>
           {href ? <a href={href}>{line.name}</a> : <span>{line.name}</span>}
-          {line.product && line.detail && <a href={line.detail}>{en ? 'Details' : '业务详情'}</a>}
-          {line.inquiry ? <a href={line.inquiry} aria-label={[title,line.name,line.contact].join(' · ')}>
+          {!preview && line.product && line.detail && <a href={line.detail}>{en ? 'Details' : '业务详情'}</a>}
+          {!preview && line.inquiry ? <a href={line.inquiry} aria-label={[title,line.name,line.contact].join(' · ')}>
             {line.contact}</a> : <span>{line.contact}</span>}
         </li>
       })}</ul>
@@ -59,14 +62,17 @@ function Unit({unit,en}:{unit:PublicUnit;en:boolean}) {
   </article>
 }
 
-export function EnterpriseUnits({units,locale}:{units:PublicUnit[];locale:'zh' | 'en'}) {
+export function EnterpriseUnits({units,locale,styles,preview}:{units:PublicUnit[];locale:'zh' | 'en';styles?:Styles;preview?:boolean}) {
+  const s = styles ?? sectionStyles
   const en = locale === 'en'
   const [filter,setFilter] = useState<PublicUnit['category'] | 'all'>('all')
+  const [region,setRegion] = useState('')
   const labels = {all:en ? 'All units' : '全部单位',...(en ? english : unitCategories)}
   const categories = Array.from(new Set(units.map(unit => unit.category)))
+  const regions = styles ? [] : [...new Set(units.map(unit=>unit.location).filter(Boolean))]
   const groups = new Map<string,PublicUnit[]>()
   for (const unit of units) {
-    if (filter !== 'all' && filter !== unit.category) continue
+    if (filter !== 'all' && filter !== unit.category || region && unit.location !== region) continue
     const key = unit.group || labels[unit.category]
     const rows = groups.get(key) ?? []
     rows.push(unit)
@@ -76,10 +82,15 @@ export function EnterpriseUnits({units,locale}:{units:PublicUnit[];locale:'zh' |
     <div className={s.filters} role="group" aria-label={en ? 'Filter by business' : '按业务筛选'}>
       {(['all',...categories] as const).map(key =>
         <button type="button" key={key} aria-pressed={key === filter} onClick={() => setFilter(key)}>{labels[key]}</button>)}
+      {regions.length>1 && <select aria-label={en?'Filter by location':'按地区筛选'} value={region} onChange={event=>setRegion(event.target.value)}>
+        <option value="">{en?'All locations':'全部地区'}</option>
+        {regions.map(name=><option key={name} value={name}>{name}</option>)}
+      </select>}
     </div>
-    {[...groups].map(([group,rows]) => <section key={group} className="hyb-wrap">
+    {!groups.size && <p role="status">{en?'No matching units.':'没有符合条件的单位。'}</p>}
+    {[...groups].map(([group,rows]) => <section key={group} className={styles ? 'hyb-wrap' : 'ed-member-group'}>
       <h3>{group}</h3>
-      {rows.map(unit => <Unit key={unit.id} unit={unit} en={en} />)}
+      {rows.map(unit => <Unit key={unit.id} unit={unit} en={en} s={s} preview={preview} />)}
     </section>)}
   </section>
 }

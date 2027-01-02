@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SymbolIcon } from '../AdminBrand'
 import { BlockPreview, SitePlanPreview } from '../../site/preview'
-import '../../site/portal.css'
+import '../../site/portal-preview.css'
 import { BuilderDashboard, initialWorkbench, type DashboardProps } from './BuilderDashboard'
 import { ContentCatalogue } from './ContentCatalogue'
 import { JobManagement } from './JobManagement'
@@ -26,7 +26,7 @@ import type { DiscoveryTarget } from '../../../lib/discovery/contract'
 import type { DeskQueue } from '../../../lib/intake/desk-contract'
 import { ProtectedDesk } from './ProtectedDesk'
 import type { ProtectedQueue } from '../../../lib/intake/protected-contract'
-import { EditionDesk, type EditionSection } from './EditionDesk'
+import type { EditionSection } from './EditionDesk'
 import { CreateSiteWizard } from './CreateSiteWizard'
 import { AssistantConfig } from './AssistantConfig'
 import { OfflineAssistant } from './OfflineAssistant'
@@ -565,11 +565,6 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     if (screen.kind === 'assistConfig' && configAccess) return <AssistantConfig access={access}
       enabled={assistSwitch} onChange={setAssistActive} onBack={dashboard}
       onTry={create ? () => void home('tryAssist') : undefined} />
-    if (screen.kind === 'editions') return <EditionDesk {...access} initial={screen.section} initialJobId={screen.jobId}
-      onBack={dashboard} onPreview={(editionJobId,siteId,pageId,language,blockKey) =>
-        launch(siteId,{kind:'preview',editionJobId,blockKey},pageId,language)}
-      onReview={(siteId, kind) => launch(siteId, kind === 'module'
-        ? { kind:'settings', focusPath:'/site/catalogMode' } : { kind:'releases' })} />
     if (screen.kind === 'discovery') {
       const {site} = screen
       const openSource = (target:DiscoveryTarget|DeskQueue,point:DiscoveryPoint) => {
@@ -605,7 +600,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     const entryPoint = screen.kind === 'dashboard' ? screen : undefined
     const workbench = (activity?: DashboardProps['activity']) => <BuilderDashboard {...access}
       key={activity ? [activity.siteId, activity.active, intakeVisit.current].join('/') : 'dashboard'} activity={activity}
-      initial={entryPoint?.initial ?? returnTo.current} startOverview={!!activity || startOverview}
+      initial={entryPoint?.initial ?? returnTo.current} startOverview={!!activity || startOverview || screen.kind === 'editions'}
       startPeople={entryPoint?.startPeople} selectedId={activity?.siteId ?? selectedSite.current}
       startAction={entryPoint?.startAction} startContent={activity?.siteId ?? contentSite.current}
       startProduct={entryPoint?.startProduct} startLocale={entryPoint?.startLocale}
@@ -647,13 +642,14 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       }}
       startPlatform={entryPoint?.startPlatform} startDomains={entryPoint?.startDomains}
       onCreateFor={create ? enterpriseId => void home('wizard', undefined, enterpriseId) : undefined}
-      onEditions={access.session.platform?.editions
-        ? () => setScreen({ kind:'editions', access, section:'catalog' }) : undefined}
+      startEditions={screen.kind === 'editions' ? {section:screen.section,jobId:screen.jobId} : undefined}
+      editions={access.session.platform?.editions || access.session.platform?.fleet ? {
+        onPreview:(editionJobId,siteId,pageId,language,blockKey) =>
+          launch(siteId,{kind:'preview',editionJobId,blockKey},pageId,language),
+        onReview:(siteId,kind) => launch(siteId,kind === 'module'
+          ? {kind:'settings',focusPath:'/site/catalogMode'} : {kind:'releases'}),
+      } : undefined}
       tools={<>
-        {access.session.platform?.editions && <button type="button"
-          onClick={() => setScreen({ kind:'editions', access, section:'catalog' })}>模块、主题与模板发行</button>}
-        {access.session.platform?.fleet && <button type="button"
-          onClick={() => setScreen({ kind:'editions', access, section:'jobs' })}>资源与批量作业</button>}
         {configAccess && <button type="button" onClick={() => setScreen({ kind: 'assistConfig', access })}>
           模型与接口
         </button>}
@@ -702,7 +698,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         }
         launch(siteId, { kind: action }, undefined, locale)
       }} />
-    if (entryPoint) return workbench()
+    if (entryPoint || screen.kind === 'editions') return workbench()
     if (screen.kind === 'intake') {
       const { site, view } = screen
       const children = view === 'complaint' || view === 'report'

@@ -406,7 +406,7 @@
   & .hyb-foot .hyb-foot-main > .hyb-menu > li > a { font-size: inherit; font-weight: 500; }
   & .hyb-foot-main > .hyb-menu > li:has(ul) > a { font-weight: 650; }
   & .hyb-company { margin-block-start: 15px; font-weight: 500; }
-  & .hyb-contacts { display: grid; font-size: .875rem; font-style: normal; }
+  & address.hyb-contacts { display: grid; font-size: .875rem; font-style: normal; }
   & .hyb-foot-main + :is(.hyb-copyright, .hyb-filing) { border-block-start: 1px solid var(--brand-legal-rule, #dce2e7); }
   & .hyb-foot .hyb-copyright {
     max-inline-size: none;

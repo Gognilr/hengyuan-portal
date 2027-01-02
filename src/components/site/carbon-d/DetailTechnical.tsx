@@ -250,7 +250,7 @@ export function DetailTechnical({lang,technical,industry,product,href,back,links
     </section> : <section className="pad xt-sec xt-top xt-sheet white">
       <article><div className="route">Technical Data Sheet</div>
         <h1>{r14 && art && !en ? <>{use === 'electrode' ? '石墨电极' : art.part}用<br/>油系针状焦</> : columnLabel(sheet,current,lang)}</h1>
-        <p>{r14 && !en ? '恒源碳材料股份有限公司　 / 　公开用途指标表' : sheet.title}</p>
+        <p>{r14 && !en && links.ownerName ? links.ownerName+'　 / 　公开用途指标表' : sheet.title}</p>
         <div className="xt-act">
           <div className="xt-print"><TechnicalPrint lang={lang}/></div>
           {second && <Action icon="swap" href={sheetLink(href,sheet,[current,second])}>

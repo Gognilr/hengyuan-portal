@@ -11,7 +11,7 @@ import { CarbonNewsIndex } from '@/components/site/carbon-d/NewsIndex'
 import { RuilaiNewsIndex } from '@/components/site/ruilai-d/NewsIndex'
 import { heading as ruilaiHeading } from '@/components/site/ruilai-d/NewsParts'
 import { PortalFrame } from '@/components/site/PortalPage'
-import { operationSite, OperationFrame } from '@/components/site/OperationFrame'
+import { operationListing, OperationFrame } from '@/components/site/OperationFrame'
 import { detailPath, field, listingHref, pagination, type SiteRequest } from '@/components/site/operation-paths'
 import type { Locale, PortalItem } from '@/lib/design/public-model'
 import { words, records } from '@/lib/design/text'
@@ -19,7 +19,6 @@ import { getNewsCovers, getSitePosts, parseLocale, formatDateStr } from '@/lib/p
 import { newsCategory, newsDate } from '@/lib/site/news'
 import { carbonHeading, carbonNewsTab } from '@/lib/site/carbon-news'
 import { bulletinWindow } from '@/lib/site/bulletins'
-import { getPublicSiteShell } from '@/lib/site/queries'
 import { newsPage } from '@/lib/site/operation-lists'
 import { hasOriginal } from '@/lib/trust/records'
 import '@/components/site/portal.css'
@@ -36,17 +35,19 @@ function heading(site: unknown, en: boolean) {
 export async function generateMetadata({ params, searchParams }: SiteRequest): Promise<Metadata> {
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
-  const site = await operationSite((await params).slug, lang, '/news')
-  if (!site || (sp.tab === 'news' && !moduleEnabled(site,'news')) ||
+  const listing = await operationListing((await params).slug, lang, '/news')
+  if (!listing) return hiddenMetadata(lang)
+  const { site, presentation } = listing
+  if ((sp.tab === 'news' && !moduleEnabled(site,'news')) ||
       ((sp.tab === 'procurement' || sp.tab === 'disclosure') && !moduleEnabled(site,'procurement'))) return hiddenMetadata(lang)
-  const group = site.designVersion === 'v1' && site.identity?.key === 'group' && moduleEnabled(site,'news')
-  if (group && sp.tab === 'notices' && !moduleEnabled(site,'procurement')) return hiddenMetadata(lang)
-  const carbon = site.designVersion === 'v1' && site.identity?.key === 'carbon'
-  const ruilai = site.designVersion === 'v1' && site.identity?.key === 'ruilai'
-  if (ruilai && ['media','publications','videos'].includes(field(sp.tab)) && !moduleEnabled(site,'news')) return hiddenMetadata(lang)
-  const title = carbon ? carbonHeading(carbonNewsTab(field(sp.tab),moduleEnabled(site,'news')),lang)
-    : ruilai ? ruilaiHeading(lang,field(sp.tab),moduleEnabled(site,'news'))
-    : group ? lang === 'en' ? 'News & notices' : '新闻中心' : heading(site,lang === 'en')
+  const newsroom = presentation?.newsroom
+  const news = moduleEnabled(site,'news')
+  const notices = newsroom === 'notices' && news
+  if (notices && sp.tab === 'notices' && !moduleEnabled(site,'procurement')) return hiddenMetadata(lang)
+  if (newsroom === 'media' && ['media','publications','videos'].includes(field(sp.tab)) && !news) return hiddenMetadata(lang)
+  const title = newsroom === 'bulletins' ? carbonHeading(carbonNewsTab(field(sp.tab),news),lang)
+    : newsroom === 'media' ? ruilaiHeading(lang,field(sp.tab),news)
+    : notices ? lang === 'en' ? 'News & notices' : '新闻中心' : heading(site,lang === 'en')
   return siteMetadata(site,sp,'/news',{title:[title,site.shortName || site.name].filter(Boolean).join(' | ')})
 }
 
@@ -60,8 +61,10 @@ export default async function SiteNewsPage({ params, searchParams }: SiteRequest
   const sp = await searchParams
   const lang = parseLocale(sp.lang)
   const en = lang === 'en'
-  const site = await operationSite(slug, lang, '/news')
-  if (!site) notFound()
+  const listing = await operationListing(slug, lang, '/news')
+  if (!listing) notFound()
+  const { site, shell, presentation } = listing
+  const newsroom = presentation?.newsroom
   const news = moduleEnabled(site, 'news')
   const notices = moduleEnabled(site, 'procurement')
   const requested = field(sp.tab)
@@ -75,35 +78,30 @@ export default async function SiteNewsPage({ params, searchParams }: SiteRequest
       { key: 'disclosure', label: en ? 'Disclosures' : '公示披露' }] : []),
   ]
   const tab = tabs.find(item => item.key === requested)?.key ?? 'all'
-  const brand = news && site.designVersion === 'v1' ? site.identity?.key : undefined
+  const brand = news ? presentation?.brand : undefined
   const year = field(sp.year)
   const filters = { tab: tab === 'all' ? '' : tab,year:brand && /^\d{4}$/.test(year) ? year : '',
-    q:brand === 'ruilai' && moduleEnabled(site,'search') ? field(sp.q) : '' }
+    q:newsroom === 'media' && news && moduleEnabled(site,'search') ? field(sp.q) : '' }
   const posts = await getSitePosts(site.id, lang)
   const available = posts.filter(row => words(row.title) && detailPath(path,row.slug))
-  if (site.designVersion==='v1'&&!en&&news&&(!requested||requested==='news')) {
-    const shell=await getPublicSiteShell(slug,lang,'/news')
-    if(shell?.fullCover&&shell.enabledModules?.news) return <PortalFrame lang={lang} site={shell}>
+  if (!en && news && (!requested || requested === 'news') && shell?.fullCover && shell.enabledModules?.news) {
+    return <PortalFrame lang={lang} site={shell}>
       <EditionNews site={shell} siteId={site.id} path={path} sp={sp} all={available}/>
     </PortalFrame>
   }
-  if (site.designVersion === 'v1' && site.identity?.key === 'ruilai') {
+  if (shell && newsroom === 'media') {
     if (!news && ['media','publications','videos'].includes(requested)) notFound()
-    const shell = await getPublicSiteShell(site.slug,lang,'/news')
-    if (shell?.identity?.key !== 'ruilai' || news !== (shell.enabledModules?.news === true) ||
+    if (news !== (shell.enabledModules?.news === true) ||
         notices !== (shell.enabledModules?.procurement === true)) notFound()
     return <RuilaiNewsIndex site={site} lang={lang} shell={shell} path={path} rows={available} sp={sp}/>
   }
-  if (site.designVersion === 'v1' && site.identity?.key === 'carbon') {
-    const shell = await getPublicSiteShell(site.slug,lang,'/news')
+  if (shell && newsroom === 'bulletins') {
     const selected = carbonNewsTab(requested,news)
-    if (shell?.identity?.key !== 'carbon' || shell.enabledModules?.[selected === 'news' ? 'news' : 'procurement'] !== true) notFound()
+    if (shell.enabledModules?.[selected === 'news' ? 'news' : 'procurement'] !== true) notFound()
     return <CarbonNewsIndex site={site} lang={lang} shell={shell} path={path} rows={available} tab={selected} sp={sp}/>
   }
-  if (brand === 'group') {
+  if (shell && newsroom === 'notices' && news) {
     if (requested === 'notices' && !notices) notFound()
-    const shell = await getPublicSiteShell(site.slug,lang,'/news')
-    if (shell?.identity?.key !== 'group') notFound()
     return <GroupNewsIndex site={site} lang={lang} shell={shell} path={path} rows={available}
       requested={requested} notices={notices} year={filters.year} page={sp.page}/>
   }
@@ -136,9 +134,7 @@ export default async function SiteNewsPage({ params, searchParams }: SiteRequest
       label,href:listingHref(path,lang,{ ...filters,tab:key === 'all' ? '' : key }),current:tab === key,
     })) : undefined,groups:[{items}],
   }
-  if (brand) {
-    const shell = await getPublicSiteShell(site.slug,lang,'/news')
-    if (!shell || shell.identity?.key !== brand) notFound()
+  if (brand && shell) {
     const alternate = shell.alternate && {...shell.alternate,href:listingHref(path,en ? 'zh' : 'en',filters,result.page)}
     const years = [...new Set(available.map(post => words(post.publishedAt).slice(0,4))
       .filter(year => /^\d{4}$/.test(year)))].sort().reverse()
@@ -148,7 +144,7 @@ export default async function SiteNewsPage({ params, searchParams }: SiteRequest
         items={items.filter((_,i) => i !== index)} lead={items[index]} />
     </PortalFrame>
   }
-  return <OperationFrame site={site} lang={lang} route="/news" title={heading(site, en)}
+  return <OperationFrame site={site} shell={shell} lang={lang} route="/news" title={heading(site, en)}
     filters={filters} page={result.page}>
     <Directory lang={lang} data={data} />
   </OperationFrame>

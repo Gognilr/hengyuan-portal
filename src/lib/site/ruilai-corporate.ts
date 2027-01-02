@@ -4,6 +4,7 @@ import { sql } from '@payloadcms/db-sqlite'
 import type { RuilaiOwner as Owner } from '../../components/site/ruilai-d/model'
 import { field, type SearchParams } from '../../components/site/operation-paths'
 import { moduleEnabled } from '../../access/publicSite'
+import { getSiteCertificates } from '../portal-data'
 import type { Locale } from '../design/public-model'
 import { knownProduction } from '../builder/delivery-contract'
 import { hasVisiblePublicationText } from '../builder/publication-language'
@@ -32,7 +33,10 @@ export type ResearchFile = {
   language:string;targets:string[];expiresAt?:string|null;sourceName?:string;href?:string
   scope:{id:number;form?:string;href?:string}[]
 }
-export type RuilaiResearchData = {products:ResearchProduct[];files:ResearchFile[];withdrawn?:boolean}
+export type RuilaiResearchData = {
+  products:ResearchProduct[];files:ResearchFile[];withdrawn?:boolean
+  certificates?:{id:number;certCode:string;title:string}[]
+}
 
 async function catalogue(payload:Payload,site:Owner,locale:Locale):Promise<ResearchProduct[]> {
   if (!moduleEnabled(site,'products')) return []
@@ -104,6 +108,9 @@ export async function readRuilaiResearch(site:Owner,lang:Locale,sp:SearchParams=
     return {products:[],files:[]}
   }
   const payload = await getPayload({config})
-  const [products,files] = await Promise.all([catalogue(payload,site,lang),library(payload,site,lang)])
-  return {products,files,withdrawn:await withdrawnEdition(payload,site,lang,sp,products)}
+  const [products,files,systems] = await Promise.all([catalogue(payload,site,lang),library(payload,site,lang),
+    sp.view==='RD92' && moduleEnabled(site,'certificates') ? getSiteCertificates(site.id,lang) : undefined])
+  const certificates = systems?.filter(row=>row.category==='system' && (row.term==='current' || row.term==='expiring'))
+    .map(({id,certCode,title})=>({id,certCode,title}))
+  return {products,files,certificates,withdrawn:await withdrawnEdition(payload,site,lang,sp,products)}
 }

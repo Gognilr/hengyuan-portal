@@ -8,24 +8,22 @@ import { getThemeTokens } from '@/lib/themes'
 import type { ModulePresentation } from '@/lib/design/module-presentation'
 import { formatDateStr, type LocaleCode } from '@/lib/format'
 
-const DOC_CATS: Record<string, { zh: string; en: string }> = {
-  tds: { zh: '产品技术手册 TDS', en: 'Technical Datasheets (TDS)' },
-  msds: { zh: '安全说明书 MSDS/SDS', en: 'Safety Datasheets (MSDS)' },
-  batch: { zh:'批次证明', en:'Batch certificates' },
-  journal: { zh:'期刊', en:'Publications' },
-  esg: { zh: 'ESG 与年度报告', en: 'ESG & Annual Reports' },
-  brochure: { zh: '企业画册与产品目录', en: 'Brochures & Catalogs' },
-  compliance: { zh: '合规政策与招采制度', en: 'Compliance & Policies' },
-}
+import { documentLabels } from './site/document-labels'
+
+const DOC_CATS: Record<string, { zh: string; en: string }> = documentLabels
 
 export function DownloadsClient({
   site,
   documents,
+  initialType,
+  initialSearch,
   lang,
   presentation,
 }: {
   site: any
   documents: any[]
+  initialType?: string
+  initialSearch?: string
   lang: LocaleCode
   presentation?: ModulePresentation
 }) {
@@ -34,8 +32,8 @@ export function DownloadsClient({
   const borderCol = isDark ? tokens.borderDark : tokens.borderLight
   const mutedText = isDark ? tokens.mutedOnDark : tokens.mutedOnLight
 
-  const [cat, setCat] = useState('all')
-  const [keyword, setKeyword] = useState('')
+  const [cat, setCat] = useState(initialType ?? 'all')
+  const [keyword, setKeyword] = useState(initialSearch ?? '')
   const [clock,setClock] = useState<number>()
   useEffect(() => {
     let timer:ReturnType<typeof setTimeout> | undefined
@@ -93,7 +91,7 @@ export function DownloadsClient({
             >
               {lang === 'en' ? `All (${current.length})` : `全部资料 (${current.length})`}
             </button>
-            {Object.entries(DOC_CATS).filter(([key]) => current.some(doc => doc.category === key)).map(([key, label]) => {
+            {Object.entries(DOC_CATS).filter(([key]) => key === cat || current.some(doc => doc.category === key)).map(([key, label]) => {
               const active = cat === key
               return (
                 <button

@@ -5,7 +5,8 @@ import { moduleEnabled, postEnabled } from '../../../access/publicSite'
 import type { Locale, PortalImage } from '../../../lib/design/public-model'
 import { readingLines, words } from '../../../lib/design/text'
 import { bulletinPolicy, bulletinWindow } from '../../../lib/site/bulletins'
-import { carbonNewsLabel, carbonNextStory, carbonProject, completionRecord, projectName } from '../../../lib/site/carbon-news'
+import { carbonNewsLabel, carbonNextStory, carbonProject, completionRecord } from '../../../lib/site/carbon-news'
+import { headlineParts } from '../../../lib/site/editorial-lines'
 import { carbonStoryCover, carbonStoryOrigin } from '../../../lib/site/carbon-stories'
 import type { readIndustryNotice } from '../../../lib/site/industry-read'
 import { newsCategory, newsDate, visiblePost } from '../../../lib/site/news'
@@ -105,16 +106,15 @@ function Story({lang,site,post,links,back,body,files,cover,next,hasFigures}:Arti
   </NewsSurface>
 }
 
-function Disclosure(props:Article & {historical:boolean}) {
+function Disclosure(props:Article & {historical?:string}) {
   const {lang,post,back,body,files,notice,historical,archived} = props
   const en = lang === 'en'
   const date = newsDate(post.publishedAt)
   const event = newsDate(post.eventDate)
-  const title = post.title
+  const [title,last] = headlineParts(post.title,historical ? 10 : 0)
   const facts: [string,ReactNode][] = []
   if (historical) {
-    facts.push(['建设单位','恒源碳材料股份有限公司'],['项目所在地','山东省临邑化工产业园'],
-      ['工程竣工日期','2024 年 3 月 6 日'],['公示发布日期','2024 年 5 月 8 日'])
+    facts.push(['发布单位',props.site.name],['工程竣工日期',historical],['公示发布日期',date])
   } else if (!archived) {
     if (date) facts.push([en ? 'Publication date' : '公示发布日期',date])
     if (!post.bulletin && event) facts.push([en ? 'Event date' : '发生日',event])
@@ -126,9 +126,9 @@ function Disclosure(props:Article & {historical:boolean}) {
     <NewsTools lang={lang} href={back} label={en ? 'Environmental notices' : '环境公示'}/>
     <section className="pad c-notice">
       <div className="c-headline"><div className="route" lang="en">Public Notice</div>
-        <h1>{historical && title === projectName + '竣工公示' ? <>{projectName}<br/>竣工公示</> : title}</h1>
+        <h1>{title}{last && <><br/>{last}</>}</h1>
         <NewsMeta items={[historical ? '历史公示' : carbonNewsLabel(post,lang),date,
-          historical ? '恒源股份官网' : !archived && !post.bulletin ? words(post.newsSource) : undefined]}/>
+          !archived && !post.bulletin ? words(post.newsSource) : undefined]}/>
       </div>
       {!!facts.length && <div className="c-nfacts">{facts.map(([name,value]) =>
         <div key={name}><small>{name}</small><b>{value}</b></div>)}</div>}
@@ -206,7 +206,8 @@ export async function CarbonNewsArticle(props:Props) {
       if (shell.enabledModules?.[news ? 'news' : 'procurement'] !== true) notFound()
       const article = {...props,back,archived,body,files:shell.enabledModules?.downloads === true ? files : null,links:shell.carbonLinks}
       if (news) return <Story {...article} next={next && nextPath ? {title:next.title,href:listingHref(nextPath,lang,{tab:'news'})} : undefined}/>
-      if (tab === 'disclosure') return <Disclosure {...article} historical={!!project && project.id === post.id && project.updatedAt === post.updatedAt}/>
+      if (tab === 'disclosure') return <Disclosure {...article}
+        historical={project && project.id === post.id && project.updatedAt === post.updatedAt ? project.milestone : undefined}/>
       return <Tender {...article}/>
     }}>{null}</PublicModuleFrame>
 }

@@ -1,14 +1,27 @@
 import { THEMES, type ThemeKey, type ThemeTokens } from '../themes'
 
-// P04/P05 proposal only. Do not infer a site's version from its theme key or seed colours.
-const presets = {
-  'enterprise-navy': { light: '#F7F5EF', dark: '#102C40', header: 'top', density: 'airy' },
-  'industrial-blue-dark': { light: '#A7DBED', dark: '#111B24', header: 'top', density: 'compact' },
-  'modern-chemical': { light: '#F6FAF9', dark: '#174855', header: 'top', density: 'normal' },
-  'editorial-gallery': { light: '#F8F6F0', dark: '#72291D', header: 'masthead', density: 'airy' },
+// Stored sites and historical revisions keep their original palette. The
+// theme version is a token set, independent of the v1 layout / draft format.
+export const currentThemeVersion = 5
+export const themePresets = {
+  'enterprise-navy': { label:'经典政务深蓝', light:'#F8F6F1', dark:'#0A1928', accent:'#BD782D', header:'top', density:'airy', fontPreset:'editorial' },
+  'precision-carbon': { label:'精密工业暖纸', light:'#F6F4EE', dark:'#141516', accent:'#A47B36', header:'top', density:'compact', fontPreset:'sans' },
+  'modern-chemical': { label:'现代化工高对比', light:'#FFFFFF', dark:'#131619', accent:'#2053AF', header:'top', density:'normal', fontPreset:'sans' },
+  'editorial-gallery': { label:'典雅画报', light:'#F8F6F0', dark:'#72291D', accent:'#72291D', header:'masthead', density:'airy', fontPreset:'editorial' },
+  'industrial-blue-dark': { label:'深色工业', light:'#A7DBED', dark:'#111B24', accent:'#A7DBED', header:'top', density:'compact', fontPreset:'sans' },
+} as const
+const originalPresets = {
+  ...themePresets,
+  'enterprise-navy': { ...themePresets['enterprise-navy'], light:'#F7F5EF', dark:'#102C40', fontPreset:'sans' },
+  'modern-chemical': { ...themePresets['modern-chemical'], light:'#F6FAF9', dark:'#174855' },
 } as const
 
-export type DesignTheme = keyof typeof presets
+export type DesignTheme = keyof typeof themePresets
+export const designThemes = Object.keys(themePresets) as DesignTheme[]
+export type ThemeVersion = 1 | typeof currentThemeVersion
+export function supportedThemeVersion(value:unknown): value is ThemeVersion {
+  return value === 1 || value === currentThemeVersion
+}
 type Density = 'normal' | 'compact' | 'airy'
 type Tone = 'dark' | 'light'
 export interface DesignInput {
@@ -37,7 +50,7 @@ export interface Surface {
 export interface DesignV1 {
   kind: 'v1'
   theme: DesignTheme
-  themeVersion: 1
+  themeVersion: ThemeVersion
   shell: {
     header: 'top' | 'masthead' | 'rail' | 'overlay'
     footer: 'simple' | 'directory'
@@ -88,14 +101,14 @@ export function resolveDesign(input: DesignInput): DesignResult {
   }
 
   if (designVersion !== 'v1') issues.push({ field: 'designVersion', code: 'unsupported' })
-  if (themeVersion !== 1) issues.push({ field: 'themeVersion', code: 'unsupported' })
-  if (typeof theme !== 'string' || !Object.hasOwn(presets, theme)) {
+  if (!supportedThemeVersion(themeVersion)) issues.push({ field: 'themeVersion', code: 'unsupported' })
+  if (typeof theme !== 'string' || !Object.hasOwn(themePresets, theme)) {
     issues.push({ field: 'theme', code: 'unsupported' })
   }
-  if (issues.length) return { kind: 'unsupported', issues }
+  if (issues.length || !supportedThemeVersion(themeVersion)) return { kind: 'unsupported', issues }
 
   const key = theme as DesignTheme
-  const preset = presets[key]
+  const preset = (themeVersion === 1 ? originalPresets : themePresets)[key]
   const tone = key === 'industrial-blue-dark' ? 'dark' : 'light'
   const custom = option(input.colorMode, ['inherit', 'custom'], 'inherit', 'colorMode', issues) === 'custom'
   function brand(field: 'brandPrimary' | 'brandAccent') {
@@ -113,7 +126,7 @@ export function resolveDesign(input: DesignInput): DesignResult {
     const ink = side === 'dark' ? preset.light : preset.dark
     const action = primary && contrast(primary, paper) >= 3 ? primary : ink
     const onAction = contrast(action, '#FFFFFF') >= 4.5 ? '#FFFFFF' : '#000000'
-    return { paper, ink, action, onAction, accent: accent ?? ink }
+    return { paper, ink, action, onAction, accent: accent ?? (themeVersion === 1 && key !== 'precision-carbon' ? ink : preset.accent) }
   }
   const surfaces = { dark: surface('dark'), light: surface('light') }
   if (primary && surfaces[tone].action !== primary) {
@@ -126,12 +139,12 @@ export function resolveDesign(input: DesignInput): DesignResult {
   const shell = valid ? raw as Record<string, unknown> : {}
   const font = option(shell.fontPreset, ['inherit', 'sans', 'editorial'], 'inherit', 'shell.fontPreset', issues)
   return {
-    kind: 'v1', theme: key, themeVersion: 1, tone, surfaces, issues,
+    kind: 'v1', theme: key, themeVersion, tone, surfaces, issues,
     shell: {
       header: option(shell.header, ['top', 'masthead', 'rail', 'overlay'], preset.header, 'shell.header', issues),
       footer: option(shell.footer, ['simple', 'directory'], 'simple', 'shell.footer', issues),
       density: option(shell.density, ['airy', 'normal', 'compact'], preset.density, 'shell.density', issues),
-      fontPreset: font === 'inherit' ? (key === 'editorial-gallery' ? 'editorial' : 'sans') : font,
+      fontPreset: font === 'inherit' ? preset.fontPreset : font,
     },
   }
 }

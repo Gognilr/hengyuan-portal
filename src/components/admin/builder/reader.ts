@@ -1,5 +1,6 @@
 import type { BuilderTransport, Enterprise, HistoryVersion, LifecycleData, Locale, ManagedSite, PageSnapshot, PageSummary, ReadPage, Role, SiteContext } from './contracts'
 import { moduleNames, themeNames } from './contracts'
+import { supportedThemeVersion } from '../../../lib/design/resolve'
 import { accessLost, api, isObject, isRevision, makeTransport, numericId, validSegment } from './transport'
 import { readablePageSlug, readableSegment } from '../../../lib/site/routes'
 import { displayOf } from '../../../lib/design/showcase'
@@ -78,6 +79,7 @@ function isSite(s: unknown): s is SiteContext {
   if (!isObject(s) || !numericId(s.id) || !text(s.name) || !readableSegment(s.slug) ||
       !isRevision(s.revision) || !text(s.permissionLabel) || !text(s.updatedAt) ||
       !oneOf(s.state, 'staging', 'active', 'paused') || !text(s.theme) || !Object.hasOwn(themeNames, s.theme) ||
+      (s.themeVersion !== undefined && !supportedThemeVersion(s.themeVersion)) ||
       !Array.isArray(s.modules) || !s.modules.every(m => text(m) && Object.hasOwn(moduleNames, m)) ||
       (s.liveEnglish !== undefined && typeof s.liveEnglish !== 'boolean') ||
       !Array.isArray(s.locales) || s.locales[0] !== 'zh' ||

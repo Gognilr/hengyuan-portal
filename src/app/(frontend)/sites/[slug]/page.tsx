@@ -5,6 +5,7 @@ import { PortalFrame, PortalPage } from '@/components/site/PortalPage'
 import { PageFootage } from '@/components/site/PageFootage'
 import { enterpriseContent } from '@/components/site/Enterprise'
 import { getPublicSitePage } from '@/lib/site/queries'
+import { portalPresentation } from '@/lib/site/portal-presentation'
 import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { signedPage } from '@/lib/site/signed-preview'
 import { usesComparison } from '@/lib/builder/legacy'
@@ -85,20 +86,23 @@ export default async function SiteHomePage({
     if (preview) notFound()
     const props = await getPublicSitePage(slug, 'home', lang)
     if (!props) notFound()
-    if ((props.site.identity?.key==='carbon' || props.site.identity?.key==='ruilai') && !props.page.state && sp.tab==='sitemap') {
+    const presentation = portalPresentation(props.site, props.page)
+    if (!presentation) notFound()
+    if (presentation.sitemap && !props.page.state && sp.tab==='sitemap') {
       const alternate = props.site.alternate
       return <PortalFrame site={{...props.site,alternate:alternate && {...alternate,
         href:alternate.href+(alternate.href.includes('?')?'&':'?')+'tab=sitemap'}}} lang={lang}>
-        {props.site.identity.key==='ruilai' ? <RuilaiMap site={props.site} lang={lang}/> : <SiteIndex site={props.site} lang={lang}/>}
+        {presentation.sitemap === 'applications' ? <RuilaiMap site={props.site} lang={lang}/> : <SiteIndex site={props.site} lang={lang}/>}
       </PortalFrame>
     }
     const enterprise = props.page.group ? undefined :
-      await enterpriseContent({siteId:site.id,pageId:props.publicPageId,locale:lang})
+      await enterpriseContent({siteId:site.id,pageId:props.publicPageId,locale:lang,supplement:props.page.enterpriseSupplement})
     return <div data-public-page={props.publicPageId} data-public-language={lang}
       data-public-version={props.publicVersion} style={{display:'contents'}}>
-      <PortalPage {...props} policy={enterprise?.policy}>
+      <PortalPage {...props} policy={enterprise?.policy}
+        footageFor={block=><PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} block={block}/>}>
         {enterprise?.content}
-        <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />
+        {!props.page.positionsFootage && <PageFootage siteId={site.id} pageId={props.publicPageId} locale={lang} />}
       </PortalPage>
     </div>
   }

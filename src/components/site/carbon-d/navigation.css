@@ -59,8 +59,9 @@
   .hdx:lang(en) .logo strong {max-width:10em}
   .logo[data-background="dark"] img {background:#141516}
   .hdx .hx {flex:none}
-  .hdx .hyp-search-open {display:grid;place-items:center;width:24px;height:44px;min-width:0;padding:0;border:0;color:inherit;background:none}
-  .hdx .hyp-search-open svg {height:21px;width:21px}
+  /* The shared header owns the 44px hit area and 22px icon in either load order. */
+  .hdx :where(.hyp-search-open) {display:grid;place-items:center;width:24px;height:44px;min-width:0;padding:0;border:0;color:inherit;background:none}
+  .hdx :where(.hyp-search-open) svg {height:21px;width:21px}
   .hdx .hyp-search-label {position:absolute;clip-path:inset(50%);width:1px;height:1px}
   .hdx .logo {flex-shrink:0}
   .hdx .logo:hover,.fx .logo:hover {text-decoration:none}

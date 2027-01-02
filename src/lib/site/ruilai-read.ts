@@ -54,8 +54,8 @@ export async function ruilaiLinks(payload:Payload,site:RuilaiOwner,lang:Locale,h
     modules.products ? readRuilaiApplications(site,lang) : [],
     modules.news ? payload.find({collection:'posts',draft:false,depth:0,overrideAccess:false,locale:lang,fallbackLocale:false,
       context:{publicSiteScope:site.id},pagination:false,limit:0,
-      where:{site:{equals:site.id},_status:{equals:'published'},slug:{in:['emergency-drill','first-batch']}},
-      select:{...postIdentity,newsSource:true}}) : undefined,
+      where:{site:{equals:site.id},_status:{equals:'published'},slug:{in:['emergency-drill','first-batch','management-systems']}},
+      select:{...postIdentity,newsSource:true,summary:true,eventDate:true,coverImage:true,coverRevision:true}}) : undefined,
   ])
   const param = lang==='en'?'&':'?'
   const at = (slug:string) => scope.href('/'+slug)
@@ -64,8 +64,9 @@ export async function ruilaiLinks(payload:Payload,site:RuilaiOwner,lang:Locale,h
     const rows = stories?.docs.filter(post=>post.slug===slug)
     const row = rows?.length===1 && rows[0]
     if (row && row.category==='company_news' && visiblePost(row,site.id,lang) &&
-        Date.parse(row.publishedAt)<=Date.now() && ruilaiStoryOrigin(row)) return at('news/'+slug)
+        Date.parse(row.publishedAt)<=Date.now() && ruilaiStoryOrigin(row)) return {...row,href:at('news/'+slug)}
   }
+  const drill = story('emergency-drill'), quality = story('management-systems')
   const preferred = ['research','technology'].find(key=>ready.get(key)?.scene==='RD16')
   const research = preferred ? at(preferred) : live('research') ?? live('technology')
   function sub(slug:string|undefined,view:string) {
@@ -96,7 +97,10 @@ export async function ruilaiLinks(payload:Payload,site:RuilaiOwner,lang:Locale,h
     news:modules.news ? at('news') : undefined,careers:modules.careers ? at('careers') : undefined,
     procurement:modules.procurement ? procurement ? at(procurement) : live('procurement') : undefined,
     disclosure:modules.procurement ? at('news')+param+'tab=disclosure' : undefined,
-    drill:story('emergency-drill'),project:story('first-batch'),
+    drill:drill?.href,project:story('first-batch')?.href,
+    drillStory:drill && drill.coverImage==null && drill.coverRevision==null
+      ? {title:drill.title,summary:drill.summary,eventDate:drill.eventDate} : undefined,
+    qualityStory:quality && {publishedAt:quality.publishedAt,eventDate:quality.eventDate},
     media:newsTab('media') ?? live('media'),publications:newsTab('publications') ?? live('journal'),
     videos:newsTab('videos') ?? live('videos'),
     raw:modules.procurement ? procurement ? at(procurement)+'#raw' : listed('procurement/raw') : undefined,

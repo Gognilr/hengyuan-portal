@@ -16,6 +16,7 @@ export type RuilaiLinks = {
   applications?:string
   selection?:string
   supply?:string
+  productNames?:Partial<Record<'maleic'|'solid'|'isobutane'|'propane'|'c5',string>>
   maleic?:string
   maleicIdentity?:{cas:string;formula:string;mass:string}
   solid?:string
@@ -51,6 +52,8 @@ export type RuilaiLinks = {
   supplies?:string
   inquiry?:string
   drill?:string
+  drillStory?:{title:string;summary?:string;eventDate?:string|null}
+  qualityStory?:{publishedAt:string;eventDate?:string|null}
   project?:string
   technicalContact?:string
 }

@@ -2,7 +2,7 @@ import { sql } from '@payloadcms/db-sqlite'
 import type { PayloadRequest } from 'payload'
 import { hasPlatform } from '../../access/policy'
 import { hasAsciiControl } from '../ascii-controls'
-import { blockRegistry, editableTypes } from '../design/registry'
+import { blockRegistry, editableTypes, listVariantIssue } from '../design/registry'
 import { fail, fields, id, positive, type Obj } from './command-utils'
 import type { Edition, EditionOption, EditionReceipt, EditionSpec } from './edition-contract'
 import { database, firstRow } from './store'
@@ -21,14 +21,15 @@ function entries(labels:Record<string,string>) {
 // module switches, rich text, new slot bindings or client-provided field paths.
 export const editionOptions:EditionOption[] = [
   {kind:'theme',subject:'theme',label:'站点主题',values:entries(themeNames),
-    compatibility:'工作室 v1 · 主题架构 1，保留本站品牌、页眉页脚和内容。'},
+    compatibility:'工作室 v1 · 保留本站主题版本、品牌、页眉页脚和内容。'},
   ...Object.entries(roles).map(([subject,label]) => ({
     kind:'template' as const,subject,label:label+'首屏',values:entries(layouts),
     compatibility:'工作室 v1 · 同类页面，保留区段顺序、图位、路径与双语内容。首屏需匹配现有区段。',
   })),
   ...editableTypes.flatMap(subject => {
     const block = blockRegistry[subject]
-    const values = block.variants.filter(key => key !== 'locations').map(value => ({value,label:variants[value]}))
+    // Generic edition changes cannot assume a news or product source.
+    const values = block.variants.filter(key => key !== 'locations' && !listVariantIssue(key)).map(value => ({value,label:variants[value]}))
     if (values.length < 2) return []
     return [{kind:'component' as const,subject,label:block.label,values,
       compatibility:'组件 v'+block.version+' · 仅切换同一组件样式。'+block.empty+'，保留原字段和图位。'}]

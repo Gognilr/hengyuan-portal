@@ -162,6 +162,7 @@ export const Sites: CollectionConfig = {
                       value: 'modern-chemical',
                     },
                     { label: '画册排版', value: 'editorial-gallery' },
+                    { label: '精密工业暖纸', value: 'precision-carbon' },
                   ],
                 },
                 {

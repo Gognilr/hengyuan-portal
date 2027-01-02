@@ -4,6 +4,8 @@ import { ruilaiPageMatches, ruilaiTemplates } from '../../../lib/design/ruilai-l
 import { carbonPageMatches, carbonTemplates } from '../../../lib/design/carbon-layout'
 import { sectionTemplates } from '../../../lib/design/section-templates'
 import { industryTemplate } from '../../../lib/design/industry-template'
+import { pageTemplates } from '../../../lib/design/registry'
+import { templateDraft } from './template-draft'
 import type { GroupSection, GroupTemplate } from '../../../lib/design/group-template'
 import type { EditableBlock, Locale, PageFields, PageSummary } from './contracts'
 import s from './studio.module.css'
@@ -111,7 +113,10 @@ export function GroupLayoutPicker(options:Options) {
   const [confirmed,confirm] = useState(false)
   const [overrides,assign] = useState<Record<string,string>>({})
   const choice = choices.find(t => t.scene === selected)
-  if (!choices.length) return null
+  const standards = locale === 'zh' && options.modules ? pageTemplates.filter(t => t.roles.includes(page.role)) : []
+  const standard = standards.find(item => item.scene === selected)
+  const proposal = standard && templateDraft(standard,page.role,fields,options.modules ?? [])
+  if (!choices.length && !standards.length) return null
   const available = pages.filter(p => p.siteId === page.siteId && p.id !== page.id && p.permissions?.readable &&
     p.permissions.readLocales.includes(locale) && !p.withdrawn)
   const targets = new Map(available.map(p => [p.slug,Number(p.id)]))
@@ -133,9 +138,23 @@ export function GroupLayoutPicker(options:Options) {
         select(event.target.value);confirm(false);assign({})
       }}>
         <option value="">选择当前语言的样稿</option>
+        {!!standards.length && <optgroup label="页面模板">
+          {standards.map(item => <option key={item.scene} value={item.scene}>{item.scene} · {item.title}</option>)}
+        </optgroup>}
         {choices.map(item => <option key={item.scene} value={item.scene}>{item.scene==='industry' ? '工业展示 · 全幅图文与业务栏目' : item.scene.startsWith('section-') ? item.title : item.scene+' · '+(homeLabels[item.scene] ?? item.title)}</option>)}
       </select>
     </label>
+    {proposal && <>
+      <small>{proposal.next.layout.length} 个区段，可逐项编辑、排序或隐藏。保留页面标题与地址。</small>
+      {!!proposal.skipped.length && <small>当前模块或表单设置下不添加{proposal.skipped.join('、')}。</small>}
+      {proposal.binding && <small>应用后请在内容栏选择本站已核准的技术表和对照列。</small>}
+      {proposal.intake && <small>联系页将使用本站商务咨询入口。</small>}
+      <label><input type="checkbox" checked={confirmed} disabled={disabled}
+        onChange={event => confirm(event.target.checked)} />替换本页草稿区段，其他语言共用区段结构。</label>
+      <button type="button" disabled={disabled || !confirmed} onClick={() => {
+        if (apply(proposal.next,proposal.binding ?? proposal.next.layout[0].blockKey)) {select('');confirm(false)}
+      }}>应用到草稿</button>
+    </>}
     {choice && result && <>
       {universal ? <small>按已启用的模块组合，可逐项移动、增删或隐藏。请在各区段选择本站素材、已发布企业数据和链接。产品、新闻与部门沿用原管理入口。</small> :
         <small>R14 · {result.next.layout.length} 个区段。保留当前页面地址。素材可在对应区段的图片位置替换。</small>}

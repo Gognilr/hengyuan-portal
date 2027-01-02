@@ -1,3 +1,4 @@
+import type { PortalItem } from '../design/public-model'
 import type { BulletinPolicy } from '../builder/market-contract'
 import { isoExpiry } from '../builder/editorial-image'
 import { hasVisiblePublicationText } from '../builder/publication-language'
@@ -12,6 +13,17 @@ export const noticeFields = {
   site:true, _status:true, category:true, title:true, slug:true, publishedAt:true, englishReady:true,
   noticeCode:true, procurementStage:true, relatedPost:true, bulletin:true, updatedAt:true,
 } as const
+
+// Both inputs are already filtered for the visitor, language and publication window.
+// Take turns within the common limit so a busy feed cannot bury the other column.
+export function bulletinColumns({tenders,notices}:Record<'tenders'|'notices',readonly PortalItem[]>,limit:number) {
+  const items:PortalItem[]=[]
+  for (let i=0;i<Math.max(tenders.length,notices.length) && items.length<limit;i++) {
+    if (tenders[i]) items.push({...tenders[i],bulletinType:'procurement'})
+    if (notices[i] && items.length<limit) items.push({...notices[i],bulletinType:'disclosure'})
+  }
+  return items
+}
 
 type BulletinRow = {
   id:number; site:unknown; category:string; title:string; publishedAt:string; bulletin?:unknown

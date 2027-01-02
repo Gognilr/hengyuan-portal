@@ -11,9 +11,10 @@ import { addressableProducts, productFormHref, productPath } from './product-rou
 import { pageRouteEnabled } from './routes'
 import { productCovers } from './product-covers'
 import { substanceIndex } from './delivery-read'
+import { ruilaiR14Product, ruilaiSolidForm } from './ruilai-r14'
 
 type Uses = NonNullable<RuilaiLinks['uses']>
-type ProductLinks = Pick<RuilaiLinks,'maleic'|'solid'|'isobutane'|'propane'|'c5'|'maleicIdentity'>
+type ProductLinks = Pick<RuilaiLinks,'maleic'|'solid'|'isobutane'|'propane'|'c5'|'maleicIdentity'|'productNames'>
 type StoryLinks = Pick<RuilaiLinks,'wind'|'yacht'|'coating'>
 
 function scope(site:RuilaiOwner,lang:Locale) {
@@ -52,15 +53,14 @@ export async function readRuilaiApplications(site:RuilaiOwner,lang:Locale):Promi
 // These slots only choose the R14 artwork. Product relationships always come
 // from projectApplications, never from a title, a slug or this presentation map.
 export function ruilaiUseLinks(uses:Uses = []):StoryLinks {
-  const unique = (paths:string[],titles:string[]) => {
-    const named = uses.filter(row=>paths.includes(row.slug))
-    const matches = named.length ? named : uses.filter(row=>titles.includes(row.title))
+  const unique = (paths:string[]) => {
+    const matches = uses.filter(row=>paths.includes(row.slug))
     return matches.length===1 ? matches[0].href : undefined
   }
   return {
-    wind:unique(['applications/wind','applications/wind-blades','applications/wind-blade'],['风电叶片','Wind blades']),
-    yacht:unique(['applications/yacht','applications/boatbuilding','applications/marine'],['船艇制造','Boatbuilding']),
-    coating:unique(['applications/coating','applications/coatings','applications/protective-coatings'],['防护涂料','Protective coatings']),
+    wind:unique(['applications/wind','applications/wind-blades','applications/wind-blade']),
+    yacht:unique(['applications/yacht','applications/boatbuilding','applications/marine']),
+    coating:unique(['applications/coating','applications/coatings','applications/protective-coatings']),
   }
 }
 
@@ -68,33 +68,36 @@ const productSlots = cache(async (id:number,slug:string,lang:Locale):Promise<Pro
   const payload = await getPayload({config})
   const {docs} = await payload.find({...anonymous(id,lang),collection:'products',
     where:{site:{equals:id},_status:{equals:'published'}},
-    select:{site:true,slug:true,name:true,_status:true,entryKind:true,substanceId:true,forms:{key:true,name:true}}})
+    select:{site:true,slug:true,name:true,seriesCode:true,_status:true,entryKind:true,substanceId:true,forms:{key:true,name:true}}})
   const products = addressableProducts(docs,id).filter(row=>row.entryKind!=='service' && hasVisiblePublicationText(row.name))
   const substances = await substanceIndex(payload,id,lang,products)
   const origin = '/sites/'+slug
-  function slot(slugs:string[],name:RegExp,cas?:string) {
+  function slot(slugs:string[],cas?:string) {
     const candidates = products.filter(row=>{
-      if (!slugs.includes(row.slug) || !name.test(row.name.trim())) return false
+      if (!slugs.includes(row.slug)) return false
       const substance = substances.get(row.substanceId ?? 0)
       if (row.substanceId && !substance) return false
       return !substance?.cas || substance.cas===cas
     })
     const row = candidates.length===1 ? candidates[0] : undefined
     const path = row && productPath(row.slug)
-    return row && path ? {row,href:origin+path+(lang==='en'?'?lang=en':'')} : undefined
+    return row && path ? {row,href:origin+path+(lang==='en'?'?lang=en':''),
+      name:ruilaiR14Product(row,lang).classicName ? undefined : row.name} : undefined
   }
-  const maleic = slot(['sg','maleic-anhydride'],/^(?:顺酐|顺丁烯二酸酐|maleic anhydride)(?:$|[ （(])/i,'108-31-6')
+  const maleic = slot(['sg','maleic-anhydride'],'108-31-6')
   const identity = substances.get(maleic?.row.substanceId ?? 0)
-  const forms = [...publicFormNames(maleic?.row.forms)].filter(([,name])=>
-    /^(?:固酐|固态顺酐|solid maleic anhydride|solid form)(?:$|[ ·（(])/i.test(name))
+  const solid = ruilaiSolidForm(maleic?.row.forms)
+  const isobutane = slot(['ydw','isobutane'],'75-28-5')
+  const propane = slot(['bw','propane'],'74-98-6')
+  const c5 = slot(['tw','c5','c5-fraction'])
   return {
+    productNames:{maleic:maleic?.name,solid:solid?.[1],
+      isobutane:isobutane?.name,propane:propane?.name,c5:c5?.name},
     maleic:maleic?.href,
     maleicIdentity:identity?.cas==='108-31-6'
       ? {cas:identity.cas,formula:identity.formula,mass:'98.06'} : undefined,
-    solid:maleic && forms.length===1 ? productFormHref(maleic.href,forms[0][0]) : undefined,
-    isobutane:slot(['ydw','isobutane'],/^(?:异丁烷|isobutane)(?:$|[ （(])/i,'75-28-5')?.href,
-    propane:slot(['bw','propane'],/^(?:丙烷|propane)(?:$|[ （(])/i,'74-98-6')?.href,
-    c5:slot(['tw','c5','c5-fraction'],/^(?:碳五|c5)(?:$|[ （(])/i)?.href,
+    solid:maleic && solid ? productFormHref(maleic.href,solid[0]) : undefined,
+    isobutane:isobutane?.href,propane:propane?.href,c5:c5?.href,
   }
 })
 

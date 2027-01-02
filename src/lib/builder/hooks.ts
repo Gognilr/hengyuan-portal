@@ -1,4 +1,5 @@
 import { validateIndustryPage, claimIssue } from '../site/industry-guards'
+import { supportedThemeVersion } from '../design/resolve'
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionBeforeDeleteHook, CollectionBeforeChangeHook, PayloadRequest } from 'payload'
 import { APIError } from 'payload'
 import { isDeepStrictEqual } from 'node:util'
@@ -100,7 +101,7 @@ export const guardSite: CollectionBeforeChangeHook = async ({ req, data, origina
   }
   if (site.designVersion === 'v1') {
     if (!await isBuilderTransaction(req)) refuse()
-    if (!validSlug(site.slug) || site.themeVersion !== 1 || site.primaryLocale !== 'zh' ||
+    if (!validSlug(site.slug) || !supportedThemeVersion(site.themeVersion) || site.primaryLocale !== 'zh' ||
         moduleKeys.some(k => typeof site.enabledModules?.[k] !== 'boolean')) invalid()
     if (operation === 'create') {
       if (!hasPlatform(req.user, 'site.create') || site.siteStatus !== 'staging' || site._status === 'published') refuse()

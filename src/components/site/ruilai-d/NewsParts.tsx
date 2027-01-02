@@ -32,14 +32,10 @@ export function postLabel(row:RuilaiNewsRow,lang:Locale) {
 }
 
 export function NewsTitle({row}:{row:RuilaiNewsRow}) {
-  if (ruilaiDisclosureOrigin(row)) return <Break text={row.title} after="锂电负极中间体材料"/>
-  if (row.title==='瑞来取得安全生产许可证') return <Break text={row.title} after="瑞来取得"/>
   const origin = ruilaiStoryOrigin(row)
-  if (!origin || origin.title!==row.title) return <>{row.title}</>
-  if (origin.scene==='RD14') return <Break text={row.title} after="直击顺酐装置"/>
-  if (origin.scene==='RD91') return <Break text={row.title} after="获评"/>
-  if (origin.scene==='RD92') return <Break text={row.title} after="瑞来通过"/>
-  return <>{row.title}</>
+  const width = ruilaiDisclosureOrigin(row) ? 9 : origin?.scene==='RD92' ? 4 :
+    origin?.scene==='RD14' || origin?.scene==='RD91' ? 6 : 0
+  return <Break text={row.title} width={width}/>
 }
 
 export function NewsHeading({lang,path,filters,years,search,news=true,notices=false,preview=false}:NewsView & {

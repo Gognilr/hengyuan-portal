@@ -7,7 +7,7 @@ import { protectedContact } from '../intake/contract'
 import { currentRules } from '../intake/rules'
 import { newsCategory, postIdentity, visiblePost } from '../site/news'
 import { fail, scoped, type Language, type Obj } from './command-utils'
-import { publishedFacts } from './enterprise-public'
+import { publishedEnterprise, publishedFacts } from './enterprise-public'
 
 // This is an editor projection. It never includes handling staff, form routing,
 // privately held complaints, unverified contacts or unpublished posts.
@@ -19,7 +19,7 @@ export async function displayDepartments(req:PayloadRequest,site:Obj,locale:Lang
     (moduleEnabled(site,'procurement') || !['raw','supplies','tender','cooperation'].includes(card.key)) ? [card] : [])
 }
 
-export async function displayChoices(req:PayloadRequest,site:Obj,locale:Language):Promise<DisplayChoices> {
+export async function displayChoices(req:PayloadRequest,site:Obj,locale:Language,pageId?:number):Promise<DisplayChoices> {
   const id=Number(site.id)
   const facts=await publishedFacts(req.payload,id,locale,req)
   const contacts=await displayDepartments(req,site,locale)
@@ -33,7 +33,8 @@ export async function displayChoices(req:PayloadRequest,site:Obj,locale:Language
   }
   const citations=(await approvedDestinations(req.payload,site,locale,req)).choices.flatMap(r=>
     r.linkId?[{key:r.linkId,label:r.title}]:[])
-  return {facts,contacts,articles,citations}
+  const members=pageId ? (await publishedEnterprise(req.payload,id,pageId,locale,req))?.units : undefined
+  return {facts,contacts,articles,citations,...(members?.length && {members})}
 }
 
 // A withdrawn reference may stay on an existing block (the public projection

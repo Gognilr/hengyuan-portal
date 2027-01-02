@@ -175,8 +175,8 @@ function Editor(props: StudioProps) {
   const allowLayout = base.editableLayout && fields.layout.every(supported)
   const canArrange = editable && allowLayout && base.canArrange === true
   const catalogue = useCatalogueSource(props,base,canArrange && !locked && site.modules.includes('products') &&
-    fields.layout.some(b => b.blockType === 'contentList' && b.source === 'products' && (!b.hidden || b === selected) ||
-      !b.hidden && (b.showcase?.kind === 'samples' || !!base.carbonDesign && b.blockKey === 'cd-compare')))
+    (!!picker || fields.layout.some(b => b.blockType === 'contentList' && b.source === 'products' && (!b.hidden || b === selected) ||
+      b.showcase?.kind === 'specComparison' || !b.hidden && (b.showcase?.kind === 'samples' || !!base.carbonDesign && b.blockKey === 'cd-compare'))))
   const manager = site.permissions.configure
   const visible = new Map(pages.map(p => [p.id, p]))
   visible.set(page.id, { ...details, role: fields.pageRole ?? details.role, title: fields.title,
@@ -913,7 +913,7 @@ function Editor(props: StudioProps) {
       mode={ordinary} close={()=>setOrdinary(undefined)}
       done={id=>{ setOrdinary(undefined); navigate({kind:'page',id,locale:'zh'}) }} />}
     {picker && canArrange && !locked && <BlockPicker data={canvasData} access={{session,request}}
-      basis={basis} index={current} start={picker} allowImage={!!props.imagePickerEnabled}
+      basis={basis} index={current} start={picker} allowLocations={base.canEditShared === true} allowImage={!!props.imagePickerEnabled}
       apply={insert} close={closePicker} />}
     {preview && canPreview && <DraftPreview request={request} session={session} site={site} page={live}
       initialLocale={page.locale} initialWidth={viewport} blockKey={selection} expected={preview.expected} carbonDesign={base.carbonDesign} ruilaiDesign={base.ruilaiDesign}

@@ -4,6 +4,7 @@ import '@/components/site/technical.css'
 import { CarbonDetail } from '@/components/site/carbon-d/Detail'
 import { RuilaiDetail } from '@/components/site/ruilai-d/Detail'
 import { carbonDirectory } from '@/lib/site/carbon-read'
+import { ruilaiR14Product } from '@/lib/site/ruilai-r14'
 import { IndustryProduct } from '@/components/site/roles'
 import { IndustrySlot } from '@/components/site/IndustrySlot'
 import { OriginalCells } from '@/components/site/Comparison'
@@ -16,6 +17,7 @@ import { publicFormNames } from '@/lib/site/applications'
 import { hiddenMetadata, siteMetadata } from '@/lib/discovery/seo'
 import { listHref } from '@/lib/site/routes'
 import { productPageParam, productPath } from '@/lib/site/product-routes'
+import { hasCatalogueLookup } from '@/components/site/operation-paths'
 import { PublicModuleFrame } from '@/components/site/PublicModuleFrame'
 import { modulePresentation } from '@/lib/design/module-presentation'
 import { usesComparison } from '@/lib/builder/legacy'
@@ -108,11 +110,11 @@ export default async function ProductDetailPage({
     sp.form === undefined ? readProductCover(site,product,lang) : undefined,
   ])
   if (!industry) notFound()
-  if (site.designVersion==='v1'&&lang==='zh'&&!service&&product.cataloguePhotoOnly===true&&
+  if (site.designVersion==='v1'&&lang==='zh'&&!service&&product.cataloguePhotoOnly===true&&!hasCatalogueLookup(sp)&&
       sp.form===undefined&&!industry.technical?.sheets.length&&!industry.technical?.samples.length&&
       !site.enabledModules.prices&&!product.forms?.length&&!product.grades?.length&&!product.tdsFile&&!product.specMatrix?.length&&!product.highlights?.length) {
     const shell=await getPublicSiteShell(slug,lang,productPath(key)!)
-    if(shell?.fullCover&&shell.enabledModules?.products) return <PortalFrame lang={lang} site={shell}>
+    if(shell?.fullCover&&shell.enabledModules?.products) return <PortalFrame lang={lang} site={shell} surface="detail">
       <EditionProducts owner={site} site={shell} sp={sp} slug={key} title={copy.title}/>
     </PortalFrame>
   }
@@ -188,7 +190,7 @@ export default async function ProductDetailPage({
     return <PublicModuleFrame site={site} lang={lang} path={path} detail={detail}
       ruilaiContent={shell=>shell.ruilaiLinks && <RuilaiDetail lang={lang} industry={industry}
         links={shell.ruilaiLinks} back={backHref} slug={product.slug}
-        picture={picture} summary={formKey?undefined:product.summary} packaging={formKey?undefined:product.packaging}>
+        picture={picture} {...(!formKey && ruilaiR14Product(product,lang))} packaging={formKey?undefined:product.packaging}>
         {industryView(industry.product.applications.filter(row=>shell.ruilaiLinks?.uses?.some(item=>
           item.id===row.id && item.href===row.href)))}
         {!formKey && site.enabledModules.downloads && <OriginalDownload row={product}

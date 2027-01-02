@@ -75,8 +75,7 @@ function Article({post,site,lang,notice,cover,back,next,children,shell,sp}:Props
   const scene = disclosure ? 'RD93' : green ? 'RD91' : !image ? 'RD56' : 'RD14'
   const event = archived ? undefined : newsDate(post.eventDate)
   const published = newsDate(post.publishedAt)
-  const source = archived ? undefined : drill ? en?'Safety, Environment and Administration':'安环部、综合管理部' :
-    origin || project ? site.shortName || site.name : words(post.newsSource)
+  const source = archived ? undefined : origin || project ? site.shortName || site.name : words(post.newsSource)
   const stage = disclosure && !archived ? disclosureStage(post,lang) : undefined
   const caption = album ? [event,en?'Simulated rescue':'模拟救护场景'].filter(Boolean).join('　 /　 ') : image?.alt
   const links = shell.ruilaiLinks
@@ -106,7 +105,8 @@ function Article({post,site,lang,notice,cover,back,next,children,shell,sp}:Props
     <section className="pad section cp-prose">
       <aside>
         {stage && <div><small>{en?'Stage':'公示阶段'}</small><b>{stage}</b></div>}
-        {green && <div><small>{en?'List year':'名单年度'}</small><b>{en?'2026':'2026 年'}</b></div>}
+        {green && (event || published) && <div><small>{en?'Year':'年度'}</small>
+          <b>{(event || published)?.slice(0,4)}{!en && ' 年'}</b></div>}
         {event && !disclosure && <div><small>{origin?.scene==='RD92' ? en?'Statement date':'消息落款' :
           en?'Event date':'活动日期'}</small><b>{event}</b></div>}
         {published && <div><small>{en?'Published':'发布日期'}</small><b>{published}</b></div>}

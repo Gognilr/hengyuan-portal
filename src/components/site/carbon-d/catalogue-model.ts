@@ -1,11 +1,14 @@
 import type { Locale } from '../../../lib/design/public-model'
+import { record, words } from '../../../lib/design/text'
+import type { Product } from '../../../payload-types'
+import { carbonProductUse } from '../../../lib/site/carbon-content'
 import { productPage } from '../../../lib/site/operation-lists'
 import { productFormHref } from '../../../lib/site/product-routes'
 import { gradeChoices, productApplicationId } from '../../pilot/materials'
 import type { catalogue } from '../Catalogue'
 import { detailPath, field, listingHref, type ListingFilters, type SearchParams } from '../operation-paths'
 import { categoryDesigns, selectionDesigns } from './catalogue-copy'
-import { carbonUse, columnUse, detailLink, sheetLink, type Sample } from './detail-model'
+import { applicationPair, facetUse, detailLink, sheetLink, type Sample } from './detail-model'
 import type { CarbonLinks, CarbonRecord } from './model'
 
 export type CatalogueProps = {
@@ -22,6 +25,18 @@ export type CatalogueProps = {
 type Row = CatalogueProps['data']['rows'][number]
 type Card = Row & { record?: CarbonRecord; sample?: Sample }
 export type CatalogueView = ReturnType<typeof catalogueView>
+
+// Published product highlights have a title and a localized explanation.
+// Keep them on their own category and name the owner in mixed catalogues.
+type CategoryProduct = Pick<Row,'name'|'category'|'entryKind'|'target'> & Pick<Product,'highlights'>
+export function categoryRequirements(rows:readonly CategoryProduct[],slug:string) {
+  const products = rows.filter(row=>row.category?.slug===slug && !row.target?.formKey && row.entryKind!=='service')
+  return products.flatMap(row=>(row.highlights ?? []).flatMap(item=>{
+    const title = words(item.title)
+    const detail = words(item.detail)
+    return title && detail ? [[products.length>1 ? row.name+' · '+title : title,detail]] : []
+  }))
+}
 
 // Page relationships, commercial forms and public technical samples are
 // different objects. A sample may only narrow its own product's application.
@@ -69,7 +84,14 @@ export function catalogueView(props: CatalogueProps) {
   const published = new Map<string, string | null>()
   for (const { value, label } of data.options) published.set(value, published.has(value) ? null : label)
   const categories = [
-    ...designs.map(design => ({ value: design.slug, label: published.get(design.slug) || design.label, design })),
+    ...designs.map(design => {
+      const label = published.get(design.slug)
+      const category = label && data.rows.find(row=>row.category?.slug===design.slug)?.category
+      const requirements = category ? categoryRequirements(data.rows,design.slug) : []
+      return {value:design.slug,label:label || design.label,
+        design:{...design,intro:words(record(category)?.description) || design.intro,
+          requirements:requirements.length ? requirements : design.requirements}}
+    }),
     ...data.options.filter(item => published.get(item.value) && !designs.some(design => design.slug === item.value))
       .map(item => ({ ...item, design: undefined })),
   ].map(option => ({ ...option, href: listingHref(path, lang, { category: option.value }) }))
@@ -99,7 +121,7 @@ export function catalogueView(props: CatalogueProps) {
   const returnTab = tab === 'uses' || tab === 'applications' ? tab : undefined
   const anchors = new Set<number>()
   const usages = selectionDesigns(lang).map(item => {
-    const choices = data.selectedOptions.filter(option => !option.value.startsWith('page:') && carbonUse(option.label) === item.key)
+    const choices = data.selectedOptions.filter(option => !option.value.startsWith('page:') && facetUse(option.value,records) === item.key)
     const facet = choices.length === 1 ? choices[0] : undefined
     const product = links[item.key]
     const owner = product && records.find(row => row.href.split('?')[0] === product.split('?')[0])
@@ -107,15 +129,15 @@ export function catalogueView(props: CatalogueProps) {
     if (owner) anchors.add(owner.id)
     const href = product && owner ? detailLink(product, { tab: returnTab, category: filters.category })
       : facet && list({ tab: 'filter', use: facet.value })
-    return { ...item, href, id }
+    const dedicated = owner && carbonProductUse(owner)===item.key
+    return { ...item,href,id,...(dedicated && {title:owner.name,intro:owner.summary || item.intro}) }
   })
   const topics = [...new Map(data.rows.flatMap(row => (row.target?.applications ?? []).map(app => [app.id, app] as const))).values()]
   const comparisons = props.compare ? records.flatMap(record => (record.technical?.sheets ?? []).flatMap(sheet => {
-    const body = sheet.columns.filter(column => columnUse(column) === 'electrode')
-    const nipple = sheet.columns.filter(column => columnUse(column) === 'nipple')
-    if (body.length !== 1 || nipple.length !== 1) return []
+    const [body,nipple] = applicationPair(sheet,record.technical?.samples)
+    if (!body || !nipple) return []
     const address = listingHref(record.href.split('?')[0], lang, { ...filters, tab }, result.page)
-    return [{ record, sheet, body: body[0], nipple: nipple[0], href: sheetLink(address, sheet, [body[0], nipple[0]]) }]
+    return [{ record, sheet, body, nipple, href: sheetLink(address, sheet, [body,nipple]) }]
   })) : []
   const original = comparisons.filter(pair => pair.sheet.id === 'r14-needle-coke')
   const pair = original.length === 1 ? original[0] : comparisons.length === 1 ? comparisons[0] : undefined

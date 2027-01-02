@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { can } from '../../access/policy'
 import { validSlug } from '../site/routes'
 import { catalogueView } from '../site/catalogue-contract'
-import { editableVariant, type EditableType } from '../design/registry'
+import { editableVariant, listVariantIssue, type EditableType } from '../design/registry'
 import { displayOf } from '../design/showcase'
 import { paragraphs } from './compile'
 import { editableLocations, validImageBlock } from './image-slots'
@@ -85,7 +85,8 @@ export function editableLayout(input: unknown) {
     const next = simpleFields(scalar, keys)
     if (!next ||
         !validSlug(next.blockKey) || seen.has(next.blockKey) || next.version !== 1 ||
-        !editableVariant(next.blockType, next.variant) || typeof next.hidden !== 'boolean') return
+        !editableVariant(next.blockType, next.variant) || typeof next.hidden !== 'boolean' ||
+        listVariantIssue(next.variant,row.source)) return
     seen.add(next.blockKey)
     if (showcase != null) {
       if (!keys.has('showcase') || row.variant==='locations' || !displayOf(showcase)) return

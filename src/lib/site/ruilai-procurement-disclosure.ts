@@ -20,7 +20,7 @@ export const ruilaiDisclosureDraft = {
 
 type Article = {category?:unknown;slug?:unknown;title?:unknown;publishedAt?:unknown}
 export function ruilaiDisclosureOrigin(row:Article) {
-  return row.category==='disclosure' && row.title===ruilaiDisclosureDraft.title &&
+  return row.category==='disclosure' && row.slug===ruilaiDisclosureDraft.slug &&
     newsDate(row.publishedAt)===newsDate(ruilaiDisclosureDraft.publishedAt)
 }
 
@@ -31,7 +31,7 @@ export type DisclosureStep = {date:string;stage:string;description:string}
 export function disclosureCopy(content:string) {
   const lines = content.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)
   const steps:DisclosureStep[] = []
-  if (lines[0]==='项目公示进程') {
+  if (lines[0] && !/^\d{4}\.\d{2}\.\d{2}\s/.test(lines[0])) {
     for (const line of lines.slice(1)) {
       const match = line.match(/^(\d{4}\.\d{2}\.\d{2})\s+(\S+)\s+(.+)$/u)
       if (!match) break
@@ -41,5 +41,6 @@ export function disclosureCopy(content:string) {
       steps.push({date:match[1],stage:match[2],description:match[3]})
     }
   }
-  return {steps,paragraphs:steps.length ? lines.slice(1+steps.length) : lines}
+  const paragraphs = steps.length ? lines.slice(1+steps.length) : lines
+  return {steps,heading:steps.length ? lines[0] : undefined,paragraphs}
 }

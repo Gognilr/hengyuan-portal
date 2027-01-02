@@ -7,6 +7,7 @@ import { can, positiveId } from '@/access/policy'
 import { moduleEnabled } from '@/access/publicSite'
 import { CareersClient } from '@/components/CareersClient'
 import { CarbonCareers } from '@/components/site/carbon-d/Careers'
+import { PortalStyles } from '@/components/site/PortalStyles'
 import { assignedDesignPack } from '@/lib/builder/brand-identity'
 import '@/components/site/portal.css'
 import { withPreviewRead } from '@/lib/builder/store'
@@ -49,7 +50,8 @@ export default async function JobPreview({params,searchParams}:{
   return <main>
     <h1 className="px-6 py-4 text-white">岗位预览 · 仅显示已保存内容，不接收投递</h1>
     {completeModuleLocale('jobs',job)
-      ? carbon ? <div className="carbon-d"><CarbonCareers preview site={{id:site,slug:owner.slug}}
+      ? carbon ? <div className="carbon-d"><PortalStyles site={{identity:{key:'carbon'}}} surface="module"/>
+          <CarbonCareers preview site={{id:site,slug:owner.slug}}
           lang={lang} jobs={[position]} selected={position} intake={null}/></div> :
         <CareersClient site={{id:site,slug:owner.slug,theme:owner.theme}} lang={lang}
           presentation={modulePresentation(owner)} jobs={[position]} splitRecruitment={false} intake={null} />

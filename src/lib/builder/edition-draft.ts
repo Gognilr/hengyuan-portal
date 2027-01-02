@@ -5,6 +5,7 @@ import { can, pageHistoryAccess, scopes } from '../../access/policy'
 import { withStudioAction } from '../../access/tenantAccess'
 import { spaceAsciiControls } from '../ascii-controls'
 import { editableType, editableVariant } from '../design/registry'
+import { supportedThemeVersion } from '../design/resolve'
 import { pageRouteEnabled, specialPage, validSlug } from '../site/routes'
 import {
   canonical, CommandError, documentById, fail, id, needsBilingualGuard, positive, record, requireGrant, save,
@@ -190,7 +191,7 @@ async function siteProposal(req:PayloadRequest, site:Obj, spec:EditionSpec, targ
   const {siteId} = target
   const theme = spec.kind === 'theme'
   if (theme) {
-    if (site.themeVersion !== 1) fail('INVALID_PLAN','/themeVersion','原主题的渲染版本不兼容。')
+    if (!supportedThemeVersion(site.themeVersion)) fail('INVALID_PLAN','/themeVersion','原主题的渲染版本不兼容。')
     binding.themeVersion = site.themeVersion
     binding.identity = site.brandIdentity ?? null
     details.push('只更换主题，保留本站标识、品牌色和页眉页脚设置。')

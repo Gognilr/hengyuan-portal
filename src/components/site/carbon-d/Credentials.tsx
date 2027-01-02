@@ -3,6 +3,8 @@ import { moduleEnabled } from '@/access/publicSite'
 import type { Locale } from '@/lib/design/public-model'
 import { getSiteBySlug, getSitePosts } from '@/lib/portal-data'
 import { newsDate, visiblePost } from '@/lib/site/news'
+import { carbonNewsLabel } from '@/lib/site/carbon-news'
+import { carbonStoryOrigin } from '@/lib/site/carbon-stories'
 import type { PublicCertificate } from '@/lib/trust/certificate'
 import { detailPath, field, listingHref } from '../operation-paths'
 import { Action, Mark } from './DetailActions'
@@ -30,15 +32,6 @@ const terms = {
   current:{zh:'现行有效',en:'Valid'},
 }
 
-// CD83 / corp.cjs records. This is a list of news titles, never a mapping to
-// certificates. The issue date, scope and status come only from publicCertificate.
-const stories = new Map<string,{zh:string;en:string;resourceTitle?:string}>([
-  ['恒源碳材获评山东省先进级智能工厂',{zh:'智能制造',en:'Smart manufacturing',resourceTitle:'获评山东省先进级智能工厂'}],
-  ['恒源碳材入选省级绿色工厂名单',{zh:'绿色发展',en:'Green development',resourceTitle:'入选省级绿色工厂名单'}],
-  ['恒源碳材获认定为山东省专精特新中小企业',{zh:'企业新闻',en:'Company news',resourceTitle:'山东省专精特新中小企业认定'}],
-  ['恒源碳材发布高新技术企业认定消息',{zh:'企业新闻',en:'Company news'}],
-])
-
 export async function recognitionNews({siteSlug,lang,newsEnabled,links}:Pick<Props,'siteSlug'|'lang'|'newsEnabled'|'links'>) {
   if (!newsEnabled || !links.news) return []
   const site = await getSiteBySlug(siteSlug,lang)
@@ -48,18 +41,17 @@ export async function recognitionNews({siteSlug,lang,newsEnabled,links}:Pick<Pro
   // The approved list identifies the Chinese originals. An English item must
   // itself be live, with exactly the same site, record ID and URL segment.
   const originals = lang === 'zh' ? articles : await getSitePosts(site.id,'zh',0,'news')
-  const keys = new Map(originals.filter(row => row.category === 'company_news' && visiblePost(row,site.id,'zh'))
-    .map(row => [row.id,{slug:row.slug,tag:stories.get(row.title)}] as const))
+  const keys = new Map(originals.filter(row => row.category === 'company_news' && visiblePost(row,site.id,'zh')
+    && carbonStoryOrigin(row)).map(row => [row.id,row] as const))
   const path = '/sites/' + siteSlug + '/news'
   return articles.flatMap(item => {
     const original = keys.get(item.id)
-    if (!original?.tag || original.slug !== item.slug || item.category !== 'company_news' ||
+    if (!original || original.slug !== item.slug || item.category !== 'company_news' ||
         !visiblePost(item,site.id,lang) || articles.some(row => row.id !== item.id && row.slug === item.slug)) return []
     const date = newsDate(item.publishedAt)
     const target = detailPath(path,item.slug)
     if (!date || !target) return []
-    return [{id:item.id,title:item.title,date,label:original.tag[lang],href:listingHref(target,lang),
-      resourceTitle:lang === 'zh' ? original.tag.resourceTitle ?? item.title : item.title}]
+    return [{id:item.id,title:item.title,date,label:carbonNewsLabel(original,lang),href:listingHref(target,lang)}]
   })
 }
 

@@ -58,7 +58,7 @@ export const builderBlocks: Block[] = [
   block('mediaFigure', '图与题注', ['wide', 'portrait'], [
     ...image(), plain('alt', '替代文字', 160, true), plain('body', '题注', 240),
   ]),
-  block('contentList', '内容列表', ['rows', 'gallery'], [
+  block('contentList', '内容列表', ['rows', 'gallery', 'featuredAndList', 'threeColEditorial', 'minimalDateRows', 'procurementSplit', 'precisionTwoCol', 'categoryFourCol'], [
     plain('title', '标题', 80, true),
     pick('source', '来源', ['manual', 'pages', 'products', 'news', 'procurement']),
     { name: 'limit', label: '最大条数', type: 'number', required: true, min: 1, max: 12 },

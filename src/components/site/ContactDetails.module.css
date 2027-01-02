@@ -9,7 +9,7 @@
 .contacts[data-design="carbon"] { --link: #0057aa; }
 .contacts[data-design="ruilai"] { --link: #263fbe; }
 .contacts h2 { margin-block-end: 16px; }
-.contacts a, .contacts button {
+section.contacts a, section.contacts button {
   display: inline-flex;
   min-block-size: 44px;
   max-inline-size: 100%;

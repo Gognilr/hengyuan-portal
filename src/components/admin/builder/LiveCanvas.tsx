@@ -2,9 +2,9 @@
 
 import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { groupDisplays, pickKeys, usesContacts } from '../../../lib/design/showcase'
+import { groupDisplays, pickKeys, usesContacts, usesMemberDirectory } from '../../../lib/design/showcase'
 import { Panel } from '../../site/showcase/Panel'
-import { planLayout } from '../../../lib/design/registry'
+import { isProductGrid, newsLayoutFor, planLayout } from '../../../lib/design/registry'
 import { resolveDesign } from '../../../lib/design/resolve'
 import type { BlockBinding, PlacedImage } from '../../../lib/design/public-model'
 import { imageSources, resolveImage, type ImageSlot } from '../../../lib/builder/image-slots'
@@ -16,6 +16,7 @@ import { RuilaiContent } from '../../site/ruilai-d/Content'
 import { carbonLayout, selectedCarbonView } from '../../../lib/design/carbon-layout'
 import { CarbonContent } from '../../site/carbon-d/Content'
 import { applicationPair, columnLabel } from '../../site/carbon-d/detail-model'
+import { selectedSpecifications } from '../../../lib/design/portable-sections'
 import { technicalRows } from '../../site/Comparison'
 import { groupContent } from '../../site/group-d/GroupContent'
 import { SiteFrame } from '../../site/builder-primitives'
@@ -58,7 +59,7 @@ function siteStyles() {
     for (const rule of Array.from(source.cssRules)) {
       if (rule instanceof CSSImportRule) {
         if (rule.styleSheet) collect(rule.styleSheet)
-      } else if (/\.hy[bpn]-|\.hy-display|--hy-|IndustrySC|\.gd-|\.rd-|\.carbon-d|\.cd-|font-family:\s*["']?(?:ns|song)\b/.test(rule.cssText)) rules.push(rule.cssText)
+      } else if (/\.hy[bpn]-|\.hy-display|\.hy-portable|\.hy-ed\b|\.ed-|--hy-|IndustrySC|\.gd-|\.rd-|\.carbon-d|\.cd-|font-family:\s*["']?(?:ns|song)\b/.test(rule.cssText)) rules.push(rule.cssText)
     }
   }
   for (const source of Array.from(document.styleSheets)) {
@@ -126,12 +127,19 @@ function bind(data: CanvasData, block: EditableBlock, width: number): BlockBindi
     const samples=view?.kind==='samples' && catalogue?.siteId===site.id && catalogue.locale===locale
       ? catalogueRows(catalogue,{...block,blockType:'contentList',source:'products',catalogView:{kind:'product',featuredOnly:true},limit:view.sampleLimit??5})
         .map(row=>({title:row.name,image:row.image,summary:row.summary})) : undefined
-    return {image:picture('media'),samples,highlights:pickKeys(view?.facts,source?.facts??[]),
+    const ref=view?.specification
+    const product=ref && catalogue?.siteId===site.id && catalogue.locale===locale ?
+      catalogue.rows.find(row=>String(row.id)===ref.productId) : undefined
+    const sheet=ref && selectedSpecifications(ref,product?.technical)
+    return {image:picture('media'),samples,specification:sheet && product ? {name:product.name,sheet} : undefined,highlights:pickKeys(view?.facts,source?.facts??[]),
+      members:usesMemberDirectory(view) ? source?.members : undefined,
       departments:view && usesContacts(view.kind) ? view.contacts?.length ? pickKeys(view.contacts,source?.contacts??[]) : source?.contacts : undefined,
       action:view?.article ? story ? {label:story.title,href:'',disabledReason:'编辑画布内不跳转'} : undefined : action(block.targetPageId)}
   }
-  if (block.source==='news' && data.displayChoices && data.fields.layout.some(b=>b.showcase?.kind==='aside')) {
-    return {items:data.displayChoices.articles.slice(0,block.limit).map(a=>({title:a.title,disabledReason:'编辑画布内不跳转'}))}
+  const layout = newsLayoutFor(block.variant)
+  if (block.source==='news' && data.displayChoices && (layout || data.fields.layout.some(b=>b.showcase?.kind==='aside'))) {
+    return {news:layout ? {layout} : undefined,
+      items:data.displayChoices.articles.slice(0,block.limit).map(a=>({title:a.title,disabledReason:'编辑画布内不跳转'}))}
   }
   if (block.blockType !== 'contentList') return {}
   if (block.source === 'manual') return { items:block.items?.flatMap(row =>
@@ -141,11 +149,13 @@ function bind(data: CanvasData, block: EditableBlock, width: number): BlockBindi
   const catalogue = data.catalogue
   if (block.source === 'products' && site.modules.includes('products') &&
       catalogue && catalogue.siteId === site.id && catalogue.locale === locale) {
-    const gallery = block.variant === 'gallery' || data.fields.leadMode === 'gallery' &&
+    const categories = block.variant === 'categoryFourCol' && catalogue.categoryAccess ? catalogueTree(catalogue.categories) : undefined
+    const gallery = isProductGrid(block.variant) || block.variant === 'gallery' || data.fields.leadMode === 'gallery' &&
       data.fields.layout.find(row => !row.hidden)?.blockKey === block.blockKey
     return {
       items:catalogueRows(catalogue,block).map(row => ({
         title:row.name,summary:row.summary,seriesCode:row.code,image:gallery ? row.image : undefined,
+        eyebrow:categories?.get(Number(row.category))?.category.name ?? undefined,
       })),
       ...(data.starterKey === 'catalog' && catalogue.categoryAccess && { categories:
         Array.from(catalogueTree(catalogue.categories).values(), ({path}) => ({
@@ -158,7 +168,7 @@ function bind(data: CanvasData, block: EditableBlock, width: number): BlockBindi
 }
 
 function designOf({ site, appearance }: CanvasData) {
-  return resolveDesign({ ...appearance, theme:site.theme, designVersion:'v1', themeVersion:1 })
+  return resolveDesign({ ...appearance, theme:site.theme, designVersion:'v1', themeVersion:site.themeVersion ?? 1 })
 }
 
 function plan(data: CanvasData, layout: EditableBlock[]) {
@@ -256,7 +266,7 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
     ? carbonLayout(blocks,locale,{slug:fields.slug,role:data.role}) : undefined
   const group = template && groupContent({
     lang:locale,
-    site:{theme:site.theme,designVersion:'v1',themeVersion:1,identity:{key:'group'},name:site.name,home:''},
+    site:{theme:site.theme,designVersion:'v1',themeVersion:site.themeVersion ?? 1,identity:{key:'group'},name:site.name,home:''},
     page:{...fields,pageRole:data.role,eyebrow:fields.pageHero?.eyebrow,description:fields.pageHero?.summary,
       group:{scene:template.scene,preview:true}},
     bindings:Object.fromEntries(blocks.map(b => [b.key,groupBinding(template,b,bind(data,layout[b.index],width),width)])),
@@ -275,14 +285,14 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
           {ruilai && <div className="rd-site"><RuilaiContent lang={locale} scene={ruilai.scene} preview
             blocks={blocks.filter(b=>ruilai.sections.some(s=>s.key===b.key))}
             view={selectedRuilaiView(controls.selection)} links={{home:''}}
-            site={{theme:site.theme,designVersion:'v1',themeVersion:1,identity:{key:'ruilai'},name:site.name,home:''}}
+            site={{theme:site.theme,designVersion:'v1',themeVersion:site.themeVersion ?? 1,identity:{key:'ruilai'},name:site.name,home:''}}
             page={{...fields,pageRole:data.role,eyebrow:fields.pageHero?.eyebrow,description:fields.pageHero?.summary,
               ruilai:{scene:ruilai.scene,preview:true}}}
             bindings={Object.fromEntries(blocks.map(b=>[b.key,groupBinding(ruilai,b,bind(data,layout[b.index],width),width)]))}/>
           </div>}
           {carbon && <div className="carbon-d"><CarbonContent lang={locale} blocks={blocks} scene={carbon.scene}
             view={selectedCarbonView(controls.selection)} feature={homeComparison(data)}
-            site={{theme:site.theme,designVersion:'v1',themeVersion:1,identity:{key:'carbon'},name:site.name,home:''}}
+            site={{theme:site.theme,designVersion:'v1',themeVersion:site.themeVersion ?? 1,identity:{key:'carbon'},name:site.name,home:''}}
             page={{...fields,pageRole:data.role,eyebrow:fields.pageHero?.eyebrow,description:fields.pageHero?.summary}}
             preview links={{home:''}}
             bindings={Object.fromEntries(blocks.map(b=>[b.key,groupBinding(carbon,b,bind(data,layout[b.index],width),width)]))}/>

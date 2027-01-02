@@ -1,98 +1,69 @@
-/* 恒源多站门户总控台 · 千屿后台设计令牌与全局主题
-   所有后台 CSS 模块与 Payload 原生界面共用 --qy-* 令牌。
-   设计语言：精密工业总控工坊（墨松暗锚 + 石膏微灰画布 + 纯白工作台面 + 屿松主色 + 矿珀信号色）。 */
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: block;
+  src: url('~@fontsource-variable/material-symbols-outlined/files/material-symbols-outlined-icons-full-normal.woff2') format('woff2');
+}
 
-:root {
-  /* 中性色阶：温润石膏灰到炭墨，克制耐看 */
-  --qy-ink: #161f1d;
-  --qy-body: #394542;
-  --qy-muted: #616e6b;
-  --qy-subtle: #8c9794;
-  --qy-border-strong: #bcc5c2;
-  --qy-border: #d7ddda;
-  --qy-line: #e6eae8;
-  --qy-fill: #edf0ee;
-  --qy-canvas: #f4f5f3;
-  --qy-surface: #ffffff;
-  --qy-shadow: #0d1815;
+.qy-symbol {
+  display: inline-block;
+  font: 400 18px/1 'Material Symbols Outlined';
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.qy-symbol[data-filled='true'] { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
+.qy-logo {
+  color: var(--qy-accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 22px/1.2 var(--qy-font);
+  white-space: nowrap;
+}
+.qy-workspace {
+  min-height: 100dvh;
+  font: 400 14px/1.5 var(--qy-font);
+  font-variant-numeric: tabular-nums;
+  color: var(--qy-ink);
+  background: var(--qy-canvas);
+}
+.qy-collection-header {
+  height: var(--qy-topbar-height);
+  padding-inline: clamp(16px, 2.5vw, 40px);
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  font: 500 14px/1.5 var(--qy-font);
+  color: var(--qy-ink);
+  background: var(--qy-surface);
+  border-bottom: 1px solid var(--qy-line);
+  nav, a { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  nav { min-width: 0; overflow: auto; }
+  a { color: var(--qy-accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  > a:last-child { margin-left: auto; }
+}
 
-  /* 品牌主色：屿松绿（取自千屿标志，收敛克制） */
-  --qy-accent-50: #eef7f4;
-  --qy-accent-100: #d9efe7;
-  --qy-accent-200: #a4d5c4;
-  --qy-accent-400: #17997b;
-  --qy-accent: #0b745c;
-  --qy-accent-strong: #075946;
-
-  /* 语义与信号色：矿珀橘呼应标志圆点，专用于待处理/草稿/预警 */
-  --qy-signal: #d9821f;
-  --qy-warn: #8c4c0a;
-  --qy-warn-50: #fdf5e8;
-  --qy-warn-200: #edd0a3;
-  --qy-danger: #b42820;
-  --qy-danger-50: #fdf1f0;
-  --qy-danger-200: #efb9b5;
-  --qy-info: #1c5ba6;
-  --qy-info-50: #eef4fc;
-  --qy-info-200: #b8cfee;
-  --qy-violet: #5e44a6;
-  --qy-violet-50: #f3f0fb;
-
-  /* 墨松暗锚：顶栏与左侧导航栏 */
-  --qy-nav-bg: #101d1a;
-  --qy-nav-bg-hover: #192b27;
-  --qy-nav-bg-active: #1f3630;
-  --qy-nav-fg: rgb(255 255 255 / 0.72);
-  --qy-nav-fg-strong: #f4f7f6;
-  --qy-nav-line: rgb(255 255 255 / 0.1);
-  --qy-nav-accent: #31c49d;
-
-  /* 字体、字号、圆角、投影与焦点环 */
-  --qy-font: "MiSans", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Inter", system-ui, sans-serif;
-  --qy-mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, ui-monospace, monospace;
-  --qy-r-sm: 4px;
-  --qy-r-base: 6px;
-  --qy-r-md: 8px;
-  --qy-r-lg: 10px;
-  --qy-elev-1: 0 1px 2px rgb(13 24 21 / 0.04);
-  --qy-elev-2: 0 14px 36px rgb(13 24 21 / 0.14), 0 2px 6px rgb(13 24 21 / 0.06);
-  --qy-focus: 0 0 0 2px var(--qy-surface), 0 0 0 4px var(--qy-info);
-
-  /* Payload 原生浅色主题对齐 */
+:root, html[data-theme] {
   --font-body: var(--qy-font);
   --font-mono: var(--qy-mono);
-}
-
-/* ==========================================================================
-   千屿全屏工作台宿主（隐藏 Payload 外壳，由千屿顶栏接管）
-   ========================================================================== */
-body:has(.dashboard > .qy-workspace) {
-  .template-default__nav-toggler-wrapper,
-  .template-default > :not(.template-default__wrap),
-  .template-default__wrap > .app-header,
-  .dashboard > :not(.qy-workspace) { display: none; }
-  .template-default, .template-default__wrap, .dashboard:has(> .qy-workspace) {
-    display: block;
-    transform: none;
-    width: 100%;
-    max-width: none;
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-  }
-  .qy-workspace {
-    min-height: 100dvh;
-    color-scheme: light;
-    background: var(--qy-canvas);
-  }
-  .qy-workspace > [role=region] { margin: 0; scroll-margin: 0; }
-}
-
-/* ==========================================================================
-   Payload 原生后台统一换肤（登录页、侧边栏、列表、详情页）
-   ========================================================================== */
-html[data-theme='light'],
-:root {
+  --theme-elevation-400: var(--qy-subtle);
+  --theme-elevation-700: var(--qy-body);
+  --theme-elevation-1000: var(--qy-ink);
+  --theme-success-50: var(--qy-verified-bg);
+  --theme-success-100: var(--qy-verified-bg);
+  --theme-success-600: var(--qy-verified);
+  --theme-success-800: var(--qy-verified);
   --theme-bg: var(--qy-canvas);
   --theme-elevation-0: var(--qy-surface);
   --theme-elevation-50: var(--qy-surface);
@@ -107,12 +78,12 @@ html[data-theme='light'],
   --theme-elevation-950: var(--qy-ink);
   --theme-text: var(--qy-ink);
   --theme-input-bg: var(--qy-surface);
-  --theme-success-500: var(--qy-accent);
+  --theme-success-500: var(--qy-verified);
   --theme-warning-500: var(--qy-signal);
   --theme-error-500: var(--qy-danger);
 }
 
-/* Payload 原生导航栏：统一采用墨松暗锚，与工作室顶栏形成家族感 */
+/* 原生集合与工作室共用浅色导航。 */
 .nav {
   background: var(--qy-nav-bg) !important;
   border-right: 1px solid var(--qy-nav-line) !important;
@@ -122,7 +93,7 @@ html[data-theme='light'],
   padding-inline: 14px;
 }
 .nav .nav-group__toggle {
-  color: rgb(255 255 255 / 0.48) !important;
+  color: var(--qy-muted) !important;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -167,7 +138,7 @@ html[data-theme='light'],
 /* Payload 原生主按钮与输入框精致化 */
 .btn--style-primary {
   background: var(--qy-accent) !important;
-  color: #ffffff !important;
+  color: var(--qy-surface) !important;
   border-color: var(--qy-accent) !important;
   border-radius: var(--qy-r-base) !important;
   font-weight: 500 !important;
@@ -190,10 +161,7 @@ html[data-theme='light'],
 
 /* Payload 登录页居中卡片 */
 .login {
-  background:
-    radial-gradient(circle at 18% 12%, rgb(11 116 92 / 0.08), transparent 42%),
-    radial-gradient(circle at 84% 86%, rgb(217 130 31 / 0.07), transparent 40%),
-    var(--qy-canvas) !important;
+  background: var(--qy-canvas) !important;
 }
 .login .template-minimal__wrap {
   background: var(--qy-surface);
@@ -282,10 +250,10 @@ html[data-theme='light'],
   padding: 2px 9px;
   font-size: 12px;
   font-weight: 500;
-  background: rgb(49 196 157 / 0.14);
-  border: 1px solid rgb(49 196 157 / 0.28);
+  background: var(--qy-accent-50);
+  border: 1px solid var(--qy-accent-50);
   border-radius: var(--qy-r-sm);
-  color: #7ee3c7;
+  color: var(--qy-border-strong);
 }
 
 .hy-scope-note {
@@ -316,14 +284,14 @@ html[data-theme='light'],
 
 .hy-btn-primary {
   background: var(--qy-accent);
-  color: #ffffff;
+  color: var(--qy-surface);
   border: 1px solid var(--qy-accent);
 }
 
 .hy-btn-primary:hover {
   background: var(--qy-accent-400);
   border-color: var(--qy-accent-400);
-  color: #ffffff;
+  color: var(--qy-surface);
   text-decoration: none;
 }
 
@@ -336,7 +304,7 @@ html[data-theme='light'],
 .hy-btn-outline:hover {
   background: rgb(255 255 255 / 0.15);
   border-color: rgb(255 255 255 / 0.28);
-  color: #ffffff;
+  color: var(--qy-surface);
   text-decoration: none;
 }
 
@@ -348,7 +316,7 @@ html[data-theme='light'],
 
 .hy-btn-ghost:hover {
   border-color: rgb(255 255 255 / 0.3);
-  color: #ffffff;
+  color: var(--qy-surface);
   text-decoration: none;
 }
 
@@ -640,13 +608,13 @@ html[data-theme='light'],
 .hy-site-btn-primary {
   background: var(--qy-accent);
   border-color: var(--qy-accent);
-  color: #ffffff;
+  color: var(--qy-surface);
 }
 
 .hy-site-btn-primary:hover {
   background: var(--qy-accent-strong);
   border-color: var(--qy-accent-strong);
-  color: #ffffff;
+  color: var(--qy-surface);
 }
 
 /* 待办线索表格 */

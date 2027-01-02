@@ -220,7 +220,7 @@ function ListFields({ block, patch, site, pages, canArrange, catalogue, page, le
     </>}
     {block.source === 'manual' && <>
       {items.map((item, i) => <fieldset key={itemKey(item)} onKeyDown={e => {
-        if (!canArrange || !e.altKey || e.nativeEvent.isComposing || e.target instanceof HTMLSelectElement ||
+        if (!canArrange || !e.altKey || (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) || e.target instanceof HTMLSelectElement ||
           !['ArrowUp', 'ArrowDown'].includes(e.key)) return
         e.preventDefault()
         move(i, e.key === 'ArrowUp' ? -1 : 1)

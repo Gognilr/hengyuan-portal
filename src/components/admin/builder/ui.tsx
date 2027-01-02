@@ -42,6 +42,39 @@ export function NoAccess() {
   </div>
 }
 
+/** Only the mounted caller may continue an operation after explicit confirmation. */
+export function useConfirmation() {
+  const [message, setMessage] = useState('')
+  const resolve = useRef<((approved: boolean) => void) | null>(null)
+  useLayoutEffect(() => () => {
+    resolve.current?.(false)
+    resolve.current = null
+  }, [])
+  function ask(question: string) {
+    if (resolve.current) return Promise.resolve(false)
+    return new Promise<boolean>(done => {
+      resolve.current = done
+      setMessage(question)
+    })
+  }
+  function finish(approved: boolean) {
+    const done = resolve.current
+    resolve.current = null
+    setMessage('')
+    done?.(approved)
+  }
+  const confirmation = message && <div className={s.studio}>
+    <Dialog title="确认操作" close={() => finish(false)}>
+      <p>{message}</p>
+      <div className={s.row}>
+        <button type="button" onClick={() => finish(false)}>取消</button>
+        <button type="button" className={s.primary} onClick={() => finish(true)}>确认</button>
+      </div>
+    </Dialog>
+  </div>
+  return { ask, confirmation }
+}
+
 /** Native modality: inert background, standard keyboard traversal, no focusable backdrop. */
 export function Dialog({ title, children, close, size = 'standard', busy = false, actions, cycleFocus }: {
   title: string; children: ReactNode; close: () => void; actions?: ReactNode
@@ -69,7 +102,7 @@ export function Dialog({ title, children, close, size = 'standard', busy = false
     onCompositionEnd={() => { composing.current = false }}
     onKeyDown={e => {
       e.stopPropagation()
-      if (e.key === 'Escape' && (e.nativeEvent.isComposing || composing.current)) e.preventDefault()
+      if (e.key === 'Escape' && (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229 || composing.current)) e.preventDefault()
       if (!cycleFocus || e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return
       // Restore confirmations gain an enabled button when both previews finish.
       // Resolve the current endpoints on each keypress, leaving inner traversal native.

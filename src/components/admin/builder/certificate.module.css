@@ -13,15 +13,15 @@
   font-weight:500;
 }
 .nav.nav button[aria-pressed=true]:not(:disabled) {
-  background:#e5f3ed;
+  background:var(--qy-accent-50);
   border-color:transparent;
-  color:#066b54;
+  color:var(--qy-accent);
   box-shadow:none;
   font-weight:600;
 }
 .layout .select { display:none; }
 .search { position:relative; flex:0 1 288px; }
-.search svg { position:absolute; top:50%; transform:translateY(-50%); left:12px; color:#687e80; }
+.search svg { position:absolute; top:50%; transform:translateY(-50%); left:12px; color:var(--qy-muted); }
 .search.search input[type=search] { padding-inline-start:37px; }
 .labels, .item {
   display:grid;
@@ -29,26 +29,26 @@
   gap:14px;
   align-items:center;
   padding:9px var(--in);
-  color:#52686b;
+  color:var(--qy-muted);
   font-size:13px;
 }
-.labels { background:#f4f7f8; min-height:38px; }
+.labels { background:var(--qy-fill); min-height:38px; }
 .item { border-bottom:1px solid var(--studio-line); min-height:74px; }
 .identity { display:flex; align-items:center; gap:15px; }
 .identity > span {
   display:grid;
   place-items:center;
-  color:#5f747c;
-  background:#edf3f5;
+  color:var(--qy-accent);
+  background:var(--qy-fill);
   flex:0 0 83px;
   height:54px;
   border-radius:6px;
 }
 .identity strong { display:block; font-size:15px; color:var(--studio-fg); margin-bottom:4px; }
 .status { display:flex; flex-wrap:wrap; gap:4px; }
-.status span { padding:3px 8px; background:#eff3f4; border-radius:5px; }
-.status [data-warning=true] { color:#955610; background:#fff3e1; }
-.warning { display:inline-flex; align-items:center; gap:4px; font-weight:600; color:#955610; }
+.status span { padding:3px 8px; background:var(--qy-fill); border-radius:5px; }
+.status [data-warning=true] { color:var(--qy-warn); background:var(--qy-warn-50); }
+.warning { display:inline-flex; align-items:center; gap:4px; font-weight:600; color:var(--qy-warn); }
 .labels > :last-child { text-align:end; min-width:64px; }
 @container workspace (max-width:1000px) {
   .layout { grid-template-columns:minmax(0,1fr); }

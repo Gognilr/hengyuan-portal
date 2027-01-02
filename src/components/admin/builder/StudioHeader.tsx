@@ -1,7 +1,7 @@
 'use client'
 
+import { AdminLogo, SymbolIcon } from '../AdminBrand'
 import React, { createContext, useContext, useId, useLayoutEffect, useState } from 'react'
-import { ChevronDown, Menu } from 'lucide-react'
 import c from './site-center.module.css'
 import s from './studio-header.module.css'
 
@@ -109,25 +109,25 @@ export function StudioHeader({ leave }: { leave: Leave }) {
       <header className={c.header}>
         <button type="button" className={c.brand} disabled={!leave} aria-label="千屿工作室，返回工作台"
           onClick={() => { if (leave) leave(overview) }}>
-          <img src="/qianyu/B-lockup-dark.svg" alt="千屿" /><strong>工作室</strong>
+          <AdminLogo /><strong>工作室</strong>
         </button>
         <nav className={c.nav} aria-label="工作室导航">{links(false)}</nav>
         <div className={c.profile}>
           {profile ? <button type="button" className={c.user} disabled={!leave} aria-label={identity + '，账号与授权'}
             onClick={() => { if (leave) leave(profile) }}>
-            {user}<ChevronDown size={14} aria-hidden />
+            {user}<SymbolIcon name="expand_more" />
           </button> : <div className={c.user} title={identity}>{user}</div>}
           <details className={c.mobileMenu}
             onBlur={event => {
               if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
             }}
             onKeyDown={event => {
-              if (event.key !== 'Escape' || !event.currentTarget.open) return
+              if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.key !== 'Escape' || !event.currentTarget.open) return
               event.preventDefault()
               event.stopPropagation()
               closeMenu(event.currentTarget)
             }}>
-            <summary aria-label="工作室导航"><Menu size={20} aria-hidden /></summary>
+            <summary aria-label="工作室导航"><SymbolIcon name="menu" /></summary>
             <nav aria-label="工作室导航">{links(true)}</nav>
           </details>
         </div>

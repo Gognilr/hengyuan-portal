@@ -9,7 +9,7 @@ import { MonitorSummary } from './MonitorSummary'
 import { AccessChanged } from './reader'
 import { creationStorageKey, pendingCreation, resumableCreation } from './starter'
 import { api, isObject, requestKey } from './transport'
-import { Dialog, Notice, useOperation } from './ui'
+import { Dialog, Notice, useConfirmation, useOperation } from './ui'
 import { SiteCenter, SiteFrame } from './SiteCenter'
 import { ContentDesk } from './ContentDesk'
 import { isContentSection, visibleContentGroups, type ContentSection } from './content-modules'
@@ -36,6 +36,7 @@ export type DashboardProps = BuilderAccess & {
   onCopy?: (siteId: string) => void
   onIntake?: OpenIntake
   onCreate?: () => void
+  onEditions?: () => void
   onCreateFor?: (enterpriseId: string) => void
   startPlatform?: boolean
   startDomains?: boolean
@@ -49,7 +50,7 @@ const inboxKeys = new Set([...deskQueues, 'complaint', 'report', 'forms'])
 const sectionNames: Record<ContentSection, string> = {
   products: '产品与服务档案', productCategories: '目录分类', jobs: '岗位与招聘信息',
 }
-const initial: WorkbenchQuery = { size: 3, page: 1, search: '', draft: false, favorite: false,
+const initial: WorkbenchQuery = { size: 5, page: 1, search: '', draft: false, favorite: false,
   locale: '', state: '', enterprise: '', sort: 'updated' }
 export { initial as initialWorkbench }
 
@@ -72,6 +73,7 @@ export function BuilderDashboard(props: DashboardProps) {
     props.startDomains && props.selectedId ? { id:props.selectedId, step:1 } : undefined)
   const [content, setContent] = useState<{ id: string; section?: ContentSection; productId?: string; locale?: Locale } | undefined>(
     props.startContent && !props.startDomains && !props.startPlatform ? { id: props.startContent } : undefined)
+  const { ask, confirmation } = useConfirmation()
   const contentEditing = useRef(false)
   const onContentEditing = useCallback((editing: boolean) => { contentEditing.current = editing }, [])
   const [modal, setModal] = useState<'profile' | 'records' | WorkbenchSite | { inbox: WorkbenchSite }>()
@@ -239,35 +241,33 @@ export function BuilderDashboard(props: DashboardProps) {
   const hasPlatform = grants?.lifecycle || grants?.accounts || grants?.editions || grants?.fleet ||
     grants?.assistant || grants?.recovery || grants?.environment
   const site = visible.find(row => row.id === flow?.id && row.management?.read)
-  function canLeaveContent() {
-    return !contentEditing.current || window.confirm('离开当前编辑界面？未保存的修改将丢失。')
-  }
+  const confirmLeave = () => ask('离开当前编辑界面？未保存的修改将丢失。')
   function clearContent() {
     setContent(undefined)
     props.rememberContent(undefined)
   }
-  function showContent(site: WorkbenchSite, section?: ContentSection, productId?: string, locale?: Locale) {
+  async function showContent(site: WorkbenchSite, section?: ContentSection, productId?: string, locale?: Locale) {
     if (content?.id === site.id && content.section === section && content.productId === productId && content.locale === locale) return
-    if (!canLeaveContent()) return
+    if (contentEditing.current && !await confirmLeave()) return
     close(); setFlow(undefined); setPlatform(undefined); setSelected(site.id)
     setContent({ id: site.id, section, productId, locale })
     props.rememberContent(site.id)
   }
-  function showPlatform(section = 0) {
-    if (!canLeaveContent()) return
+  async function showPlatform(section = 0) {
+    if (contentEditing.current && !await confirmLeave()) return
     clearContent()
     close(); setFlow(undefined); setPlatform(section)
   }
-  function showSite(id: string, step?: number) {
-    if (!canLeaveContent()) return
+  async function showSite(id: string, step?: number) {
+    if (contentEditing.current && !await confirmLeave()) return
     clearContent()
     close(); setSelected(id); setPlatform(undefined); setFlow({ id, step })
     if (!visible.some(row => row.id === id)) {
       update({ ...initial, size:query.size }); anchor.current = id
     }
   }
-  function list() {
-    if (!canLeaveContent()) return
+  async function list() {
+    if (contentEditing.current && !await confirmLeave()) return
     clearContent()
     close(); setPlatform(undefined); setFlow(undefined)
     if (flow) returning.current = flow.id
@@ -279,7 +279,14 @@ export function BuilderDashboard(props: DashboardProps) {
     home: list, center: () => switchView(5), cards: () => switchView(3),
     content: contentAction,
     manage: (site, step) => showSite(site.id, step), create: onCreate, resumeCreation: resume, example: onExample,
-    platform: hasPlatform ? () => showPlatform() : undefined,
+    platform: hasPlatform ? () => showPlatform(2) : undefined,
+    people: grants?.lifecycle || grants?.accounts ? () => showPlatform(0) : undefined,
+    peopleActive: platform === 0 && !!(grants?.lifecycle || grants?.accounts),
+    editions: props.onEditions && (() => {
+      if (!contentEditing.current) props.onEditions?.()
+      else void confirmLeave().then(ok => { if (ok) props.onEditions?.() })
+    }),
+    resume: site => actions(site).actions.get('resume'),
     profile: () => setModal('profile'), records: showRecords, panels: { W05:summary, ...props.panels },
     taskSiteId: current ? current.id : undefined,
     openTasks: (site,focusId) => {
@@ -343,6 +350,7 @@ export function BuilderDashboard(props: DashboardProps) {
     <button type="button" onClick={() => window.location.reload()}>重新读取</button></Notice>
   const section = activeContent && content?.section && actions(activeContent).actions.has(content.section) ? content.section : undefined
   return <>
+    {confirmation}
     {!modal && preferenceWarning && <div className={s.studio}>{preferenceWarning}</div>}
     {platform !== undefined && hasPlatform ? <SiteFrame view={view} active>
       <PlatformSettings session={session} request={request} tools={props.tools} section={platform} setSection={showPlatform}

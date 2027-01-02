@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 3000",
-    "build": "next build",
+    "check:admin": "node scripts/check-admin-ui.mjs",
+    "build": "pnpm check:admin && next build",
     "start": "next start -H 127.0.0.1 -p 3000",
     "generate:importmap": "payload generate:importmap",
     "typecheck": "next typegen && tsc --noEmit --incremental false",
@@ -14,6 +15,7 @@
     "test:g0": "node scripts/run-g0-tests.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/material-symbols-outlined": "6.0.0",
     "@libsql/client": "0.14.0",
     "@payloadcms/db-sqlite": "3.94.2",
     "@payloadcms/live-preview-react": "3.94.2",

@@ -13,7 +13,7 @@ import { AccountStudio } from './builder/StudioHeader'
 import type { LandingAction } from './builder/workbench-actions'
 import { isContentSection } from './builder/content-modules'
 import { numericId } from './builder/transport'
-import { getBuilderAccess } from './builderAccess'
+import { getBuilderAccess, studioAccount } from './builderAccess'
 import { currentAccount, type Actor } from '../../access/current'
 import { inquiryQueue, needsHandler, ordinaryQueues } from '../../access/inbox'
 import { active, can, effectiveGrants, hasAction, hasPlatform, policyVersion, scopes, siteIds, type TenantUser } from '../../access/policy'
@@ -27,15 +27,15 @@ interface DashboardProps {
 }
 
 const CATEGORY_LABELS: Record<string, { label: string; color: string; bg: string }> = {
-  inquiry: { label: '商务询价', color: '#0b745c', bg: '#eef7f4' },
-  career: { label: '招聘投递', color: '#1c5ba6', bg: '#eef4fc' },
+  inquiry: { label: '商务询价', color: 'var(--qy-accent)', bg: 'var(--qy-verified-bg)' },
+  career: { label: '招聘投递', color: 'var(--qy-accent)', bg: 'var(--qy-fill)' },
 }
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  new: { label: '待受理', color: '#8c4c0a' },
-  processing: { label: '跟进中', color: '#0b745c' },
-  resolved: { label: '已办结', color: '#394542' },
-  archived: { label: '已归档', color: '#616e6b' },
+  new: { label: '待受理', color: 'var(--qy-warn)' },
+  processing: { label: '跟进中', color: 'var(--qy-accent)' },
+  resolved: { label: '已办结', color: 'var(--qy-body)' },
+  archived: { label: '已归档', color: 'var(--qy-muted)' },
 }
 
 async function dashboardRequest(payload: Payload, expected: TenantUser) {
@@ -73,6 +73,34 @@ export async function ClaimInquiryControl(props: DashboardProps & { id?: string 
   return row && req ? claimControl(req, user, row) : null
 }
 
+// Standalone dashboard for the root route. Every other view uses Payload's template.
+export async function StudioDashboard({ payload, user: expected, searchParams }: Required<DashboardProps>) {
+  if (!expected || searchParams.native === '1' || searchParams.inboxSite !== undefined) return null
+  const user = await studioAccount(payload, expected)
+  if (!user) return null
+  const canCreateSite = hasPlatform(user, 'site.create')
+  const siteId = searchParams.studioSite
+  const action = searchParams.studioAction
+  const locale = searchParams.studioLocale
+  const product = searchParams.studioProduct
+  const landing = typeof siteId === 'string' && siteIds(user).some(id => String(id) === siteId) &&
+    (action === 'content' || isContentSection(action) ||
+      action === 'edit' || action === 'newPage' || action === 'appearance' || action === 'settings' || action === 'news' ||
+      ((action === 'complaint' || action === 'report') &&
+        (hasAction(user,'receive',siteId,action) || can(user,'manageChannel',siteId,action))))
+    ? { siteId, action } as const : undefined
+  return <div className="qy-workspace" id="website-studio">
+    <BuilderWorkspace actorId={String(user.id)} role={user.role}
+      landing={landing && {
+        ...landing,
+        productId: landing.action === 'products' && numericId(product) ? product : undefined,
+        locale: locale === 'zh' || locale === 'en' ? locale : undefined,
+      }} startOverview={searchParams.overview === '1' || siteId !== undefined}
+      startCreate={!siteId && canCreateSite && searchParams.newSite === '1'}
+      assistEnabled={process.env.PORTAL_OFFLINE_ASSIST === '1'} />
+  </div>
+}
+
 export async function PlatformDashboard(props: DashboardProps) {
   const { payload, user: expected } = props
   if (!payload || !expected) return null
@@ -85,28 +113,6 @@ export async function PlatformDashboard(props: DashboardProps) {
   const builderAccess = await getBuilderAccess(payload, user)
   const selected = props.searchParams?.inboxSite
   const workspace = builderAccess?.kind === 'ready'
-  if (workspace && props.searchParams?.native !== '1' && selected === undefined) {
-    const siteId = props.searchParams?.studioSite
-    const action = props.searchParams?.studioAction
-    const locale = props.searchParams?.studioLocale
-    const product = props.searchParams?.studioProduct
-    const landing = typeof siteId === 'string' && siteIds(user).some(id => String(id) === siteId) &&
-      (action === 'content' || isContentSection(action) ||
-        action === 'edit' || action === 'newPage' || action === 'appearance' || action === 'settings' || action === 'news' ||
-        ((action === 'complaint' || action === 'report') &&
-          (hasAction(user,'receive',siteId,action) || can(user,'manageChannel',siteId,action))))
-      ? { siteId, action } as const : undefined
-    return <div className="qy-workspace" id="website-studio">
-      <BuilderWorkspace actorId={builderAccess.actorId} role={builderAccess.role}
-        landing={landing && {
-          ...landing,
-          productId: landing.action === 'products' && numericId(product) ? product : undefined,
-          locale: locale === 'zh' || locale === 'en' ? locale : undefined,
-        }} startOverview={props.searchParams?.overview === '1' || siteId !== undefined}
-        startCreate={!siteId && canCreateSite && props.searchParams?.newSite === '1'}
-        assistEnabled={process.env.PORTAL_OFFLINE_ASSIST === '1'} />
-    </div>
-  }
   const allowedSiteIds = siteIds(user).filter(id => selected === undefined || String(id) === selected)
   const scoped = { overrideAccess: false, user, depth: 0, disableErrors: true } as const
   const siteIndex = allowedSiteIds.length ? await payload.find({
@@ -186,7 +192,7 @@ export async function PlatformDashboard(props: DashboardProps) {
       <div className="hy-dash-header">
         <div>
           <div className="hy-dash-title-row">
-            <h1 className="hy-dash-title">恒源多站门户总控台</h1>
+            <h1 className="hy-dash-title">千屿工作室</h1>
             <span className="hy-role-pill">{[...new Set(grants.map(g => dutyLabels[g.duty]))].join('、') || '未分配职责'}</span>
           </div>
           <p className="hy-dash-subtitle">
@@ -330,7 +336,7 @@ export async function PlatformDashboard(props: DashboardProps) {
               <div key={site.id} className="hy-site-card">
                 <div
                   className="hy-site-banner"
-                  style={{ '--site-accent': site.brandPrimary || themeInfo?.primary || '#0b745c' } as React.CSSProperties}
+                  style={{ '--site-accent': site.brandPrimary || themeInfo?.primary || 'var(--qy-accent)' } as React.CSSProperties}
                 >
                   <div className="hy-site-banner-top">
                     <span className="hy-site-monogram">{site.logoMonogram || site.shortName?.slice(0, 1)}</span>

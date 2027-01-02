@@ -306,11 +306,11 @@ function Curve({ effect }: { effect: MotionKey }) {
     <span>{effect === 'strata' ? '分层变化' : '速度变化'}</span>
     <div className={c.ease}>
       <svg viewBox="0 0 270 54" preserveAspectRatio="none" aria-hidden="true">
-        <path stroke="#d3e7e0" strokeDasharray="3 3" fill="none" d="M0 23H270M45 0V54M90 0V54M135 0V54M180 0V54M225 0V54" />
-        <path fill="#d1f0e67d" d={path + 'V47Z'} />
-        <path fill="none" stroke="#118063" strokeWidth="2" d={path} />
-        <circle cx="6" cy="47" r="3.4" fill="#118063" />
-        <circle cx="264" cy={effect === 'strata' ? 47 : 6} r="3.4" fill="#118063" />
+        <path stroke="var(--qy-accent-50)" strokeDasharray="3 3" fill="none" d="M0 23H270M45 0V54M90 0V54M135 0V54M180 0V54M225 0V54" />
+        <path fill="color-mix(in srgb, var(--qy-accent-50) 49%, transparent)" d={path + 'V47Z'} />
+        <path fill="none" stroke="var(--qy-accent)" strokeWidth="2" d={path} />
+        <circle cx="6" cy="47" r="3.4" fill="var(--qy-accent)" />
+        <circle cx="264" cy={effect === 'strata' ? 47 : 6} r="3.4" fill="var(--qy-accent)" />
       </svg>
       <div>{effect === 'ribbon' ? '匀速循环' : effect === 'strata' ? '展开后收拢' : '先快后慢'}</div>
     </div>
@@ -433,7 +433,7 @@ function Center({ block, locale, initialWidth, preview, allowed, onApply, onClos
     aria-label={advanced ? '页面动效编辑' : '动效中心'}
     onKeyDown={e => {
       e.stopPropagation()
-      if (e.defaultPrevented || e.nativeEvent.isComposing) return
+      if (e.defaultPrevented || (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)) return
       if (e.key === 'Escape') { e.preventDefault(); back() }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') e.preventDefault()
     }}>

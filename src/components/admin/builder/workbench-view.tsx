@@ -33,6 +33,10 @@ export type WorkbenchView = {
   manage?: (site: WorkbenchSite, step?: number) => void
   content: (site: WorkbenchSite) => SiteAction | undefined
   platform?: () => void
+  people?: () => void
+  peopleActive?: boolean
+  editions?: () => void
+  resume?: (site: WorkbenchSite) => SiteAction | undefined
   create?: () => void
   resumeCreation: boolean
   example?: () => void

@@ -35,17 +35,19 @@ export default buildConfig({
   telemetry: false,
   admin: {
     user: Users.slug,
+    avatar: 'default',
     importMap: {
       baseDir: path.resolve(dirname),
     },
     meta: {
-      titleSuffix: ' · 恒源多站门户总控台',
+      titleSuffix: ' · 千屿工作室',
     },
     components: {
       graphics: {
         Logo: './components/admin/AdminBrand#AdminLogo',
         Icon: './components/admin/AdminBrand#AdminIcon',
       },
+      header: ['./components/admin/CollectionHeader#CollectionHeader'],
       beforeDashboard: ['./components/admin/PlatformDashboard#PlatformDashboard'],
     },
     livePreview: {

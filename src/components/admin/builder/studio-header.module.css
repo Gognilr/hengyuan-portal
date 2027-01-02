@@ -3,7 +3,7 @@
   min-inline-size: 0;
   min-height: 100dvh;
   color-scheme: light;
-  background: var(--qy-canvas, #f4f5f3);
+  background: var(--qy-canvas);
 }
 .frame > section {
   border: 0;
@@ -38,7 +38,7 @@
   padding-inline: 10px;
 }
 .bar .surface header > nav > [aria-current] {
-  color: var(--qy-nav-fg-strong, #f4f7f6);
+  color: var(--qy-nav-fg-strong);
   font-weight: 600;
 }
 .bar .surface header > nav > [aria-current]::after {
@@ -48,7 +48,7 @@
   bottom: 0;
   height: 2px;
   border-radius: 2px 2px 0 0;
-  background: var(--qy-nav-accent, #31c49d);
+  background: var(--qy-nav-accent);
 }
 .bar .surface header > nav > button:focus-visible {
   outline-offset: -3px;
@@ -56,12 +56,12 @@
 .bar .surface header details summary {
   width: 44px;
   margin-inline: -10px;
-  color: var(--qy-nav-fg-strong, #f4f7f6);
+  color: var(--qy-nav-fg-strong);
 }
 .bar .surface header details nav > strong {
   display: flex;
   align-items: center;
-  color: var(--qy-accent, #0b745c);
+  color: var(--qy-accent);
   font-weight: 600;
   min-height: 44px;
   padding-inline: 14px;
@@ -78,7 +78,7 @@
   .bar .surface header > button { gap: 10px; }
   .bar .surface header > div > :is(button,div) {
     padding-left: 18px;
-    background: linear-gradient(var(--qy-nav-line, rgb(255 255 255 / 0.12)), var(--qy-nav-line, rgb(255 255 255 / 0.12))) left center / 1px 24px no-repeat;
+    border-inline-start: 1px solid var(--qy-nav-line);
   }
 }
 @container site-center (680px < width <= 1100px) {

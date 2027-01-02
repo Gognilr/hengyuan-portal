@@ -4,7 +4,7 @@
 .side section:last-child { flex:1; }
 .side section > div:first-child { min-height:64px; }
 .scope { padding:0 var(--in) 13px; }
-.identity { padding:14px; background:#f3f7f7; border-radius:9px; margin-bottom:10px; }
+.identity { padding:14px; background:var(--qy-fill); border-radius:9px; margin-bottom:10px; }
 .identity b { font-size:15px; }
 .grid .identity small { font:12px/1.5 Consolas,monospace; margin-top:3px; }
 .key { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:39px; }
@@ -17,7 +17,7 @@
 .checks { padding:0 var(--in) 19px; display:grid; gap:14px; }
 .checks button { width:100%; }
 .grid .record { grid-template-columns:minmax(0,1.05fr) minmax(0,1.3fr) minmax(0,1.55fr); gap:12px; }
-.grid .record > strong[data-unchanged=true] { color:#587074; font-weight:400; }
+.grid .record > strong[data-unchanged=true] { color:var(--qy-muted); font-weight:400; }
 .mini { overflow:auto; overscroll-behavior:contain; }
 .mini[data-phone=true] { width:min(100%,390px); margin-inline:auto; }
 .mini article { zoom:.55; }

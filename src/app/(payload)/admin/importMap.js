@@ -24,6 +24,7 @@ import { ItalicFeatureClient as ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0
 import { ProductListReturn as ProductListReturn_98e177bf8244003ef36f53aa3e6dfe74 } from '../../../components/admin/ProductList'
 import { ProductList as ProductList_98e177bf8244003ef36f53aa3e6dfe74 } from '../../../components/admin/ProductList'
 import { ClaimInquiryControl as ClaimInquiryControl_dfbfd6a8bdcb0ccf0165b902b0298c6a } from '../../../components/admin/PlatformDashboard'
+import { CollectionHeader as CollectionHeader_872a258d4101bdb46dfd7d89a998b5b0 } from '../../../components/admin/CollectionHeader'
 import { AdminIcon as AdminIcon_eaac1db5e91cdf60fe2252784a702d30 } from '../../../components/admin/AdminBrand'
 import { AdminLogo as AdminLogo_eaac1db5e91cdf60fe2252784a702d30 } from '../../../components/admin/AdminBrand'
 import { PlatformDashboard as PlatformDashboard_dfbfd6a8bdcb0ccf0165b902b0298c6a } from '../../../components/admin/PlatformDashboard'
@@ -57,6 +58,7 @@ export const importMap = {
   "./components/admin/ProductList#ProductListReturn": ProductListReturn_98e177bf8244003ef36f53aa3e6dfe74,
   "./components/admin/ProductList#ProductList": ProductList_98e177bf8244003ef36f53aa3e6dfe74,
   "./components/admin/PlatformDashboard#ClaimInquiryControl": ClaimInquiryControl_dfbfd6a8bdcb0ccf0165b902b0298c6a,
+  "./components/admin/CollectionHeader#CollectionHeader": CollectionHeader_872a258d4101bdb46dfd7d89a998b5b0,
   "./components/admin/AdminBrand#AdminIcon": AdminIcon_eaac1db5e91cdf60fe2252784a702d30,
   "./components/admin/AdminBrand#AdminLogo": AdminLogo_eaac1db5e91cdf60fe2252784a702d30,
   "./components/admin/PlatformDashboard#PlatformDashboard": PlatformDashboard_dfbfd6a8bdcb0ccf0165b902b0298c6a,

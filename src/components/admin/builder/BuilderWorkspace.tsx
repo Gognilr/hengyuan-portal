@@ -662,6 +662,8 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       }}
       startPlatform={screen.startPlatform} startDomains={screen.startDomains}
       onCreateFor={create ? enterpriseId => void home('wizard', undefined, enterpriseId) : undefined}
+      onEditions={access.session.platform?.editions
+        ? () => setScreen({ kind:'editions', access, section:'catalog' }) : undefined}
       tools={<>
         {access.session.platform?.editions && <button type="button"
           onClick={() => setScreen({ kind:'editions', access, section:'catalog' })}>模块、主题与模板发行</button>}

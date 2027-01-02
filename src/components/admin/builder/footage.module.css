@@ -26,7 +26,7 @@
   height: 3px;
   background: currentColor;
 }
-.tabs.tabs button[aria-pressed="false"] span { background: #f0f4f4; color: var(--studio-muted); }
+.tabs.tabs button[aria-pressed="false"] span { background: var(--qy-fill); color: var(--studio-muted); }
 .tabs select { margin-left: auto; }
 .grid.grid[data-list=true] button > span:last-child { min-width: 0; }
 .columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; }

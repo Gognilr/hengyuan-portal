@@ -8,9 +8,9 @@ import { taskSiteName, type SiteAction, type WorkbenchSite } from './workbench-v
 import s from './content-desk.module.css'
 
 const siteArt = new Map([
-  ['hyshjt', { image: '/qianyu/group-d/G-M10-r14-desk.webp', color: '#173b4c' }],
-  ['hytcl', { image: '/qianyu/carbon-d/C-M04-r14-desk.webp', color: '#26302f' }],
-  ['sdrlxc', { image: '/qianyu/ruilai-d/R-M17-r14.jpg', color: '#19403b' }],
+  ['hyshjt', { image: '/qianyu/group-d/G-M10-r14-desk.webp', color: 'var(--qy-accent)' }],
+  ['hytcl', { image: '/qianyu/carbon-d/C-M04-r14-desk.webp', color: 'var(--qy-ink)' }],
+  ['sdrlxc', { image: '/qianyu/ruilai-d/R-M17-r14.jpg', color: 'var(--qy-accent)' }],
 ])
 
 function siteStatus(site: WorkbenchSite) {

@@ -1,5 +1,7 @@
 'use client'
 
+import { useConfirmation } from './ui'
+
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, CalendarClock, FileCheck, RefreshCw, Server, ShieldCheck } from 'lucide-react'
 import type { BindingView, IngressView } from '../../../lib/ingress/contract'
@@ -99,6 +101,7 @@ function Switch({ checked, onChange, label }: {checked:boolean;onChange:(checked
 }
 
 function CertificateFiles({ edge, binding, origin }: {edge:Edge;binding?:BindingView;origin:string}) {
+  const { ask, confirmation } = useConfirmation()
   const [renew,setRenew]=useState(false)
   const [problem,setProblem]=useState('')
   const scope = useRef<HTMLFormElement>(null)
@@ -110,7 +113,7 @@ function CertificateFiles({ edge, binding, origin }: {edge:Edge;binding?:Binding
     const chain = files.get('chain'), key = files.get('key')
     if (!(chain instanceof File) || !(key instanceof File) || !chain.size || !key.size ||
         chain.size > 100000 || key.size > 24000) return setProblem('请选择完整的 PEM 证书链及对应私钥，文件大小请控制在 100 KB 和 24 KB 以内。')
-    if (!binding && !window.confirm('更新 ' + origin + ' 的共用证书将影响后台和全部共用网站。确认部署？')) return
+    if (!binding && !await ask('更新 ' + origin + ' 的共用证书将影响后台和全部共用网站。确认部署？')) return
     try {
       const [certificate,privateKey]=await Promise.all([chain.text(),key.text()])
       if (form !== scope.current) return
@@ -120,6 +123,7 @@ function CertificateFiles({ edge, binding, origin }: {edge:Edge;binding?:Binding
     } catch { setProblem('无法读取证书文件，请重新选择。') }
   }
   return <form ref={scope} onSubmit={upload} autoComplete="off">
+    {confirmation}
     <div className={m.files}>
       <label>证书链文件<input type="file" name="chain" required accept=".crt,.cer,.pem"/><small>PEM 格式，叶证书在前，附完整中间链。</small></label>
       <label>私钥文件<input type="file" name="key" required accept=".key,.pem"/><small>仅写入，不回显或提供下载。</small></label>
@@ -133,10 +137,12 @@ function CertificateFiles({ edge, binding, origin }: {edge:Edge;binding?:Binding
 }
 
 export function SharedCertificate({ edge,data,platform,manage }:Ready & {platform?:()=>void;manage?:boolean}) {
+  const { ask, confirmation } = useConfirmation()
   const { shared }=data
   const [details,setDetails]=useState(false)
   const [upload,setUpload]=useState(false)
   return <section className={m.panel}>
+    {confirmation}
     <div className={m.live}><ShieldCheck size={23}/>
       <div><strong>{manage ? '平台共用入口' : '平台共用证书'}</strong>
         <small>{shared.origin}{shared.expiresAt && '　·　有效至 ' + stamp(shared.expiresAt)}</small></div>
@@ -150,8 +156,8 @@ export function SharedCertificate({ edge,data,platform,manage }:Ready & {platfor
       {platform && <div className={m.end}><button type="button" onClick={platform}>管理共用入口</button></div>}
       {manage && shared.canReplace && <>
         {shared.defaultFingerprint && shared.defaultFingerprint!==shared.fingerprint &&
-          <div className={m.line}><span>部署提供的证书</span><button type="button" onClick={()=>{
-            if(window.confirm('确认切换管理后台和所有共用网站的证书？生效后将清除原上传文件。'))void edge.submit({action:'sharedDefault'})
+          <div className={m.line}><span>部署提供的证书</span><button type="button" onClick={async ()=>{
+            if(await ask('确认切换管理后台和所有共用网站的证书？生效后将清除原上传文件。'))void edge.submit({action:'sharedDefault'})
           }}>使用部署证书</button></div>}
         <div className={m.line}><span>替换前请核对全部关联入口。</span><button type="button" aria-expanded={upload}
           onClick={()=>setUpload(!upload)}>{upload?'取消更新':'更新证书'}</button></div>
@@ -163,6 +169,7 @@ export function SharedCertificate({ edge,data,platform,manage }:Ready & {platfor
 
 type BindingProps=Ready & {binding?:BindingView; go:(step:number)=>void}
 export function DomainBinding({edge,data,binding:b,go,choose}:BindingProps & {choose:(id:string)=>void}) {
+  const { ask, confirmation } = useConfirmation()
   const [host,setHost]=useState('')
   const [adding,setAdding]=useState(false)
   const allowed = data.permissions.domain && data.enabled
@@ -173,6 +180,7 @@ export function DomainBinding({edge,data,binding:b,go,choose}:BindingProps & {ch
     if (created) { setHost('');setAdding(false);choose(created.id) }
   }
   return <section className={m.panel}>
+    {confirmation}
     <div className={m.line}><h2>域名接入</h2>
       {allowed && b && <button type="button" onClick={()=>setAdding(!adding)}>{adding?'取消':'添加域名'}</button>}
     </div>
@@ -187,8 +195,8 @@ export function DomainBinding({edge,data,binding:b,go,choose}:BindingProps & {ch
       <Row title="TXT 记录值"><code>{b.txtValue}</code></Row>
       <Row title="A / AAAA">{data.targets.join('、') || '网关尚未配置目标 IP'}</Row>
       <div className={m.end}>
-        {allowed && b.route==='pending' && (data.permissions.deploy || !b.deployed && !b.status) && <button type="button" className={m.link} onClick={()=>{
-          if(window.confirm('解除 '+b.host+' 绑定并停止相关证书任务？')) void edge.submit({action:'remove',id:b.id})
+        {allowed && b.route==='pending' && (data.permissions.deploy || !b.deployed && !b.status) && <button type="button" className={m.link} onClick={async ()=>{
+          if(await ask('解除 '+b.host+' 绑定并停止相关证书任务？')) void edge.submit({action:'remove',id:b.id})
         }}>解除绑定</button>}
         <div className={m.buttons}>{allowed && <button type="button" onClick={()=>void edge.submit({action:'verify',id:b.id})}>核验归属与解析</button>}
           {b.verifiedAt && <button type="button" className={m.primary} onClick={()=>go(2)}>配置证书 <ArrowRight size={15}/></button>}
@@ -199,6 +207,7 @@ export function DomainBinding({edge,data,binding:b,go,choose}:BindingProps & {ch
 }
 
 export function Certificate({edge,data,binding:b,go}:BindingProps) {
+  const { ask, confirmation } = useConfirmation()
   const [mode,setMode]=useState<'managed'|'upload'|'external'>(b?.mode ?? 'managed')
   const [renew,setRenew]=useState(b?.mode==='managed' ? b.renew : true)
   const allowed=data.enabled && data.permissions.certificate
@@ -208,6 +217,7 @@ export function Certificate({edge,data,binding:b,go}:BindingProps) {
   const renewal=b?.deployed ? b.renew : renew
   const changed=staged && b?.mode==='managed' && mode==='managed' && b.renew!==renew
   return <section className={m.panel}>
+    {confirmation}
     <div className={m.line}><h2>独立域名证书</h2>
       <span className={m.tag}>{staged ? '待部署' : status?.ready ? '已部署并核验' : b?.deployed ? '部署待核对' : '尚未启用'}</span></div>
     {b?.mode && <>
@@ -263,8 +273,8 @@ export function Certificate({edge,data,binding:b,go}:BindingProps) {
       b.mode && <div className={m.end}><span>{b.host} · {b.mode==='upload'?'上传证书':'托管证书'}</span>
         <div className={m.buttons}>
           {data.permissions.deploy && !changed && (!b.deployed || !!status?.error) &&
-            <button type="button" className={m.primary} onClick={()=>{
-              if (window.confirm('确认在 '+b.host+' 部署'+(b.mode==='upload'?'上传证书':'托管证书')+'？')) void edge.submit({action:'deploy',id:b.id})
+            <button type="button" className={m.primary} onClick={async ()=>{
+              if (await ask('确认在 '+b.host+' 部署'+(b.mode==='upload'?'上传证书':'托管证书')+'？')) void edge.submit({action:'deploy',id:b.id})
             }}>{b.deployed?'重试部署':'部署证书'}</button>}
           {b.deployed && status?.ready && <button type="button" className={m.primary} onClick={()=>go(3)}>上线检查<ArrowRight size={15}/></button>}
         </div></div>}
@@ -272,14 +282,16 @@ export function Certificate({edge,data,binding:b,go}:BindingProps) {
 }
 
 export function Launch({edge,data,binding:b,go}:BindingProps) {
+  const { ask, confirmation } = useConfirmation()
   const canSwitch=data.permissions.switchTraffic && data.enabled
-  function activate(alias:boolean) {
+  async function activate(alias:boolean) {
     const primary=data.bindings.find(other=>other.route==='primary')
     const impact=!alias && primary ? '现有主域名 '+primary.host+' 和关联别名将停用。' : ''
-    if(b && window.confirm('确认将 '+b.host+' 作为'+(alias?'访问别名':'主域名')+'对外启用？'+impact+'请先确认备案和目标版本。'))
+    if(b && await ask('确认将 '+b.host+' 作为'+(alias?'访问别名':'主域名')+'对外启用？'+impact+'请先确认备案和目标版本。'))
       void edge.submit({action:'activate',id:b.id,alias})
   }
   return <section className={m.panel}>
+    {confirmation}
     <div className={m.line}><h2>上线检查</h2><span className={m.tag}>{b?.status?.live?'已开放':b && b.route!=='pending'?'切换待核对':'未切换'}</span></div>
     <Row title="域名解析">{b?.verifiedAt && !b.dnsError?'已核验':<button type="button" onClick={()=>go(1)}>核验域名</button>}</Row>
     <Row title="证书部署">{b?.deployed && b.status?.ready?'已核验':<button type="button" onClick={()=>go(2)}>配置证书</button>}</Row>
@@ -289,8 +301,8 @@ export function Launch({edge,data,binding:b,go}:BindingProps) {
         <button type="button" className={m.primary} onClick={()=>activate(false)}>启用主域名</button>
         {data.bindings.some(row=>row.route==='primary' && row.status?.live) && <button type="button" onClick={()=>activate(true)}>启用别名</button>}
       </>}
-      {canSwitch && b.route!=='pending' && <button type="button" onClick={()=>{
-        if(window.confirm('停用 '+b.host+' 后该域名将不再提供网站访问。确认停用？')) void edge.submit({action:'deactivate',id:b.id})
+      {canSwitch && b.route!=='pending' && <button type="button" onClick={async ()=>{
+        if(await ask('停用 '+b.host+' 后该域名将不再提供网站访问。确认停用？')) void edge.submit({action:'deactivate',id:b.id})
       }}>停用入口</button>}
       <button type="button" onClick={()=>go(4)}>运行维护</button>
     </div></div>}

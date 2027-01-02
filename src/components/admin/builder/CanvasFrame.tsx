@@ -68,6 +68,11 @@ export function CanvasControls({ page, candidateId, width, layout, locale, bookm
   const position = layout.findIndex(row => row.blockKey === selection && !row.hidden)
   useLayoutEffect(() => {
     const plane = layer.current!
+    // 画布通过 portal 进入独立文档，只复制编辑控件使用的令牌。
+    const palette = getComputedStyle(document.documentElement)
+    for (const token of new Set(canvasStyles.match(/--qy-[\w-]+/g))) {
+      plane.style.setProperty(token, palette.getPropertyValue(token))
+    }
     page.documentElement.style.scrollbarWidth = 'none'
     applyPreviewAlt(page)
     const frame = page.defaultView?.frameElement
@@ -178,19 +183,19 @@ const canvasStyles = `
   all:unset; display:block; position:absolute; box-sizing:border-box; cursor:pointer;
   outline-offset:calc(-1 * var(--stroke)); touch-action:manipulation;
 }
-[data-qy-canvas]:where([data-outlines=true]) > [data-canvas-block] { outline:var(--stroke) dashed #849d9b; }
+[data-qy-canvas]:where([data-outlines=true]) > [data-canvas-block] { outline:var(--stroke) dashed var(--qy-muted); }
 [data-qy-canvas] > button:is([aria-pressed=true],:hover,:focus-visible) {
-  outline:var(--stroke) solid #0f9878;
+  outline:var(--stroke) solid var(--qy-accent);
 }
-[data-qy-canvas] > button:focus-visible { outline-color:#095d9a; }
+[data-qy-canvas] > button:focus-visible { outline-color:var(--qy-accent); }
 [data-qy-canvas] > button :is(span,b) { zoom:var(--editor-zoom,1); }
 [data-qy-canvas] > button span {
   position:absolute; inset:0 auto auto 0; max-width:90%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-  color:white; background:#078369; font:12px/1.5 system-ui,sans-serif; padding:5px 12px; border-radius:0 0 6px 0;
+  color:white; background:var(--qy-accent); font:12px/1.5 system-ui,sans-serif; padding:5px 12px; border-radius:0 0 6px 0;
 }
 [data-qy-canvas] > button b {
   position:absolute; width:8px; height:8px; inset:-3px auto auto 0;
-  border:1px solid #178c72; border-radius:2px; background:white;
+  border:1px solid var(--qy-accent); border-radius:2px; background:white;
 }
 [data-qy-canvas] > button b:nth-last-child(even) { left:auto; right:0; }
 [data-qy-canvas] > button b:nth-last-child(-n+2) { top:auto; bottom:-3px; }

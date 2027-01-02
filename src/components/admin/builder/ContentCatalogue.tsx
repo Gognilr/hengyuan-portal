@@ -1,5 +1,7 @@
 'use client'
 
+import { useConfirmation } from './ui'
+
 import React, { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react'
 import type { CatalogueEntry, CatalogueKind, CatalogueProjection } from '../../../lib/builder/catalogue-workbench'
@@ -149,12 +151,13 @@ export function ContentCatalogue({ siteId, mode, request, locales, initialLocale
     return () => ctrl.abort()
   }, [chosen, mode, path, request, detailReload, onAccessLost])
 
-  function canLeave() {
-    return !saving && (!dirty || window.confirm('关闭当前编辑？未保存的修改将丢失。'))
+  const { ask, confirmation } = useConfirmation()
+  async function canLeave() {
+    return !saving && (!dirty || await ask('关闭当前编辑？未保存的修改将丢失。'))
   }
 
-  function choose(next?: number | 'new') {
-    if (!canLeave()) return
+  async function choose(next?: number | 'new') {
+    if (!await canLeave()) return
     setFeedback('')
     setChosen(next)
   }
@@ -218,6 +221,7 @@ export function ContentCatalogue({ siteId, mode, request, locales, initialLocale
   const hasCategory = currentCategory != null && options.some(category => category.id === currentCategory)
 
   return <section className={s.panel} aria-label={product ? '产品与服务档案列表' : '目录分类列表'}>
+    {confirmation}
     <div className={s.toolbar}>
       <form role="search" onSubmit={event => { event.preventDefault(); setQuery({ page: 1, search }) }}>
         <input type="search" aria-label={'搜索' + noun} value={search} maxLength={120} placeholder="按名称或标识搜索"
@@ -225,9 +229,11 @@ export function ContentCatalogue({ siteId, mode, request, locales, initialLocale
         <button type="submit" aria-label="搜索"><Search size={17} aria-hidden /></button>
       </form>
       <label className={s.language}>内容语言
-        <select value={locale} onChange={event => { if (canLeave()) {
+        <select value={locale} onChange={async event => {
+          const nextLocale = event.target.value as Locale
+          if (await canLeave()) {
           if (chosen === 'new') setChosen(undefined)
-          setLocale(event.target.value as Locale)
+          setLocale(nextLocale)
           setFeedback('')
           setSearch('')
           setQuery({ page: 1, search: '' })

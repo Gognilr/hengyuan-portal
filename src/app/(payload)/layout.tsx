@@ -6,6 +6,7 @@ import { handleServerFunctions, RootLayout } from '@payloadcms/next/layouts'
 import React from 'react'
 
 import { importMap } from './admin/importMap.js'
+import '../../components/admin/builder/tokens.css'
 import './custom.scss'
 
 type Args = {

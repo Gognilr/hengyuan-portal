@@ -598,7 +598,7 @@ function Editor(props: StudioProps) {
               aria-keyshortcuts={canArrange ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
               onClick={() => select(block.blockKey, true)}
               onKeyDown={e => {
-                if (!canArrange || !e.altKey || e.nativeEvent.isComposing || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+                if (!canArrange || !e.altKey || (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
                 e.preventDefault(); move(block.blockKey, i + (e.key === 'ArrowDown' ? 1 : -1))
               }}>
               {canArrange && <GripVertical size={14} aria-hidden="true" />}
@@ -757,7 +757,7 @@ function Editor(props: StudioProps) {
     onCompositionStart={() => queue.compose(true)}
     onCompositionEnd={() => queue.compose(false)}
     onKeyDown={event => {
-      if (event.nativeEvent.isComposing || event.defaultPrevented) return
+      if ((event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) || event.defaultPrevented) return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
         event.preventDefault()
         if (editable) void queue.save()

@@ -1,8 +1,8 @@
 .section {
   overflow: hidden;
-  background: #fff;
-  border: 1px solid #dce4de;
-  color: #172a22;
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-line);
+  color: var(--qy-ink);
 }
 .section .heading, .section .row, .section .pager {
   display: flex;
@@ -12,37 +12,37 @@
   flex-wrap: wrap;
   padding: 13px 16px;
 }
-.section .heading { background: #f0f4ef; }
+.section .heading { background: var(--qy-fill); }
 .section h2 { margin: 0; font-size: 17px; }
 .section h3 { margin: 0 0 5px; font-size: 15px; }
 .tools, .meta, .rowActions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
 .section .tools label { display: flex; align-items: center; font-size: 13px; }
-.section .meta { font-size: 13px; color: #506257; }
-.section .row { min-height: 70px; border-top: 1px solid #e8eee8; }
+.section .meta { font-size: 13px; color: var(--qy-body); }
+.section .row { min-height: 70px; border-top: 1px solid var(--qy-fill); }
 .section .rowActions :is(a, button) {
   min-height: 37px;
   padding-inline: 8px;
   font-size: 13px;
-  color: #0b674f;
+  color: var(--qy-accent);
   text-decoration: none;
 }
-.section .rowActions :is(a, button):hover { background: #edf6ef; }
+.section .rowActions :is(a, button):hover { background: var(--qy-accent-50); }
 .section .primary {
   padding-inline: 12px;
-  background: #0b6b53;
-  color: #fff;
-  border-color: #0b6b53;
+  background: var(--qy-accent);
+  color: var(--qy-surface);
+  border-color: var(--qy-accent);
 }
 .section .primary:hover:not(:disabled) {
-  background: #075541;
-  color: #fff;
-  border-color: #075541;
+  background: var(--qy-accent);
+  color: var(--qy-surface);
+  border-color: var(--qy-accent);
 }
-.section .back { min-height: 36px; padding-inline: 0; background: transparent; color: #285746; border: 0; }
-.section :is(.note, .error) { padding: 12px 16px; border-top: 1px solid #e8eee8; font-size: 14px; }
-.section .error { color: #8a252a; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.section .back { min-height: 36px; padding-inline: 0; background: transparent; color: var(--qy-accent); border: 0; }
+.section :is(.note, .error) { padding: 12px 16px; border-top: 1px solid var(--qy-fill); font-size: 14px; }
+.section .error { color: var(--qy-danger); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .section .editor { padding: 14px 16px 16px; display: grid; justify-items: start; gap: 12px; }
 .section .editor fieldset { width: 100%; display: grid; gap: 12px; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 12px; }
 .editor textarea { resize: vertical; }
-.section .pager { justify-content: flex-end; font-size: 13px; border-top: 1px solid #e8eee8; }
+.section .pager { justify-content: flex-end; font-size: 13px; border-top: 1px solid var(--qy-fill); }

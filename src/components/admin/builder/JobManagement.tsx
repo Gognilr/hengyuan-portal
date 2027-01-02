@@ -1,5 +1,7 @@
 'use client'
 
+import { useConfirmation } from './ui'
+
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Plus } from 'lucide-react'
 import type { Job } from '../../../payload-types'
@@ -96,8 +98,9 @@ export function JobManagement({ site, session, request, onEditingChange }: Props
     return () => controller.abort()
   }, [path, page, version, request, session])
 
-  function leave() {
-    if (busy || (dirty && !window.confirm('离开岗位编辑，重新读取内容？'))) return false
+  const { ask, confirmation } = useConfirmation()
+  async function leave() {
+    if (busy || (dirty && !await ask('离开岗位编辑，重新读取内容？'))) return false
     setEditor(undefined)
     setPending(undefined)
     setError('')
@@ -142,10 +145,10 @@ export function JobManagement({ site, session, request, onEditingChange }: Props
     }
   }
 
-  function decide(action: 'publish' | 'withdraw', row: Row) {
+  async function decide(action: 'publish' | 'withdraw', row: Row) {
     const question = action === 'publish' ? '核准岗位后，资料完整的语言版本会出现在招聘页。确认核准？' :
       '撤回后，岗位的所有公开语言版本都会下线。确认撤回？'
-    if (window.confirm(question)) void send({ requestId: requestKey(), action, jobId: row.id, updatedAt: row.updatedAt })
+    if (await ask(question)) void send({ requestId: requestKey(), action, jobId: row.id, updatedAt: row.updatedAt })
   }
 
   const update = (key: keyof Values, text: string) =>
@@ -166,6 +169,7 @@ export function JobManagement({ site, session, request, onEditingChange }: Props
     </select></label>
   }
   return <section className={studio.studio + ' ' + s.section} aria-label="招聘岗位">
+    {confirmation}
     <header className={s.heading}>
       <div>
         {editor && <button type="button" className={s.back} onClick={leave} disabled={busy}>
@@ -173,11 +177,12 @@ export function JobManagement({ site, session, request, onEditingChange }: Props
         <h2>{editor ? title : '招聘岗位'}</h2>
       </div>
       <div className={s.tools}>
-        {site.locales.length > 1 && <label>内容语言<select aria-label="岗位内容语言" value={locale} onChange={event => {
-          if (!leave()) return
+        {site.locales.length > 1 && <label>内容语言<select aria-label="岗位内容语言" value={locale} onChange={async event => {
+          const nextLocale = event.target.value === 'en' ? 'en' : 'zh'
+          if (!await leave()) return
           setFeedback('')
           setPage(1)
-          setLocale(event.target.value === 'en' ? 'en' : 'zh')
+          setLocale(nextLocale)
         }}>{site.locales.map(value => <option key={value} value={value}>{language(value)}</option>)}</select></label>}
         {!editor && view?.create && <button type="button" className={s.primary} onClick={() => open()} disabled={busy || !!pending}>
           <Plus size={17} aria-hidden />新增岗位
@@ -188,13 +193,13 @@ export function JobManagement({ site, session, request, onEditingChange }: Props
     {(error || loadError) && <div className={s.error} role="alert">
       <span>{error || loadError}</span>
       {pending ? <button type="button" onClick={() => void send(pending)} disabled={busy}>重试原请求</button> :
-        <button type="button" onClick={() => { if (leave()) reload(value => value + 1) }}>重新读取</button>}
+        <button type="button" onClick={async () => { if (await leave()) reload(value => value + 1) }}>重新读取</button>}
     </div>}
-    {editor ? <form className={s.editor} onSubmit={event => {
+    {editor ? <form className={s.editor} onSubmit={async event => {
       event.preventDefault()
       if (!isEdit || pending || !hasChanges) return
       const { row } = editor
-      if (row?.publicationState === 'approved' && !window.confirm('保存后，修改会更新公开岗位。确认保存？')) return
+      if (row?.publicationState === 'approved' && !await ask('保存后，修改会更新公开岗位。确认保存？')) return
       void send({ requestId: requestKey(), action: 'save', jobId: row?.id, updatedAt: row?.updatedAt, values: changes })
     }}>
       <fieldset disabled={!isEdit || busy || !!pending}>

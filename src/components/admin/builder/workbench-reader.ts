@@ -86,6 +86,7 @@ export async function searchSites(request: BuilderTransport, query: WorkbenchQue
       new Set(sites.map(s => s.id)).size !== sites.length ||
       !Array.isArray(enterprises) || !enterprises.every((x): x is { id: string; name: string } =>
         isObject(x) && numericId(x.id) && typeof x.name === 'string')) throw new Error('Invalid workbench')
+  if (query.draft && sites.some(site => !site.hasDrafts)) throw new Error('草稿筛选响应不一致')
   return { sites, enterprises, matched, total, page, pageCount: row.pageCount as number | undefined,
     productCount: row.productCount as number | undefined }
 }

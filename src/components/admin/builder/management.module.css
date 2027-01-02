@@ -1,14 +1,14 @@
 /* 千屿 A20 的分栏、操作影响、行高与断点。以工作室可用宽度切换。 */
 .shell.shell {
-  --studio-brand: #08765d;
-  --studio-line: #e1e8e8;
-  --studio-muted: #596d74;
-  --studio-fg: #142c30;
-  --studio-dark: #066b54;
-  --studio-chip: #f0faf6;
+  --studio-brand: var(--qy-accent);
+  --studio-line: var(--qy-line);
+  --studio-muted: var(--qy-muted);
+  --studio-fg: var(--qy-ink);
+  --studio-dark: var(--qy-accent);
+  --studio-chip: var(--qy-accent-50);
   --in: 22px;
   --gap: 20px;
-  background: linear-gradient(158deg,#eaf5f1,#f5f8f8 39%,#f2f6f7 80%);
+  background: var(--qy-canvas);
   font: 14px/1.5 Arial,"Noto Sans SC","Microsoft YaHei",sans-serif;
 }
 .inner { display: grid; padding: 24px 5cqi; gap: var(--gap); }
@@ -19,15 +19,15 @@
 .shell.shell button { border-radius: 8px; font-size: 14px; }
 .scope, .tabs { display: flex; align-items: center; gap: 6px; }
 .scope { color: var(--studio-muted); font-weight: 450; }
-.tabs { flex-wrap: wrap; max-inline-size: 100%; background: #dfeae8; padding: 4px; border-radius: 10px; gap: 0; }
+.tabs { flex-wrap: wrap; max-inline-size: 100%; background: var(--qy-accent-50); padding: 4px; border-radius: 10px; gap: 0; }
 .shell .tabs button {
-  padding: 0 17px; min-block-size: 44px; border: none; background: transparent; color: #52686b;
+  padding: 0 17px; min-block-size: 44px; border: none; background: transparent; color: var(--qy-muted);
 }
-.shell .tabs button[aria-pressed=true] { color: #08765d; background: white; box-shadow: 0 1px 3px #142c3014; }
+.shell .tabs button[aria-pressed=true] { color: var(--qy-accent); background: var(--qy-surface); box-shadow: 0 1px 3px color-mix(in srgb, var(--qy-ink) 8%, transparent); }
 .layout { display: grid; grid-template-columns: minmax(0,1fr) 31%; gap: var(--gap); align-items: start; }
 .panel {
-  min-inline-size: 0; background: white; border: 1px solid #dfe7e6; border-radius: 14px;
-  box-shadow: 0 2px 3px #1b334004,0 5px 15px #15312905; overflow-wrap: anywhere;
+  min-inline-size: 0; background: var(--qy-surface); border: 1px solid var(--qy-line); border-radius: 14px;
+  box-shadow: 0 2px 3px color-mix(in srgb, var(--qy-accent) 2%, transparent),0 5px 15px color-mix(in srgb, var(--qy-ink) 2%, transparent); overflow-wrap: anywhere;
 }
 .head {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
@@ -43,21 +43,21 @@
   display: grid; grid-template-columns: 1.2fr 2.1fr minmax(88px,.82fr);
   align-items: center; padding-inline: var(--in); gap: 8px;
 }
-.labels { background: #f4f7f8; color: #586f74; font-size: 13px; height: 41px; }
-.module { min-height: 68px; border-top: 1px solid #e9efee; }
-.module > span { color: #52686b; }
-.module[data-selected=true] { background: #edf8f4; box-shadow: inset 3px 0 #119478; border-color: #dcefe9; }
+.labels { background: var(--qy-fill); color: var(--qy-muted); font-size: 13px; height: 41px; }
+.module { min-height: 68px; border-top: 1px solid var(--qy-fill); }
+.module > span { color: var(--qy-muted); }
+.module[data-selected=true] { background: var(--qy-accent-50); box-shadow: inset 3px 0 var(--qy-accent); border-color: var(--qy-accent-50); }
 .shell .module button:first-child {
   background: transparent; color: var(--studio-fg); justify-content: flex-start;
   border: none; padding-inline: 0; text-align: left; font-size: 15px; font-weight: 600;
 }
-.shell .switch { display: flex; align-items: center; gap: 8px; min-height: 44px; color: #23745f; cursor: pointer; }
-.summary { padding: 13px; background: #f4f7f7; border-radius: 10px; }
+.shell .switch { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--qy-verified); cursor: pointer; }
+.summary { padding: 13px; background: var(--qy-fill); border-radius: 10px; }
 .summary strong { display: block; margin-bottom: 3px; }
 .shell .changes { padding: 0; list-style: none; overflow-wrap: anywhere; }
-.changes li { display: grid; gap: 4px; border-top: 1px solid #eaf0ef; padding-top: 10px; }
+.changes li { display: grid; gap: 4px; border-top: 1px solid var(--qy-fill); padding-top: 10px; }
 .changes del { color: var(--studio-muted); }
-.changes span { color: #08765d; white-space: pre-wrap; }
+.changes span { color: var(--qy-accent); white-space: pre-wrap; }
 @container workspace (max-width: 1100px) {
   .layout { grid-template-columns: minmax(0,1fr); }
   .head { min-height: 65px; }
@@ -106,8 +106,8 @@
 }
 .heading { justify-content: space-between; min-block-size: 95px; }
 .heading > div:first-child { flex: 1 1 160px; }
-.settings .heading .crumb { color: #5e7275; margin-bottom: 5px; line-height: 1.5; }
-.crumb b { color: #345951; font-weight: 520; }
+.settings .heading .crumb { color: var(--qy-muted); margin-bottom: 5px; line-height: 1.5; }
+.crumb b { color: var(--qy-accent); font-weight: 520; }
 .settings .heading h1 { margin: 0; font-size: 26px; }
 .settings .inner :is(h1,h2,h3) { line-height: 1.34; font-weight: 660; }
 .settings .inner h3 { font-size: 15px; }
@@ -116,7 +116,7 @@
 .settings .tabs { gap: 12px 2px; border-radius: 9px; }
 /* 原稿分签的可见底色为 32 / 35px，按钮本身保留 44px 的键盘和触控区。 */
 .shell.settings .tabs button {
-  margin-block: -6px; padding: 0; background: transparent; color: #506268;
+  margin-block: -6px; padding: 0; background: transparent; color: var(--qy-body);
   font-weight: 400; box-shadow: none;
 }
 .settings .tabs button span {
@@ -124,7 +124,7 @@
   min-block-size: 32px; padding-inline: 17px; border-radius: 6px;
 }
 .settings .tabs button[aria-pressed=true] span {
-  background: white; color: #086950; font-weight: 620; box-shadow: 0 1px 3px #183c3920;
+  background: var(--qy-surface); color: var(--qy-accent); font-weight: 620; box-shadow: 0 1px 3px color-mix(in srgb, var(--qy-accent) 13%, transparent);
 }
 .settings .module button:first-child[aria-pressed=true] { box-shadow: none; }
 .settings aside > .head { min-height: 60px; }

@@ -2,7 +2,7 @@ name: Portal V2 G0
 
 on:
   push:
-    branches: ['main', 'v2-platform', 'work/hengyuan-v2-r1*']
+    branches: ['main', 'v2-platform', 'work/hengyuan-v2-r1*', 'refactor/qianyu-batch*']
   pull_request:
     branches: ['main', 'v2-platform', 'work/hengyuan-v2-r1']
   workflow_dispatch:
@@ -29,5 +29,7 @@ jobs:
         run: npm install --global pnpm@11.25.0
       - name: Install from frozen portal lockfile
         run: pnpm install --frozen-lockfile
+      - name: Check Qianyu admin UI (AC-G01 through AC-G04)
+        run: pnpm check:admin
       - name: Verify clean boot, two-site content, typecheck, build and production HTTP
         run: pnpm test:g0

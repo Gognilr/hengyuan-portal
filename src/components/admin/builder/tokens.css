@@ -1,0 +1,114 @@
+:root {
+  /* M3 Color Roles — Qianyu Enterprise Light (Navy + Orange) */
+  --md-sys-color-primary: #0B2D5B;
+  --md-sys-color-primary-hover: #082247;
+  --md-sys-color-on-primary: #FFFFFF;
+  --md-sys-color-primary-container: #EDF2F8;
+  --md-sys-color-on-primary-container: #0B2D5B;
+
+  --md-sys-color-tertiary: #E86A17;
+  --md-sys-color-tertiary-container: #FFF4EC;
+  --md-sys-color-on-tertiary-container: #9A3D06;
+
+  --md-sys-color-surface: #FFFFFF;
+  --md-sys-color-surface-container-low: #F5F7FA;
+  --md-sys-color-surface-container: #F8FAFC;
+  --md-sys-color-surface-container-high: #F1F5F9;
+
+  --md-sys-color-on-surface: #0F1D2E;
+  --md-sys-color-on-surface-variant: #475569;
+  --md-sys-color-on-surface-muted: #64748B;
+
+  --md-sys-color-outline: #CBD5E1;
+  --md-sys-color-outline-variant: #DDE3EA;
+
+  --md-sys-color-error: #B91C1C;
+  --md-sys-color-error-container: #FEF2F2;
+  --md-sys-color-verified: #1E4E68;
+  --md-sys-color-verified-container: #EFF6FA;
+
+  /* M3 State Layers */
+  --md-sys-state-hover-opacity: 0.08;
+  --md-sys-state-focus-opacity: 0.10;
+  --md-sys-state-pressed-opacity: 0.10;
+
+  /* Google Typography Stack (Self-hostable WOFF2) */
+  --md-sys-typescale-font-sans: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --md-sys-typescale-font-mono: "JetBrains Mono", "Roboto Mono", ui-monospace, Consolas, monospace;
+
+  /* Enterprise Tightened M3 Shape Scale */
+  --md-sys-shape-corner-xs: 4px;
+  --md-sys-shape-corner-sm: 6px;
+  --md-sys-shape-corner-md: 8px;
+  --md-sys-shape-corner-lg: 12px;
+
+  /* Enterprise Spacing (4px Grid) */
+  --qy-space-1: 4px;
+  --qy-space-2: 8px;
+  --qy-space-3: 12px;
+  --qy-space-4: 16px;
+  --qy-space-5: 20px;
+  --qy-space-6: 24px;
+
+  /* Elevation (Overlays Only) */
+  --md-sys-elevation-overlay: 0 8px 24px rgba(15, 29, 46, 0.12);
+
+  /* M3 Motion */
+  --md-sys-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-duration-short: 150ms;
+  --md-sys-motion-duration-medium: 220ms;
+
+  /* 兼容工作室与原生集合页使用的语义变量。 */
+  --qy-ink: var(--md-sys-color-on-surface);
+  --qy-body: var(--md-sys-color-on-surface-variant);
+  --qy-muted: var(--md-sys-color-on-surface-muted);
+  --qy-subtle: var(--md-sys-color-on-surface-muted);
+  --qy-border: var(--md-sys-color-outline);
+  --qy-border-strong: var(--md-sys-color-outline);
+  --qy-line: var(--md-sys-color-outline-variant);
+  --qy-fill: var(--md-sys-color-surface-container-high);
+  --qy-canvas: var(--md-sys-color-surface-container-low);
+  --qy-surface: var(--md-sys-color-surface);
+  --qy-shadow: var(--md-sys-color-on-surface);
+  --qy-accent: var(--md-sys-color-primary);
+  --qy-accent-strong: var(--md-sys-color-primary-hover);
+  --qy-accent-50: var(--md-sys-color-primary-container);
+  --qy-accent-100: var(--md-sys-color-primary-container);
+  --qy-accent-200: var(--md-sys-color-outline);
+  --qy-accent-400: var(--md-sys-color-primary);
+  --qy-signal: var(--md-sys-color-tertiary);
+  --qy-warn: var(--md-sys-color-on-tertiary-container);
+  --qy-warn-50: var(--md-sys-color-tertiary-container);
+  --qy-warn-200: var(--md-sys-color-tertiary);
+  --qy-danger: var(--md-sys-color-error);
+  --qy-danger-50: var(--md-sys-color-error-container);
+  --qy-danger-200: var(--md-sys-color-error);
+  --qy-info: var(--md-sys-color-primary);
+  --qy-info-50: var(--md-sys-color-primary-container);
+  --qy-info-200: var(--md-sys-color-outline);
+  --qy-violet: var(--md-sys-color-primary);
+  --qy-violet-50: var(--md-sys-color-primary-container);
+  --qy-nav-bg: var(--md-sys-color-surface);
+  --qy-nav-bg-hover: var(--md-sys-color-surface-container);
+  --qy-nav-bg-active: var(--md-sys-color-primary-container);
+  --qy-nav-fg: var(--md-sys-color-on-surface-variant);
+  --qy-nav-fg-strong: var(--md-sys-color-primary);
+  --qy-nav-line: var(--md-sys-color-outline-variant);
+  --qy-nav-accent: var(--md-sys-color-primary);
+  --qy-verified: var(--md-sys-color-verified);
+  --qy-verified-bg: var(--md-sys-color-verified-container);
+  --qy-font: var(--md-sys-typescale-font-sans);
+  --qy-mono: var(--md-sys-typescale-font-mono);
+  --qy-r-sm: 4px;
+  --qy-r-base: 6px;
+  --qy-r-md: 8px;
+  --qy-r-lg: 12px;
+  --qy-elev-1: 0 1px 2px rgb(15 29 46 / 0.04);
+  --qy-elev-2: 0 14px 36px rgb(15 29 46 / 0.14), 0 2px 6px rgb(15 29 46 / 0.06);
+  --qy-focus: 0 0 0 2px var(--qy-surface), 0 0 0 4px var(--qy-info);
+
+  --qy-topbar-height: 56px;
+  --qy-overlay: rgb(15 29 46 / 46%);
+  --qy-cover-shade: rgb(15 29 46 / 64%);
+  --qy-row-hover: color-mix(in srgb, var(--qy-accent) 4%, var(--qy-surface));
+}

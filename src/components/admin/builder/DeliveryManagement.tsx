@@ -5,6 +5,7 @@ import { Boxes, FlaskConical, Plus, Search } from 'lucide-react'
 import { deliveryDraft, newSubstance, substanceDraft, type DeliveryCommand, type DeliveryLibrary,
   type DeliveryDraft, type ProductDelivery, type SubstanceEntry } from '../../../lib/builder/delivery-contract'
 import type { BuilderAccess, SiteContext } from './contracts'
+import { productWorkspaceHref } from './content-modules'
 import { FormFields, SubstanceFields } from './DeliveryFields'
 import { same } from './merge'
 import { accessLost, api, failure, isObject, isRevision, issuesOf, numericId, requestKey } from './transport'
@@ -202,7 +203,7 @@ function Editor(props:Props & {path:string;chosen:Selection;library:DeliveryLibr
     {product ? <>
       <FormFields {...props} title={title} draft={delivery} change={updateDelivery} disabled={locked || !canEdit}/>
       {product.fullReview && <Notice>首次发布或另有产品改动，请到产品档案核对整版。</Notice>}
-      <a href={'/admin/collections/products/'+product.id} target="_blank" rel="noopener noreferrer">打开产品档案</a>
+      <a href={productWorkspaceHref(site.id, site.readLocale, product.id)} target="_blank" rel="noopener noreferrer">打开产品档案</a>
     </> : <>
       <SubstanceFields draft={identity} change={updateIdentity} disabled={locked || !canEdit} english={site.locales.includes('en')}/>
       {entry?.live && <p>当前核准版 · {entry.live.value.name.zh} · {entry.live.value.edition} · {entry.live.value.cas || '无 CAS'}</p>}

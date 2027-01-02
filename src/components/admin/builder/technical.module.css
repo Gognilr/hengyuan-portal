@@ -13,11 +13,11 @@
   vertical-align:top;
   border-bottom:1px solid var(--studio-line);
 }
-.matrix thead th { background:#f4f7f8; color:#52686b; }
+.matrix thead th { background:var(--qy-fill); color:var(--qy-muted); }
 .matrix th:first-child { width:30%; }
 .matrix td { padding:2px; }
-.matrix [data-different=true] { background:#edf8f4; }
-.matrix [data-different=true] th { box-shadow:inset 3px 0 #119478; }
+.matrix [data-different=true] { background:var(--qy-accent-50); }
+.matrix [data-different=true] th { box-shadow:inset 3px 0 var(--qy-accent); }
 .matrix .cell.cell {
   display:grid;
   justify-content:stretch;

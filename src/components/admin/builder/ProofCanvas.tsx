@@ -81,7 +81,7 @@ export function ProofCanvas({proof,point,onPoint,onReady,locked}:Props) {
     const pin = doc.createElement('span')
     pin.setAttribute('aria-hidden','true')
     Object.assign(pin.style,{position:'absolute',width:'14px',height:'14px',border:'2px solid white',
-      boxShadow:'0 0 0 2px #08765d',background:'#08765d',pointerEvents:'none',borderRadius:'50%',
+      boxShadow:'0 0 0 2px var(--qy-accent)',background:'var(--qy-accent)',pointerEvents:'none',borderRadius:'50%',
       transform:'translate(-50%,-50%)',zIndex:'2147483646'})
     doc.body.appendChild(pin)
     function locate() {

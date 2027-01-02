@@ -19,9 +19,9 @@
 .heading, .pair { justify-content: space-between; gap: 10px; }
 .heading { min-height: 95px; padding-block: 12px; }
 .heading > div { flex: 1 1 190px; }
-.crumb { gap: 7px; margin-bottom: 5px; font-size: 13px; color: #5e7275; }
-.crumb b { color: #345951; font-weight: 520; }
-.crumb span:last-child { color: #50686b; }
+.crumb { gap: 7px; margin-bottom: 5px; font-size: 13px; color: var(--qy-muted); }
+.crumb b { color: var(--qy-accent); font-weight: 520; }
+.crumb span:last-child { color: var(--qy-muted); }
 .desk .inner .heading h1 { margin: 0; font-size: 26px; line-height: 1.34; }
 .desk .inner .panel h2 { font-size: 17px; line-height: 1.34; }
 .desk .inner :is(.heading h1, .panel h2) { font-weight: 660; }
@@ -35,11 +35,11 @@
   font-family: inherit;
   line-height: 1.48;
   min-height: 44px;
-  box-shadow: 0 1px 2px #16382f06;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--qy-accent) 2%, transparent);
 }
 .desk .heading button { min-inline-size: 86px; }
-.desk .heading button:enabled:not(:hover) { border-color: #d3dfdc; color: #2c4547; }
-.desk .item button:enabled:not(:hover) { background: #08765d; border-color: #086850; color: white; }
+.desk .heading button:enabled:not(:hover) { border-color: var(--qy-line); color: var(--qy-body); }
+.desk .item button:enabled:not(:hover) { background: var(--qy-accent); border-color: var(--qy-accent-strong); color: var(--qy-surface); }
 .stack, .panel { display: flex; flex-direction: column; gap: var(--space); }
 .permission {
   display: flex;
@@ -47,51 +47,51 @@
   gap: 10px;
   padding: 13px 15px;
   border-radius: 9px;
-  color: #286655;
-  background: #edf7f3;
+  color: var(--qy-accent);
+  background: var(--qy-accent-50);
 }
 .permission > svg { margin-top: 3px; flex: none; }
 .desk .inner .permission small { margin-top: 2px; color: inherit; }
 .desk .permission strong { font-weight: 550; }
 .panel {
   padding: var(--pad);
-  background: white;
-  border: 1px solid #dfe7e6;
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-line);
   border-radius: var(--corner);
-  box-shadow: 0 2px 3px #1b334004, 0 5px 15px #15312905;
+  box-shadow: 0 2px 3px color-mix(in srgb, var(--qy-accent) 2%, transparent), 0 5px 15px color-mix(in srgb, var(--qy-ink) 2%, transparent);
 }
 .pair:first-child { min-height: 30px; }
-.stages { padding: 4px; gap: 2px; border-radius: 9px; background: #edf2f2; }
+.stages { padding: 4px; gap: 2px; border-radius: 9px; background: var(--qy-fill); }
 .desk .panel .stages button {
   min-height: 44px;
   padding-inline: 12px;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
-  color: #284449;
+  color: var(--qy-accent);
   font: 550 14.175px/1.48 Arial, "Noto Sans SC", "Microsoft YaHei", sans-serif;
 }
 .desk .panel .stages button[aria-pressed="true"] {
-  color: #06654f;
-  background: white;
-  box-shadow: 0 1px 4px #17342f19;
+  color: var(--qy-accent);
+  background: var(--qy-surface);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--qy-accent) 10%, transparent);
 }
-.desk .panel .stages button:hover { color: #075945; border-color: #08765d; }
+.desk .panel .stages button:hover { color: var(--qy-accent); border-color: var(--qy-accent); }
 .code, .lock {
   display: inline-flex;
   align-items: center;
   flex: none;
-  color: #066c51;
-  background: #e2f5ed;
+  color: var(--qy-accent);
+  background: var(--qy-accent-50);
 }
 .code { font-size: 12px; font-weight: 510; padding: 3px 9px; border-radius: 6px; }
 .lock { padding: 9px; border-radius: 10px; }
 .item { gap: 12px; padding-block: 12px; }
-.item + .item { border-top: 1px solid #e6eceb; }
+.item + .item { border-top: 1px solid var(--qy-line); }
 .identity { flex: 1 1 164px; }
 .identity > strong { display: block; margin-bottom: 3px; font-size: 15px; line-height: 1.34; }
 .identity > small { width: fit-content; max-width: 100%; }
-.identity [data-warning="true"] { color: #925211; }
+.identity [data-warning="true"] { color: var(--qy-warn); }
 .search { max-width: 100%; justify-content: flex-end; gap: 8px; margin-block: -7px; }
 .desk .inner .lookup { display: flex; align-items: center; gap: 6px; color: var(--studio-muted); }
 .lookup svg { flex: none; }
@@ -107,7 +107,7 @@
 .desk .search:is(:focus-within,[data-active="true"]) .lookup input[type="search"] {
   inline-size: 15em;
   max-inline-size: 100%;
-  border: 1px solid #8da3a9;
+  border: 1px solid var(--qy-border-strong);
   border-radius: 7px;
   padding-inline: 12px;
   font-size: 14px;

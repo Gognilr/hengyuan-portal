@@ -7,10 +7,11 @@ import type { SiteAction, WorkbenchSite } from './workbench-view'
 import type { ProtectedQueue } from '../../../lib/intake/protected-contract'
 import type { ContinuitySection } from './continuity-view'
 import { monitorSections, monitorTitles, type MonitorSection } from '../../../lib/builder/monitor-contract'
+import type { ContentLanding, ContentSection } from './content-modules'
 
 type StudioLanding = 'edit' | 'newPage' | 'appearance' | 'settings' | 'news'
-export type LandingAction = StudioLanding | ProtectedQueue
-export type WorkAction = StudioLanding | TransferKey | 'preview' | 'history' | 'navigation' | 'images' | 'domains' | 'domainOps' |
+export type LandingAction = StudioLanding | ProtectedQueue | ContentLanding
+export type WorkAction = StudioLanding | TransferKey | 'preview' | 'history' | 'navigation' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'technical' | 'supply' |
   'prices' | 'procurement' | 'disclosures' | 'project' | 'proof' | 'redesign' |
@@ -21,7 +22,8 @@ export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, pos
 
 export type OpenIntake = (site: WorkbenchSite, view: IntakeView | ProtectedQueue) => void
 export type OpenNative = (path: string, siteId?: string) => void
-export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: OpenIntake,
+export function actionsFor(site: WorkbenchSite, open: OpenWork,
+  openContent: (site: WorkbenchSite, mode: ContentSection) => void, openIntake?: OpenIntake,
   openNative: OpenNative = path => window.location.assign(path)) {
   const { id, studio, native, permissions: p, position, published, state } = site
   const actions = new Map<string, SiteAction>()
@@ -49,7 +51,6 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (studio && p.proof) add('proof','反馈与协作',() => open(id,'proof'))
   if (studio && p.configure) {
     add('settings', '站点设置', () => open(id, 'settings'))
-    add('domains', '本站域名与证书', () => open(id, 'domains'))
     add('appearance', '品牌与页眉页脚', () => open(id, 'appearance'))
     add('navigation', '页面与导航', () => open(id, 'navigation'))
   }
@@ -122,9 +123,9 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork, openIntake?: Ope
   if (!studio && native.site) add('site', '原后台站点', () => openNative('/admin/collections/sites/' + id, id))
   if (!studio && native.posts) collection('posts', native.writePost ? '管理新闻' : '新闻与招采', 'posts')
   if (!studio && native.procurement) collection('procurement','招采与相关公示','posts','&where[category][in][0]=procurement&where[category][in][1]=disclosure')
-  if (native.jobs) collection('jobs', '岗位与招聘信息', 'jobs')
-  if (native.products) collection('products','产品与服务档案','products')
-  if (native.productCategories) collection('productCategories','分类与筛选','product-categories')
+  if (native.jobs) add('jobs', '岗位与招聘信息', () => openContent(site, 'jobs'))
+  if (native.products) add('products', '产品与服务档案', () => openContent(site, 'products'))
+  if (native.productCategories) add('productCategories', '目录分类', () => openContent(site, 'productCategories'))
   if (native.forms) collection('forms', '表单来件', 'form-submissions')
   const first = (...keys: string[]) => keys.map(key => actions.get(key)).find(Boolean)
   const fallback = first('resume', 'edit', 'settings', 'links', 'accounts', 'newsTasks',

@@ -7,11 +7,11 @@
 .pages span { margin-inline-end: auto; }
 .row {
   display: grid; grid-template-columns: minmax(0,1.1fr) repeat(2,minmax(0,1fr));
-  gap: clamp(6px,1vw,18px); padding: 12px 0; border-bottom: 1px solid #e1e9e8; font-size: 14px;
+  gap: clamp(6px,1vw,18px); padding: 12px 0; border-bottom: 1px solid var(--qy-accent-50); font-size: 14px;
 }
 .row :is(span,strong) { white-space: pre-wrap; }
-.row small, .row code { display: block; color: #52696a; font-size: 12px; }
-.row strong { color: #096c56; font-weight: 560; }
+.row small, .row code { display: block; color: var(--qy-muted); font-size: 12px; }
+.row strong { color: var(--qy-accent); font-weight: 560; }
 @media(max-width: 680px) {
   .row { font-size: 13px; }
   .tools label { flex: 1 1 120px; }

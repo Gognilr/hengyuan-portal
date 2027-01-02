@@ -1,5 +1,6 @@
 'use client'
 
+import { AdminLogo } from '../AdminBrand'
 import React, { useEffect, useState } from 'react'
 import { ChevronRight, FlaskConical, Menu, Sparkles } from 'lucide-react'
 import {
@@ -189,7 +190,7 @@ function ConfigEditor({ access, enabled, onChange, onTry, onBack }: Props) {
       <div className={shell.screen + ' ' + s.screen}>
         <header className={shell.header}>
           <button type="button" className={shell.brand} disabled={busy} onClick={leave} aria-label="千屿工作室，返回工作台">
-            <img src="/qianyu/B-lockup-light.svg" alt="千屿" /><strong>工作室</strong>
+            <AdminLogo /><strong>工作室</strong>
           </button>
           <nav className={shell.nav} aria-label="工作室导航">
             <button type="button" disabled={busy} onClick={leave}>网站</button>
@@ -204,7 +205,7 @@ function ConfigEditor({ access, enabled, onChange, onTry, onBack }: Props) {
             <details className={shell.mobileMenu} onBlur={event => {
               if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
             }} onKeyDown={event => {
-              if (event.key === 'Escape') {
+              if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
                 event.currentTarget.open = false
                 event.currentTarget.querySelector('summary')?.focus()
               }

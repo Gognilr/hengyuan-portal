@@ -8,18 +8,18 @@
   gap:20px;
 }
 .library > :is(.catalogue,aside) {
-  background:white; border:1px solid var(--studio-line); border-radius:14px;
-  padding:0 var(--in) var(--in); box-shadow:0 2px 3px #1b334004,0 5px 15px #15312905;
+  background:var(--qy-surface); border:1px solid var(--studio-line); border-radius:14px;
+  padding:0 var(--in) var(--in); box-shadow:0 2px 3px color-mix(in srgb, var(--qy-accent) 2%, transparent),0 5px 15px color-mix(in srgb, var(--qy-ink) 2%, transparent);
 }
 .library > aside { padding-block-start:var(--in); }
 .catalogue > details { margin-top:16px; }
 .filters { display:flex; align-items:center; flex-wrap:wrap; min-height:73px; gap:4px; }
 .library .filters button { border:0; background:transparent; font-size:13px; padding-inline:13px; }
-.library .filters button[aria-pressed="true"] { background:#edf2f2; color:#086950; }
+.library .filters button[aria-pressed="true"] { background:var(--qy-fill); color:var(--qy-accent); }
 .library .filters input { flex:0 1 240px; margin-inline-start:auto; }
 .cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px; }
 .card { position:relative; border-radius:10px; border:1px solid var(--studio-line); padding:9px; }
-.card[data-selected="true"] { border-color:#129777; background:#f5fdf9; box-shadow:0 0 0 1px #0d8768; }
+.card[data-selected="true"] { border-color:var(--qy-accent); background:var(--qy-accent-50); box-shadow:0 0 0 1px var(--qy-accent); }
 .card.card > button { justify-content:flex-start; width:100%; border:none; background:transparent; padding:8px 5px 3px; }
 .card > button::after { content:""; position:absolute; inset:0; border-radius:10px; }
 .card:focus-within { outline:2px solid var(--studio-focus); outline-offset:2px; }
@@ -31,14 +31,14 @@
   block-size:113px;
   overflow:hidden;
   border-radius:6px;
-  color:#143254;
-  background:#f1f4f7;
+  color:var(--qy-accent);
+  background:var(--qy-fill);
   text-align:center;
   font-size:13px;
 }
 .sample > div { pointer-events:none; overflow:hidden; }
 .sample > div + span { display:none; }
-.preview { display:grid; gap:10px; background:#edf3f2; padding:13px; border-radius:9px; }
+.preview { display:grid; gap:10px; background:var(--qy-fill); padding:13px; border-radius:9px; }
 .preview .sample { outline:2px solid var(--studio-brand); }
 @container dialog (max-width:1100px) {
   .library { --in:18px; gap:16px; grid-template-columns:minmax(0,1fr); }

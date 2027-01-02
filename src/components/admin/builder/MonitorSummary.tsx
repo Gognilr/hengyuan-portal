@@ -40,10 +40,17 @@ export function MonitorSummary({sites,session,request,open}:BuilderAccess & {sit
         return {site,section:data.section,cause:data.cause,since:data.since,message:data.message}
       } catch { return unknown }
     }
-    void Promise.all(eligible.map(read)).then(rows => {
+    async function readReminders() {
+      const rows: Reminder[] = []
+      for (const site of eligible) {
+        if (obsolete) return
+        const row = await read(site)
+        if (row) rows.push(row)
+      }
       clearTimeout(timer)
-      if (!obsolete) setResult({sites,rows:rows.filter((row):row is Reminder => !!row)})
-    })
+      if (!obsolete) setResult({sites,rows})
+    }
+    void readReminders()
     return () => { obsolete = true; clearTimeout(timer); controller.abort() }
   },[sites,request,session])
   if (!result || result.sites !== sites) return null

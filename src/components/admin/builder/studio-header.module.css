@@ -1,17 +1,18 @@
-/* Qianyu-21-Studio/ui.css. Keep the A02 lockup and header metrics in one place. */
+/* 千屿共享顶栏与工作室外框 */
 .frame, .people:target {
   min-inline-size: 0;
   min-height: 100dvh;
   color-scheme: light;
-  background: linear-gradient(158deg,#eaf5f1,#f5f8f8 39%,#f2f6f7 80%);
+  background: var(--qy-canvas);
 }
 .frame > section {
   border: 0;
   border-radius: 0;
 }
 .bar {
-  position: relative;
-  z-index: 2;
+  position: sticky;
+  top: 0;
+  z-index: 20;
   flex: none;
 }
 .bar .surface {
@@ -22,10 +23,11 @@
   padding-inline: var(--gutter);
 }
 .bar .surface header button {
-  min-block-size: 44px;
+  min-block-size: 40px;
 }
 .bar .surface header button:disabled {
   cursor: default;
+  opacity: 0.55;
   color: inherit;
 }
 .bar .surface header > nav > strong {
@@ -33,22 +35,34 @@
   display: flex;
   align-items: center;
   align-self: stretch;
+  padding-inline: 10px;
 }
 .bar .surface header > nav > [aria-current] {
-  color: var(--accent);
-  font-weight: 645;
+  color: var(--qy-nav-fg-strong);
+  font-weight: 600;
+}
+.bar .surface header > nav > [aria-current]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--qy-nav-accent);
 }
 .bar .surface header > nav > button:focus-visible {
   outline-offset: -3px;
 }
 .bar .surface header details summary {
   width: 44px;
-  margin-inline: -12px;
+  margin-inline: -10px;
+  color: var(--qy-nav-fg-strong);
 }
 .bar .surface header details nav > strong {
   display: flex;
   align-items: center;
-  color: var(--accent);
+  color: var(--qy-accent);
+  font-weight: 600;
   min-height: 44px;
   padding-inline: 14px;
   white-space: nowrap;
@@ -59,20 +73,19 @@
   gap: 10px;
   border-left: 0;
 }
-/* Keep the 35px identity separator independent of the 44px hit area,
-   including inside A09's dialog button reset. */
+
 @container site-center (width > 680px) {
-  .bar .surface header > button { gap: 9px; }
+  .bar .surface header > button { gap: 10px; }
   .bar .surface header > div > :is(button,div) {
-    padding-left: 24px;
-    background: linear-gradient(var(--line),var(--line)) left center / 1px 35px no-repeat;
+    padding-left: 18px;
+    border-inline-start: 1px solid var(--qy-nav-line);
   }
 }
 @container site-center (680px < width <= 1100px) {
-  .bar .surface header > div > :is(button,div) { padding-left: 14px; }
+  .bar .surface header > div > :is(button,div) { padding-left: 12px; }
 }
 @container site-center (max-width: 680px) {
-  .bar .surface header > button { gap: 6px; }
+  .bar .surface header > button { gap: 8px; }
   .bar .surface header > div { gap: 8px; }
   .bar .surface header details > nav {
     inline-size: max-content;
@@ -85,10 +98,9 @@
   }
 }
 
-/* A08 only. Keep the original controls as the event and focus targets.
-   The return link sits above the title, outside the preview/save group. */
+/* A08 页面编辑器顶部工具条点击热区保持 >= 44px */
 .frame [data-page-toolbar] > header > div:has(> h1) {
-  padding-block: 13px;
+  padding-block: 10px;
 }
 .frame [data-page-toolbar] > header > div:has(> h1) > button,
 .frame [data-canvas-tools] > :first-child > div > button {
@@ -104,46 +116,26 @@
   inline-size: max(100%, 44px);
   block-size: max(100%, 44px);
 }
-
-/* Undo and redo grow away from their shared edge. The size readout
-   grows left, and 100% uses the 8px gap and the space on its right. */
 .frame [data-canvas-tools] > :first-child > :first-child > button + button::after {
   inset-inline: 0 auto;
 }
 .frame [data-canvas-tools] > :first-child > :last-child > button + button::after {
   inset-inline: -8px auto;
 }
-
-/* The original device strip is three tiles, two 1px gaps and 3px end
-   padding. Give the middle tile exactly 44px including its two gaps.
-   The outer targets start at those boundaries and extend outwards. */
 .frame [data-canvas-tools] [role="group"] {
   --tile: 37px;
   --half-gap: calc((44px - var(--tile)) / 2);
   inline-size: calc(3 * var(--tile) + 8px);
   gap: var(--half-gap);
 }
-.frame [data-canvas-tools] [role="group"] > button {
-  flex: 1;
-}
-.frame [data-canvas-tools] [role="group"] > button:nth-child(2) {
-  flex: 0 0 var(--tile);
-}
-.frame [data-canvas-tools] [role="group"] > button:nth-child(2)::after {
-  inset-inline: calc(-1 * var(--half-gap)) auto;
-}
-.frame [data-canvas-tools] [role="group"] > button:last-child::after {
-  inset-inline: 0 auto;
-}
-.frame [data-canvas-tools] > :first-child button:focus-visible {
-  outline-offset: 0;
-}
+.frame [data-canvas-tools] [role="group"] > button { flex: 1; }
+.frame [data-canvas-tools] [role="group"] > button:nth-child(2) { flex: 0 0 var(--tile); }
+.frame [data-canvas-tools] [role="group"] > button:nth-child(2)::after { inset-inline: calc(-1 * var(--half-gap)) auto; }
+.frame [data-canvas-tools] [role="group"] > button:last-child::after { inset-inline: 0 auto; }
+.frame [data-canvas-tools] > :first-child button:focus-visible { outline-offset: 0; }
 @media (max-width: 680px) {
   .frame [data-canvas-tools] [role="group"] { --tile: 34px; }
 }
-
-/* At 320px the seven targets need 308px. Borrow the page gutters for
-   the hit areas, keeping them clear of the page/language row below. */
 @media (max-width: 360px) {
   .frame [data-canvas-tools] > :first-child {
     margin-inline: -16px;
@@ -153,17 +145,12 @@
   }
   .frame [data-canvas-tools] > :first-child > :first-child { margin-inline-start: 0; }
   .frame [data-canvas-tools] > :first-child > :last-child { gap: 0; }
-  .frame [data-canvas-tools] > :first-child > :not([role="group"]) > button {
-    min-inline-size: 44px;
-  }
-  .frame [data-canvas-tools] > :first-child > :last-child > button + button::after {
-    inset-inline: 0 auto;
-  }
+  .frame [data-canvas-tools] > :first-child > :not([role="group"]) > button { min-inline-size: 44px; }
+  .frame [data-canvas-tools] > :first-child > :last-child > button + button::after { inset-inline: 0 auto; }
   .frame [data-canvas-tools] [role="group"] { margin-inline: 11px; }
 }
 
-/* Only the existing #account-access deep link is a standalone A20 page.
-   Keep the unanchored native dashboard and its embedded panel intact. */
+/* 独立 #account-access 锚点页 */
 .people:not(:target) > .bar,
 :global(body):has(.people:target) :global(.template-default__nav-toggler-wrapper),
 :global(body):has(.people:target) :global(.template-default) > :not(:global(.template-default__wrap)),

@@ -515,7 +515,7 @@ function Frame(props: PreviewProps) {
   return <dialog ref={dialog} className={s.screen} aria-labelledby={title} data-full={full}
     onKeyDown={event => {
       event.stopPropagation()
-      if (event.key === 'Escape' && event.nativeEvent.isComposing) event.preventDefault()
+      if (event.key === 'Escape' && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) event.preventDefault()
     }}
     onCancel={event => { event.preventDefault(); if (full) toggleFull(); else onClose() }}>
     {!full && <PreviewHeader source={props} ready={!!grant && !stale} />}

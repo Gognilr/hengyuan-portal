@@ -10,20 +10,20 @@
 }
 .grid .records button {
   display: grid; justify-content: stretch; grid-template-columns: minmax(0,1fr); gap: 4px;
-  padding: 12px; text-align: start; border: 1px solid #dfe6e7; border-radius: 9px;
+  padding: 12px; text-align: start; border: 1px solid var(--qy-line); border-radius: 9px;
 }
-.grid .records button[aria-pressed=true] { background: #f4fcf9; color: var(--studio-brand); }
+.grid .records button[aria-pressed=true] { background: var(--qy-accent-50); color: var(--studio-brand); }
 .positions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(196px,100%),1fr)); gap: 6px; }
 .grid .positions label { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 6px; }
-.positions label[data-picked=true] { color: #076953; background: #eff9f6; }
+.positions label[data-picked=true] { color: var(--qy-accent); background: var(--qy-accent-50); }
 .figure {
-  display: flex; flex-wrap: wrap; gap: 17px; align-items: center; background: #eaf0f1;
+  display: flex; flex-wrap: wrap; gap: 17px; align-items: center; background: var(--qy-fill);
   padding: 17px; border-radius: 9px;
 }
 .figure > div:last-child { flex: 1 1 172px; gap: 6px; }
-.code { flex: none; padding: 8px; background: white; }
+.code { flex: none; padding: 8px; background: var(--qy-surface); }
 .code img {
-  display: block; object-fit: contain; background: white; max-inline-size: none;
+  display: block; object-fit: contain; background: var(--qy-surface); max-inline-size: none;
   inline-size: 120px; block-size: 120px;
 }
 .zoom { display: flex; justify-content: center; margin-inline: -10px; }

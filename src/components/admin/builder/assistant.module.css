@@ -1,11 +1,11 @@
 /* 千屿 A04、A05，承接 A03 的字体、面板间距和工作区断点。 */
 .shell.shell h2, .map.map h2 { font-size: 17px; }
 .shell.shell h3, .map.map h3 { font-size: 15px; }
-.shell.shell label { color: #354d50; font-size: 13px; gap: 8px; }
+.shell.shell label { color: var(--qy-body); font-size: 13px; gap: 8px; }
 .shell.shell :is(input:not([type="checkbox"]), select) {
-  border-color: #d6dedd;
+  border-color: var(--qy-line);
   font-size: 14px;
-  color: #243e44;
+  color: var(--qy-accent);
   border-radius: 7px;
   min-block-size: 39px;
 }
@@ -17,10 +17,10 @@
 .reference { grid-template-columns: minmax(0,31fr) minmax(0,69fr); }
 .two { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .card, .review, .end {
-  background: #fff;
-  border: 1px solid #dfe7e6;
+  background: var(--qy-surface);
+  border: 1px solid var(--qy-line);
   border-radius: 14px;
-  box-shadow: 0 2px 3px #1b334004,0 5px 15px #15312905;
+  box-shadow: 0 2px 3px color-mix(in srgb, var(--qy-accent) 2%, transparent),0 5px 15px color-mix(in srgb, var(--qy-ink) 2%, transparent);
 }
 .card { display: flex; flex-direction: column; padding-inline: var(--in); }
 .head, .footer, .end, .words > div, .alternatives {
@@ -37,12 +37,12 @@
   font-size: 12px;
   font-weight: 510;
   padding: 3px 9px;
-  background: #e2f5ed;
-  color: #066c51;
+  background: var(--qy-accent-50);
+  color: var(--qy-accent);
   border-radius: 6px;
 }
-.tag[data-mode="create"] { background: #f1eefe; color: #6843ae; }
-.tag[data-mode="reference"] { background: #eef2f3; color: #526569; }
+.tag[data-mode="create"] { background: var(--qy-fill); color: var(--qy-accent); }
+.tag[data-mode="reference"] { background: var(--qy-fill); color: var(--qy-muted); }
 .form, .grant { display: grid; align-items: start; gap: 25px; }
 .shell .form, .shell .grant { margin-block-end: 20px; }
 .words {
@@ -51,36 +51,36 @@
   justify-content: space-between;
   gap: 24px;
   padding: 15px 17px;
-  border: 1px solid #17947a;
+  border: 1px solid var(--qy-accent);
   border-radius: 10px;
-  box-shadow: 0 0 0 3px #e5f6ef;
+  box-shadow: 0 0 0 3px var(--qy-accent-50);
   min-block-size: 183px;
 }
-.shell .words :is(textarea,p) { font-size: 16px; line-height: 1.9; color: #163732; }
+.shell .words :is(textarea,p) { font-size: 16px; line-height: 1.9; color: var(--qy-accent); }
 .shell .words textarea { padding: 0; min-block-size: 90px; border: none; }
 .shell .words button { padding: 0; min-block-size: 30px; font-size: 13px; }
-.capabilities > summary { color: #354d50; font-size: 13px; font-weight: 550; }
+.capabilities > summary { color: var(--qy-body); font-size: 13px; font-weight: 550; }
 .capabilities > div { margin-block-start: 12px; }
-.protect { padding: 18px 16px; border-radius: 9px; background: #f4f8f7; }
+.protect { padding: 18px 16px; border-radius: 9px; background: var(--qy-fill); }
 .protect h3, .protect > div, .protect span { display: flex; gap: 8px; align-items: center; }
 .protect h3 { margin-block-end: 16px; }
 .shell .protect h3 { font-size: 14px; }
 .protect h3 svg, .pages svg, .end svg { color: var(--studio-brand); }
 .protect > div { flex-wrap: wrap; gap: 16px; font-size: 13px; }
-.protect span svg { color: white; background: var(--studio-brand); border-radius: 4px; flex: none; padding: 1px; }
+.protect span svg { color: var(--qy-surface); background: var(--studio-brand); border-radius: 4px; flex: none; padding: 1px; }
 .footer { margin-block-start: auto; padding-block: 18px; border-block-start: 1px solid var(--studio-line); }
 .footer > div, .end > div { flex-wrap: wrap; }
-.tabs { display: flex; align-items: center; gap: 2px; background: #edf2f2; border-radius: 9px; padding: 4px; max-inline-size: 100%; }
-.shell .tabs button { padding: 0 13px; min-block-size: 30px; font-size: 13px; border: none; border-radius: 6px; background: none; color: #506268; }
+.tabs { display: flex; align-items: center; gap: 2px; background: var(--qy-fill); border-radius: 9px; padding: 4px; max-inline-size: 100%; }
+.shell .tabs button { padding: 0 13px; min-block-size: 30px; font-size: 13px; border: none; border-radius: 6px; background: none; color: var(--qy-body); }
 .shell .tabs button[aria-pressed=true]:enabled {
-  color: #086950;
-  background: white;
-  box-shadow: 0 1px 3px #183c3920;
+  color: var(--qy-accent);
+  background: var(--qy-surface);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--qy-accent) 13%, transparent);
   font-weight: 620;
 }
-.shell .tabs button:disabled { color: #65767c; background: transparent; }
+.shell .tabs button:disabled { color: var(--qy-muted); background: transparent; }
 .empty, .site { overflow: hidden; border-radius: 8px; }
-.empty { display: grid; place-items: center; min-block-size: 260px; padding: 20px; background: #f4f8f7; color: var(--studio-muted); }
+.empty { display: grid; place-items: center; min-block-size: 260px; padding: 20px; background: var(--qy-fill); color: var(--studio-muted); }
 .sketch { display: flex; flex-direction: column; min-inline-size: 0; }
 .single { inline-size: 100%; }
 .preview { text-align: start; }
@@ -100,13 +100,13 @@
 }
 .alternatives { min-block-size: 72px; padding-block: 12px; color: var(--studio-muted); }
 .shell .alternatives button { padding: 8px 12px; font-size: 13px; border: none; }
-.shell .alternatives button[aria-pressed=true] { color: var(--studio-brand); background: #e4f5ee; box-shadow: none; }
+.shell .alternatives button[aria-pressed=true] { color: var(--studio-brand); background: var(--qy-accent-50); box-shadow: none; }
 .shell .alternatives select { font-size: 13px; padding-inline: 8px; }
 .pages { padding-block: 19px 24px; border-block-start: 1px solid var(--studio-line); }
 .pages h3 { margin-block-end: 15px; }
 .pages > div { display: flex; gap: 5%; }
 .shell .pages button { position: relative; flex: 1; min-block-size: 42px; padding-inline: 6px; border-radius: 7px; }
-.shell .pages button + button::before { content: ''; position: absolute; inset-inline-end: 100%; inline-size: 5%; block-size: 1px; background: #ccdada; }
+.shell .pages button + button::before { content: ''; position: absolute; inset-inline-end: 100%; inline-size: 5%; block-size: 1px; background: var(--qy-border); }
 .pages small { margin-block-start: 12px; }
 
 /* A05 的授权来源限结构说明，预览区域只承载当前签发方案。 */
@@ -115,7 +115,7 @@
 .grant { gap: 17px; align-content: start; }
 .grant .tabs { margin-block-start: 8px; }
 .grant .tabs button { flex: 1; }
-.source, .authority { padding: 12px 14px; background: #f2f7f7; border-radius: 10px; }
+.source, .authority { padding: 12px 14px; background: var(--qy-fill); border-radius: 10px; }
 .authority { display: grid; gap: 4px; }
 .description textarea { min-block-size: 88px; }
 .review .sketch { border-inline-end: 1px solid var(--studio-line); }
@@ -126,12 +126,12 @@
   align-items: center;
   flex: 1;
   padding: 22px;
-  background-color: #f0f5f5;
-  background-image: radial-gradient(#c9d8d6 .9px,transparent .9px);
+  background-color: var(--qy-fill);
+  background-color: var(--qy-canvas);
   background-size: 13px 13px;
   color: var(--studio-muted);
 }
-.mat .preview { box-shadow: 0 6px 20px #15373317,0 2px 4px #26354210; background: white; border-radius: 6px; overflow: hidden; }
+.mat .preview { box-shadow: 0 6px 20px color-mix(in srgb, var(--qy-accent) 9%, transparent),0 2px 4px color-mix(in srgb, var(--qy-body) 6%, transparent); background: var(--qy-surface); border-radius: 6px; overflow: hidden; }
 .map .head { border-block-end: 1px solid var(--studio-line); min-block-size: 63px; }
 .option { display: flex; gap: 12px; align-items: flex-start; padding-block: 16px; border-block-end: 1px solid var(--studio-line); }
 .option:last-child { border: none; }
@@ -140,7 +140,7 @@
   flex: none;
   inline-size: 24px;
   block-size: 24px;
-  color: white;
+  color: var(--qy-surface);
   background: var(--studio-brand);
   font: 600 13px Arial,sans-serif;
   border-radius: 50%;
@@ -148,7 +148,7 @@
   place-items: center;
 }
 .option[data-skip=true] { color: var(--studio-muted); }
-.option[data-skip=true] b { background: #78898f; }
+.option[data-skip=true] b { background: var(--qy-muted); }
 .shell .option label { display: flex; align-items: center; justify-content: space-between; min-block-size: 24px; font-size: 15px; font-weight: 650; cursor: pointer; }
 .shell .option input[type=checkbox] {
   appearance: none;
@@ -160,7 +160,7 @@
   min-block-size: 20px;
   border: none;
   border-radius: 15px;
-  background: #ccd6d5;
+  background: var(--qy-border);
   padding: 3px;
 }
 .shell .option input[type=checkbox]::before {
@@ -168,8 +168,8 @@
   inline-size: 14px;
   block-size: 14px;
   border-radius: 50%;
-  background: white;
-  box-shadow: 0 1px 2px #0001;
+  background: var(--qy-surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--qy-ink) 7%, transparent);
 }
 .shell .option input[type=checkbox]:checked { background: var(--studio-brand); justify-content: flex-end; }
 .option small { margin-block-start: 8px; }

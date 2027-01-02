@@ -231,7 +231,7 @@ function Settings(props: SiteSettingsProps) {
                 options={density} value={style.shell.density} change={value => setStyle({ ...style, shell: { ...style.shell, density: value } })} />
               {style.colorMode === 'custom' && (['brandPrimary', 'brandAccent'] as const).map(field =>
                 <label key={field}>{fieldNames[field]}
-                  <input value={style[field] ?? ''} autoFocus={props.focusPath === '/site/' + field} maxLength={7} placeholder="#123456"
+                  <input value={style[field] ?? ''} autoFocus={props.focusPath === '/site/' + field} maxLength={7} placeholder="#RRGGBB"
                     onChange={e => setStyle({ ...style, [field]: e.target.value })} />
                 </label>)}
             </div>

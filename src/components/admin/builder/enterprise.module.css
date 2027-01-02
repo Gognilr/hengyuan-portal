@@ -8,7 +8,7 @@
   display: grid;
   gap: 16px;
   border: 1px solid var(--studio-line);
-  background: #f8fbfa;
+  background: var(--qy-canvas);
   border-radius: 10px;
   padding: 16px;
 }

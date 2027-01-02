@@ -53,7 +53,9 @@ try {
   assert.equal(initial.accounts[0].legacyRole,'super_admin')
   assert.ok(initial.manage && initial.security)
   const list = async (collection,as) => (await payload.find({collection,...as,pagination:false,limit:0})).docs
-  await assert.rejects(list('sites',admin),{status:403})
+  // The active platform administrator sees the full inventory without per-site grants.
+  const managed = await list('sites',admin)
+  assert.deepEqual(managed.map(s=>s.id).sort(),initial.sites.map(s=>s.id).sort())
   const visitor = {overrideAccess:false,depth:0}
   const sites = await list('sites',visitor)
   assert.deepEqual(sites.map(s=>s.slug).sort(),['g0-carbon','g0-materials'])
@@ -81,6 +83,11 @@ try {
     let current = await snapshot()
     assert.equal(current.row.version,1)
     assert.deepEqual(current.row.grants,[])
+    if (role === 'site_admin') {
+      const {actor:unassigned} = await login(data)
+      await assert.rejects(list('sites',unassigned),{status:403})
+      await assert.rejects(list('inquiries',unassigned),{status:403})
+    }
     const expected = []
     for (const fields of grants) {
       const grant = {site,...fields}
@@ -168,7 +175,7 @@ try {
       receiptNo:'',contactName:'合成样本',phone:'00000000000',message:'隔离测试'}})
     const old = await receipt('processing')
     const fresh = await receipt('new')
-    await assert.rejects(list('inquiries',admin),{status:403})
+    assert.deepEqual((await list('inquiries',admin)).map(row=>row.id).sort(),[old.id,fresh.id].sort())
     await assert.rejects(list('inquiries',actor),{status:403})
     const {token} = business
     const {POST} = await import('../../../src/app/(frontend)/api/inquiries/[id]/claim/route.ts')

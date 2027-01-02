@@ -10,7 +10,10 @@ import { AccessChanged } from './reader'
 import { creationStorageKey, pendingCreation, resumableCreation } from './starter'
 import { api, isObject, requestKey } from './transport'
 import { Dialog, Notice, useConfirmation, useOperation } from './ui'
-import { SiteCenter, SiteFrame } from './SiteCenter'
+import { Header, SiteCenter, SiteFrame } from './SiteCenter'
+import { AccountStudio } from './StudioHeader'
+import { AccountAccess } from '../AccountAccess'
+import { SiteWorkspace } from './SiteWorkspace'
 import { ContentDesk } from './ContentDesk'
 import { isContentSection, visibleContentGroups, type ContentSection } from './content-modules'
 import { WorkRecords } from './WorkRecords'
@@ -27,6 +30,8 @@ export type DashboardProps = BuilderAccess & {
   startProduct?: string
   startLocale?: Locale
   startOverview?: boolean
+  startPeople?: boolean
+  onPage: (siteId: string, pageId: string, locale: Locale, action: 'edit' | 'preview') => void
   remember: (query: WorkbenchQuery) => void
   rememberContent: (siteId: string | undefined) => void
   renderContent: (site: WorkbenchSite, section: ContentSection, initialProductId: string | undefined, initialLocale: Locale | undefined,
@@ -68,6 +73,7 @@ export function BuilderDashboard(props: DashboardProps) {
   const [selected, setSelected] = useState(props.selectedId)
   const [result, setResult] = useState<{ query: WorkbenchQuery; data: WorkbenchPage }>()
   const [error, setError] = useState<string>()
+  const [people, setPeople] = useState(!!props.startPeople)
   const [platform, setPlatform] = useState<number | undefined>(props.startPlatform ? 0 : undefined)
   const [flow, setFlow] = useState<{id:string; step?:number} | undefined>(
     props.startDomains && props.selectedId ? { id:props.selectedId, step:1 } : undefined)
@@ -128,7 +134,7 @@ export function BuilderDashboard(props: DashboardProps) {
         if (props.startAction && target) {
           const action = props.startAction
           const items = actionsFor(target, onOpen, showContent, onIntake, onNative).actions
-          if (action === 'content' && visibleContentGroups(items).length) return showContent(target)
+          if (action === 'content' && (target.studio || visibleContentGroups(items).length)) return showContent(target)
           if (isContentSection(action) && items.has(action)) return showContent(target, action, props.startProduct, props.startLocale)
           if (target.studio || action === 'complaint' || action === 'report') {
             const item = items.get(action)
@@ -202,7 +208,7 @@ export function BuilderDashboard(props: DashboardProps) {
   const entries = new Map(data.sites.map(site => [site.id, actionsFor(site, onOpen, showContent, onIntake, onNative)]))
   const actions = (site: WorkbenchSite) => entries.get(site.id) ?? actionsFor(site, onOpen, showContent, onIntake, onNative)
   const contentAction = (site: WorkbenchSite): SiteAction | undefined =>
-    visibleContentGroups(actions(site).actions).length
+    site.studio || visibleContentGroups(actions(site).actions).length
       ? { key: 'content', label: '管理内容', run: () => showContent(site) } : undefined
   const contentSites = data.sites.filter(contentAction)
   const activeContent = contentSites.find(site => site.id === content?.id)
@@ -242,6 +248,19 @@ export function BuilderDashboard(props: DashboardProps) {
     grants?.assistant || grants?.recovery || grants?.environment
   const site = visible.find(row => row.id === flow?.id && row.management?.read)
   const confirmLeave = () => ask('离开当前编辑界面？未保存的修改将丢失。')
+  function locationFor(siteId?: string, action?: 'content' | 'domains' | 'people') {
+    setPeople(action === 'people')
+    const url = new URL(window.location.href)
+    for (const key of ['studioSite', 'studioAction', 'studioProduct', 'studioLocale', 'overview', 'people', 'newSite']) {
+      url.searchParams.delete(key)
+    }
+    if (siteId && action && action !== 'people') {
+      url.searchParams.set('studioSite', siteId)
+      url.searchParams.set('studioAction', action)
+    } else if (action === 'people') url.searchParams.set('people', '1')
+    else url.searchParams.set('overview', '1')
+    window.history.replaceState(window.history.state, '', url)
+  }
   function clearContent() {
     setContent(undefined)
     props.rememberContent(undefined)
@@ -249,6 +268,7 @@ export function BuilderDashboard(props: DashboardProps) {
   async function showContent(site: WorkbenchSite, section?: ContentSection, productId?: string, locale?: Locale) {
     if (content?.id === site.id && content.section === section && content.productId === productId && content.locale === locale) return
     if (contentEditing.current && !await confirmLeave()) return
+    locationFor(site.id, 'content')
     close(); setFlow(undefined); setPlatform(undefined); setSelected(site.id)
     setContent({ id: site.id, section, productId, locale })
     props.rememberContent(site.id)
@@ -256,11 +276,13 @@ export function BuilderDashboard(props: DashboardProps) {
   async function showPlatform(section = 0) {
     if (contentEditing.current && !await confirmLeave()) return
     clearContent()
+    locationFor()
     close(); setFlow(undefined); setPlatform(section)
   }
   async function showSite(id: string, step?: number) {
     if (contentEditing.current && !await confirmLeave()) return
     clearContent()
+    locationFor(id, step && step < 4 ? 'domains' : undefined)
     close(); setSelected(id); setPlatform(undefined); setFlow({ id, step })
     if (!visible.some(row => row.id === id)) {
       update({ ...initial, size:query.size }); anchor.current = id
@@ -269,6 +291,7 @@ export function BuilderDashboard(props: DashboardProps) {
   async function list() {
     if (contentEditing.current && !await confirmLeave()) return
     clearContent()
+    locationFor()
     close(); setPlatform(undefined); setFlow(undefined)
     if (flow) returning.current = flow.id
     if (content) returning.current = content.id
@@ -280,9 +303,15 @@ export function BuilderDashboard(props: DashboardProps) {
     content: contentAction,
     create: onCreate, resumeCreation: resume, example: onExample,
     platform: hasPlatform ? () => showPlatform(2) : undefined,
-    people: grants?.lifecycle || grants?.accounts ? () => showPlatform(0) : undefined,
-    peopleActive: platform === 0 && !!(grants?.lifecycle || grants?.accounts),
+    people: async () => {
+      if (people || (contentEditing.current && !await confirmLeave())) return
+      clearContent()
+      close(); setPlatform(undefined); setFlow(undefined)
+      locationFor(undefined, 'people')
+    },
+    peopleActive: people,
     editions: props.onEditions && (() => {
+      if (people) locationFor()
       if (!contentEditing.current) props.onEditions?.()
       else void confirmLeave().then(ok => { if (ok) props.onEditions?.() })
     }),
@@ -351,13 +380,18 @@ export function BuilderDashboard(props: DashboardProps) {
   return <>
     {confirmation}
     {!modal && preferenceWarning && <div className={s.studio}>{preferenceWarning}</div>}
-    {platform !== undefined && hasPlatform ? <SiteFrame view={view} active>
+    {people ? <AccountStudio header={<Header view={view} active />}>
+      <AccountAccess />
+    </AccountStudio> : platform !== undefined && hasPlatform ? <SiteFrame view={view} active>
       <PlatformSettings session={session} request={request} tools={props.tools} section={platform} setSection={showPlatform}
         openNative={onNative} showSite={showSite} onRefresh={retry} onCreate={resume ? undefined : props.onCreateFor}
         viewSites={enterprise => { list(); update({...initial, size:query.size, enterprise}) }} />
     </SiteFrame> : flow && site ? <SiteFlow session={session} request={request} step={flow.step}
       view={view} site={site} key={site.id} open={onOpen} go={showSite} platform={showPlatform}
-      actions={actions(site).actions} refresh={retry} /> :
+      actions={actions(site).actions} inbox={inbox(site)} refresh={retry} /> :
+      activeContent?.studio && !section ? <SiteWorkspace key={activeContent.id} session={session} request={request}
+        site={activeContent} view={view} actions={actions(activeContent).actions} go={showSite}
+        onPage={props.onPage} inbox={inbox(activeContent)} /> :
       activeContent ? <SiteFrame view={view}>
         <ContentDesk site={activeContent} sites={contentSites} actions={actions(activeContent).actions}
           select={row => showContent(row)} back={list}

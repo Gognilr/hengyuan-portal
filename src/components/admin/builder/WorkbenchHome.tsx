@@ -15,7 +15,7 @@ const localTime = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })
 
-function stamp(value: string) {
+export function stamp(value: string) {
   const time = Date.parse(value)
   if (!Number.isFinite(time)) return ''
   const parts = Object.fromEntries(localTime.formatToParts(time).map(p => [p.type, p.value]))

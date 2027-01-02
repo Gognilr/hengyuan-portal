@@ -1,5 +1,5 @@
 /* 千屿共享顶栏与工作室外框 */
-.frame, .people:target {
+.frame {
   min-inline-size: 0;
   min-height: 100dvh;
   color-scheme: light;
@@ -148,26 +148,4 @@
   .frame [data-canvas-tools] > :first-child > :not([role="group"]) > button { min-inline-size: 44px; }
   .frame [data-canvas-tools] > :first-child > :last-child > button + button::after { inset-inline: 0 auto; }
   .frame [data-canvas-tools] [role="group"] { margin-inline: 11px; }
-}
-
-/* 独立 #account-access 锚点页 */
-.people:not(:target) > .bar,
-:global(body):has(.people:target) :global(.template-default__nav-toggler-wrapper),
-:global(body):has(.people:target) :global(.template-default) > :not(:global(.template-default__wrap)),
-:global(body):has(.people:target) :global(.template-default__wrap) > :global(.app-header),
-:global(.dashboard):has(.people:target) > :not(:global(.hy-dashboard)),
-:global(.hy-dashboard):has(> .people:target) > :not(.people) {
-  display: none;
-}
-:global(.template-default):has(.people:target),
-:global(.template-default__wrap):has(.people:target),
-:global(.dashboard):has(.people:target),
-:global(.hy-dashboard):has(> .people:target) {
-  display: block;
-  transform: none;
-  width: 100%;
-  max-width: none;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
 }

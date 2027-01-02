@@ -10,8 +10,8 @@ import { monitorSections, monitorTitles, type MonitorSection } from '../../../li
 import type { ContentLanding, ContentSection } from './content-modules'
 
 type StudioLanding = 'edit' | 'newPage' | 'appearance' | 'settings' | 'news'
-export type LandingAction = StudioLanding | ProtectedQueue | ContentLanding
-export type WorkAction = StudioLanding | TransferKey | 'preview' | 'history' | 'navigation' | 'images' |
+export type LandingAction = 'domains' | StudioLanding | ProtectedQueue | ContentLanding
+export type WorkAction = StudioLanding | TransferKey | 'preview' | 'history' | 'navigation' | 'translation' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'technical' | 'supply' |
   'prices' | 'procurement' | 'disclosures' | 'project' | 'proof' | 'redesign' |
@@ -53,6 +53,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork,
     add('settings', '站点设置', () => open(id, 'settings'))
     add('appearance', '品牌与页眉页脚', () => open(id, 'appearance'))
     add('navigation', '页面与导航', () => open(id, 'navigation'))
+    if (site.locales.includes('en')) add('translation', '站点双语', () => open(id, 'translation', 'en'))
   }
   for (const key of ['exchange','offboard'] as const) {
     if (studio && p[key]) add(key,transferTitles[key],() => open(id,key))

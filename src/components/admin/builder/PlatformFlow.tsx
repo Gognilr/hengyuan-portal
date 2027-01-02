@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, Building2, Check, ChevronRight, Globe, ListChecks, Server, Users } from 'lucide-react'
+import { ArrowRight, Globe, ListChecks, Server, Users } from 'lucide-react'
 import { moduleCatalog } from '../../../lib/site/module-catalog'
 import { profileFields, profileKeys } from '../../../lib/builder/settings-contract'
 import type { IngressView } from '../../../lib/ingress/contract'
@@ -9,18 +9,20 @@ import type { BuilderAccess } from './contracts'
 import { language } from './contracts'
 import { AccessChanged, readEffectiveSettings, readManagedSettings } from './reader'
 import { SiteFrame } from './SiteCenter'
-import { taskSiteName, type SiteAction, type WorkbenchSite, type WorkbenchView } from './workbench-view'
+import { SiteWorkspace } from './SiteWorkspace'
+import { PageHeader } from '../ui/PageHeader'
+import type { SiteAction, WorkbenchSite, WorkbenchView } from './workbench-view'
 import type { OpenNative, OpenWork } from './workbench-actions'
 import { LifecycleCenter } from './LifecycleCenter'
 import { SiteManagement } from './SiteManagement'
 import { StudioFrame } from './StudioHeader'
 import { continuitySections, continuityTitles } from './continuity-view'
-import { Certificate, DomainBinding, IngressNotice, Launch, Row, SharedCertificate, stamp, useIngress } from './IngressControls'
+import { DomainManager, IngressNotice, Row, SharedCertificate, stamp, useIngress } from './IngressControls'
 import m from './platform-flow.module.css'
 
 type SiteProps = BuilderAccess & {
   site: WorkbenchSite; view:WorkbenchView; actions:Map<string,SiteAction>; open:OpenWork; refresh:()=>void
-  step?:number; go:(id:string,step:number)=>void; platform:(section:number)=>void
+  step?:number; inbox?: SiteAction; go:(id:string,step:number)=>void; platform:(section:number)=>void
 }
 type PlatformProps = BuilderAccess & {
   section:number; setSection:(section:number)=>void; tools?:React.ReactNode; openNative?:OpenNative
@@ -28,7 +30,6 @@ type PlatformProps = BuilderAccess & {
 }
 const sections = ['组织与权限','共用入口','系统服务','任务与审计']
 const icons = [Users,Globe,Server,ListChecks]
-const steps = ['网站准备','域名接入','SSL 证书','上线检查','运行维护']
 
 function Events({events,showSite}: {events:IngressView['events'];showSite?:PlatformProps['showSite']}) {
   return events.length ? events.map(({at,actor,action,host,siteId},index) =>
@@ -63,7 +64,7 @@ export function PlatformSettings(props:PlatformProps) {
           {p?.lifecycle && <LifecycleCenter {...props}/>}
           {p?.accounts && <div className={m.line}><div><strong>账号与授权</strong>
             <small>{p.superAdmin ? '你可以管理全部网站，直接编辑、发布和分配权限。' : '按网站和工作职责维护账号授权。'}</small></div>
-            <button type="button" onClick={()=>native('/admin?native=1#account-access')}>管理账号</button></div>}
+            <button type="button" onClick={()=>native('/admin?people=1')}>管理账号</button></div>}
         </section>}
         {section===1 && data && <fieldset className={m.form} disabled={edge.busy}>
           <SharedCertificate edge={edge} data={data} manage/>
@@ -175,93 +176,55 @@ function ManagedSettings({site,session,request,view,go,platform,filing,refresh}:
 }
 
 export function SiteFlow(props:SiteProps) {
-  const {site,view,session,platform,actions,open,go,refresh}=props
+  const {site,session,platform,actions,open,go,refresh}=props
   const edge=useIngress(props,site.id)
   const data=edge.data
   const [editor,setEditor]=useState<'profile'|'filing'>()
   const [domain,setDomain]=useState('')
   const [tab,setTab]=useState(0)
   const binding=data?.bindings.find(row=>row.id===domain) ?? data?.bindings.find(row=>row.route==='primary') ?? data?.bindings[0]
-  const live=binding?.status?.live
-  const step=props.step ?? (live ? 4 : 0)
+  const step=props.step ?? (binding?.status?.live ? 4 : 0)
   const next=(value:number)=>{setEditor(undefined);setTab(0);go(site.id,value)}
-  const sites=view.data.sites.filter(row=>row.management?.read)
-  const status=[site.published?'已建站':'筹备中',!binding?'待绑定':binding.verifiedAt&&!binding.dnsError?'已核验':'待核验',
-    binding?.deployed ? binding.status?.ready?'已部署':'待核对':binding?.mode?'待部署':'待配置',live?'已切换':'未切换',site.state==='paused'?'已暂停':site.published?'运行中':'筹备中']
   const maintenance=['运行状态',...(session.platform?.lifecycle?['站点管理']:[]),'变更记录']
   const operation=maintenance[tab]
   if(editor)return <ManagedSettings {...props} filing={editor==='filing'} go={(_,step)=>next(step)}/>
-  return <SiteFrame view={view}><div className={m.root}>
-    <div className={m.heading}>
-      <div className={m.site}><Building2 size={20}/>
-        <select aria-label="切换网站" value={site.id} onChange={e=>go(e.target.value,step)}>
-          {sites.map(row=><option value={row.id} key={row.id}>{taskSiteName(row,sites)}</option>)}
-        </select>
-        <span>{site.enterpriseName}</span>
-      </div>
-      <button type="button" className={m.link} onClick={view.home}><ArrowLeft size={15}/>全部网站</button>
+  return <SiteWorkspace {...props} step={step}>
+    <div className={m.root + ' ' + m.single}>
+      {step === 0 ? <>
+        <PageHeader title="站点设置与备案" />
+        <SiteProfile {...props} edit={() => setEditor('profile')} />
+      </> : step !== 4 ? <DomainManager edge={edge} binding={binding} choose={setDomain}
+        platform={session.platform?.lifecycle ? () => platform(1) : undefined}
+        maintenance={() => next(4)} published={site.state === 'active' && site.published}
+        filing={site.management?.configure ? async () => {
+          if (data && !data.privateCA && binding?.verifiedAt && binding.route !== 'alias' &&
+            !await edge.submit({ action: 'filing', id: binding.id })) return
+          setEditor('filing')
+        } : undefined} /> : <>
+        <PageHeader title="运行维护" />
+        <IngressNotice edge={edge} />
+        <section className={m.panel}>
+          <div className={m.tabs}>{maintenance.map((title,index)=><button type="button" key={title}
+            aria-pressed={tab===index} onClick={()=>setTab(index)}>{title}</button>)}</div>
+          {operation==='站点管理'? <LifecycleCenter {...props} siteId={site.id} onRefresh={refresh}/> :
+            operation==='变更记录'? data && <Events events={data.events}/> : <>
+              <Row title="共用路径">/sites/{site.slug}　·　{site.state === 'paused' ? '已暂停' : site.published ? '运行中' : '筹备中'}</Row>
+              {data?.bindings.map(row=><div className={m.line} key={row.id}>
+                <div><strong>{row.host}</strong><small>{row.status?.error || (row.status?.live?'已开放':'尚未切换')}　·
+                  {!row.deployed ? row.mode?'待部署':'未申请' : row.renew?'自动续期':'人工换证'}　{stamp(row.status?.expiresAt)}</small></div>
+                <button type="button" onClick={()=>{setDomain(row.id);next(2)}}>证书管理</button></div>)}
+              {data && !data.bindings.length && <div className={m.line}>尚无独立域名。<button type="button" onClick={()=>next(1)}>接入域名</button></div>}
+              <div className={m.buttons}>
+                {['quality','runAudit','incident','releaseAudit','exchange','offboard'].map(key=>{
+                  const item=actions.get(key)
+                  return item && <button key={key} type="button" onClick={item.run}>{item.label}</button>
+                })}
+                {site.studio && site.permissions.configure && continuitySections.map(section=>session.platform?.[section] &&
+                  <button type="button" key={section} onClick={()=>open(site.id,{kind:'continuity',section})}>{continuityTitles[section]}</button>)}
+              </div>
+            </>}
+        </section>
+      </>}
     </div>
-    <nav aria-label="网站管理流程" className={m.rail}>
-      {steps.map((title,index)=><React.Fragment key={title}>
-        {index>0 && <ChevronRight size={16}/>}
-        <button type="button" aria-current={step===index?'step':undefined} onClick={()=>next(index)}>
-          <b>{!index && site.published?<Check size={16}/>:index+1}</b>
-          <span><strong>{title}</strong><small>{status[index]}</small></span>
-        </button>
-      </React.Fragment>)}
-    </nav>
-    {step===0 ? <SiteProfile {...props} edit={()=>setEditor('profile')}/> : <>
-      <IngressNotice edge={edge}/>
-      {data && <fieldset className={m.form} disabled={edge.busy}>
-        {step!==4 && data.bindings.length>0 && <div className={m.picker}>
-          <label>管理域名<select aria-label="管理域名" value={binding?.id} onChange={event=>setDomain(event.target.value)}>
-            {data.bindings.map(row=><option key={row.id} value={row.id}>{row.host} · {row.route==='primary'?'主域名':row.route==='alias'?'别名':'未切换'}</option>)}
-          </select></label>
-        </div>}
-        {step===1 && <DomainBinding edge={edge} data={data} binding={binding} go={next} choose={setDomain}/>}
-        {step===2 && <>
-          <SharedCertificate edge={edge} data={data} platform={session.platform?.lifecycle ? ()=>platform(1) : undefined}/>
-          <Certificate key={binding?.id || 'unbound'} edge={edge} data={data} binding={binding} go={next}/>
-        </>}
-        {step===3 && <>
-          <section className={m.panel}><div className={m.line}><div><strong>{site.name}</strong><small>
-            {site.state==='active' && site.published?'已有开放版本':'网站尚未开放，请先核对发布状态'}</small></div>
-            <div className={m.buttons}>
-              {site.management?.configure && <button type="button" onClick={async()=>{
-                if(!data.privateCA && binding?.verifiedAt && binding.route!=='alias' &&
-                  !await edge.submit({action:'filing',id:binding.id}))return
-                setEditor('filing')
-              }}>核对备案与版权</button>}
-              {['visit','discovery','releases'].map(k=>{
-                const action=actions.get(k)
-                return action && <button type="button" key={k} onClick={action.run}>{action.label}</button>
-              })}
-            </div>
-          </div></section>
-          <Launch edge={edge} data={data} binding={binding} go={next}/>
-        </>}
-      </fieldset>}
-      {step===4 && <section className={m.panel}>
-        <div className={m.tabs}>{maintenance.map((title,index)=><button type="button" key={title}
-          aria-pressed={tab===index} onClick={()=>setTab(index)}>{title}</button>)}</div>
-        {operation==='站点管理'? <LifecycleCenter {...props} siteId={site.id} onRefresh={refresh}/> :
-          operation==='变更记录'? data && <Events events={data.events}/> : <>
-            <Row title="共用路径">/sites/{site.slug}　·　{status[4]}</Row>
-            {data?.bindings.map(row=><div className={m.line} key={row.id}>
-              <div><strong>{row.host}</strong><small>{row.status?.error || (row.status?.live?'已开放':'尚未切换')}　·　
-                {!row.deployed ? row.mode?'待部署':'未申请' : row.renew?'自动续期':'人工换证'}　{stamp(row.status?.expiresAt)}</small></div>
-              <button type="button" onClick={()=>{setDomain(row.id);next(2)}}>证书管理</button></div>)}
-            {data && !data.bindings.length && <div className={m.line}>尚无独立域名。<button type="button" onClick={()=>next(1)}>接入域名</button></div>}
-            <div className={m.buttons}>
-              {['quality','runAudit','incident','releaseAudit','exchange','offboard'].map(key=>{
-                const item=actions.get(key)
-                return item && <button key={key} type="button" onClick={item.run}>{item.label}</button>
-              })}
-              {site.studio && site.permissions.configure && continuitySections.map(section=>session.platform?.[section] &&
-                <button type="button" key={section} onClick={()=>open(site.id,{kind:'continuity',section})}>{continuityTitles[section]}</button>)}
-            </div>
-          </>}
-      </section>}
-    </>}
-  </div></SiteFrame>
+  </SiteWorkspace>
 }

@@ -1,0 +1,75 @@
+.header.header { gap: 18px; }
+.header > div:last-child { gap: 12px; }
+.select { display: flex; align-items: center; position: relative; min-width: 0; }
+.select select {
+  appearance: none;
+  padding: 6px 32px 6px 12px;
+  border: 1px solid var(--qy-line);
+  border-radius: var(--qy-r-md);
+  font-weight: 600;
+  max-width: min(210px, 22vw);
+  text-overflow: ellipsis;
+}
+.select > span { position: absolute; right: 8px; pointer-events: none; }
+.crumb { display: flex; align-items: center; min-width: 0; gap: 10px; color: var(--qy-body); }
+.crumb strong { color: var(--qy-ink); overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+.crumb b { color: var(--qy-ink); }
+.crumb button { flex-shrink: 0; }
+.nav { flex: 1; overflow: auto; padding: 12px 14px; }
+.nav section { margin-bottom: 8px; }
+.nav h2 { padding: 4px 8px; color: var(--qy-muted); font: 500 12px/1.5 var(--qy-font); }
+.nav button, .tools button, .mobile {
+  display: flex; width: 100%; align-items: center; gap: 10px;
+  min-height: 32px; padding: 4px 8px; text-align: left;
+  border-radius: var(--qy-r-base); color: var(--qy-ink); position: relative;
+}
+.nav button[aria-current], .nav button:hover, .tools button:hover, .tools button[aria-current] {
+  background: var(--qy-accent-50); color: var(--qy-accent);
+}
+.nav button[aria-current] { font-weight: 600; }
+.nav button[aria-current]::before {
+  content: ''; position: absolute; left: -14px; top: 0; bottom: 0; width: 4px; background: var(--qy-accent);
+}
+.tools { flex: none; border-top: 1px solid var(--qy-line); padding: 8px 14px; }
+.tools > button > span:last-child, .count { margin-left: auto; }
+.mobile { display: none; }
+.count { background: var(--qy-warn-50); color: var(--qy-warn); padding: 0 7px; border-radius: 14px; font-size: 12px; }
+.run, .card { background: var(--qy-surface); border: 1px solid var(--qy-line); border-radius: var(--qy-r-md); }
+.stack { display: grid; gap: 16px; }
+.run, .title, .row, .warning { display: flex; gap: 10px; align-items: center; padding: 12px 18px; flex-wrap: wrap; }
+.run, .title, .warning { justify-content: space-between; min-height: 58px; }
+.run, .warning { margin-bottom: 16px; }
+.run i { display: inline-block; width: 9px; height: 9px; background: var(--qy-verified); margin-right: 10px; border-radius: 50%; }
+.warning { background: var(--qy-warn-50); color: var(--qy-warn); border-radius: var(--qy-r-md); }
+.title h2 { font: 630 16px/1.4 var(--qy-font); }
+.links { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.card button, .run button, .warning button {
+  display: inline-flex; align-items: center; gap: 6px; text-align: left;
+  font-weight: 550; color: var(--qy-accent);
+}
+.card button:hover, .run button:hover, .crumb button:hover, .warning button:hover { text-decoration: underline; }
+.card table th:first-child { width: 31%; }
+.card table th:nth-child(2) { width: 21%; }
+.card table th:nth-child(3) { width: 19%; }
+.row { border-top: 1px solid var(--qy-line); min-height: 50px; }
+.row > span:nth-child(2) { flex: 1; }
+.card p { color: var(--qy-muted); border-top: 1px solid var(--qy-line); padding: 18px; }
+.quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 18px 18px; gap: 12px; }
+.quick button { min-height: 36px; padding: 4px; justify-content: center; border: 1px solid var(--qy-accent); border-radius: var(--qy-r-base); }
+.quick button:hover { background: var(--qy-accent-50); text-decoration: none; }
+@media (max-width: 1100px) {
+  .crumb strong, .crumb span:nth-child(4) { display: none; }
+  .header.header { gap: 10px; }
+}
+@media (max-width: 920px) {
+  .crumb { display: none; }
+  .header > div:last-child > button > span:nth-child(2) { display: none; }
+}
+@media (max-width: 760px) {
+  .header.header { height: auto; min-height: var(--qy-topbar-height); flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+  .mobile { display: flex; padding-left: 16px; min-height: 42px; }
+  .nav[data-open="false"], .nav[data-open="false"] + .tools { display: none; }
+  .select select { max-width: 48vw; }
+  .row, .title, .run { padding-inline: 12px; }
+  .card table th:nth-child(3), .card table td:nth-child(3) { display: none; }
+}

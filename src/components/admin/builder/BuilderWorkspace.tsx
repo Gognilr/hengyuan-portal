@@ -85,7 +85,7 @@ import s from './studio.module.css'
 import n from './navigation-review.module.css'
 
 export type BuilderWorkspaceProps = Identity & {
-  assistEnabled?: boolean; startCreate?: boolean; startOverview?: boolean
+  assistEnabled?: boolean; startCreate?: boolean; startOverview?: boolean; startPeople?: boolean
   landing?: { siteId: string; action: LandingAction; productId?: string; locale?: Locale }
 }
 type NewsRoute = { kind: NewsView; focusId?: string; focusPath?:string; scheduleId?:string }
@@ -140,7 +140,7 @@ type Scene =
   | { kind: 'failed'; retry: () => void }
   | { kind: 'proofUnavailable'; access: BuilderAccess }
   | { kind: 'dashboard'; access: BuilderAccess; sites: SiteContext[]; initial?: WorkbenchQuery
-      startAction?: LandingAction; startProduct?: string; startLocale?: Locale; startPlatform?: boolean; startDomains?: boolean;
+      startAction?: LandingAction; startProduct?: string; startLocale?: Locale; startPlatform?: boolean; startDomains?: boolean; startPeople?: boolean;
       returnPoint: Awaited<ReturnType<typeof bootstrap>>['returnPoint'] }
   | { kind: 'intake'; access: BuilderAccess; site: WorkbenchSite; view: IntakeView | ProtectedQueue
       focus?: { placement:string; locale:Locale } }
@@ -159,10 +159,10 @@ type Scene =
  * transport is built here, and the session binding never goes into a URL,
  * component key, data attribute, persistent storage or error message. */
 export function BuilderWorkspace(props: BuilderWorkspaceProps) {
-  return <Workspace key={JSON.stringify([props.actorId, props.role, props.assistEnabled, props.startCreate, props.startOverview, props.landing])} {...props} />
+  return <Workspace key={JSON.stringify([props.actorId, props.role, props.assistEnabled, props.startCreate, props.startOverview, props.startPeople, props.landing])} {...props} />
 }
 
-function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCreate = false, startOverview = false, landing }: BuilderWorkspaceProps) {
+function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCreate = false, startOverview = false, startPeople, landing }: BuilderWorkspaceProps) {
   const [assistActive, setAssistActive] = useState(false)
   const assistEnabled = assistSwitch && assistActive
   const [screen, setScreen] = useState<Scene>({ kind: 'loading' })
@@ -176,6 +176,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
   const selectedSite = useRef<string | undefined>(undefined)
   const contentSite = useRef<string | undefined>(undefined)
   const entry = useRef(landing)
+  const peopleEntry = useRef(startPeople)
   const cursor = useRef<ReturnType<typeof workPosition> | undefined>(undefined)
   const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const moveFocus = useRef(false)
@@ -286,7 +287,9 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       }
       setScreen({ kind: 'dashboard', access, sites: start.sites, initial: returnTo.current,
         startAction: target?.action, startProduct: target?.productId, startLocale: target?.locale,
-        startPlatform: created === 'platform', startDomains: created === 'domains', returnPoint: start.returnPoint })
+        startPeople: peopleEntry.current, startPlatform: created === 'platform',
+        startDomains: created === 'domains' || target?.action === 'domains', returnPoint: start.returnPoint })
+      peopleEntry.current = false
     } catch (error) {
       if (signal.aborted) return
       if (error instanceof AccessChanged) deny()
@@ -533,7 +536,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     const from = screen.kind === 'site' ? screen.location.from : undefined
     const originLabel = from?.route.kind === 'project' ? '项目概览与交付' : from?.route.kind === 'settings' ? '站点设置' :
       from?.route.kind === 'releases' ? '发布中心' : origin?.point.section && discoveryTitles[origin.point.section]
-    const backLabel = originLabel ?? (contentSite.current ? '内容管理' : '网站')
+    const backLabel = originLabel ?? (contentSite.current ? '单站工作台' : '网站')
     const dashboard = () => {
       if (activeScope.current !== access.session.scopeKey) return
       if (from) return void open(access,from)
@@ -611,8 +614,9 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         onPage={(id, lang) => launch(site.id, { kind: 'edit', focusPath: '/intakePlacement' }, id, lang)} />
     }
     if (screen.kind === 'dashboard') return <BuilderDashboard {...access} initial={screen.initial}
-      startOverview={startOverview} selectedId={selectedSite.current} startAction={screen.startAction}
+      startOverview={startOverview} startPeople={screen.startPeople} selectedId={selectedSite.current} startAction={screen.startAction}
       startContent={contentSite.current} startProduct={screen.startProduct} startLocale={screen.startLocale}
+      onPage={(id, page, locale, action) => launch(id, { kind: action }, page, locale)}
       remember={query => { returnTo.current = query }}
       rememberContent={id => { contentSite.current = id; if (id) selectedSite.current = id }}
       renderContent={(site, section, productId, preferredLocale, onEditingChange) => {
@@ -720,7 +724,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       await finishPosition()
       const query = returnTo.current
       if (active() && query) await returnPoint.current?.save({ siteId: selectedSite.current, query }, active)
-      if (active()) window.location.assign('/admin?native=1#account-access')
+      if (active()) window.location.assign('/admin?people=1')
     }
     if (screen.kind === 'wizard') return <StudioFrame navigation={{
       account, roleLabel, overview, profile, area: 'overview',

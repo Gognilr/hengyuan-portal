@@ -1,0 +1,70 @@
+// Run with node --import tsx --test tests/builder/qianyu-workspace.test.mjs
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+import { test } from 'node:test'
+import { createElement as element } from 'react'
+import { renderToStaticMarkup as render } from 'react-dom/server'
+
+// Only the component markup matters here. Production CSS is checked in the browser.
+const css = registerHooks({
+  load(url, context, next) {
+    if (url.endsWith('.module.css')) return { format: 'module', source: 'export default {}', shortCircuit: true }
+    return next(url, context)
+  },
+})
+const { SiteWorkspace } = await import('../../src/components/admin/builder/SiteWorkspace.tsx')
+const { RecoveryBanner } = await import('../../src/components/admin/ui/RecoveryBanner.tsx')
+const { ReviewRoleBadge } = await import('../../src/components/admin/ui/StatusBadge.tsx')
+const { actionsFor } = await import('../../src/components/admin/builder/workbench-actions.ts')
+css.deregister()
+
+const noop = () => {}
+test('P02 shows only the current site’s unconfirmed receipts, and hides zero', () => {
+  const site = { id: '8', slug: 'demo', name: '隔离站', state: 'staging', studio: true, permissions: {} }
+  const view = { publication: noop, content: noop, account: 'demo', data: { sites: [site] } }
+  const workspace = ids => render(element(SiteWorkspace, {
+    site, view, actions: new Map(), go: noop, onPage: noop,
+    session: { publications: { list: () => ids.map(siteId => ({ siteId })) } },
+  }))
+  assert.doesNotMatch(workspace([]), /未确认发布回执/)
+  assert.doesNotMatch(workspace(['9']), /未确认发布回执/)
+  assert.match(workspace(['8', '9']), /未确认发布回执 1 笔/)
+})
+
+test('P02 opens site translation only with configuration rights and an English locale', () => {
+  const opened = []
+  function action(locales, configure) {
+    const site = { id: '2', studio: true, locales, native: {}, permissions: { configure } }
+    return actionsFor(site, (...args) => opened.push(args), noop).actions.get('translation')
+  }
+  assert.equal(action(['zh'], true), undefined)
+  assert.equal(action(['zh', 'en'], false), undefined)
+  action(['zh', 'en'], true).run()
+  assert.deepEqual(opened, [['2', 'translation', 'en']])
+})
+
+test('a conflict offers compare and reload, never replay', () => {
+  const html = render(element(RecoveryBanner, { kind: 'conflict', compare: noop, discardAndReload: noop }))
+  assert.match(html, /比较最新版本/)
+  assert.match(html, /放弃本地输入并重载/)
+  assert.doesNotMatch(html, /重试/)
+})
+
+test('unknown results may only retry with the original request id', () => {
+  for (const kind of ['timeout', 'server-error']) {
+    const calls = []
+    const props = { kind, requestId: 'original-id', retry: id => calls.push(id) }
+    const banner = RecoveryBanner(props)
+    const action = banner.props.children.props.children.find(node => node.type === 'button')
+    action.props.onClick()
+    assert.deepEqual(calls, ['original-id'])
+    assert.doesNotMatch(render(element(RecoveryBanner, { ...props, requestId: '' })), /重试/)
+  }
+})
+
+test('review badges identify who needs to act', () => {
+  const states = { submitted: '我提交 · 待核', returned: '退回 · 待我改', reviewer: '待我核对' }
+  for (const [role, label] of Object.entries(states)) {
+    assert.ok(render(element(ReviewRoleBadge, { role })).includes(label))
+  }
+})

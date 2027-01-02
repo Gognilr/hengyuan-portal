@@ -8,7 +8,7 @@ import type { WorkbenchQuery, WorkbenchSite, WorkbenchView } from './workbench-v
 import { WorkbenchHome } from './WorkbenchHome'
 import s from './overview.module.css'
 
-function Header({ view, active }: { view: WorkbenchView; active?: boolean }) {
+export function Header({ view, active }: { view: WorkbenchView; active?: boolean }) {
   const { account, roleLabel, home, profile, directory, platform, people, editions } = view
   return <header className={s.header}>
     <button type="button" className={s.brand} onClick={home} aria-label="千屿工作室，返回多站总览">
@@ -166,7 +166,7 @@ export function SiteCenter(props: WorkbenchView) {
             {props.example && <button type="button" onClick={props.example}>查看示例</button>}
           </> : <>
             尚未分配可管理的网站，请联系平台管理员。
-            <a href="/admin?native=1#account-access">查看申请办法</a>
+            <a href="/admin?people=1">查看申请办法</a>
           </>}</div> :
             !data.matched ? <div role="status" className={s.message}>没有匹配的网站</div> : <>
               <div className={s.entries} data-cards={cards}>

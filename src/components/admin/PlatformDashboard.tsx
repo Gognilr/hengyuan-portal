@@ -9,7 +9,6 @@ import { THEMES, type ThemeKey } from '../../lib/themes'
 import { moduleEnabled } from '../../access/publicSite'
 import { isLegacySite } from '../../lib/builder/legacy'
 import { BuilderWorkspace } from './builder/BuilderWorkspace'
-import { AccountStudio } from './builder/StudioHeader'
 import type { LandingAction } from './builder/workbench-actions'
 import { isContentSection } from './builder/content-modules'
 import { numericId } from './builder/transport'
@@ -84,7 +83,7 @@ export async function StudioDashboard({ payload, user: expected, searchParams }:
   const locale = searchParams.studioLocale
   const product = searchParams.studioProduct
   const landing = typeof siteId === 'string' && siteIds(user).some(id => String(id) === siteId) &&
-    (action === 'content' || isContentSection(action) ||
+    (action === 'content' || action === 'domains' || isContentSection(action) ||
       action === 'edit' || action === 'newPage' || action === 'appearance' || action === 'settings' || action === 'news' ||
       ((action === 'complaint' || action === 'report') &&
         (hasAction(user,'receive',siteId,action) || can(user,'manageChannel',siteId,action))))
@@ -95,7 +94,8 @@ export async function StudioDashboard({ payload, user: expected, searchParams }:
         ...landing,
         productId: landing.action === 'products' && numericId(product) ? product : undefined,
         locale: locale === 'zh' || locale === 'en' ? locale : undefined,
-      }} startOverview={searchParams.overview === '1' || siteId !== undefined}
+      }} startOverview={searchParams.overview === '1' || siteId !== undefined || searchParams.people === '1'}
+      startPeople={searchParams.people === '1'}
       startCreate={!siteId && canCreateSite && searchParams.newSite === '1'}
       assistEnabled={process.env.PORTAL_OFFLINE_ASSIST === '1'} />
   </div>
@@ -229,12 +229,7 @@ export async function PlatformDashboard(props: DashboardProps) {
           '千屿工作室尚未启用，请联系平台管理员。'}
         新建网站和新版网站的页面、外观维护需使用工作室。旧版网站及已授权的原后台业务可继续维护。
       </p>}
-      {workspace && selected === undefined && props.searchParams?.native === '1'
-        ? <AccountStudio account={user.displayName || user.email}
-          roleLabel={[...new Set(grants.map(g => dutyLabels[g.duty]))].join('、') || '未分配职责'}>
-          <AccountAccess />
-        </AccountStudio>
-        : <div id="account-access"><AccountAccess /></div>}
+      {workspace ? <a href="/admin?people=1">人员与权限</a> : <AccountAccess />}
 
       {sites.length > 0 && <div className="hy-kpi-grid">
         <div className="hy-kpi-card" data-tone="accent">

@@ -36,6 +36,11 @@ function validItem(row:unknown):row is DeskItem {
     typeof row.notification === 'string' && Object.hasOwn(noticeLabels,row.notification) &&
     (row.expiresAt === null || typeof row.expiresAt === 'string' && Number.isFinite(Date.parse(row.expiresAt)))
 }
+export function validDeskPage(body: unknown, siteId: string, queue: DeskQueue): body is DeskPage {
+  return isObject(body) && body.kind === 'intake-list' && body.queue === queue && body.siteId === siteId &&
+    Array.isArray(body.rows) && body.rows.every(validItem) && typeof body.more === 'boolean'
+}
+
 function validDetail(value:unknown,props:Pick<Props,'site'|'queue'>,id:number):value is DeskDetail {
   return isObject(value) && value.kind === 'intake-detail' && value.siteId === props.site.id &&
     value.queue === props.queue && value.id === id && typeof value.revision === 'string' &&
@@ -89,10 +94,8 @@ function Desk(props:Props) {
         const {body,status} = await request({method:'POST',path:path+'list',body:query},controller.signal)
         if (controller.signal.aborted) return
         if (accessLost(status)) return onAccessLost()
-        if (status !== 200 || !isObject(body) || body.kind !== 'intake-list' || body.queue !== queue ||
-            body.siteId !== site.id || !Array.isArray(body.rows) || !body.rows.every(validItem) ||
-            typeof body.more !== 'boolean') return failed()
-        setPage(body as DeskPage)
+        if (status !== 200 || !validDeskPage(body, site.id, queue)) return failed()
+        setPage(body)
       } catch { if (!controller.signal.aborted) failed() }
       finally { clearTimeout(timeout) }
     }

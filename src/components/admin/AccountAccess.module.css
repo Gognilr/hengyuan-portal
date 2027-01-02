@@ -7,7 +7,7 @@
   --line: var(--qy-line);
   color: var(--ink);
   color-scheme: light;
-  font: 14px/1.5 Arial, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font: 14px/1.5 var(--qy-font);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
   min-width: 0;
@@ -24,16 +24,12 @@
 .account button, .account a { font: inherit; border: none; background: none; color: inherit; cursor: pointer; text-decoration: none; padding: 0 }
 .account :is(button,a):hover { text-decoration: underline; text-underline-offset: 3px }
 .account :is(button,a,input,select,textarea,summary):focus-visible { outline: 2px solid var(--qy-accent); outline-offset: 2px }
-.account :is(button:not(.member),a,summary,select,input:not([type="checkbox"]),textarea) { min-height: 44px; min-width: 44px }
+.account :is(button:not(.member),a,summary,select,input:not([type="checkbox"]),textarea) { min-height: 36px; min-width: 36px }
 .account :disabled { cursor: default; opacity: .55 }
 .frame {
-  --in: 22px;
-  --gap: 20px;
-  --radius: 14px;
-  --edge: 5vw;
-  /* The native dashboard may already provide part of the studio gutter. */
-  padding: 0 max(0px, calc(50% - 50vw + var(--edge))) 24px;
-  background: var(--qy-canvas);
+  --in: 20px;
+  --gap: 16px;
+  --radius: var(--qy-r-md);
 }
 .row, .split, .account .btn, .account .link, .account .danger, .filter, .search, .badge, .selected, .company {
   display: flex;
@@ -44,9 +40,6 @@
 .split { justify-content: space-between; flex-wrap: wrap }
 .row { flex-wrap: wrap }
 .heading { min-height: 95px }
-.crumb { color: var(--qy-muted); font-size: 13px; gap: 7px; margin-bottom: 5px }
-.crumb svg { color: var(--qy-muted) }
-.crumb .site { color: var(--qy-accent); font-weight: 520; background: transparent; border: 0; max-width: 100%; font-size: inherit; padding: 0; margin-block: -12px }
 .account .btn {
   display: inline-flex;
   justify-content: center;
@@ -60,36 +53,32 @@
 }
 .account .primary { color: var(--qy-surface); background: var(--qy-accent); border-color: var(--qy-accent-strong); box-shadow: 0 2px 4px color-mix(in srgb, var(--qy-accent) 9%, transparent), inset 0 1px color-mix(in srgb, var(--qy-surface) 12%, transparent) }
 .account .link, .accent { color: var(--accent); font-size: 13px; font-weight: 590 }
-.account .danger { color: var(--qy-warn); border-color: var(--qy-danger-50); font-size: 13px }
+.account .danger { color: var(--qy-danger); border-color: var(--qy-danger-50); font-size: 13px }
 .sub { font-size: 13px; color: var(--muted) }
 .tools { margin-bottom: var(--gap) }
-.roster .siteScope { display: none }
 .segments { display: flex; width: fit-content; max-width: 100%; background: var(--qy-accent-50); border-radius: 9px; padding: 4px; gap: 2px }
 .segments button { color: var(--qy-body); margin-block: -6px; padding-block: 6px }
 .segments button span { display: flex; align-items: center; justify-content: center; padding-inline: 17px; min-height: 32px; border-radius: 6px }
 .segments button[aria-pressed="true"] span { background: var(--qy-surface); color: var(--qy-accent); box-shadow: 0 1px 3px color-mix(in srgb, var(--qy-accent) 13%, transparent); font-weight: 620 }
-.layout { display: grid; grid-template-columns: minmax(0,1fr) 31%; gap: var(--gap) }
 .panel { display: flex; flex-direction: column; background: var(--qy-surface); border: 1px solid var(--qy-line); border-radius: var(--radius); min-width: 0; box-shadow: 0 2px 3px color-mix(in srgb, var(--qy-accent) 2%, transparent), 0 5px 15px color-mix(in srgb, var(--qy-ink) 2%, transparent) }
 .head { padding-inline: var(--in); min-height: 60px; border-bottom: 1px solid var(--line) }
-.roster .head { min-height: 78px; border: 0 }
-.head h3 span { padding: 3px 8px; background: var(--qy-fill); color: var(--qy-accent); border-radius: 6px; font-size: 13px; margin-left: 6px; vertical-align: 2px }
 .search, .filter, .form :is(input:not([type="checkbox"]),select,textarea) {
   background: var(--qy-surface);
   border: 1px solid var(--qy-line);
   color: var(--qy-accent);
   border-radius: 8px;
-  min-height: 44px;
+  min-height: 36px;
   font: inherit;
   padding: 0 12px;
   width: 100%;
   min-width: 0;
 }
-.search { width: 186px; color: var(--qy-muted) }
+.search { flex: 1; min-width: min(240px, 100%); color: var(--qy-muted) }
 .filter { width: 140px; color: var(--muted) }
 .search input, .filter select { border: 0; background: transparent; font: inherit; color: var(--qy-accent); width: 100%; padding: 0 }
 .columns, .account .member {
   display: grid;
-  grid-template-columns: 1.3fr 1.42fr 2.1fr .82fr .75fr;
+  grid-template-columns: 1.6fr 1.12fr 1.5fr minmax(76px,.75fr) minmax(66px,.62fr);
   align-items: center;
   padding-inline: var(--in);
   gap: 8px;
@@ -102,11 +91,7 @@
 .account .member[aria-pressed="true"] { background: var(--qy-accent-50); box-shadow: inset 3px 0 var(--qy-accent); border-color: var(--qy-accent-50) }
 .member b:first-child { display: flex; align-items: center; gap: 12px; font-size: 15px }
 .member b:last-child { gap: 2px }
-.avatar { display: grid; place-items: center; flex-shrink: 0; background: var(--qy-accent-50); color: var(--qy-accent); font-size: 14px; width: 36px; height: 36px; border-radius: 50% }
-.member:nth-child(5) .avatar { background: var(--qy-fill); color: var(--qy-accent) }
-.member:nth-child(6) .avatar { background: var(--qy-warn-50); color: var(--qy-warn) }
-.member:nth-child(7) .avatar { background: var(--qy-fill); color: var(--qy-accent) }
-.member[aria-pressed="true"] .avatar, .selected .avatar { background: var(--qy-accent-50); color: var(--qy-accent) }
+.avatar { display: grid; place-items: center; flex-shrink: 0; background: var(--qy-muted); color: var(--qy-surface); font-size: 14px; width: 36px; height: 36px; border-radius: 50% }
 .area { color: var(--qy-muted) }
 .badge { color: var(--qy-verified); font-size: 13px; gap: 5px }
 .roster footer { padding-inline: var(--in); border-top: 1px solid var(--line); min-height: 61px; margin-top: auto }
@@ -114,16 +99,17 @@
 .detail, .form, .empty { padding: var(--in); flex: 1 }
 .selected { gap: 14px }
 .selected h3 { font-size: 18px; margin-bottom: 4px }
-.selected .avatar { height: 49px; width: 49px; font-size: 19px }
+.selected .avatar { height: 36px; width: 36px; font-size: 15px }
 .company { padding: 13px; background: var(--qy-fill); border-radius: 10px; gap: 12px; margin-top: 18px }
 .company img { object-fit: contain; background: var(--qy-surface); border-radius: 8px; height: 42px; width: 82px; padding: 5px 6px; border: 1px solid var(--line) }
 .company b { display: block; margin-bottom: 3px }
 .entries { flex: 1; min-width: 0 }
-.entries > div { padding-block: 10px; min-height: 43px }
-.entries > div + div { border-top: 1px solid var(--qy-fill) }
+.entries h4 { margin-bottom: 10px; }
+.entries > div { padding: 12px; background: var(--md-sys-color-surface-container); border: 1px solid var(--line); border-radius: var(--qy-r-md) }
+.entries > div + div { margin-top: 10px }
 .entries .row { font-size: 13px }
 .note { background: var(--qy-accent-50); color: var(--qy-accent); display: flex; gap: 9px; align-items: flex-start; padding: 12px 14px; border-radius: 9px; font-size: 13px; line-height: 1.65 }
-.note svg { margin-top: 3px }
+.note > span { margin-top: 1px }
 .warn { background: var(--qy-warn-50); color: var(--qy-warn) }
 .closing footer { margin-top: 17px; font-size: 13px }
 .form label, .form legend { font-size: 13px; font-weight: 550; color: var(--qy-body) }
@@ -137,12 +123,10 @@
 .entry summary { color: var(--accent); cursor: pointer; font-size: 13px; padding-block: 12px }
 .entry p { margin: 7px 0 }
 @container people (max-width: 1100px) {
-  .frame { --edge: 20px; --gap: 16px; --in: 18px }
+  .frame { --gap: 16px; --in: 18px }
   .heading { min-height: 88px }
   .account h2 { font-size: 24px }
-  .layout { grid-template-columns: minmax(0,1fr) }
   .head { min-height: 56px }
-  .roster .head { min-height: 65px }
   .roster footer { min-height: 50px }
   .columns, .account .member { grid-template-columns: 1.15fr 1.27fr 2.08fr .87fr .77fr }
   .account .member { min-height: 55px }
@@ -155,23 +139,16 @@
   .closing footer { grid-column: 1/-1; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px }
 }
 @container people (max-width: 680px) {
-  .frame { --edge: 16px; --in: 16px; --gap: 14px; --radius: 12px; padding-bottom: 18px }
+  .frame { --in: 16px; --gap: 14px; --radius: 12px; padding-bottom: 18px }
   .heading { min-height: 84px; padding-block: 10px }
   .account h2 { font-size: 21px }
-  .crumb { font-size: 12px; gap: 4px }
-  /* 负外边距让选择框下沿伸入标题行，保留原生选择框的完整命中区域。 */
-  .crumb .site { position: relative }
   .account .btn { font-size: 13px; padding-inline: 12px; gap: 6px }
   .segments { width: 100%; justify-content: space-between }
   .segments button { flex: 1; margin-block: -4.5px; padding-block: 4.5px; font-size: 13px }
   .segments button span { padding-inline: 7px; min-height: 35px }
-  /* A20 窄屏页签占满一行，范围提示随本站人员标题换行。 */
-  .tools .segments + .siteScope { display: none }
-  .roster .siteScope { display: flex }
-  .wide, .labels { display: none }
+  .tools .siteScope { display: flex }
+  .labels { display: none }
   .head { min-height: 54px }
-  .roster .head { display: block; padding-block: 16px }
-  .roster .head > .row { margin-top: 13px }
   .search { flex: 1 }
   .filter { width: 135px }
   .account .member { grid-template-columns: fit-content(46%) minmax(0,1fr) auto; grid-template-rows: minmax(24px,auto) minmax(20px,auto); min-height: 77px; align-content: center; gap: 3px 10px }

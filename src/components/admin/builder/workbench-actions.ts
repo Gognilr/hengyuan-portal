@@ -4,6 +4,7 @@ import type { NewsView } from '../../../lib/builder/news-contract'
 import { deskQueues, deskTitles, type IntakeView, type WorkPosition } from '../../../lib/builder/workbench-contract'
 import { canOpenReleases, canPublish, transferTitles, type Locale, type TransferKey } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
+import type { DeskItem } from '../../../lib/intake/desk-contract'
 import type { ProtectedQueue } from '../../../lib/intake/protected-contract'
 import type { ContinuitySection } from './continuity-view'
 import { monitorSections, monitorTitles, type MonitorSection } from '../../../lib/builder/monitor-contract'
@@ -20,7 +21,8 @@ export type WorkAction = StudioLanding | TransferKey | 'preview' | 'history' | '
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
 
-export type OpenIntake = (site: WorkbenchSite, view: IntakeView | ProtectedQueue) => void
+export type OpenIntake = (site: WorkbenchSite, view: IntakeView | ProtectedQueue,
+  target?: Pick<DeskItem, 'id' | 'mine'>) => void
 export type OpenNative = (path: string, siteId?: string) => void
 export function actionsFor(site: WorkbenchSite, open: OpenWork,
   openContent: (site: WorkbenchSite, mode: ContentSection) => void, openIntake?: OpenIntake,

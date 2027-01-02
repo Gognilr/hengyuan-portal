@@ -143,6 +143,7 @@ type Scene =
       startAction?: LandingAction; startProduct?: string; startLocale?: Locale; startPlatform?: boolean; startDomains?: boolean; startPeople?: boolean;
       returnPoint: Awaited<ReturnType<typeof bootstrap>>['returnPoint'] }
   | { kind: 'intake'; access: BuilderAccess; site: WorkbenchSite; view: IntakeView | ProtectedQueue
+      target?: { id: number; mine: boolean }
       focus?: { placement:string; locale:Locale } }
   | { kind:'discovery'; access:BuilderAccess; site:WorkbenchSite; point?:DiscoveryPoint }
   | { kind: 'wizard'; access: BuilderAccess; enterpriseId?: string; copySiteId?: string; fromConfig?: boolean }
@@ -606,7 +607,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       if (view !== 'routes' && view !== 'contacts') {
         return <StudioFrame navigation={{account:access.session.account,roleLabel:access.session.roleLabel,
           overview:dashboard,area:'content',currentTaskLabel:deskTitles[view]}}>
-          <IntakeDesk {...access} site={site} queue={view} onBack={dashboard} backLabel={backLabel} />
+          <IntakeDesk {...access} site={site} queue={view} target={screen.target} onBack={dashboard} backLabel={backLabel} />
         </StudioFrame>
       }
       return <IntakeManagement {...access} site={site} view={view} onBack={dashboard} backLabel={backLabel} focus={screen.focus}
@@ -643,11 +644,11 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         selectedSite.current = siteId
         void home('wizard', siteId)
       } : undefined}
-      onIntake={(site, view) => {
+      onIntake={(site, view, target) => {
         const allowed = view === 'complaint' ? site.native.inbox : view === 'report' ? site.native.reports : site.intake?.[view]
         if (activeScope.current !== access.session.scopeKey || !allowed) return
         selectedSite.current = site.id
-        setScreen({ kind: 'intake', access, site, view })
+        setScreen({ kind: 'intake', access, site, view, target })
       }}
       startPlatform={screen.startPlatform} startDomains={screen.startDomains}
       onCreateFor={create ? enterpriseId => void home('wizard', undefined, enterpriseId) : undefined}

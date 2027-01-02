@@ -16,6 +16,7 @@ import { AccessChanged, readSite, type SiteBook } from './reader'
 import { SiteHeader } from './StudioHeader'
 import { accessLost, api } from './transport'
 import { stamp } from './WorkbenchHome'
+import type { OpenIntake } from './workbench-actions'
 import type { SiteAction, WorkbenchSite, WorkbenchView } from './workbench-view'
 import s from './site-workspace.module.css'
 
@@ -26,6 +27,7 @@ type Props = BuilderAccess & {
   go: (id: string, step: number) => void
   inbox?: SiteAction
 } & ({
+  onIntake?: OpenIntake
   onPage: (siteId: string, pageId: string, locale: Locale, action: 'edit' | 'preview') => void
   step?: undefined
   children?: never
@@ -37,20 +39,29 @@ type Props = BuilderAccess & {
 type Pending = { queue: DeskQueue; item: DeskItem }
 const icons: Record<DeskQueue, string> = { inquiry: 'mail', supplier: 'inventory', career: 'badge', form: 'description' }
 
-async function pendingQueue({ request, site }: Props, queue: DeskQueue, signal: AbortSignal) {
+export async function pendingQueue({ request, site }: Pick<Props, 'request' | 'site'>, queue: DeskQueue, signal: AbortSignal) {
   const rows = new Map<number, Pending>()
-  // The desk returns a page and a continuation flag, not a total.
-  for (let page = 1; ; page++) {
-    const { status, body } = await request({ method: 'POST',
-      path: api + '/sites/' + site.id + '/intake-desk/' + queue + '/list',
-      body: { page, filter: 'open', receipt: '' } }, signal)
-    if (accessLost(status)) throw new AccessChanged()
-    if (status !== 200 || !validDeskPage(body, site.id, queue)) throw new Error('Invalid intake list')
-    const previous = rows.size
-    for (const item of body.rows) rows.set(item.id, { queue, item })
-    if (!body.more) return [...rows.values()]
-    if (previous === rows.size) throw new Error('No progress loading intake list')
+  // A claim can move a case from open to mine between reads. Count its latest state once.
+  for (const filter of ['open', 'mine']) {
+    const seen = new Set<number>()
+    for (let page = 1; ; page++) {
+      const { status, body } = await request({ method: 'POST',
+        path: api + '/sites/' + site.id + '/intake-desk/' + queue + '/list',
+        body: { page, filter, receipt: '' } }, signal)
+      if (accessLost(status)) throw new AccessChanged()
+      if (status !== 200 || !validDeskPage(body, site.id, queue)) throw new Error('Invalid intake list')
+      const previous = seen.size
+      for (const item of body.rows) {
+        seen.add(item.id)
+        if (typeof item.actionable !== 'boolean') throw new Error('Missing intake permissions')
+        if (item.actionable) rows.set(item.id, { queue, item })
+        else rows.delete(item.id)
+      }
+      if (!body.more) break
+      if (previous === seen.size) throw new Error('No progress loading intake list')
+    }
   }
+  return [...rows.values()]
 }
 
 function useSiteData(props: Props) {
@@ -73,8 +84,9 @@ function useSiteData(props: Props) {
     }
     setBook(undefined)
     setPending(undefined)
-    const pages = site.studio && site.readLocale
-      ? readSite(request, site.id, site.readLocale, signal)
+    // Module access is independent of page read access. The server filters the page list.
+    const pages = site.studio
+      ? readSite(request, site.id, site.readLocale ?? 'zh', signal)
         .then(result => { if (!signal.aborted) setBook(result) })
         .catch(error => failed(error, () => setBook(null)))
       : undefined
@@ -150,7 +162,7 @@ function Sidebar({ site, view, actions, step, go, book, pending, inbox }: Props 
   </>
 }
 
-function Overview({ site, actions, view, go, session, request, onPage, inbox, book, pending, retry }:
+function Overview({ site, actions, view, go, session, request, onPage, onIntake, inbox, book, pending, retry }:
   Extract<Props, { step?: undefined }> & SiteData) {
   const edge = useIngress({ request, session }, site.id, !!site.management?.read)
   const domain = edge.data?.bindings.find(row => row.route === 'primary')
@@ -222,7 +234,7 @@ function Overview({ site, actions, view, go, session, request, onPage, inbox, bo
               <div key={queue + item.id} className={s.row}>
                 <SymbolIcon name={icons[queue]} /><span>{item.receipt} · {deskTitles[queue]} · {item.subject}</span>
                 <StatusBadge tone="warning">{stateLabels[item.state]}</StatusBadge>
-                <button type="button" onClick={actions.get(queue)?.run}>处理</button>
+                <button type="button" onClick={() => onIntake?.(site, queue, { id: item.id, mine: item.mine })}>处理</button>
               </div>)}
           {secure.length > 0 && <div className={s.row}>
             <SymbolIcon name="lock" /><span>专项保密通道 · 仅授权经办可见</span>

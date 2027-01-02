@@ -14,7 +14,7 @@ import a from './management.module.css'
 import c from './intake-desk.module.css'
 import s from './studio.module.css'
 
-type Props = BuilderAccess & {site:Pick<SiteRow,'id'|'name'>;queue:DeskQueue;onBack:()=>void;backLabel?:string}
+type Props = BuilderAccess & {site:Pick<SiteRow,'id'|'name'>;queue:DeskQueue;target?:Pick<DeskItem,'id'|'mine'>;onBack:()=>void;backLabel?:string}
 type Filter = DeskQuery['filter']
 const queues = {
   inquiry: { code:'B01', role:'商务经办', note:'重复件按原回执核查，本地清单不入队。' },
@@ -60,10 +60,10 @@ function Desk(props:Props) {
   const scope = queues[queue]
   const path = api+'/sites/'+site.id+'/intake-desk/'+queue+'/'
   const [receipt,setReceipt] = useState('')
-  const [query,setQuery] = useState<DeskQuery>({page:1,filter:'open',receipt:''})
+  const [query,setQuery] = useState<DeskQuery>({page:1,filter:props.target?.mine ? 'mine' : 'open',receipt:''})
   const [page,setPage] = useState<DeskPage>()
   const [error,setError] = useState('')
-  const [selected,select] = useState<number>()
+  const [selected,select] = useState<number | undefined>(props.target?.id)
   const buttons = useRef(new Map<number,HTMLButtonElement>())
   const returning = useRef<number | undefined>(undefined)
   const heading = useRef<HTMLHeadingElement>(null)

@@ -391,7 +391,7 @@ export function BuilderDashboard(props: DashboardProps) {
       actions={actions(site).actions} inbox={inbox(site)} refresh={retry} /> :
       activeContent?.studio && !section ? <SiteWorkspace key={activeContent.id} session={session} request={request}
         site={activeContent} view={view} actions={actions(activeContent).actions} go={showSite}
-        onPage={props.onPage} inbox={inbox(activeContent)} /> :
+        onPage={props.onPage} onIntake={onIntake} inbox={inbox(activeContent)} /> :
       activeContent ? <SiteFrame view={view}>
         <ContentDesk site={activeContent} sites={contentSites} actions={actions(activeContent).actions}
           select={row => showContent(row)} back={list}

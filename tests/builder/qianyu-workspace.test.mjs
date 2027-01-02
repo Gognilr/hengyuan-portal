@@ -12,7 +12,7 @@ const css = registerHooks({
     return next(url, context)
   },
 })
-const { SiteWorkspace } = await import('../../src/components/admin/builder/SiteWorkspace.tsx')
+const { SiteWorkspace, pendingQueue } = await import('../../src/components/admin/builder/SiteWorkspace.tsx')
 const { RecoveryBanner } = await import('../../src/components/admin/ui/RecoveryBanner.tsx')
 const { ReviewRoleBadge } = await import('../../src/components/admin/ui/StatusBadge.tsx')
 const { actionsFor } = await import('../../src/components/admin/builder/workbench-actions.ts')
@@ -41,6 +41,25 @@ test('P02 opens site translation only with configuration rights and an English l
   assert.equal(action(['zh', 'en'], false), undefined)
   action(['zh', 'en'], true).run()
   assert.deepEqual(opened, [['2', 'translation', 'en']])
+})
+
+test('P02 counts actionable open and assigned records once, including after a read-only page', async () => {
+  const calls = []
+  const row = (id, actionable, mine = false) => ({
+    id, actionable, mine, receipt: 'receipt-' + id, subject: '咨询', state: mine ? 'working' : 'new',
+    createdAt: '2026-12-01T00:00:00Z', reminder: false, notification: 'legacy', expiresAt: null,
+  })
+  const request = async ({ path, body: { filter, page } }) => {
+    assert.match(path, /\/sites\/8\/intake-desk\/inquiry\/list$/)
+    calls.push([filter, page])
+    const rows = filter === 'mine' ? [row(2, true, true), row(4, true, true), row(5, false, true)]
+      : page === 1 ? [row(1, false)] : [row(2, true), row(3, true)]
+    return { status: 200, body: { kind: 'intake-list', siteId: '8', queue: 'inquiry',
+      rows, more: filter === 'open' && page === 1 } }
+  }
+  const result = await pendingQueue({ request, site: { id: '8' } }, 'inquiry', new AbortController().signal)
+  assert.deepEqual(calls, [['open', 1], ['open', 2], ['mine', 1]])
+  assert.deepEqual(result.map(({ item }) => [item.id, item.mine]), [[2, true], [3, false], [4, true]])
 })
 
 test('a conflict offers compare and reload, never replay', () => {

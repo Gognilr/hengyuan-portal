@@ -55,7 +55,7 @@ export type DeskPage = {
   queue:DeskQueue
   siteId:string
   more:boolean
-  rows:DeskItem[]
+  rows:(DeskItem & {actionable?:boolean})[]
 }
 export type DeskDetail = DeskItem & {
   kind:'intake-detail'

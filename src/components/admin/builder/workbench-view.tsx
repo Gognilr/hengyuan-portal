@@ -30,7 +30,6 @@ export type WorkbenchView = {
   home: () => void
   center: () => void
   cards: () => void
-  manage?: (site: WorkbenchSite, step?: number) => void
   content: (site: WorkbenchSite) => SiteAction | undefined
   platform?: () => void
   people?: () => void
@@ -49,7 +48,6 @@ export type WorkbenchView = {
   publication: (site: WorkbenchSite) => SiteAction | undefined
   more: (site: WorkbenchSite) => void
   shortcuts: (site: WorkbenchSite) => SiteAction[]
-  inbox: (site: WorkbenchSite) => SiteAction | undefined
   records?: () => void
   taskSiteId?: string
   openTasks?: (site: WorkbenchSite, focusId?: string) => void

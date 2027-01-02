@@ -117,7 +117,6 @@ export type SiteRow = {
     copy: boolean
   }
 }
-export type DirectorySite = Pick<SiteRow, 'id' | 'name' | 'slug' | 'published' | 'listed'>
 export type SiteContext = SiteRow & {
   liveEnglish?: boolean
   revision: number

@@ -39,23 +39,18 @@
 .home :where(button) { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 .home :where(button:disabled) { cursor: default; opacity: 0.5; }
 .home :where(button:enabled:hover) { color: var(--accent); }
-.home :where(button:focus-visible), .search:focus-within, .sort:focus-within {
+.home :where(button:focus-visible) {
   outline: 2px solid var(--qy-info);
   outline-offset: 2px;
 }
-
-.top, .main { padding-inline: var(--pad); }
-.main { padding-bottom: 20px; }
-.top, .top nav, .profile, .heading, .key, .tabs, .tools, .views, .sort, .search,
-.info, .name, .links, .lang, .resume, .open, .fast, .scope, .shortcuts, .title, .line,
-.details, .preview, .verify, .releaseEnd, .releaseEnd span, .pager, .notice {
+.title, .line, .preview, .verify, .releaseEnd, .releaseEnd span, .notice {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.top, .info, .links, .shortcuts, .releaseEnd, .footer { justify-content: space-between; }
+.releaseEnd { justify-content: space-between; }
 
-.avatar, .number, .ico { display: grid; place-items: center; flex: none; }
+.number, .ico { display: grid; place-items: center; flex: none; }
 .number {
   min-width: 22px;
   height: 22px;
@@ -66,14 +61,14 @@
   color: var(--qy-body);
 }
 
-.sitecard, .fast, .tasks, .release, .empty, .notice {
+.tasks, .release, .notice {
   background: var(--qy-surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--qy-elev-1);
 }
 
-.cover, .summary {
+.cover {
   width: 100%;
   aspect-ratio: 1.6;
   border: 1px solid var(--line);
@@ -81,34 +76,6 @@
 }
 .cover { overflow: hidden; }
 .cover img { width: 100%; height: 100%; object-fit: cover; }
-.summary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px;
-  color: var(--muted);
-  background: var(--qy-canvas);
-}
-
-.primary {
-  position: relative;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--accent);
-  border-radius: var(--qy-r-base, 6px);
-  font-size: 13px;
-  font-weight: 500;
-  background: var(--accent);
-  color: var(--qy-surface);
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-.primary:hover {
-  color: var(--qy-surface);
-  background: var(--qy-accent-strong);
-  border-color: var(--qy-accent-strong);
-}
 
 .ico { width: 32px; height: 32px; border-radius: var(--qy-r-md, 8px); }
 .ico svg { stroke-width: 1.8; }
@@ -129,11 +96,11 @@
 
 .tasks, .release { padding: 0 20px 8px; }
 .title { min-height: 50px; gap: 8px; }
-.title h2, .empty h2 { font-weight: 600; font-size: 15px; color: var(--ink); }
+.title h2 { font-weight: 600; font-size: 15px; color: var(--ink); }
 .taskScope { position: relative; min-inline-size: 0; overflow-wrap: anywhere; }
 .taskScope select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 .taskScope:focus-within { outline: 2px solid var(--qy-info); outline-offset: 2px; }
-.main > .tasks, .activity > .tasks { margin-top: var(--gap); }
+.activity > .tasks { margin-top: var(--gap); }
 
 .muted, .action { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
 .muted::before {
@@ -159,11 +126,7 @@
 .taskInfo h3 { color: var(--ink); font-size: 13.5px; font-weight: 500; line-height: 1.4; margin: 0 0 2px; }
 .taskInfo time { display: inline-block; margin-inline-start: 8px; }
 .taskInfo + .todo { flex-shrink: 0; }
-
-.details { flex: 1; font-size: 13px; color: var(--qy-body); }
-.details h3 { width: 42%; font-size: 13.5px; font-weight: 500; color: var(--ink); }
-.details span { width: 28%; font-size: 12px; color: var(--muted); }
-.details time, .tasks p { color: var(--muted); font-size: 12px; }
+.tasks p { color: var(--muted); font-size: 12px; }
 .tasks > p { padding: 12px 0; border-top: 1px solid var(--line); }
 
 .todo {
@@ -221,12 +184,9 @@
 @container qyHome (max-width: 680px) {
   .lower { gap: 12px; margin-top: 12px; }
   .tasks, .release { padding-inline: 14px; }
-  .details { flex-wrap: wrap; gap: 4px 8px; }
-  .details h3 { width: 100%; }
-  .details span, .details time { width: auto; }
   .release { display: flex; align-items: stretch; }
   .releaseEnd { border: 0; margin: 0; }
 }
 @media (pointer: coarse) {
-  .action, .todo, .primary { min-height: 44px; }
+  .action, .todo { min-height: 44px; }
 }

@@ -1,69 +1,15 @@
 'use client'
 
-import React, { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, Building2, ChevronRight, Ellipsis, Settings2 } from 'lucide-react'
+import React, { useEffect, useRef } from 'react'
+import { ArrowLeft, ArrowUpRight, Building2, ChevronRight, Settings2 } from 'lucide-react'
 import { language } from './contracts'
 import { visibleContentGroups } from './content-modules'
 import { taskSiteName, type SiteAction, type WorkbenchSite } from './workbench-view'
 import s from './content-desk.module.css'
 
-const siteArt = new Map([
-  ['hyshjt', { image: '/qianyu/group-d/G-M10-r14-desk.webp', color: 'var(--qy-accent)' }],
-  ['hytcl', { image: '/qianyu/carbon-d/C-M04-r14-desk.webp', color: 'var(--qy-ink)' }],
-  ['sdrlxc', { image: '/qianyu/ruilai-d/R-M17-r14.jpg', color: 'var(--qy-accent)' }],
-])
-
 function siteStatus(site: WorkbenchSite) {
   if (site.state === 'paused') return '已暂停'
   return site.published && site.state === 'active' ? '已上线' : '筹备中'
-}
-
-function SiteCover({ site }: { site: WorkbenchSite }) {
-  const art = siteArt.get(site.slug)
-  const src = site.cover || art?.image
-  const [failed, setFailed] = useState<string>()
-  return <div className={s.cover} style={{ backgroundColor: art?.color }}>
-    {src && src !== failed
-      ? <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
-      : <Building2 className={s.fallbackArt} size={57} aria-hidden />}
-    <span className={s.coverPath}>{site.slug ? '/sites/' + site.slug : '网站 ' + site.id}</span>
-  </div>
-}
-
-export function ContentCard({ site, dashboard, quick, open, more }: {
-  site: WorkbenchSite
-  dashboard: boolean
-  quick?: SiteAction
-  open?: () => void
-  more: () => void
-}) {
-  const name = site.shortName?.trim() || site.name
-  return <article className={s.card} aria-label={name}>
-    <SiteCover site={site} />
-    <div className={s.cardBody}>
-      <div className={s.cardTitle}>
-        <h3>{name}</h3>
-        <button type="button" className={s.more} data-workbench-site={site.id} onClick={more}
-          aria-label={name + '，更多操作'} aria-haspopup="dialog"><Ellipsis size={19} aria-hidden /></button>
-      </div>
-      <div className={s.cardMeta}>
-        <span className={s.status} data-state={site.state}>{siteStatus(site)}</span>
-        {site.locales.length > 0 && <span>{site.locales.map(language).join(' / ')}</span>}
-        {site.hasDrafts && <span className={s.draft}>有草稿</span>}
-      </div>
-      {(site.pageCount !== undefined || site.productCount !== undefined) && <div className={s.counts}>
-        {site.pageCount !== undefined && <span>{site.pageCount} 个页面</span>}
-        {site.productCount !== undefined && <span>{site.productCount} 个产品与服务</span>}
-      </div>}
-      <div className={s.cardActions}>
-        {open && <button className={s.mainButton} type="button" onClick={open}
-          aria-label={(dashboard ? '管理内容' : '管理网站') + '，' + name}>
-          {dashboard ? '管理内容' : '管理网站'}<ChevronRight size={16} aria-hidden />
-        </button>}
-        {quick && <button className={s.altButton} type="button" onClick={quick.run}>{quick.label}<ArrowUpRight size={15} aria-hidden /></button>}
-      </div>
-    </div>
-  </article>
 }
 
 export function ContentDesk({ site, sites, actions, select, back, manage, section, closeSection, children }: {

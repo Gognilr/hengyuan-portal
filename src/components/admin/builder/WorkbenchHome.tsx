@@ -22,21 +22,16 @@ function stamp(value: string) {
   return parts.month + '-' + parts.day + ' ' + parts.hour + ':' + parts.minute
 }
 
-function SiteCover({ site, compact = false }: { site: WorkbenchSite; compact?: boolean }) {
+function SiteCover({ site }: { site: WorkbenchSite }) {
   const [failed, setFailed] = useState(false)
   if (site.thumbnail || ((site.studio || site.overviewOnly) && site.published)) {
-    if (compact && site.position?.draft && site.position.pageId !== site.thumbnail?.pageId) return null
+    if (site.position?.draft && site.position.pageId !== site.thumbnail?.pageId) return null
     return <PageThumbnail key={site.thumbnail ? site.thumbnail.candidateId + site.thumbnail.expiresAt : site.id}
       site={site} className={s.cover} />
   }
-  if (!site.cover || failed) return compact ? null : <div className={s.summary}>
-    <b>{site.themeLabel}</b>
-    {site.pageCount != null && <span>{site.pageCount} 个页面</span>}
-    {site.productCount != null && <span>{site.productCount} 个产品</span>}
-  </div>
-  const image = <img alt={site.name + '网站封面'} src={site.cover} decoding="async"
+  if (!site.cover || failed) return null
+  return <img alt={site.name + '网站封面'} src={site.cover} decoding="async"
     referrerPolicy="no-referrer" onError={() => setFailed(true)} />
-  return compact ? image : <figure className={s.cover}>{image}</figure>
 }
 
 function PersonalTasks({ view, sites, open, all }: {
@@ -109,7 +104,7 @@ function RecentWork({ view }: { view: WorkbenchView }) {
   </section>
 }
 
-function Release({ site, action, view }: { site: WorkbenchSite; action: SiteAction; view: WorkbenchView }) {
+function Release({ site, action }: { site: WorkbenchSite; action: SiteAction }) {
   const page = action.key === 'page' ? site.position : undefined
   const queue = action.key === 'releases'
   const name = site.shortName || site.name
@@ -119,7 +114,7 @@ function Release({ site, action, view }: { site: WorkbenchSite; action: SiteActi
       <span className={s.muted}>{name}</span>
     </div>
     <div className={s.preview}>
-      <SiteCover key={site.id + ':' + site.cover} site={site} compact />
+      <SiteCover key={site.id + ':' + site.cover} site={site} />
       <div>
         <h3>{page?.title ?? site.name}</h3>
         <span>{page ? language(page.locale) + ' · 上次编辑 v' + page.revision : queue ? '本站变更单' : '首次发布'}</span>
@@ -153,7 +148,7 @@ export function WorkbenchHome(view: WorkbenchView) {
         {panels?.W05}
         <div className={s.lower}>
           {personal}
-          {publication && <Release site={current} action={publication} view={view} />}
+          {publication && <Release site={current} action={publication} />}
         </div>
         {panels?.W06}{panels?.W07}
       </div>}

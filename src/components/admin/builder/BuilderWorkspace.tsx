@@ -56,9 +56,6 @@ import { monitorPath, validMonitor } from './monitor-view'
 import { monitorSections, type MonitorReceipt, type MonitorView, type MonitorSection } from '../../../lib/builder/monitor-contract'
 import { continuityPath, validContinuity, type ContinuitySection } from './continuity-view'
 import type { ContinuityReceipt, ContinuityView } from '../../../lib/builder/continuity-contract'
-import { DomainDesk } from './DomainDesk'
-import { domainPath, validDomainView, type DomainReceipt } from './domain-view'
-import type { DomainView } from '../../../lib/builder/domain-contract'
 import { ChannelManagement } from './ChannelManagement'
 import { FootageManagement } from './FootageManagement'
 import { EnterpriseManagement } from './EnterpriseManagement'
@@ -96,7 +93,6 @@ type Route =
   | { kind: 'edit'; focusPath?: string; position?: WorkPosition; expected?:PreviewProps['expected']; newPage?: boolean }
   | { kind: 'assist'; blockKey?: string; undoRequestId?: string }
   | { kind: 'appearance' | 'navigation' | 'translation' | 'settings'; focusPath?: string }
-  | { kind: 'domains' | 'domainOps'; receipt?: DomainReceipt; host?: string; tls?: boolean }
   | { kind: 'continuity'; section: ContinuitySection; receipt?: ContinuityReceipt }
   | { kind: 'monitor'; section: MonitorSection; receipt?: MonitorReceipt }
   | { kind: 'exchange'; receipt?: ExchangeReceipt; connectionId?:string; batchId?:string }
@@ -154,7 +150,7 @@ type Scene =
   | { kind: 'example'; access: BuilderAccess }
   | { kind: 'assistConfig'; access: BuilderAccess }
   | { kind: 'site'; access: BuilderAccess; book: SiteBook; current?: PageSummary; location: Location
-      snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview; domains?: DomainView
+      snapshot?: PageSnapshot; sourceTitle?: string; versions?: HistoryVersion[]; languages?: SiteLanguages; settings?: SiteReview
       channels?: ChannelReview; desk?: ReleaseDesk; project?: ProjectView; continuity?: ContinuityView; monitor?: MonitorView
       exchange?: ExchangeView; offboard?: ExitView
       resumeNotice?: string; writer?: ReturnType<typeof workPosition> }
@@ -390,8 +386,6 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
             route.kind === 'delivery' || route.kind === 'technical' || route.kind === 'supply' ||
             route.kind === 'prices' || route.kind === 'procurement' || route.kind === 'disclosures') && !grant[route.kind]) ||
           ((route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'settings' || route.kind === 'translation') && !grant.configure) ||
-          ((route.kind === 'domains' || route.kind === 'domainOps') && !grant.configure) ||
-          (route.kind === 'domainOps' && !access.session.platform?.lifecycle) ||
           (route.kind === 'continuity' && (!grant.configure || !access.session.platform?.[route.section])) ||
           (route.kind === 'monitor' && !grant[route.section]) ||
           ((route.kind === 'exchange' || route.kind === 'offboard') && !grant[route.kind]) ||
@@ -464,15 +458,6 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         if (accessLost(reply.status)) return deny()
         if (reply.status !== 200 || !validProject(reply.body,siteId)) throw new Error('Invalid project')
         scene.project = reply.body
-      } else if (route.kind === 'domains' || route.kind === 'domainOps') {
-        const reply = await access.request({ method: 'GET', path: domainPath(siteId) }, signal)
-        if (signal.aborted) return
-        if (accessLost(reply.status)) return deny()
-        if (reply.status !== 200 || !validDomainView(reply.body, siteId) ||
-            reply.body.revision !== site.revision) throw new Error('Invalid domain view')
-        if (route.kind === 'domainOps' && !reply.body.operate) return deny()
-        scene.domains = reply.body
-        scene.settings = await readSettings(access.request, site, signal)
       } else if (route.kind === 'exchange' || route.kind === 'offboard') {
         const reply = await access.request({ method:'GET', path:transferPath(siteId,route.kind) },signal)
         if (signal.aborted) return
@@ -708,7 +693,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         if (action === 'project' || action === 'proof' || action === 'redesign') {
           return launch(siteId, { kind: action }, undefined, locale)
         }
-        if (action === 'domains' || action === 'domainOps' || action === 'exchange' || action === 'offboard') {
+        if (action === 'exchange' || action === 'offboard') {
           return launch(siteId, { kind: action }, undefined, locale)
         }
         launch(siteId, { kind: action }, undefined, locale)
@@ -777,7 +762,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         settings: grant.configure && route.kind !== 'settings' ? () => enter({ kind: 'settings' }) : undefined,
       }}>{children}</StudioFrame>
     }
-    const linked = (kind:'project'|'proof'|'redesign'|'settings'|'releases'|'edit'|'domains'|'offboard') => () => {
+    const linked = (kind:'project'|'proof'|'redesign'|'settings'|'releases'|'edit'|'offboard') => () => {
       if (from?.route.kind === kind) return dashboard()
       void open(access, {siteId:site.id,route:{kind},locale:site.readLocale ?? 'zh',from:screen.location})
     }
@@ -1033,22 +1018,6 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
           route.scope === 'footer' ? () => copyright() :
           route.scope === 'navigation' ? () => navigation() :
           route.scope === 'appearance' && site.permissions.configure ? () => enter({ kind: 'appearance' }) : back} onPublished={dashboard} />)
-    }
-    if ((route.kind === 'domains' || route.kind === 'domainOps') && screen.domains && screen.settings) {
-      return <DomainDesk {...access} site={site} settings={screen.settings} view={screen.domains}
-        platform={route.kind === 'domainOps'} receipt={route.receipt} host={route.host} tls={route.tls}
-        onBack={dashboard} backLabel={from?.route.kind === 'domains' ? '本站域名与证书' :
-          from?.route.kind === 'domainOps' ? '返回证书托管与巡检' : backLabel}
-        openTls={(siteId, host, fromHost) => {
-          if (from?.siteId === siteId && from.route.kind === 'domainOps') {
-            return void open(access, { ...from, route:{ kind:'domainOps', tls:true, host } })
-          }
-          void open(access, { siteId, locale:'zh', route:{ kind:'domainOps', tls:true, host },
-            from:from?.route.kind === 'domainOps' ? from : {
-              ...screen.location, route:{ kind:route.kind, host:fromHost, tls:route.kind === 'domainOps' },
-            } })
-        }}
-        reload={(host,receipt,tls) => void open(access, { ...screen.location, route:{ kind:route.kind, host, receipt, tls } })} />
     }
     if (route.kind === 'exchange' && screen.exchange) return <ExchangeDesk {...access} site={site}
       view={screen.exchange} receipt={route.receipt} connectionId={route.connectionId} batchId={route.batchId}

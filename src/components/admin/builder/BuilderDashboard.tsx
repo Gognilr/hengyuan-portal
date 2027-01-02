@@ -136,7 +136,7 @@ export function BuilderDashboard(props: DashboardProps) {
           }
         }
         if (props.initial && target) returning.current = target.id
-        // Enter the sole editor once. A deliberate return must always reach D,
+        // Enter the sole editor once. A deliberate return must always reach the site overview,
         // including when an account has a pending release or creation to resume.
         if (!props.startOverview && !props.startAction && !props.initial && query === initial && next.total === 1 && !props.receipts && !onCreate && !session.platform?.lifecycle && !flow && platform == null && !content) {
           const site = next.sites[0]
@@ -278,7 +278,7 @@ export function BuilderDashboard(props: DashboardProps) {
     update, retry, reset: () => update({ ...initial, size: query.size }),
     home: list, center: () => switchView(5), cards: () => switchView(3),
     content: contentAction,
-    manage: (site, step) => showSite(site.id, step), create: onCreate, resumeCreation: resume, example: onExample,
+    create: onCreate, resumeCreation: resume, example: onExample,
     platform: hasPlatform ? () => showPlatform(2) : undefined,
     people: grants?.lifecycle || grants?.accounts ? () => showPlatform(0) : undefined,
     peopleActive: platform === 0 && !!(grants?.lifecycle || grants?.accounts),
@@ -341,7 +341,6 @@ export function BuilderDashboard(props: DashboardProps) {
       }
       return actions(site).actions.get(item) ?? actions(site).primary
     }, preview: site => actions(site).preview,
-    inbox,
     publication: site => actions(site).publication, more: setModal, favoriteBusy: busy, toggleFavorite,
     shortcuts,
     receipts: props.receipts && <div className={s.studio}>{props.receipts}</div>,
@@ -399,7 +398,7 @@ export function BuilderDashboard(props: DashboardProps) {
             {modal.management?.read && <button type="button" onClick={() => showSite(modal.id)}>管理网站</button>}
             {!modal.overviewOnly && <button type="button" disabled={busy} onClick={() => void toggleFavorite(modal)}>
               {modal.favorite ? '取消收藏' : '收藏网站'}</button>}
-            {[...actions(modal).actions.values()].filter(action => action.key !== "domains").map(action =>
+            {[...actions(modal).actions.values()].map(action =>
               <button type="button" key={action.key} onClick={action.run}>{action.label}</button>)}
             {modal.studio && modal.permissions.copy && session.platform?.create && onCopy &&
               <button type="button" disabled={busy || resume} onClick={() => onCopy(modal.id)}>复制网站结构</button>}

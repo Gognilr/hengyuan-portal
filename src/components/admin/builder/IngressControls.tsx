@@ -1,12 +1,15 @@
 'use client'
 
-import { useConfirmation } from './ui'
-
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, CalendarClock, FileCheck, RefreshCw, Server, ShieldCheck } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
+import { PageHeader } from '../ui/PageHeader'
+import { DataTable } from '../ui/DataTable'
+import { MasterDetail } from '../ui/MasterDetail'
+import { StatusBadge } from '../ui/StatusBadge'
 import type { BindingView, IngressView } from '../../../lib/ingress/contract'
 import type { BuilderAccess } from './contracts'
 import { accessLost, isObject } from './transport'
+import { useConfirmation } from './ui'
 import m from './platform-flow.module.css'
 
 type View = Omit<IngressView, 'actorId' | 'role' | 'sessionScope'>
@@ -86,7 +89,7 @@ export function IngressNotice({ edge }: {edge:Edge}) {
     <span>{busy ? '正在核对入口…' : problem || message ||
       (data?.enabled === false ? '当前环境未启用独立网关。' : data?.gatewayOnline === false ? '网关离线，请检查网关服务。' :
         data?.privateCA ? '隔离演练 · 使用私有 CA 和 .test 域名' : '公网域名 · ACME')}</span>
-    <button type="button" className={m.link} onClick={reload} disabled={busy}><RefreshCw size={14}/>刷新状态</button>
+    <button type="button" className={m.link} onClick={reload} disabled={busy}><SymbolIcon name="refresh" />刷新状态</button>
   </div>
 }
 
@@ -132,179 +135,255 @@ function CertificateFiles({ edge, binding, origin }: {edge:Edge;binding?:Binding
       <Switch label="上传证书自动续期" checked={renew} onChange={setRenew}/></div>}
     {problem && <div role="alert" className={m.error}>{problem}</div>}
     <div className={m.end}><span>检查域名、私钥配对、证书链和有效期。</span>
-      <button type="submit" className={m.primary}>{binding ? '校验并上传' : '更换共用证书'}</button></div>
+      <button type="submit">{binding ? '校验并上传' : '更换共用证书'}</button></div>
   </form>
 }
 
 export function SharedCertificate({ edge,data,platform,manage }:Ready & {platform?:()=>void;manage?:boolean}) {
   const { ask, confirmation } = useConfirmation()
   const { shared }=data
-  const [details,setDetails]=useState(false)
   const [upload,setUpload]=useState(false)
   return <section className={m.panel}>
     {confirmation}
-    <div className={m.live}><ShieldCheck size={23}/>
-      <div><strong>{manage ? '平台共用入口' : '平台共用证书'}</strong>
+    <div className={m.live}><SymbolIcon name="verified_user" />
+      <div><strong>平台共用入口证书</strong>
         <small>{shared.origin}{shared.expiresAt && '　·　有效至 ' + stamp(shared.expiresAt)}</small></div>
-      {!manage && <button type="button" aria-expanded={details} onClick={()=>setDetails(!details)}>{details?'收起':'证书详情'}</button>}
     </div>
     {shared.error && <div role="alert" className={m.error}>{shared.error}</div>}
-    {(details || manage) && <>
-      <Row title="签发方">{shared.issuer || '尚未读取'}</Row>
-      <Row title="证书指纹"><code>{shared.fingerprint || '尚未读取'}</code></Row>
-      <Row title="覆盖范围">管理后台和使用共用入口的网站</Row>
-      {platform && <div className={m.end}><button type="button" onClick={platform}>管理共用入口</button></div>}
-      {manage && shared.canReplace && <>
-        {shared.defaultFingerprint && shared.defaultFingerprint!==shared.fingerprint &&
-          <div className={m.line}><span>部署提供的证书</span><button type="button" onClick={async ()=>{
-            if(await ask('确认切换管理后台和所有共用网站的证书？生效后将清除原上传文件。'))void edge.submit({action:'sharedDefault'})
-          }}>使用部署证书</button></div>}
-        <div className={m.line}><span>替换前请核对全部关联入口。</span><button type="button" aria-expanded={upload}
-          onClick={()=>setUpload(!upload)}>{upload?'取消更新':'更新证书'}</button></div>
-        {upload && <CertificateFiles edge={edge} origin={shared.origin}/>}
-      </>}
+    <Row title="签发方">{shared.issuer || '尚未读取'}</Row>
+    <Row title="证书指纹"><Fingerprint label="共用入口证书指纹" value={shared.fingerprint} /></Row>
+    <Row title="覆盖范围">管理后台和使用共用入口的网站</Row>
+    {platform && <div className={m.end}><button type="button" onClick={platform}>管理共用入口</button></div>}
+    {manage && shared.canReplace && <>
+      {shared.defaultFingerprint && shared.defaultFingerprint!==shared.fingerprint &&
+        <div className={m.line}><span>部署提供的证书</span><button type="button" onClick={async ()=>{
+          if(await ask('确认切换管理后台和所有共用网站的证书？生效后将清除原上传文件。'))void edge.submit({action:'sharedDefault'})
+        }}>使用部署证书</button></div>}
+      <div className={m.line}><span>替换前请核对全部关联入口。</span><button type="button" aria-expanded={upload}
+        onClick={()=>setUpload(!upload)}>{upload?'取消更新':'更新证书'}</button></div>
+      {upload && <CertificateFiles edge={edge} origin={shared.origin}/>}
     </>}
   </section>
 }
 
-type BindingProps=Ready & {binding?:BindingView; go:(step:number)=>void}
-export function DomainBinding({edge,data,binding:b,go,choose}:BindingProps & {choose:(id:string)=>void}) {
+type BindingProps = Ready & { binding: BindingView }
+
+function CopyValue({ value, label, fingerprint = false }: { value: string; label: string; fingerprint?: boolean }) {
+  const [result, setResult] = useState('')
+  const text = fingerprint && value.length > 20 ? value.slice(0, 12) + '…' + value.slice(-8) : value
+  return <div className={m.copy}>
+    <code>{text}</code>
+    <button type="button" aria-label={'复制' + label} title={result || '复制' + label} onClick={async () => {
+      try { await navigator.clipboard.writeText(value); setResult('已复制') }
+      catch { setResult('复制失败，请手动复制') }
+    }}><SymbolIcon name={result === '已复制' ? 'check' : 'content_copy'} /></button>
+    {result && result !== '已复制' && <input aria-label={label + '全文'} readOnly value={value} onFocus={e => e.target.select()} />}
+    <span role="status">{result}</span>
+  </div>
+}
+
+function Fingerprint({ value, label }: { value?: string; label: string }) {
+  if (!value) return <>尚未读取</>
+  return <CopyValue value={value} label={label} fingerprint key={value} />
+}
+
+function DNSGuide({ edge, data, binding: b }: BindingProps) {
   const { ask, confirmation } = useConfirmation()
-  const [host,setHost]=useState('')
-  const [adding,setAdding]=useState(false)
   const allowed = data.permissions.domain && data.enabled
-  async function bind(e:React.FormEvent) {
-    e.preventDefault()
-    const next=await edge.submit({action:'bind',host:host.trim()})
-    const created=next?.bindings.find(row=>!data.bindings.some(previous=>previous.id===row.id))
-    if (created) { setHost('');setAdding(false);choose(created.id) }
-  }
   return <section className={m.panel}>
     {confirmation}
-    <div className={m.line}><h2>域名接入</h2>
-      {allowed && b && <button type="button" onClick={()=>setAdding(!adding)}>{adding?'取消':'添加域名'}</button>}
+    <div className={m.line}><h2>DNS 归属与解析指引</h2></div>
+    <div className={m.dns}>
+      <div>TXT 主机名<CopyValue label="TXT 主机名" value={b.txtName} /></div>
+      <div>TXT 记录值<CopyValue label="TXT 记录值" value={b.txtValue} /></div>
+      <div>A / AAAA 目标 IP{data.targets.length ? data.targets.map(ip =>
+        <CopyValue key={ip} label="目标 IP" value={ip} />) : <small>网关尚未配置目标 IP</small>}</div>
+      <small>{b.dnsError || (b.verifiedAt ? '上次核验通过于 ' + stamp(b.verifiedAt) : '待验证域名归属和解析')}</small>
     </div>
-    {allowed && (!b || adding) && <form className={m.line} onSubmit={bind}>
-      <label className={m.host}>独立域名<input aria-label="绑定域名" placeholder="输入完整主机名" type="text"
-        maxLength={253} value={host} autoComplete="off" required onChange={e=>setHost(e.target.value)}/></label>
-      <button type="submit" className={m.primary}>绑定域名</button>
-    </form>}
-    {!b ? <div className={m.line}>尚未绑定独立域名。添加域名不会立即切换访问地址。</div> : <>
-      <Row title="核验状态">{b.dnsError || (b.verifiedAt ? '上次通过于 ' + stamp(b.verifiedAt) : '待验证域名归属和解析')}</Row>
-      <Row title="TXT 主机名"><code>{b.txtName}</code></Row>
-      <Row title="TXT 记录值"><code>{b.txtValue}</code></Row>
-      <Row title="A / AAAA">{data.targets.join('、') || '网关尚未配置目标 IP'}</Row>
-      <div className={m.end}>
-        {allowed && b.route==='pending' && (data.permissions.deploy || !b.deployed && !b.status) && <button type="button" className={m.link} onClick={async ()=>{
-          if(await ask('解除 '+b.host+' 绑定并停止相关证书任务？')) void edge.submit({action:'remove',id:b.id})
+    {allowed && <div className={m.buttons}>
+      <button type="button" onClick={() => void edge.submit({ action: 'verify', id: b.id })}>核验归属与解析</button>
+      {b.route === 'pending' && (data.permissions.deploy || !b.deployed && !b.status) &&
+        <button type="button" className={m.danger} onClick={async () => {
+          if (await ask('解除 ' + b.host + ' 绑定并停止相关证书任务？')) void edge.submit({ action: 'remove', id: b.id })
         }}>解除绑定</button>}
-        <div className={m.buttons}>{allowed && <button type="button" onClick={()=>void edge.submit({action:'verify',id:b.id})}>核验归属与解析</button>}
-          {b.verifiedAt && <button type="button" className={m.primary} onClick={()=>go(2)}>配置证书 <ArrowRight size={15}/></button>}
-        </div>
-      </div>
-    </>}
+    </div>}
   </section>
 }
 
-export function Certificate({edge,data,binding:b,go}:BindingProps) {
+function Traffic({ edge, data, binding: b }: BindingProps) {
   const { ask, confirmation } = useConfirmation()
-  const [mode,setMode]=useState<'managed'|'upload'|'external'>(b?.mode ?? 'managed')
-  const [renew,setRenew]=useState(b?.mode==='managed' ? b.renew : true)
-  const allowed=data.enabled && data.permissions.certificate
-  const status=b?.status
-  const valid=!!b?.verifiedAt && !b.dnsError
-  const staged=!!b?.mode && !b.deployed
-  const renewal=b?.deployed ? b.renew : renew
-  const changed=staged && b?.mode==='managed' && mode==='managed' && b.renew!==renew
+  if (!data.permissions.switchTraffic || !data.enabled) return null
+  const primary = data.bindings.find(other => other.route === 'primary')
+  async function activate(alias: boolean) {
+    const impact = !alias && primary ? '现有主域名 ' + primary.host + ' 和关联别名将停用。' : ''
+    if (await ask('确认将 ' + b.host + ' 作为' + (alias ? '访问别名' : '主域名') + '对外启用？' + impact + '请先确认备案和目标版本。'))
+      void edge.submit({ action: 'activate', id: b.id, alias })
+  }
+  return <>
+    {confirmation}
+    {b.route === 'pending' ? b.deployed && b.status?.ready && <>
+      <button type="button" onClick={() => activate(false)}>启用主域名</button>
+      {primary?.status?.live && <button type="button" onClick={() => activate(true)}>启用别名</button>}
+    </> : <button type="button" className={m.danger} onClick={async () => {
+      if (await ask('停用 ' + b.host + ' 后该域名将不再提供网站访问。确认停用？'))
+        void edge.submit({ action: 'deactivate', id: b.id })
+    }}>停用入口</button>}
+  </>
+}
+
+const modes = { managed: '平台托管 ACME', upload: '上传证书 PEM', external: '外部管理检查' }
+function canDeploy(data: View, b: BindingView) {
+  return data.enabled && data.permissions.deploy && b.mode && b.verifiedAt && !b.dnsError &&
+    (!b.deployed || !!b.status?.error)
+}
+
+function Certificate({ edge, data, binding: b }: BindingProps) {
+  const { ask, confirmation } = useConfirmation()
+  const [mode, setMode] = useState<keyof typeof modes>(b.mode ?? 'managed')
+  const [renew, setRenew] = useState(b.mode === 'managed' ? b.renew : true)
+  const allowed = data.enabled && data.permissions.certificate
+  const status = b.status
+  const valid = !!b.verifiedAt && !b.dnsError
+  const staged = !!b.mode && !b.deployed
+  const renewal = b.deployed ? b.renew : renew
+  const changed = staged && b.mode === 'managed' && mode === 'managed' && b.renew !== renew
+  const managedActive = b.deployed && status?.ready && b.renew
+  const canApply = valid && !managedActive &&
+    (b.mode !== 'managed' || changed || (b.deployed && status?.error && !status.ready))
   return <section className={m.panel}>
     {confirmation}
-    <div className={m.line}><h2>独立域名证书</h2>
-      <span className={m.tag}>{staged ? '待部署' : status?.ready ? '已部署并核验' : b?.deployed ? '部署待核对' : '尚未启用'}</span></div>
-    {b?.mode && <>
-      <Row title={staged?'待部署方案':'证书来源'}>{b.mode==='upload'?'上传证书':'平台托管'}　·　{b.renew?'自动续期':'人工换证'}</Row>
+    <div className={m.line}>
+      <h2>独立域名证书配置 · {b.host}</h2>
+      <StatusBadge tone={staged || status?.error ? 'warning' : status?.ready ? 'verified' : 'neutral'}>
+        {staged ? '待部署' : status?.error ? '部署异常' : status?.ready ? '已部署并核验' : b.deployed ? '部署待核对' : '尚未启用'}
+      </StatusBadge>
+    </div>
+    {allowed && <div className={m.tabs}>
+      {(Object.keys(modes) as (keyof typeof modes)[]).map(key =>
+        <button type="button" key={key} aria-pressed={key === mode} onClick={() => setMode(key)}>{modes[key]}</button>)}
+    </div>}
+    {b.mode && <>
+      <Row title={staged ? '待部署方案' : '证书来源'}>{b.mode === 'upload' ? '上传证书' : '平台托管'} · {b.renew ? '自动续期' : '人工换证'}</Row>
       {staged && b.uploaded && <>
         <Row title="待部署证书到期日">{stamp(b.uploaded.expiresAt)}</Row>
-        <Row title="待部署证书指纹"><code>{b.uploaded.fingerprint}</code></Row>
+        <Row title="待部署证书指纹"><Fingerprint label="待部署证书指纹" value={b.uploaded.fingerprint} /></Row>
       </>}
-      {status?.expiresAt && <Row title="当前入口到期日">{stamp(status.expiresAt)}</Row>}
-      {status?.issuer && <Row title="当前签发方">{status.issuer}</Row>}
-      {status?.fingerprint && <Row title="当前入口指纹"><code>{status.fingerprint}</code></Row>}
-      {b.deployed && <Row title="续期记录">已续期 {status?.renewals ?? 0} 次，最近一次 {stamp(status?.renewedAt)}
-        {b.renew && <small>下次计划　{stamp(status?.nextRenewal)}</small>}</Row>}
+      {status?.issuer && <Row title="签发机构">{status.issuer}</Row>}
+      {status?.expiresAt && <Row title="有效期至">{stamp(status.expiresAt)}</Row>}
+      {status?.fingerprint && <Row title="SHA-256 指纹"><Fingerprint label="独立域名证书指纹" value={status.fingerprint} /></Row>}
+      {b.deployed && <Row title="续期记录">
+        {status?.renewals != null ? '已续期 ' + status.renewals + ' 次' : '暂无续期次数'}
+        {status?.renewedAt && '，最近一次 ' + stamp(status.renewedAt)}
+        {status?.nextRenewal && ' / 下次计划 ' + stamp(status.nextRenewal)}
+      </Row>}
       {status?.error && <div role="alert" className={m.error}>{status.error}</div>}
-      {b.deployed && allowed && status?.ready && (data.permissions.deploy || b.renew) && <div className={m.line}><strong>已部署证书自动续期</strong>
-        <Switch label="已部署证书自动续期" checked={b.renew} onChange={value=>void edge.submit({action:'renew',id:b.id,renew:value})}/></div>}
+      {b.deployed && allowed && status?.ready && (data.permissions.deploy || b.renew) &&
+        <Row title="自动续期"><Switch label="已部署证书自动续期" checked={b.renew}
+          onChange={value => void edge.submit({ action: 'renew', id: b.id, renew: value })} /></Row>}
     </>}
-    {!allowed && b?.inspection && <Row title="入口检查">{b.inspection.issuer}　·　有效至 {stamp(b.inspection.expiresAt)}<small><code>{b.inspection.fingerprint}</code></small></Row>}
-    {allowed && <>
-      <div className={m.tabs}>
-        <button type="button" aria-pressed={mode==='managed'} onClick={()=>setMode('managed')}>平台托管</button>
-        <button type="button" aria-pressed={mode==='upload'} onClick={()=>setMode('upload')}>上传证书</button>
-        <button type="button" aria-pressed={mode==='external'} onClick={()=>setMode('external')}>外部管理</button>
-      </div>
-      {mode==='external' ? <>
-        <div className={m.line}><div><strong>检查实际入口证书</strong>
-          <small>由外部服务商签发和续期。检查不会修改网关配置或托管计划。</small></div>
-          {b && valid && <button type="button" onClick={()=>void edge.submit({action:'inspect',id:b.id})}>检查证书</button>}
-        </div>
-        {b?.inspection && <>
-          <Row title="检查时间">{stamp(b.inspection.at)}</Row>
-          <Row title="签发方">{b.inspection.issuer}</Row>
-          <Row title="有效期至">{stamp(b.inspection.expiresAt)}</Row>
-          <Row title="证书指纹"><code>{b.inspection.fingerprint}</code></Row>
-        </>}
-      </> : mode==='managed' ? <>
-        <div className={m.line}><div><strong>签发方式</strong><small>域名核验后申请，部署时由 CA 签发证书。</small></div><span className={m.tag}>ACME</span></div>
-        {!b?.deployed && <div className={m.line}><div><strong>自动续期</strong><small>到期前自动换证并核验入口。</small></div>
-          <Switch checked={renew} label="自动续期" onChange={setRenew}/></div>}
-        {renewal && <div className={m.renew}>
-          <span><CalendarClock size={16}/>到期前检查</span><ArrowRight size={15}/>
-          <span><FileCheck size={16}/>自动签发</span><ArrowRight size={15}/>
-          <span><Server size={16}/>自动部署</span><ArrowRight size={15}/>
-          <span><ShieldCheck size={16}/>验证生效</span></div>}
-        {b && valid && (b.mode!=='managed'|| !b.deployed && b.renew!==renew || b.deployed && status?.error && !status.ready) &&
-          <div className={m.end}><span>申请后还需部署证书。</span><button type="button" className={m.primary}
-            onClick={()=>void edge.submit({action:'apply',id:b.id,renew:renewal})}>申请托管证书</button></div>}
-      </> : b && valid ? <CertificateFiles edge={edge} binding={b} origin={b.host}/> :
-        <div className={m.line}>域名核验后可上传 PEM 证书链和匹配的私钥。</div>}
+    {(!allowed || mode === 'external') && b.inspection && <>
+      <Row title="入口检查">{stamp(b.inspection.at)} · {b.inspection.issuer} · 有效至 {stamp(b.inspection.expiresAt)}</Row>
+      <Row title="证书指纹"><Fingerprint label="外部证书指纹" value={b.inspection.fingerprint} /></Row>
     </>}
-    {!b || !valid ? <div className={m.end}><span>先绑定域名并核验归属与解析。</span>
-      <button type="button" className={m.primary} onClick={()=>go(1)}>{b?'核验域名':'绑定域名'}<ArrowRight size={15}/></button></div> :
-      b.mode && <div className={m.end}><span>{b.host} · {b.mode==='upload'?'上传证书':'托管证书'}</span>
-        <div className={m.buttons}>
-          {data.permissions.deploy && !changed && (!b.deployed || !!status?.error) &&
-            <button type="button" className={m.primary} onClick={async ()=>{
-              if (await ask('确认在 '+b.host+' 部署'+(b.mode==='upload'?'上传证书':'托管证书')+'？')) void edge.submit({action:'deploy',id:b.id})
-            }}>{b.deployed?'重试部署':'部署证书'}</button>}
-          {b.deployed && status?.ready && <button type="button" className={m.primary} onClick={()=>go(3)}>上线检查<ArrowRight size={15}/></button>}
-        </div></div>}
+    {allowed && mode === 'external' && <div className={m.line}>
+      <small>检查实际入口证书，不修改网关配置或托管计划。</small>
+      {valid && <button type="button" onClick={() => void edge.submit({ action: 'inspect', id: b.id })}>检查证书</button>}
+    </div>}
+    {allowed && mode === 'upload' && valid && <CertificateFiles edge={edge} binding={b} origin={b.host} />}
+    {allowed && mode === 'managed' && !b.deployed && <Row title="自动续期">
+      <Switch checked={renew} label="自动续期" onChange={setRenew} />
+      <small>部署时由 CA 签发，到期前自动换证并核验入口。</small>
+    </Row>}
+    {!valid && <div className={m.line}>请先核验域名归属与解析。</div>}
+    <div className={m.buttons}>
+      {allowed && mode === 'managed' && canApply && <button type="button"
+        onClick={() => void edge.submit({ action: 'apply', id: b.id, renew: renewal })}>申请托管证书</button>}
+      {canDeploy(data, b) && !changed && <button type="button" className={m.primary} onClick={async () => {
+        if (await ask('确认在 ' + b.host + ' 部署' + (b.mode === 'upload' ? '上传证书' : '托管证书') + '？'))
+          void edge.submit({ action: 'deploy', id: b.id })
+      }}>部署证书</button>}
+      <Traffic edge={edge} data={data} binding={b} />
+    </div>
   </section>
 }
 
-export function Launch({edge,data,binding:b,go}:BindingProps) {
+export function DomainManager({ edge, binding, choose, platform, filing, maintenance, published }: {
+  edge: Edge; binding?: BindingView; choose: (id: string) => void
+  platform?: () => void; filing?: () => void; maintenance: () => void; published: boolean
+}) {
+  const { data, busy, problem, message } = edge
   const { ask, confirmation } = useConfirmation()
-  const canSwitch=data.permissions.switchTraffic && data.enabled
-  async function activate(alias:boolean) {
-    const primary=data.bindings.find(other=>other.route==='primary')
-    const impact=!alias && primary ? '现有主域名 '+primary.host+' 和关联别名将停用。' : ''
-    if(b && await ask('确认将 '+b.host+' 作为'+(alias?'访问别名':'主域名')+'对外启用？'+impact+'请先确认备案和目标版本。'))
-      void edge.submit({action:'activate',id:b.id,alias})
+  const [host, setHost] = useState('')
+  const [adding, setAdding] = useState(false)
+  async function bind(event: React.FormEvent) {
+    event.preventDefault()
+    const value = host.trim()
+    if (!data || !value || !await ask('确认将 ' + value + ' 绑定到本站？核验并启用前不会切换访问地址。')) return
+    const next = await edge.submit({ action: 'bind', host: value })
+    const created = next?.bindings.find(row => !data.bindings.some(previous => previous.id === row.id))
+    if (created) { setHost(''); setAdding(false); choose(created.id) }
   }
-  return <section className={m.panel}>
+  return <div className={m.gateway}>
     {confirmation}
-    <div className={m.line}><h2>上线检查</h2><span className={m.tag}>{b?.status?.live?'已开放':b && b.route!=='pending'?'切换待核对':'未切换'}</span></div>
-    <Row title="域名解析">{b?.verifiedAt && !b.dnsError?'已核验':<button type="button" onClick={()=>go(1)}>核验域名</button>}</Row>
-    <Row title="证书部署">{b?.deployed && b.status?.ready?'已核验':<button type="button" onClick={()=>go(2)}>配置证书</button>}</Row>
-    <Row title="访问策略">强制 HTTPS{b?.route==='alias'?'，别名跳转至主域名':''}</Row>
-    {b && <div className={m.end}><span>{b.host}</span><div className={m.buttons}>
-      {canSwitch && b.deployed && b.status?.ready && b.route==='pending' && <>
-        <button type="button" className={m.primary} onClick={()=>activate(false)}>启用主域名</button>
-        {data.bindings.some(row=>row.route==='primary' && row.status?.live) && <button type="button" onClick={()=>activate(true)}>启用别名</button>}
-      </>}
-      {canSwitch && b.route!=='pending' && <button type="button" onClick={async ()=>{
-        if(await ask('停用 '+b.host+' 后该域名将不再提供网站访问。确认停用？')) void edge.submit({action:'deactivate',id:b.id})
-      }}>停用入口</button>}
-      <button type="button" onClick={()=>go(4)}>运行维护</button>
-    </div></div>}
-  </section>
+    <PageHeader title="域名与证书" actions={<>
+      <button type="button" disabled={busy} onClick={edge.reload}><SymbolIcon name="refresh" />刷新状态</button>
+      {data?.permissions.domain && data.enabled && <button type="button" aria-expanded={adding} disabled={busy}
+        className={binding && canDeploy(data, binding) ? undefined : m.primary} onClick={() => setAdding(!adding)}>
+        <SymbolIcon name={adding ? 'close' : 'add'} />{adding ? '取消绑定' : '绑定独立域名'}
+      </button>}
+    </>} />
+    <div className={m.health} role={problem ? 'alert' : 'status'}>
+      <SymbolIcon name="dns" />{busy ? '正在核对入口…' : problem || (data && (!data.enabled ? '当前环境未启用独立网关' :
+        data.gatewayOnline ? '入口网关在线 · 强制 HTTPS' + (data.privateCA ? ' · 私有 CA 演练' : '') : '入口网关离线，请检查网关服务'))}
+      {message && <span>{message}</span>}
+    </div>
+    {data && <fieldset className={m.form} disabled={busy}>
+      {adding && data.enabled && data.permissions.domain && <form className={m.line} onSubmit={bind}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.key !== 'Escape') return
+          event.preventDefault()
+          setAdding(false)
+        }}>
+        <label className={m.host}>独立域名<input aria-label="绑定域名" placeholder="输入完整主机名" type="text"
+          maxLength={253} value={host} autoComplete="off" required onChange={e => setHost(e.target.value)} /></label>
+        <button type="submit" disabled={!host.trim()}>绑定域名</button>
+      </form>}
+      <MasterDetail>
+        <div className={m.stack}>
+          <section className={m.panel}>
+            <div className={m.line}><h2>本站绑定域名</h2></div>
+            <DataTable label="本站绑定域名" columns={['主机名', '路由角色', 'DNS 与证书状态', '操作']}
+              empty={data.bindings.length ? undefined : '尚未绑定独立域名，使用共用入口无需申请独立证书。'}>
+              {data.bindings.map(row => {
+                const valid = row.verifiedAt && !row.dnsError
+                return <tr key={row.id} aria-selected={binding?.id === row.id}>
+                  <td><button type="button" className={m.link} onClick={() => choose(row.id)}>{row.host}</button></td>
+                  <td>{row.route === 'primary' ? '主域名' : row.route === 'alias' ? '别名' : '待启用'}
+                    {row.status?.live && (row.route === 'alias' ? ' · 跳转主域名' : ' · 已开放')}</td>
+                  <td><StatusBadge tone={valid ? 'verified' : 'warning'}>{valid ? 'DNS 已核验' : '待核验 DNS'}</StatusBadge>
+                    {row.status?.expiresAt && <small>有效至 {stamp(row.status.expiresAt)}</small>}</td>
+                  <td><button type="button" className={m.link} onClick={() => choose(row.id)}>查看配置</button></td>
+                </tr>
+              })}
+            </DataTable>
+          </section>
+          {binding && <Certificate key={binding.id + ':' + binding.mode + ':' + binding.deployed} edge={edge} data={data} binding={binding} />}
+          <section className={m.panel}>
+            <div className={m.line}><strong>{published ? '已有开放版本' : '网站尚未开放，请先核对发布状态'}</strong>
+              <div className={m.buttons}>
+                {filing && <button type="button" onClick={filing}>核对备案与版权</button>}
+                <button type="button" onClick={maintenance}>运行维护</button>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div className={m.stack}>
+          {binding ? <DNSGuide edge={edge} data={data} binding={binding} key={binding.id} /> :
+            <section className={m.panel}><div className={m.line}><h2>DNS 归属与解析指引</h2></div>
+              <div className={m.line}>绑定域名后可查看专属 TXT 记录与解析目标。</div></section>}
+          <SharedCertificate edge={edge} data={data} platform={platform} />
+        </div>
+      </MasterDetail>
+    </fieldset>}
+  </div>
 }

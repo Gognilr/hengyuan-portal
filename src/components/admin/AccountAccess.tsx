@@ -2,10 +2,11 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import {
-  Check, ChevronRight, History, Info, ListFilter, LockKeyhole, RefreshCw, Search,
-  ShieldCheck, SquarePen, UserPlus, Users,
-} from 'lucide-react'
+import { SymbolIcon } from './AdminBrand'
+import { PageHeader } from './ui/PageHeader'
+import { FilterBar } from './ui/FilterBar'
+import { MasterDetail } from './ui/MasterDetail'
+import { StatusBadge } from './ui/StatusBadge'
 import {
   actionLabels, dutyLabels, grantTemplates, resourceLabels,
   type AccountCommand, type AccountRow, type AccountView, type Action, type Duty,
@@ -22,7 +23,7 @@ type Edit = { action: Operation; grant?: Grant; trigger: HTMLButtonElement }
 type Submit = (command: AccountCommand) => void
 type Selection = { actor: number; area: Area; site?: number; account?: number }
 
-const areas = { site: '人员与交接', accounts: '账号与授权', security: '账号与服务安全' }
+const areas = { site: '本站人员与交接', accounts: '平台账号与授权', security: '账号与服务安全' }
 const operations: Record<Operation, string> = {
   bind: '绑定人员', revoke: '撤销授权', handover: '交接职责', convert: '确认旧账号转换',
   signOut: '回收会话', freeze: '冻结账号', unfreeze: '解冻账号', request: '申请授权',
@@ -46,6 +47,13 @@ const localInput = (time: number) => {
   return new Date(time - instant.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
 const unique = (labels: string[]) => [...new Set(labels)].join('、')
+
+function RoleSummary({ grants }: { grants: GrantInput[] }) {
+  const labels = [...new Set(grants.map(grant => dutyLabels[grant.duty]))]
+  return <span className={s.post} title={labels.join('、')}>
+    {labels.slice(0, 2).join('、') || '—'}{labels.length > 2 && <small>共 {labels.length} 项职责</small>}
+  </span>
+}
 const siteTitle = (site: Site) => site.shortName || site.name
 const siteLabel = (view: AccountView, id?: number) => {
   if (!id) return '平台'
@@ -67,7 +75,7 @@ const assigned = (person: AccountRow, grant: GrantInput) => active(grant) && !in
 
 function Notice({ children, warn }: { children: React.ReactNode; warn?: boolean }) {
   return <div className={s.note + (warn ? ' ' + s.warn : '')}>
-    <Info size={16} aria-hidden /><div>{children}</div>
+    <SymbolIcon name="info" /><div>{children}</div>
   </div>
 }
 
@@ -245,7 +253,11 @@ function CommandForm({ view, site, person, edit, onCancel, onSubmit }: {
       <h3>{operations[action]}</h3>
       <button className={s.link} type="button" onClick={onCancel}>取消</button>
     </div>
-    <form className={s.form} onSubmit={submit} autoComplete="off">
+    <form className={s.form} onSubmit={submit} autoComplete="off" onKeyDown={event => {
+      if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.key !== 'Escape') return
+      event.preventDefault()
+      onCancel()
+    }}>
       {action !== 'requireStrong' && <div><b>{person.name} · #{person.id}</b><small>{person.email}</small></div>}
       <Notice warn={['freeze', 'revoke', 'requireStrong'].includes(action)}>{effect[action]}</Notice>
       {showLegacy && <>
@@ -315,7 +327,7 @@ function Details({ person, view, area, site, begin }: {
       {admin && !self && !person.frozen &&
         <button type="button" className={s.link} disabled={blocked} data-operation="bind"
           onClick={event => begin({ action: 'bind', trigger: event.currentTarget })}>
-          <SquarePen size={16} aria-hidden />新增职责
+          <SymbolIcon name="add" />新增职责
         </button>}
     </div>
     <div className={s.detail}>
@@ -338,12 +350,13 @@ function Details({ person, view, area, site, begin }: {
         </div>}
       </div>
       <div className={s.entries}>
+        <h4>逐站授权明细（{grants.length}）</h4>
         {grants.map(grant => <div key={grant.id}>
           <GrantSummary grant={grant} person={person} view={view} />
           <div className={s.split}>
             <span className={s.row + ' ' + (assigned(person, grant) && !person.frozen ? s.accent : s.sub)}>
-              {assigned(person, grant) && !person.frozen ? <><Check size={15} aria-hidden />已绑定</> :
-                <><LockKeyhole size={15} aria-hidden />{person.frozen ? '已冻结' : inactiveCreator(person, grant) ? '不生效' : '已过期'}</>}
+              {assigned(person, grant) && !person.frozen ? <><SymbolIcon name="check" />已绑定</> :
+                <><SymbolIcon name="lock" />{person.frozen ? '已冻结' : inactiveCreator(person, grant) ? '不生效' : '已过期'}</>}
             </span>
             {grant.site && active(grant) && (admin || (area === 'site' && (view.manage || site?.handover))) && actionButton('handover', grant)}
             {(admin || (security && grant.expiresAt)) && actionButton('revoke', grant, true)}
@@ -367,7 +380,7 @@ function Details({ person, view, area, site, begin }: {
           {!bound && !person.frozen && admin && self && <small>不能给自己新增授权。</small>}
         </footer>
         {(admin || security) && <details className={s.entry}>
-          <summary><History size={15} aria-hidden /> 变更记录</summary>
+          <summary><SymbolIcon name="history" /> 变更记录</summary>
           {events.map((event, index) => <div className={s.entry} key={index}>
             <b>{operations[event.action as Operation] ?? '账号变更'}</b>
             <small>{date(event.time)} · 操作人 #{event.actor}
@@ -480,33 +493,19 @@ function Workspace({ view, onSubmit, reload, previous }: {
 
   const siteScope = area === 'site' && site &&
     <span className={s.sub + ' ' + s.row + ' ' + s.siteScope}>
-      <ShieldCheck size={16} aria-hidden />当前操作仅限{siteTitle(site)}
+      <SymbolIcon name="verified_user" />当前操作仅限{siteTitle(site)}
     </span>
 
   return <>
-    <div className={s.heading + ' ' + s.split}>
-      <div>
-        <div className={s.crumb + ' ' + s.row}>
-          <span className={s.wide}>工作台</span><ChevronRight className={s.wide} size={13} aria-hidden />
-          {area === 'site' && site && <>
-            <select aria-label="切换网站" className={s.site} value={siteId}
-              onChange={event => { setSiteId(Number(event.target.value)); reset() }}>
-              {view.sites.map(item => <option key={item.id} value={item.id}>{siteTitle(item)} · #{item.id}</option>)}
-            </select>
-            <ChevronRight size={13} aria-hidden />
-          </>}
-          {area === 'site' ? '管理设置' : '平台管理'}
-        </div>
-        <h2>{ownOnly ? '我的权限' : areas[area]}</h2>
-      </div>
-      <div className={s.row}>
+    <PageHeader title={ownOnly ? '我的权限' : '人员与权限'} actions={!edit && <>
         {admin && <>
           {!blocked && <a className={s.btn} href="/admin/collections/users/create">新建账号</a>}
-          {selected && selected.id !== view.actorId && !selected.frozen &&
-            <button type="button" className={s.btn + ' ' + s.primary}
-              disabled={blocked} onClick={event => begin({ action: 'bind', trigger: event.currentTarget })}>
-              <UserPlus size={17} aria-hidden />绑定人员
-            </button>}
+          <button type="button" className={s.btn + ' ' + s.primary}
+            disabled={blocked || !selected || selected.id === view.actorId || selected.frozen}
+            title={selected && selected.id !== view.actorId && !selected.frozen ? undefined : '请先选择其他未冻结的账号'}
+            onClick={event => begin({ action: 'bind', trigger: event.currentTarget })}>
+            <SymbolIcon name="add" />绑定人员
+          </button>
         </>}
         {area === 'site' && actor && !actor.request &&
           <button type="button" className={s.btn + ' ' + s.primary} onClick={event => begin({ action: 'request', trigger: event.currentTarget })}>
@@ -516,43 +515,44 @@ function Workspace({ view, onSubmit, reload, previous }: {
           <button type="button" className={s.btn + ' ' + s.primary} onClick={event => begin({ action: 'requireStrong', trigger: event.currentTarget })}>
             强制使用强验证
           </button>}
-      </div>
-    </div>
+    </>} />
     <div className={s.tools + ' ' + s.split}>
       {sections.length > 1 && <div className={s.segments} role="group" aria-label="人员管理范围">
         {sections.map(key => <button type="button" key={key} aria-pressed={area === key}
           onClick={() => { if (key !== area) { setArea(key); reset() } }}><span>{areas[key]}</span></button>)}
       </div>}
+      {area === 'site' && site && <label className={s.filter}>
+        <select aria-label="切换网站" value={siteId} onChange={event => { setSiteId(Number(event.target.value)); reset() }}>
+          {view.sites.map(item => <option key={item.id} value={item.id}>{siteTitle(item)} · #{item.id}</option>)}
+        </select>
+      </label>}
       {siteScope}
-      {(security || blocked || (admin && view.strong === 'required')) &&
+      {(security || blocked || admin) &&
         <Notice warn={blocked || view.strong === 'unconfigured'}>{strongState[view.strong]}</Notice>}
     </div>
-    <div className={s.layout}>
+    <MasterDetail balanced>
       <section className={s.panel + ' ' + s.roster} aria-label={area === 'site' ? '本站人员' : '平台账号'}>
-        <div className={s.head + ' ' + s.split}>
-          <div className={s.split}>
-            <h3>{ownOnly ? '本人账号' : area === 'site' ? '本站人员' : '平台账号'} <span>{accounts.length}</span></h3>
-            {sections.length > 1 && siteScope}
-          </div>
-          {!ownOnly && <div className={s.row}>
+        <FilterBar label="筛选人员">
+          {!ownOnly && <>
             <label className={s.search}>
-              <Search size={17} aria-hidden />
-              <input type="search" aria-label="搜索姓名或账号编号" placeholder="搜索姓名" value={query}
+              <SymbolIcon name="search" />
+              <input type="search" aria-label="搜索姓名或账号编号" placeholder={area === 'site' ? '搜索姓名或账号编号' : '搜索姓名、邮箱或账号编号'} value={query}
                 onChange={event => { setQuery(event.target.value); setSelection(undefined); setEdit(undefined) }} />
             </label>
             <label className={s.filter}>
-              <ListFilter size={16} aria-hidden />
+              <SymbolIcon name="filter_list" />
               <select value={role} aria-label="按职责筛选"
                 onChange={event => { setRole(event.target.value); setSelection(undefined); setEdit(undefined) }}>
-                <option value="">全部角色</option>
+                <option value="">全部职责</option>
                 {duties.filter(duty => available.has(duty)).map(duty =>
                   <option key={duty} value={duty}>{dutyLabels[duty]}</option>)}
               </select>
             </label>
-          </div>}
-        </div>
+          </>}
+          <button className={s.btn} type="button" onClick={reload}><SymbolIcon name="refresh" />刷新权限</button>
+        </FilterBar>
         <div className={s.columns + ' ' + s.labels}>
-          <span>姓名</span><span>角色</span><span>管理范围</span><span>状态</span><span>操作</span>
+          <span>账号与姓名</span><span>职责</span><span>管理范围</span><span>账号状态</span><span>操作</span>
         </div>
         {results.map(person => {
           const records = grantsFor(person)
@@ -564,21 +564,20 @@ function Workspace({ view, onSubmit, reload, previous }: {
           return <button key={person.id} type="button" className={s.columns + ' ' + s.member}
             aria-pressed={current} onClick={() => { setSelection(person.id); setEdit(undefined); focusDetails() }}>
             <b><span className={s.avatar} aria-hidden>{person.name.charAt(0)}</span>
-              <span>{person.name}<small>#{person.id}</small></span>
+              <span>{person.name}<small>{area !== 'site' && person.email || '#' + person.id}</small></span>
             </b>
-            <span className={s.post}>{unique(grants.map(grant => dutyLabels[grant.duty])) || '—'}</span>
+            <RoleSummary grants={grants} />
             <span className={s.area}>{unique(area === 'site' ? grants.flatMap(ranges) :
               grants.map(grant => siteLabel(view, grant.site))) || '—'}</span>
             <span className={s.badge}>
-              {status === '已绑定' && <Check size={14} strokeWidth={2.5} aria-hidden />}{status}
+              <StatusBadge tone={status === '已绑定' ? 'verified' : status === '待处理' ? 'warning' : 'neutral'}>{status}</StatusBadge>
             </span>
-            <b className={s.row + ' ' + s.accent}>{current ? '查看中' : '查看'}<ChevronRight size={16} aria-hidden /></b>
+            <b className={s.row + ' ' + s.accent}>{current ? '查看中' : '查看'}<SymbolIcon name="chevron_right" /></b>
           </button>
         })}
         {!results.length && <div className={s.empty}>{accounts.length ? '没有符合条件的人员。' : '暂无可见人员。'}</div>}
         <footer className={s.split}>
-          <span className={s.sub + ' ' + s.row}><Users size={16} aria-hidden />已绑定 {count} 人</span>
-          <button className={s.link} type="button" onClick={reload}><RefreshCw size={15} aria-hidden />刷新权限</button>
+          <span className={s.sub}>已绑定 {count} 人 / 共 {accounts.length} 个可见账号</span>
         </footer>
       </section>
       <aside ref={aside} className={s.panel} tabIndex={-1} aria-label={edit ? operations[edit.action] : '权限详情'}>
@@ -588,7 +587,7 @@ function Workspace({ view, onSubmit, reload, previous }: {
           : selected ? <Details key={selected.id} person={selected} view={view} area={area} site={site} begin={begin} />
             : <div className={s.empty}>选择人员后查看授权范围。</div>}
       </aside>
-    </div>
+    </MasterDetail>
   </>
 }
 
@@ -601,6 +600,7 @@ export function AccountAccess() {
   const [feedback, setFeedback] = useState<{ text: string; warn?: boolean }>()
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  useStudioLeave(saving ? false : leaveWorkspace)
   const busy = useRef(false)
   const previous = useRef<Selection | undefined>(undefined)
   const read = useRef<AbortController | null>(null)

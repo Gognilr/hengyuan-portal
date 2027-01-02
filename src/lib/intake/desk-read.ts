@@ -171,7 +171,14 @@ export async function listCases(desk:Desk,input:unknown):Promise<DeskPage> {
     ${number ? sql`AND r.receipt_no=${match}` : sql``}
     ORDER BY r.created_at DESC,r.id DESC LIMIT ${pageSize+1} OFFSET ${(page-1)*pageSize}`)
   return {kind:'intake-list',siteId:String(desk.site),queue:desk.queue,
-    rows:rows.slice(0,pageSize).map(row => summary(desk,filter === 'open' ? {...row,assignedTo:0} : row)),
+    rows:rows.slice(0,pageSize).map(row => {
+      const item = summary(desk,filter === 'open' ? {...row,assignedTo:0} : row)
+      if (filter !== 'open' && filter !== 'mine') return item
+      // The open query already resolves orphaned assignments in bulk.
+      const unassigned = filter === 'open' && (row.status === 'processing' || unclaimed(row))
+      const {claim,process,legacyProcessing} = caseRights(desk,row,unassigned)
+      return {...item,actionable:claim || process || legacyProcessing}
+    }),
     more:rows.length>pageSize}
 }
 
@@ -200,12 +207,27 @@ export function revision(desk:Desk,row:Summary) {
     updatedAt:row.updatedAt,owner:ownerOf(row),first:row.claimedBy,notice:row.notification,attempts:row.attempts})
 }
 
-export function permits(desk:Desk,row:RecordRow,action:'process'|'claim'|'assign'|'attachment') {
+export function permits(desk:Desk,row:Summary,action:'process'|'claim'|'assign'|'attachment') {
   return can(desk.actor,action,desk.site,desk.queue,subject(row))
 }
+function unclaimed(row:Summary) {
+  return ownerOf(row) == null && !row.claimedAt && !row.claimedBy
+}
+
+// Use the original record (or form) scope before masking the owner for display.
+function caseRights(desk:Desk,row:Summary,unassigned:boolean) {
+  const process = row.status === 'processing' && ownerOf(row) === desk.actor.id && permits(desk,row,'process')
+  const claim = permits(desk,row,'claim') && unassigned
+  const legacyProcessing = !row.caseId && !claim && !process && permits(desk,row,'process') && (
+    (desk.queue === 'form' && (row.status === 'new' || row.status === 'processing')) ||
+    desk.queue === 'supplier' || (desk.queue === 'career' && row.status !== 'new' &&
+      (ownerOf(row) == null || ownerOf(row) === desk.actor.id)))
+  return {claim,process,legacyProcessing}
+}
+
 export async function available(desk:Desk,row:RecordRow) {
   const owner = ownerOf(row)
-  if (row.status === 'new') return owner == null && !row.claimedAt && !row.claimedBy
+  if (row.status === 'new') return unclaimed(row)
   if (row.status !== 'processing') return false
   if (!owner) return true
   if (desk.queue !== 'form') return needsHandler(desk.req,owner,desk.site,desk.queue,row.id)
@@ -288,19 +310,14 @@ function originalFields(desk:Desk,row:RecordRow) {
 }
 
 export async function detail(desk:Desk,row:RecordRow):Promise<DeskDetail> {
-  const process = row.status === 'processing' && ownerOf(row) === desk.actor.id && permits(desk,row,'process')
+  const unassigned = await available(desk,row)
+  const {claim,process,legacyProcessing} = caseRights(desk,row,unassigned)
   const assign = process && desk.queue !== 'form' && permits(desk,row,'assign')
   const db = await database(desk.req,true)
   const attemptsLog = row.caseId ? await db.all<DeskDetail['attemptsLog'][number]>(sql`
     SELECT at,attempt,outcome FROM intake_attempts WHERE case_id=${row.caseId} ORDER BY attempt DESC`) : []
   const candidates = assign ? await successors(desk,row) : []
   const attachment = desk.queue !== 'form' && permits(desk,row,'attachment') ? await attachmentTicket(desk,row.id) : undefined
-  const unassigned = await available(desk,row)
-  const claim = permits(desk,row,'claim') && unassigned
-  const legacyProcessing = !row.caseId && !claim && !process && permits(desk,row,'process') && (
-    (desk.queue === 'form' && (row.status === 'new' || row.status === 'processing')) ||
-    desk.queue === 'supplier' || (desk.queue === 'career' && row.status !== 'new' &&
-      (ownerOf(row) == null || ownerOf(row) === desk.actor.id)))
   const query = queryEnabled(row)
   const internal = desk.queue === 'supplier' && row.reviewNote
     ? [row.internal,'历史审核备注（仅内部可见）　'+row.reviewNote].filter(Boolean).join('\n') : row.internal

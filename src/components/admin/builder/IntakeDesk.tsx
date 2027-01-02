@@ -14,7 +14,7 @@ import a from './management.module.css'
 import c from './intake-desk.module.css'
 import s from './studio.module.css'
 
-type Props = BuilderAccess & {site:Pick<SiteRow,'id'|'name'>;queue:DeskQueue;onBack:()=>void;backLabel?:string}
+type Props = BuilderAccess & {site:Pick<SiteRow,'id'|'name'>;queue:DeskQueue;target?:Pick<DeskItem,'id'|'mine'>;onBack:()=>void;backLabel?:string}
 type Filter = DeskQuery['filter']
 const queues = {
   inquiry: { code:'B01', role:'商务经办', note:'重复件按原回执核查，本地清单不入队。' },
@@ -36,6 +36,11 @@ function validItem(row:unknown):row is DeskItem {
     typeof row.notification === 'string' && Object.hasOwn(noticeLabels,row.notification) &&
     (row.expiresAt === null || typeof row.expiresAt === 'string' && Number.isFinite(Date.parse(row.expiresAt)))
 }
+export function validDeskPage(body: unknown, siteId: string, queue: DeskQueue): body is DeskPage {
+  return isObject(body) && body.kind === 'intake-list' && body.queue === queue && body.siteId === siteId &&
+    Array.isArray(body.rows) && body.rows.every(validItem) && typeof body.more === 'boolean'
+}
+
 function validDetail(value:unknown,props:Pick<Props,'site'|'queue'>,id:number):value is DeskDetail {
   return isObject(value) && value.kind === 'intake-detail' && value.siteId === props.site.id &&
     value.queue === props.queue && value.id === id && typeof value.revision === 'string' &&
@@ -55,10 +60,10 @@ function Desk(props:Props) {
   const scope = queues[queue]
   const path = api+'/sites/'+site.id+'/intake-desk/'+queue+'/'
   const [receipt,setReceipt] = useState('')
-  const [query,setQuery] = useState<DeskQuery>({page:1,filter:'open',receipt:''})
+  const [query,setQuery] = useState<DeskQuery>({page:1,filter:props.target?.mine ? 'mine' : 'open',receipt:''})
   const [page,setPage] = useState<DeskPage>()
   const [error,setError] = useState('')
-  const [selected,select] = useState<number>()
+  const [selected,select] = useState<number | undefined>(props.target?.id)
   const buttons = useRef(new Map<number,HTMLButtonElement>())
   const returning = useRef<number | undefined>(undefined)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -89,10 +94,8 @@ function Desk(props:Props) {
         const {body,status} = await request({method:'POST',path:path+'list',body:query},controller.signal)
         if (controller.signal.aborted) return
         if (accessLost(status)) return onAccessLost()
-        if (status !== 200 || !isObject(body) || body.kind !== 'intake-list' || body.queue !== queue ||
-            body.siteId !== site.id || !Array.isArray(body.rows) || !body.rows.every(validItem) ||
-            typeof body.more !== 'boolean') return failed()
-        setPage(body as DeskPage)
+        if (status !== 200 || !validDeskPage(body, site.id, queue)) return failed()
+        setPage(body)
       } catch { if (!controller.signal.aborted) failed() }
       finally { clearTimeout(timeout) }
     }

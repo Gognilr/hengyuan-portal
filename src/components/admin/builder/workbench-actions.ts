@@ -4,14 +4,15 @@ import type { NewsView } from '../../../lib/builder/news-contract'
 import { deskQueues, deskTitles, type IntakeView, type WorkPosition } from '../../../lib/builder/workbench-contract'
 import { canOpenReleases, canPublish, transferTitles, type Locale, type TransferKey } from './contracts'
 import type { SiteAction, WorkbenchSite } from './workbench-view'
+import type { DeskItem } from '../../../lib/intake/desk-contract'
 import type { ProtectedQueue } from '../../../lib/intake/protected-contract'
 import type { ContinuitySection } from './continuity-view'
 import { monitorSections, monitorTitles, type MonitorSection } from '../../../lib/builder/monitor-contract'
 import type { ContentLanding, ContentSection } from './content-modules'
 
 type StudioLanding = 'edit' | 'newPage' | 'appearance' | 'settings' | 'news'
-export type LandingAction = StudioLanding | ProtectedQueue | ContentLanding
-export type WorkAction = StudioLanding | TransferKey | 'preview' | 'history' | 'navigation' | 'images' |
+export type LandingAction = 'domains' | StudioLanding | ProtectedQueue | ContentLanding
+export type WorkAction = StudioLanding | TransferKey | 'preview' | 'history' | 'navigation' | 'translation' | 'images' |
   'first' | 'page' | 'publishAppearance' | 'links' | 'accounts' | 'footage' | 'documents' | 'qualifications' |
   'profiles' | 'units' | 'sharing' | 'journal' | 'tour' | 'application' | 'delivery' | 'technical' | 'supply' |
   'prices' | 'procurement' | 'disclosures' | 'project' | 'proof' | 'redesign' |
@@ -20,7 +21,8 @@ export type WorkAction = StudioLanding | TransferKey | 'preview' | 'history' | '
 export type OpenWork = (siteId: string, action: WorkAction, locale?: Locale, position?: WorkPosition,
   thumbnail?:WorkbenchSite['thumbnail']) => void
 
-export type OpenIntake = (site: WorkbenchSite, view: IntakeView | ProtectedQueue) => void
+export type OpenIntake = (site: WorkbenchSite, view: IntakeView | ProtectedQueue,
+  target?: Pick<DeskItem, 'id' | 'mine'>) => void
 export type OpenNative = (path: string, siteId?: string) => void
 export function actionsFor(site: WorkbenchSite, open: OpenWork,
   openContent: (site: WorkbenchSite, mode: ContentSection) => void, openIntake?: OpenIntake,
@@ -53,6 +55,7 @@ export function actionsFor(site: WorkbenchSite, open: OpenWork,
     add('settings', '站点设置', () => open(id, 'settings'))
     add('appearance', '品牌与页眉页脚', () => open(id, 'appearance'))
     add('navigation', '页面与导航', () => open(id, 'navigation'))
+    if (site.locales.includes('en')) add('translation', '站点双语', () => open(id, 'translation', 'en'))
   }
   for (const key of ['exchange','offboard'] as const) {
     if (studio && p[key]) add(key,transferTitles[key],() => open(id,key))

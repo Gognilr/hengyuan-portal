@@ -1,8 +1,12 @@
 'use client'
 
+import { WorkspaceShell } from '../ui/WorkspaceShell'
 import { AdminLogo, SymbolIcon } from '../AdminBrand'
 import React, { createContext, useContext, useId, useLayoutEffect, useState } from 'react'
 import c from './site-center.module.css'
+import overview from './overview.module.css'
+import work from './site-workspace.module.css'
+import { taskSiteName, type SiteAction, type WorkbenchSite, type WorkbenchView } from './workbench-view'
 import s from './studio-header.module.css'
 
 type Go = () => void
@@ -40,18 +44,17 @@ export function useStudioLeave(leave: Leave) {
   }, [id, leave, register])
 }
 
-export function StudioFrame({ navigation, children, inDialog, people }: {
+export function StudioFrame({ navigation, children, inDialog }: {
   navigation: Header
   children: React.ReactNode
   inDialog?: boolean
-  people?: boolean
 }) {
   const [guards, register] = useState<Record<string, Leave>>({})
   const active = Object.values(guards)
   // A09 owns a native modal. Its header must be in that same top layer.
   return <Navigation.Provider value={navigation}>
     {inDialog ? children : <Guards.Provider value={register}>
-      <div className={people ? s.people : s.frame} id={people ? 'account-access' : undefined}>
+      <div className={s.frame}>
         <StudioHeader leave={active.length === 1 && active[0]} />
         {children}
       </div>
@@ -59,12 +62,51 @@ export function StudioFrame({ navigation, children, inDialog, people }: {
   </Navigation.Provider>
 }
 
-export function AccountStudio({ account, roleLabel, children }: Pick<Header, 'account' | 'roleLabel'> & {
-  children: React.ReactNode
+export function AccountStudio({ header, children }: { header: React.ReactNode; children: React.ReactNode }) {
+  const [guards, register] = useState<Record<string, Leave>>({})
+  const locked = Object.values(guards).includes(false)
+  return <Guards.Provider value={register}>
+    <WorkspaceShell header={<div inert={locked}>{header}</div>}>{children}</WorkspaceShell>
+  </Guards.Provider>
+}
+
+export function SiteHeader({ site, sites, view, title, actions, select }: {
+  site: WorkbenchSite; sites: WorkbenchSite[]; view: WorkbenchView
+  title: string; actions: Map<string, SiteAction>; select: (site: WorkbenchSite) => void
 }) {
-  return <StudioFrame people navigation={{
-    account, roleLabel, area: 'platform', overview: () => window.location.assign('/admin?overview=1'),
-  }}>{children}</StudioFrame>
+  const publication = actions.get('releases') ?? view.publication(site)
+  const preview = actions.get('preview')
+  const visit = actions.get('visit')
+  return <header className={overview.header + ' ' + work.header}>
+    <button type="button" className={overview.brand} onClick={view.home} aria-label="千屿工作室，返回多站总览"><AdminLogo /></button>
+    <label className={work.select}>
+      <select aria-label="切换网站" value={site.id} onChange={event => {
+        const next = sites.find(row => row.id === event.target.value)
+        if (next) select(next)
+      }}>
+        {sites.map(row => <option key={row.id} value={row.id}>{taskSiteName(row, sites)}</option>)}
+      </select>
+      <SymbolIcon name="expand_more" />
+    </label>
+    <nav className={work.crumb} aria-label="工作室路径">
+      <button type="button" onClick={view.home}>多站总览</button>
+      <span>/</span><strong>{site.shortName || site.name}</strong><span>/</span><b>{title}</b>
+    </nav>
+    <div className={overview.profile}>
+      {preview && <button type="button" className={overview.button} onClick={preview.run} aria-label="预览草稿">
+        <SymbolIcon name="description" /><span>预览草稿</span>
+      </button>}
+      {visit && <button type="button" className={overview.button} onClick={visit.run} aria-label="打开前台">
+        <SymbolIcon name="open_in_new" /><span>打开前台</span>
+      </button>}
+      {publication && <button type="button" className={overview.button + ' ' + (title === '工作台' ? overview.primary : '')}
+        onClick={publication.run}>{publication.key === 'releases' ? publication.label : '发布中心'}</button>}
+      <button type="button" className={overview.user} onClick={view.profile} aria-label={view.account + '，账号菜单'}>
+        <span className={overview.avatar}>{Array.from(view.account.trim()).slice(0, 2).join('').toUpperCase()}</span>
+        <span>{view.roleLabel || view.account}</span><SymbolIcon name="arrow_drop_down" />
+      </button>
+    </div>
+  </header>
 }
 
 function closeMenu(menu: HTMLDetailsElement) {

@@ -166,6 +166,7 @@ def _brand(session, page, design, site_id, revision):
         # 核对页眉、页脚沿用原标志后，再切换可以操作的手机预览。
         _button(panel, "返回编辑").click()
         editor = page.get_by_role("region", name="页面工作室", exact=True)
+        editor.get_by_role("button", name=re.compile("^切换页面，")).click()
         _button(editor, "主题与品牌").click()
         _button(page.get_by_role("region", name="主题管理", exact=True), "品牌管理").click()
         _button(panel, "标志与名称").click()
@@ -209,13 +210,14 @@ def _edit(session, page, design, site_id, ids):
     editor = page.get_by_role("region", name="页面工作室", exact=True)
     toolbar = editor.locator("[data-page-toolbar]")
     expect(toolbar).to_contain_text(design.name + " / 首页")
-    editor.locator("summary").filter(has_text="D · 选用定稿版式").click()
+    editor.locator("summary").filter(has_text="选用页面模板").click()
     editor.get_by_role("combobox", name="页面样稿").select_option(design.scene)
     editor.get_by_role("checkbox", name=re.compile("^用定稿替换本页草稿")).check()
     home = ids["home"]
     _button(editor, "应用到草稿").click()
-    sent, saved = _submit(session, page, _button(toolbar, "保存草稿"), "PATCH", f"pages/{home}/draft")
-    _require(saved["revision"] == sent["baseRevision"] + 1 and saved["issues"] == [], "首页保存未完成")
+    sent, saved = _submit(session, page, _button(toolbar, "保存草稿"), "PATCH", f"sites/{site_id}/draft")
+    _require(sent["pageId"] == home and saved["revision"] == sent["baseRevision"] + 1
+             and saved["issues"] == [], "首页保存未完成或页面编号不符")
     expect(toolbar.get_by_role("status")).to_contain_text(f'v{saved["revision"]} · 已保存')
     # 等待本次保存触发的工作室预览完成，再串行发起独立回读。
     frame = 'iframe[title="已保存的页面画布"][data-preview-candidate]'
@@ -268,7 +270,7 @@ def _publish(session, page, design, site_id, ids, site_revision, candidate, page
                                         source="anonymous-before-release", case=case,
                                         at=datetime.now(timezone.utc).isoformat()))
     _require(before.status == 404, "未发布的站点必须对访客不可见")
-    _button(page.locator("[data-page-toolbar]"), "发布检查").click()
+    _button(page.locator("[data-page-toolbar]"), "发布中心").click()
     panel = page.get_by_role("region", name="发布中心", exact=True)
     sent, check = _submit(session, page, _button(panel, "发布前检查"), "POST", f"sites/{site_id}/check")
     versions = check["revisionSet"]
@@ -288,7 +290,7 @@ def _publish(session, page, design, site_id, ids, site_revision, candidate, page
         _width(page, 390)
         _button(compare, "手机").click()
         _signed(compare, '[data-version="draft"] iframe[width="390"]', design, candidate)
-    _button(panel, "核对并发布").click()
+    _button(panel, "确认核准并发布").click()
     dialog = page.get_by_role("dialog", name="确认首次发布？")
     body, receipt = _submit(session, page, _button(dialog, "确认发布"), "POST", f"sites/{site_id}/publish")
     objects = receipt["objects"]

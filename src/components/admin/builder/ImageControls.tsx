@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Image as ImageIcon } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
+import css from './page-studio.module.css'
 import { language, type BuilderAccess, type EditableBlock, type Locale, type MediaChoice, type SiteContext } from './contracts'
 import {
   addressKey, devices, editPlacement, imageSources, placementsOf, resolveImage, slotLabel, slotsOf,
@@ -111,8 +112,7 @@ export function ImageControls(props: Props) {
     setPicker(false)
   }
   const bad = placementsOf(block).filter(item => item.unavailable)
-  return <details className={s.group} open>
-    <summary>图片</summary>
+  return <div className={css.fields}>
     {bad.map(item => <button key={addressKey(item)} type="button" data-field={item.slot + '/' + item.scope + '/' + item.device}
       className={s.action} onClick={() => {setSlot(item.slot);setScope(item.scope);setDevice(item.device)}}>
       修复{slotLabel(block,item.slot,locale)} · {item.scope === 'shared' ? '本站共用' : language(locale)} · {names[item.device]}
@@ -133,7 +133,12 @@ export function ImageControls(props: Props) {
     {current.unavailable ? <Notice tone="warning">原图已不可用。请在失效位置重新选图或移除引用。</Notice> :
       choice ? <div className={s.imageSummary}>
         <img alt="" src={choice.src} referrerPolicy="no-referrer" style={{objectPosition:current.x*100 + '% ' + current.y*100 + '%'}} />
-        <div><strong>{choice.label}</strong><small>#{choice.id} · {label}</small></div>
+        <div><strong>{choice.label}</strong><small>#{choice.id} · {label}</small>
+          <small>使用许可 · {choice.license}</small>
+          {choice.expiresAt && <small>有效期至 <time dateTime={choice.expiresAt}>
+            {new Date(choice.expiresAt).toLocaleString('zh-CN', {timeZone:'Asia/Shanghai',hour12:false})}（北京时间）
+          </time></small>}
+        </div>
       </div> : original ? <div className={s.imageSummary}>
         <img src={original} alt="" style={{objectPosition:current.x*100 + '% ' + current.y*100 + '%'}} />
         <div><strong>{label}</strong><small>{props.ruilaiDesign ? '瑞来' : props.carbonDesign ? '碳材' : '股份'} D 定稿 · R14 · {artwork?.asset}</small></div>
@@ -142,7 +147,7 @@ export function ImageControls(props: Props) {
       {current.scope !== scope || current.device !== device ? '（继承）' : '（已指定）'}</small>}
     {sharedOnly && <small>只影响跟随这一位置的语言与设备。独立图片保留原图。</small>}
     {writable ? <button type="button" data-field={active === 'media' ? 'media' : undefined} onClick={() => setPicker(true)}>
-      <ImageIcon size={16} />{current.media || current.unavailable || original ? '更换' : '选择本站图片'}
+      <SymbolIcon name="image" />{current.media || current.unavailable || original ? '更换' : '选择本站图片'}
     </button> : <small>此处只读。请联系有权维护该位置的编辑。</small>}
     {!sharedOnly && <label>替代文字 · {language(locale)}
       <input data-field="alt" maxLength={160} disabled={!writable}
@@ -167,5 +172,5 @@ export function ImageControls(props: Props) {
     {picker && writable && <ImageLibrary {...{request,session,site,locale}} basis={props.basis} positionLabel={positionLabel} shared={sharedOnly}
       pageTitle={props.pageTitle} position={device === 'common' ? 'default' : device} current={current.media}
       figure={mainAlt} existingAlt={current.alt} targets={other} close={() => setPicker(false)} apply={accept} />}
-  </details>
+  </div>
 }

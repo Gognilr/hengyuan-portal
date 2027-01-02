@@ -105,6 +105,12 @@ const site = object({
   primaryLocale: choice('zh'), locales,
   theme: choice('enterprise-navy', 'industrial-blue-dark', 'modern-chemical', 'editorial-gallery'),
   catalogMode: choice('standard', 'compare'), modules,
+}, {
+  brand: object({ primary: text(7), accent: text(7) }),
+  shell: object({
+    header: choice('top', 'overlay', 'masthead', 'rail'),
+    footer: choice('simple', 'directory'), density: choice('normal', 'compact', 'airy'),
+  }),
 })
 
 const link = { label: text(24), to: key }

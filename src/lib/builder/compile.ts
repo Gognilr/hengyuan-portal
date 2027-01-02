@@ -1,5 +1,6 @@
 import type { SitePlanV1 } from './site-plan-contract'
 
+import { planAppearance } from './site-plan-contract'
 import { moduleKeys } from '../site/context'
 
 type Page = SitePlanV1['pages'][number]
@@ -19,7 +20,7 @@ export function compileSite({ site }: SitePlanV1) {
   return {
     name: site.name, shortName: site.shortName, logoMonogram: site.shortName, slug: site.slug,
     siteStatus: 'staging', _status: 'draft', listed: false,
-    theme: site.theme, themeVersion: 1, designVersion: 'v1', colorMode: 'inherit',
+    ...planAppearance(site),
     starterKey: site.starterKey, starterVersion: 1, primaryLocale: site.primaryLocale,
     catalogMode: site.catalogMode,
     enabledModules: Object.fromEntries(moduleKeys.map(key => [key, enabled.has(key)])),

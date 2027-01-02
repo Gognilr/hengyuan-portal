@@ -1,13 +1,14 @@
 'use client'
 
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Columns2, Eye } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import { decodeRoutePath, encodeRouteSlug, readablePageSlug, readableSegment } from '../../../lib/site/routes'
 import { canRestoreHistory, language, type BuilderAccess, type HistoryVersion, type Locale, type PageSummary, type SiteContext } from './contracts'
 import { readPreviewDocument, type PreviewGrant } from './DraftPreview'
 import { api, isObject, issuesOf, numericId } from './transport'
 import { Notice, useOperation } from './ui'
 import n from './navigation-review.module.css'
+import p from './publish-panel.module.css'
 
 type Source = BuilderAccess & {site:SiteContext; version:HistoryVersion; page?:PageSummary}
 type Side = Pick<PreviewGrant,'path'|'candidateId'|'expiresAt'> & {renderId:string}
@@ -121,17 +122,15 @@ function Comparison({pair,version,locale,block,close,onReady}:{
     doc.documentElement.style.scrollbarWidth = 'none'
     setVisible(last => ({...last,[key]:true}))
   }
-  return <div ref={frames} className={n.compare} aria-busy={!ready}>
+  return <div ref={frames} className={n.compare + ' ' + p.restoreFrame} aria-busy={!ready}>
     {(['current','restored'] as const).map(key => <iframe key={key}
       title={(key === 'current' ? '当前草稿' : '恢复后') + ' · ' + language(locale)}
       sandbox="allow-same-origin" tabIndex={-1} inert referrerPolicy="no-referrer" src={pair[key].path}
       style={{visibility:ready ? 'visible' : 'hidden',clipPath:key === 'restored' ? 'inset(0 0 0 ' + position + '%)' : undefined}}
       onLoad={event => loaded(key,event.currentTarget)} onError={() => close(pair,unavailable)} />)}
     {ready ? <>
-      <div className={n.badges}><b>当前草稿 v{version.baseRevision}</b><b>恢复后 · 源自 v{version.versionId}</b></div>
-      <div className={n.divider} aria-hidden="true" style={{left:position + '%'}}>
-        <span><ChevronLeft size={15} strokeWidth={2.35} /><ChevronRight size={15} strokeWidth={2.35} /></span>
-      </div>
+      <div className={n.badges + ' ' + p.restoreLabels}><b>当前草稿 v{version.baseRevision}</b><b>恢复后 · 源自版本 {version.versionId}</b></div>
+      <div className={p.handle} aria-hidden="true" style={{left:position + '%'}}><SymbolIcon name="unfold_more" /></div>
       <input type="range" min={0} max={100} value={position} aria-label="拖动或用左右方向键对比恢复结果"
         aria-valuetext={'当前草稿 ' + position + '%，恢复后 ' + (100-position) + '%'}
         onChange={event => setPosition(event.target.valueAsNumber)} />
@@ -182,14 +181,14 @@ export function useRestorePreview(source:Source, enabled:boolean, groups?:string
     clear,denied:operation.denied,
     pending,failed:appearance && typeof response === 'string',
     button:allowed && <button type="button" disabled={operation.busy} onClick={() => void open()}>
-      <Eye size={16} />{operation.busy ? '正在获取预览…' : '预览恢复结果'}</button>,
+      <SymbolIcon name="visibility" />{operation.busy ? '正在获取预览…' : '预览恢复结果'}</button>,
     view:allowed && <>
       {(locales.length > 1 || typeof response === 'object') && <div className={n.compareOptions}>
         {locales.length > 1 && <label>预览语言<select value={locale} onChange={event => {
           clear()
           setLocale(event.target.value as Locale)
         }}>{locales.map(lang => <option key={lang} value={lang}>{language(lang)}</option>)}</select></label>}
-        {typeof response === 'object' && <small><Columns2 size={16} />拖动分隔线对比</small>}
+        {typeof response === 'object' && <small><SymbolIcon name="compare" />拖动分隔线对比</small>}
       </div>}
       {typeof response === 'string' ? <Notice tone="warning">{response}</Notice> : response &&
         <Comparison key={response.current.renderId} pair={response} version={version} locale={locale} block={block}

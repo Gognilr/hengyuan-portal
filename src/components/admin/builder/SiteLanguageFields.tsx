@@ -1,15 +1,21 @@
 'use client'
 
-import React, { useId, useLayoutEffect, useRef, useState } from 'react'
-import { LockKeyhole, Save } from 'lucide-react'
+import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import { MasterDetail } from '../ui/MasterDetail'
+import { RecoveryBanner } from '../ui/RecoveryBanner'
+import { StatusBadge } from '../ui/StatusBadge'
+import { CompareText, navigationKeys, NavigationHeader, NavigationTree, NavigationConflict } from './NavigationReview'
+import { retryKind } from './navigation-reconcile'
+import { useStudioLeave } from './StudioHeader'
+import n from './navigation.module.css'
 import type { BuilderAccess, BuilderRequest, Issue, Locale, SiteContext } from './contracts'
 import { AccessChanged, readSiteLanguages, siteBookFrom } from './reader'
 import {
   changed, initialInputs, invalidInput, matchesEnglishReadback, reconcileLanguages, translationChanges, visibleText,
-  type Reconciliation, type SiteInputs, type SiteLanguages, type TextRow,
+  type Reconciliation, type SiteLanguages, type TextRow,
 } from './site-translation'
 import { api, failure, isObject, issuesOf, requestKey, savedRevision } from './transport'
-import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation } from './ui'
+import { Dialog, IssueList, NoAccess, useLeaveWarning, useOperation } from './ui'
 import s from './studio.module.css'
 
 type Props = BuilderAccess & {
@@ -18,10 +24,11 @@ type Props = BuilderAccess & {
   initialLocale: Locale
   focusPath?: string
   onBack: () => void
-  onNavigation?: () => void
+  onNavigation?: (path?: string) => void
+  onPreviewNavigation?: () => void
 }
 type Attempt = { key: string; command: BuilderRequest }
-type Modal = 'save' | 'leave' | 'merge' | 'reload'
+type Modal = 'save' | 'leave' | 'reload'
 
 function languageHint(path: string, rows: TextRow[]) {
   switch (path) {
@@ -58,6 +65,7 @@ function LanguageEditor(props: Props) {
   const [base, setBase] = useState(props.languages)
   const [values, setValues] = useState(() => initialInputs(props.languages))
   const [pending, setPending] = useState<Attempt>()
+  const [retry, setRetry] = useState<ReturnType<typeof retryKind>>()
   const [receipt, setReceipt] = useState<SiteLanguages>()
   const [notice, setNotice] = useState<{ text: string; success?: boolean }>()
   const [issues, setIssues] = useState<Issue[]>([])
@@ -65,7 +73,7 @@ function LanguageEditor(props: Props) {
   const [stale, setStale] = useState(false)
   const [loading, setLoading] = useState(false)
   const [comparison, setComparison] = useState<Reconciliation>()
-  const [differentMenu, setDifferentMenu] = useState<SiteLanguages>()
+  const exit = useRef(onBack)
   const { busy: posting, denied, run } = useOperation(props)
   const busy = posting || loading
   const locked = busy || stale || !!pending || !!receipt
@@ -77,6 +85,13 @@ function LanguageEditor(props: Props) {
   const siteName = base.rows[0].zh || '/sites/' + site.slug
   const canSave = editing && !locked && dirty && !invalid.length
   const unpublished = site.state === 'staging' && !site.published
+  const leave = useCallback((next: () => void) => {
+    if (busy) return
+    if (!dirty && !pending && !receipt && !stale) return next()
+    exit.current = next
+    setModal('leave')
+  }, [busy, dirty, pending, receipt, stale])
+  useStudioLeave(denied || busy || modal ? false : leave)
   useLeaveWarning(!denied && (dirty || !!pending || posting))
   useLayoutEffect(() => () => {
     reading.current?.abort()
@@ -100,7 +115,7 @@ function LanguageEditor(props: Props) {
   }
   function reset(snapshot: SiteLanguages, draft = initialInputs(snapshot)) {
     setBase(snapshot); setValues(draft)
-    setStale(false); setPending(undefined); setReceipt(undefined); setComparison(undefined); setDifferentMenu(undefined)
+    setStale(false); setPending(undefined); setReceipt(undefined); setComparison(undefined); setRetry(undefined)
     setModal(undefined); setNotice(undefined); setIssues([])
   }
 
@@ -131,7 +146,7 @@ function LanguageEditor(props: Props) {
   }
 
   async function save() {
-    if (busy || stale || receipt || modal !== 'save' || (!pending && !canSave)) return
+    if (busy || stale || receipt || modal !== 'save' || (pending ? !retry : !canSave)) return
     const changes = translationChanges(base, values)
     if (!changes && !pending) return
     const key = pending?.key ?? requestKey()
@@ -140,7 +155,7 @@ function LanguageEditor(props: Props) {
       command: { method: 'PATCH', path: api + '/sites/' + site.id + '/draft',
         body: { requestId: key, baseRevision: base.revision, locale: 'en', changes } },
     }
-    setPending(attempt); setNotice(undefined); setIssues([])
+    setPending(attempt); setNotice(undefined); setIssues([]); setRetry(undefined)
     const reply = await run(attempt.command, false, 20_000)
     if (!reply) return
     setModal(undefined)
@@ -155,20 +170,20 @@ function LanguageEditor(props: Props) {
       return
     }
     setIssues(issues)
-    if ([400, 409, 422].includes(reply.status) && isObject(reply.body) && typeof reply.body.code === 'string') {
+    if (reply.status === 409) {
       setPending(undefined)
-      if (reply.status === 409) {
-        setStale(true)
-        const cause = reply.body.code === 'STALE' ? '站点草稿已更新。' :
-          reply.body.code === 'KEY_REUSED' ? '本次保存的内容与原请求不一致。' : '站点版本或原请求发生冲突。'
-        setNotice({ text: cause + '本次未保存，输入已保留在本页。请先比较最新版本。' })
-      } else setNotice({ text: '英文草稿未保存，请按提示修改。你的输入仍保留在本页。' })
+      setStale(true)
       return
     }
-    setNotice({ text: failure(reply) + ' 请用原编号和原内容核对，切勿另发。' })
+    const reason = retryKind(reply.status)
+    if (reason) setRetry(reason)
+    else if ([400, 422].includes(reply.status) && isObject(reply.body) && typeof reply.body.code === 'string') {
+      setPending(undefined)
+      setNotice({ text: '英文草稿未保存，请按提示修改。你的输入仍保留在本页。' })
+    } else setNotice({ text: failure(reply) + ' 请先核对原请求的处理结果。' })
   }
 
-  async function compare() {
+  async function compare(discard = false) {
     if (!stale || busy || reading.current) return
     const controller = new AbortController()
     reading.current = controller
@@ -177,6 +192,11 @@ function LanguageEditor(props: Props) {
     try {
       const latest = await readSiteLanguages(props.request, site.id, controller.signal)
       if (reading.current !== controller) return
+      if (discard && latest && !controller.signal.aborted && latest.revision >= base.revision) {
+        reset(latest)
+        setLocale('en')
+        return
+      }
       if (latest && !controller.signal.aborted && latest.revision === base.revision &&
           JSON.stringify(latest) === JSON.stringify(base)) {
         setStale(false)
@@ -188,9 +208,9 @@ function LanguageEditor(props: Props) {
         return
       }
       const plan = reconcileLanguages(base, latest, values)
-      if (plan) { setComparison(plan); setModal('merge') }
+      setComparison(plan)
+      if (plan) setNotice(undefined)
       else {
-        setDifferentMenu(latest)
         setNotice({ text: '导航位置、目标或结构已变，不能按旧顺序套用。请先复制需要保留的输入，再重新载入。' })
       }
     } catch (err) {
@@ -206,70 +226,93 @@ function LanguageEditor(props: Props) {
   if (denied) return <NoAccess />
   const field = (row: TextRow) => <TranslationField key={row.path} row={row} editing={editing} locked={locked}
     value={values[row.path]} update={value => update(row, value)} />
-  const submit = (footer = false) => <button type="button" className={s.primary} disabled={!canSave && (!pending || busy)}
-    onClick={() => setModal('save')}><Save size={17} aria-hidden="true" />
-    {receipt ? '等待读回核实' : posting ? '正在保存…' : pending ? '核对原请求' : footer ? '核对英文改动' : '保存英文草稿'}</button>
-  return <section className={s.studio} ref={form} aria-label="站名与导航">
-    <div className={s.topbar}>
-      <button type="button" disabled={busy} onClick={() => dirty || pending ? setModal('leave') : onBack()}>
-        返回编辑
-      </button>
-      <strong className={s.grow}>{siteName} · 站名与导航</strong>
-      <span>{editing ? '英文' : '中文'} · v{base.revision} · {session.account}</span>
-      {editing && submit()}
-    </div>
-    <div className={s.content}>
-      <div className={s.split}>
-        <div className={s.row} role="group" aria-label="站点文字语言">
-          <button type="button" aria-pressed={!editing} disabled={busy} onClick={() => setLocale('zh')}>中文</button>
-          <button type="button" aria-pressed={editing} disabled={busy} onClick={() => setLocale('en')}>英文</button>
-        </div>
-        <div className={s.row}>
-          <small>{dirty && '未保存 ' + edits.length + ' 项 · '}已读取 {base.rows.length} 项，英文待补 {missing.length} 项</small>
-          {missing.length > 0 && <button type="button" disabled={busy} onClick={() => locate(missing[0].path)}>
-            去补英文</button>}
-        </div>
-      </div>
-      <div className={s.row}><LockKeyhole size={16} aria-hidden="true" />
-        <small>{editing ? '请手工填写英文。未填项会保留为空，缺少必填译文时不能首次发布。' :
-          '中文仅供核对。切到英文填写，不会覆盖或丢失本页的英文输入。'} 菜单顺序、层级和目标在「页面与导航」中维护。</small>
-      </div>
-      {!unpublished && <Notice>此处只保存草稿。单页和外观发布均不包含站点名称或导航文字。</Notice>}
-      {notice && <Notice tone={notice.success ? 'success' : 'danger'}>{notice.text}</Notice>}
-      {receipt && <Notice>正在跟踪已返回的英文草稿 v{receipt.revision}。重新读取不会写入。
+  const submit = canSave ? () => setModal('save') : undefined
+  const discard = () => setModal('reload')
+  const menu = base.rows.filter(row => row.level > 0)
+  const conflicts = comparison?.changes.filter(change => change.conflict) ?? []
+  const first = conflicts.find(row => row.original.level > 0)
+  const go = (path?: string) => leave(() => props.onNavigation?.(path))
+  return <>
+    <main ref={form} className={n.editor} aria-label="站名与导航" inert={!!modal}
+      onKeyDown={event => navigationKeys(event, () => submit?.(), () => leave(onBack))}>
+      <NavigationHeader active={comparison ? 'menu' : 'translation'}
+        menu={() => { if (!comparison) go('/site/navigation') }} pages={() => go()}
+        translation={() => setComparison(undefined)} save={submit}
+        preview={dirty || locked ? undefined : props.onPreviewNavigation} />
+      {stale && <NavigationConflict busy={busy} compare={() => void compare()} discard={discard} />}
+      {pending && retry && !posting && <div className={n.recovery}>
+        <RecoveryBanner kind={retry} requestId={pending.key} retry={id => { if (id === pending.key) setModal('save') }} />
+      </div>}
+      {notice && <p role="status" className={notice.success ? n.success : n.warning}>{notice.text}</p>}
+      {receipt && <div className={n.warning}>已收到英文草稿 v{receipt.revision} 回执。重新读取不会写入。
         <button type="button" disabled={busy} onClick={() => void readBack(receipt)}>
           {busy ? '正在核对英文…' : '重新读取英文'}
         </button>
-      </Notice>}
-      {pending && !posting && <Notice tone="warning">
-        结果未确认，暂时锁定输入。原请求编号 <code>{pending.key}</code>
-        {!editing && <button type="button" onClick={() => setLocale('en')}>查看英文原请求</button>}
-      </Notice>}
-      {stale && <div className={s.row}>
-        {differentMenu ? <button type="button" onClick={() => setModal('reload')}>重新载入，不沿用输入</button> :
-          <button type="button" disabled={busy} onClick={() => void compare()}>{loading ? '正在读取…' : '比较最新版本'}</button>}
       </div>}
-      <IssueList issues={issues} describe={issue => {
+      {pending && !posting && <small>结果未确认，暂时锁定输入。原请求编号 <code>{pending.key}</code>
+        {!editing && <button type="button" onClick={() => setLocale('en')}>查看英文原请求</button>}
+      </small>}
+      {!comparison && <IssueList issues={issues} describe={issue => {
         const path = issue.path.replace(/^\/(?:changes\/)?(?=navigation(?:\/|$)|name$|shortName$)/, '/site/')
         const row = base.rows.find(field => field.path === path)
         return row ? { hint: row.label, action: '核对英文', open: () => locate(path) } :
           { hint: languageHint(path, base.rows) }
-      }} />
-      {!!invalid.length && <Notice tone="danger">{invalid.length} 项暂不能保存。
-        <button type="button" onClick={() => locate(invalid[0].path)}>核对首项</button></Notice>}
-      <section className={s.panel}>
-        <h2>站点名称</h2>
-        {base.rows.slice(0, 2).map(field)}
-      </section>
-      <section className={s.panel}>
-        <h2>导航文字</h2>
-        {props.onNavigation && <button type="button" disabled={busy || dirty || !!pending || !!receipt}
-          onClick={props.onNavigation}>页面与导航</button>}
-        {!base.navigation ? <Notice>此处只保存站名与简称。请在「页面与导航」中核对完整菜单、双语标签和去向。</Notice> :
-          !base.navigation.length ? <p>此站尚未设置导航入口。</p> : base.rows.slice(2).map(field)}
-      </section>
-      {editing && <div className={s.split}><small>只保存英文文字，不改变公开页面或中文内容。</small>{submit(true)}</div>}
-    </div>
+      }} />}
+      {!!invalid.length && <div role="alert" className={n.warning}>{invalid.length} 项暂不能保存。
+        <button type="button" onClick={() => locate(invalid[0].path)}>核对首项</button></div>}
+      {comparison ? <MasterDetail balanced>
+        <NavigationTree locked entries={menu.map(row => {
+          const conflict = conflicts.some(change => change.original.path === row.path)
+          const [, , , index, , child] = row.path.split('/')
+          const position = String(Number(index) + 1) + (row.level === 2 ? '.' + (Number(child) + 1) : '')
+          return {
+            key: row.path, parent: row.level === 2 ? row.path.split('/children/')[0] + '/label' : undefined,
+            position, name: row.zh, href: row.target ?? '', conflict, active: row.path === first?.original.path,
+            select: conflict ? () => {
+              const cards = form.current?.querySelectorAll<HTMLElement>('[data-conflict-path]')
+              Array.from(cards ?? []).find(card => card.dataset.conflictPath === row.path)?.focus()
+            } : undefined,
+          }
+        })}>
+          {!base.navigation && <p className={n.empty}>当前仅能核对站名与简称。</p>}
+        </NavigationTree>
+        <CompareText key={comparison.latest.revision} revision={base.revision} comparison={comparison}
+          busy={busy} discard={discard} accept={draft => {
+            reset(comparison.latest, draft)
+            setLocale('en')
+            setNotice({ text: '已按最新版本整理本地输入，尚未保存。请核对改动。', success: true })
+          }} />
+      </MasterDetail> : <>
+        <div className={n.languageBar}>
+          <div role="group" aria-label="站点文字语言">
+            <button type="button" aria-pressed={!editing} disabled={busy} onClick={() => setLocale('zh')}>中文</button>
+            <button type="button" aria-pressed={editing} disabled={busy} onClick={() => setLocale('en')}>英文</button>
+          </div>
+          <small>v{base.revision} · {dirty && '未保存 ' + edits.length + ' 项 · '}已读取 {base.rows.length} 项</small>
+          {missing.length > 0 && <button type="button" disabled={busy} onClick={() => locate(missing[0].path)}>
+            <StatusBadge tone="warning">英文待补 {missing.length} 项</StatusBadge> 去补英文</button>}
+        </div>
+        <MasterDetail balanced>
+          <section className={n.panel}>
+            <div className={n.heading}><h2>站点名称</h2></div>
+            {base.rows.slice(0, 2).map(field)}
+            <small className={n.empty}>{editing ? '只保存英文草稿，中文原文和公开站点保持不变。' :
+              '中文仅供核对。切到英文填写，本页已有输入会保留。'}
+              {unpublished ? '首次发布前请补齐必填译文。' : '单页和外观发布均不包含站名或导航文字。'}</small>
+          </section>
+          <section className={n.panel}>
+            <div className={n.heading}><h2>导航文字</h2></div>
+            {!base.navigation ? <p className={n.empty}>此处只保存站名与简称。请在「导航菜单树」核对完整菜单、双语标签和去向。</p> :
+              !menu.length ? <p className={n.empty}>此站尚未设置导航入口。</p> : menu.map(field)}
+          </section>
+        </MasterDetail>
+        <footer className={n.bottom}>
+          <button type="button" disabled={busy} onClick={() => leave(onBack)}>返回编辑</button>
+          <small>菜单顺序、层级和去向在「导航菜单树」中维护。</small>
+        </footer>
+      </>}
+    </main>
+    {modal && <div className={s.studio + ' ' + n.dialogs}>
     {modal === 'save' && <Dialog title={pending && !posting ? '使用原编号核对英文草稿？' : '保存英文草稿？'}
       busy={posting} close={() => setModal(undefined)}>
       <p>{siteName} · v{base.revision} · 英文 · {edits.length} 项改动</p>
@@ -284,12 +327,6 @@ function LanguageEditor(props: Props) {
         </button>
       </div>
     </Dialog>}
-    {modal === 'merge' && comparison && <CompareText original={base} comparison={comparison}
-      close={() => setModal(undefined)} accept={draft => {
-        reset(comparison.latest, draft)
-        setLocale('en')
-        setNotice({ text: '已按最新版本整理本地输入，未写入服务器。请核对尚未保存的改动。', success: true })
-      }} />}
     {(modal === 'leave' || modal === 'reload') && <Dialog title={modal === 'leave' ? '离开文字编辑？' : '放弃本地输入并重新载入？'}
       close={() => setModal(undefined)}>
       <p>{receipt ? '服务器已返回修订号，但尚未核对英文。离开后请重新进入核对，不要重复提交。' :
@@ -297,13 +334,17 @@ function LanguageEditor(props: Props) {
         '未保存的英文改动会丢失，其他人的修改不会受到影响。'}</p>
       <div className={s.row}>
         <button type="button" onClick={() => setModal(undefined)}>继续核对</button>
-        <button type="button" className={s.danger} onClick={() =>
-          modal === 'reload' && differentMenu ? reset(differentMenu) : onBack()}>
+        <button type="button" className={s.danger} onClick={() => {
+          if (modal === 'leave') return exit.current()
+          setModal(undefined)
+          void compare(true)
+        }}>
           {modal === 'reload' ? '放弃并重新载入' : '确认离开'}
         </button>
       </div>
     </Dialog>}
-  </section>
+    </div>}
+  </>
 }
 
 function TranslationField({ row, value, editing, locked, update }: {
@@ -312,13 +353,13 @@ function TranslationField({ row, value, editing, locked, update }: {
   const hintId = useId()
   const error = invalidInput(row, value)
   const missingSource = !visibleText(row.zh)
-  return <div className={s.translationRow} data-level={row.level} data-editing={editing}>
+  return <div className={n.translationRow} data-level={row.level} data-editing={editing}>
     <div>
       <small>{row.label}{row.target && ' · ' + row.target}</small>
       <strong tabIndex={editing ? undefined : -1} data-translation-field={!editing ? row.path : undefined}>
         {row.zh || '中文未填写'}
       </strong>
-      {editing && row.suggestion && row.suggestion !== value && <button type="button" disabled={locked}
+      {editing && row.suggestion && row.suggestion !== value && <button type="button" className={n.term} disabled={locked}
         onClick={() => update(row.suggestion!)}>采用本站术语 · {row.suggestion}</button>}
     </div>
     {editing ? <label>
@@ -326,48 +367,10 @@ function TranslationField({ row, value, editing, locked, update }: {
       <input type="text" lang="en" dir="ltr" value={value} readOnly={locked || missingSource} autoComplete="off" spellCheck={false}
         data-translation-field={row.path} aria-describedby={hintId} aria-invalid={!!error}
         onChange={e => update(e.target.value)} />
-      <small id={hintId} className={error ? s.translationError : ''}>
+      <small id={hintId} className={error ? n.translationError : ''}>
         {error || (missingSource ? '中文原文缺失，暂不能补译' : !visibleText(value) ? '待补英文' :
           changed(row, value) ? '未保存' : '已填写')} · {Array.from(value.trim()).length} / {row.limit}
       </small>
     </label> : <small>{visibleText(value) ? '已有英文' : '英文待补'}{changed(row, value) && ' · 未保存'}</small>}
   </div>
-}
-
-function CompareText({ original, comparison, close, accept }: {
-  original: SiteLanguages; comparison: Reconciliation; close: () => void; accept: (draft: SiteInputs) => void
-}) {
-  const [choices, setChoices] = useState<Record<string, 'mine' | 'latest'>>({})
-  const id = useId()
-  const unresolved = comparison.changes.some(c => c.conflict && !choices[c.original.path])
-  function apply() {
-    if (unresolved) return
-    const draft = { ...comparison.draft }
-    for (const row of comparison.changes) if (row.conflict && choices[row.original.path] === 'mine') {
-      draft[row.original.path] = row.mine
-    }
-    accept(draft)
-  }
-  return <Dialog title="核对英文草稿冲突" size="wide" close={close}>
-    <p>原版本 v{original.revision} · 最新 v{comparison.latest.revision}。未冲突的输入会保留，冲突项请逐一选择。</p>
-    {comparison.changes.map(({ original: before, latest, mine, conflict }) =>
-      <fieldset key={before.path} className={s.navRow}>
-        <legend>{before.label} · {conflict ? '需选择' : '无冲突'}</legend>
-        <p>中文对照：{before.zh || '未填'}{before.zh !== latest.zh && ' → ' + (latest.zh || '未填')}</p>
-        <dl className={s.summary}>
-          <dt>原英文</dt><dd>{before.en || '未填'}</dd>
-          <dt>本人输入</dt><dd>{mine || '未填'}</dd>
-          <dt>最新英文</dt><dd>{latest.en || '未填'}</dd>
-        </dl>
-        {conflict && <div className={s.row}>{(['latest', 'mine'] as const).map(option =>
-          <label key={option} className={s.check}><input type="radio" name={id + before.path}
-            checked={choices[before.path] === option}
-            onChange={() => setChoices(current => ({ ...current, [before.path]: option }))} />
-            {option === 'mine' ? '保留我的输入' : '采用最新英文'}
-          </label>)}</div>}
-      </fieldset>)}
-    <div className={s.row}><button type="button" onClick={close}>取消</button>
-      <button type="button" className={s.primary} disabled={unresolved} onClick={apply}>整理输入，暂不保存</button>
-    </div>
-  </Dialog>
 }

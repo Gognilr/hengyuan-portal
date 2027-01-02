@@ -45,7 +45,7 @@ export type SiteSettingsProps = BuilderAccess & {
   mode: 'appearance' | 'navigation' | 'translation'
   currentPageId?: string
   onPage?: (id: string, locale: 'zh' | 'en', focusPath?: string) => void
-  onReload?: (pageId?: string) => void
+  onReload?: (pageId?: string, focusPath?: string) => void
   onDashboard?: () => void
   returnLabel?: string
   onTranslate?: () => void
@@ -82,7 +82,8 @@ export function SiteSettings(props: SiteSettingsProps) {
     }
     return <SiteLanguageFields key={JSON.stringify([session.scopeKey, site.id, site.revision])}
       site={site} request={props.request} session={session} languages={props.languages}
-      onNavigation={props.onReload ? () => props.onReload?.(props.currentPageId) : undefined}
+      onNavigation={props.onReload ? path => props.onReload?.(props.currentPageId, path) : undefined}
+      onPreviewNavigation={props.onPreviewNavigation}
       initialLocale={props.initialLocale ?? 'zh'} focusPath={props.focusPath} onBack={props.onBack} />
   }
   if (!appearance) return <section className={s.studio}>

@@ -1,7 +1,10 @@
 'use client'
 
 import React, { useId, useLayoutEffect, useRef, useState } from 'react'
-import { Check, CircleCheck, Copy, LayoutGrid, LockKeyhole, Maximize, Scan, Sparkles, SquareDashed, X } from 'lucide-react'
+import { AdminLogo, SymbolIcon } from '../AdminBrand'
+import { WizardBrand, WizardPreview, wizardDesign } from './WizardBrand'
+import w from './wizard.module.css'
+import o from './overview.module.css'
 import { parseSitePlan } from '../../../lib/builder/site-plan-contract'
 import { requiredModules, structurePlan, type CopyFrom, type SiteStructure } from '../../../lib/builder/site-structure-contract'
 import {
@@ -27,6 +30,7 @@ export type WizardProps = BuilderAccess & {
   enterpriseId?: string
   enterpriseName?: string
   resumeRequest?: BuilderTransport
+  onProfile?: () => void
   onExit: () => void
   onCreated: (result: CreationReceipt) => void
   renderPlan?: PlanRenderer
@@ -39,13 +43,13 @@ type Task = {
   assistant?: { candidate: SiteCandidate; prompt: Prompt }
 }
 type Source = { id: string; name: string }
-const steps = ['选择方式', '基本资料', '用途与页面', '比较外观', '核对创建']
+const steps = ['选择起点', '主题令牌与品牌', '业务模块与语言', '核对并创建']
 const methods = [
-  ['blank', SquareDashed, '空白建站', '自行安排页面和内容'],
-  ['template', LayoutGrid, '使用模板', '选好版式，再填入图文'],
-  ['copy', Copy, '复制网站结构', '保留布局，清空原站内容'],
-  ['assistant', Sparkles, '一句话建站', '描述需求，先看排版建议'],
-  ['reference', Scan, '授权参考建站', '用已获许可的设计作为参考'],
+  ['blank', 'add_box', '空白建站', '自行安排页面和内容'],
+  ['template', 'dashboard', '使用模板', '选好版式，再填入图文'],
+  ['copy', 'content_copy', '复制网站结构', '保留布局，清空原站内容'],
+  ['assistant', 'auto_awesome', '一句话建站', '描述需求，先看排版建议'],
+  ['reference', 'scan', '授权参考建站', '用已获许可的设计作为参考'],
 ] as const
 const templates = [['brand', '品牌官网'], ['catalog', '产品目录'], ['services', '项目展示']] as const
 const starterOptions: [Starter, string][] = [
@@ -79,7 +83,7 @@ function Wizard(props: WizardProps) {
   const [accepted, setAccepted] = useState(false)
   const returnMethod = useRef<string | undefined>(undefined)
   const [template, setTemplate] = useState<Exclude<Starter, 'blank'>>('services')
-  const [show, setShow] = useState<'preview' | 'templates' | 'copy'>()
+  const [show, setShow] = useState<'preview' | 'templates' | 'copy' | 'compare'>()
   const [sources, setSources] = useState<Source[]>()
   const [sourceId, setSourceId] = useState(props.copySiteId ?? '')
   const [structure, setStructure] = useState<SiteStructure>()
@@ -96,7 +100,9 @@ function Wizard(props: WizardProps) {
   const [issues, setIssues] = useState<Issue[]>([])
   const [result, setResult] = useState<CreationReceipt>()
   const [pendingTemplate, setPendingTemplate] = useState<Starter>()
-  const [cancel, setCancel] = useState(false)
+  const [cancel, setCancel] = useState<'exit' | 'profile'>()
+  const design = wizardDesign(fields)
+  const invalidDesign = !!design.issues.length
   const [device, setDevice] = useState(1440)
   const [pageKey, setPageKey] = useState('home')
   const [warned, setWarned] = useState(false)
@@ -109,13 +115,13 @@ function Wizard(props: WizardProps) {
   const required = structure && requiredModules(structure, fields.omit)
   const base = planFor(required?.length ? { ...fields, enabled: [...new Set([...fields.enabled, ...required])] } : fields)
   const current = candidate?.plan ?? (structure ? structurePlan(structure, base.site, fields.omit) : base)
-  const previewPlan = structure && step === 3 ? structurePreview(current, structure) : current
+  const previewPlan = structure ? structurePreview(current, structure) : current
   const allPages = structure?.pages ?? planFor({ ...fields, omit: [] }).pages
   const origin = structure && !assistant ? { copyFrom: structure.copyFrom } : {}
   const source = sources?.find(row => row.id === structure?.copyFrom.siteId)
   const warnings = issues.some(i => i.severity === 'warning')
   const hasInput = !!(fields.name || fields.shortName || fields.slug || fields.english || fields.enabled.length ||
-    fields.omit.length || fields.compare || fields.theme !== defaultIntent.theme || fields.starter !== defaultIntent.starter ||
+    fields.omit.length || fields.compare || fields.brand || fields.shell || fields.theme !== defaultIntent.theme || fields.starter !== defaultIntent.starter ||
     enterpriseName || enterpriseId !== (props.enterpriseId ?? '') || structure || draft.name || draft.shortName || draft.slug ||
     draft.brief || draft.key || draft.audience || draft.sample || draft.theme || draft.starter || draft.requirements.length || draft.areas?.length)
   useLeaveWarning(hasInput && !result && !denied && !job)
@@ -134,7 +140,7 @@ function Wizard(props: WizardProps) {
     if (saved) {
       setAssistant(undefined)
       setJob({ id: saved, retry: false })
-      setStep(5)
+      setStep(4)
       setProblem('上次提交尚未核实。请先查询原任务。')
     } else if (!props.initialAssistant) {
       void loadSources(props.copySiteId)
@@ -265,10 +271,15 @@ function Wizard(props: WizardProps) {
       return
     }
     if (candidate && candidate.expires <= Date.now()) { setProblem('候选已到期，请重新生成。'); return }
-    setProblem(''); setWarned(false); setAccepted(false); setStep(4)
+    setProblem(''); setWarned(false); setAccepted(false); setStep(3)
+  }
+  function previous() {
+    setStep(assistant ? 0 : step - 1)
+    setProblem(''); setInvalid(''); setIssues([]); setAccepted(false)
   }
   function next(review = false) {
     if (busy) return
+    if (invalidDesign) { setStep(1); setProblem('请先检查品牌色和主题对比度。'); return }
     const issue = invalidField(fields)
     if (issue) { setStep(1); setInvalid(issue.key); setProblem(issue.text); return }
     if (enterpriseId && !owner) {
@@ -277,7 +288,7 @@ function Wizard(props: WizardProps) {
     if (enterprises && !owner && enterpriseName.trim() && !validEnterpriseName(enterpriseName)) {
       setStep(1); setInvalid('enterpriseName'); setProblem('企业名称须为 1 至 120 字，不含控制字符。'); return
     }
-    if (step === 3 || review) { void validate(); return }
+    if (step === 2 || review) { void validate(); return }
     setProblem(''); setIssues([]); setStep(step + 1)
   }
   async function create(task: Task) {
@@ -290,7 +301,7 @@ function Wizard(props: WizardProps) {
     // lookup of the prepared command. Its payload never returns to the tab.
     if (!task.plan) {
       if (!task.retry) return
-      return run({ method: 'POST', path: api + '/sites', body: { requestId: task.id } }, true, 30000)
+      return run({ method: 'POST', path: api + '/provision', body: { requestId: task.id } }, true, 30000)
     }
     const body = { requestId: task.id, plan: task.plan,
       ...(task.copyFrom ? { copyFrom: task.copyFrom } : {}),
@@ -301,10 +312,10 @@ function Wizard(props: WizardProps) {
     // through the normal result checks without issuing a second write.
     if (prepared?.status !== 200 || !isObject(prepared.body) ||
       prepared.body.state !== 'prepared' || prepared.body.requestId !== task.id) return prepared
-    return run({ method: 'POST', path: api + '/sites', body }, false, 30000)
+    return run({ method: 'POST', path: api + '/provision', body }, false, 30000)
   }
   async function submit(mode: 'start' | 'retry' | 'lookup') {
-    if (busy || (mode === 'start' && (step !== 4 || job || (warnings && !warned))) ||
+    if (busy || (mode === 'start' && (step !== 3 || job || (warnings && !warned))) ||
       (mode === 'retry' && !job?.retry)) return
     if (assistant && mode === 'start' && (!available || !candidate || !offer || !accepted ||
         expired || candidate.expires <= Date.now())) return
@@ -317,14 +328,14 @@ function Wizard(props: WizardProps) {
     if (resumeKey && mode === 'start') {
       try { localStorage.setItem(resumeKey, task.id + ':' + (task.copyFrom?.expiresAt ?? Date.now() + 86_400_000)) } catch { setStorageError(true) }
     }
-    setStep(5); setProblem(''); setIssues([]); setOrphan(false)
+    setStep(4); setProblem(''); setIssues([]); setOrphan(false)
     const lookup = mode === 'lookup'
     const reply = lookup ? await run({ method: 'GET', path: api + '/requests/' + task.id }, true, 30000)
       : await create(task)
     if (!reply) return
     const receipt = creationReceipt(reply, task.plan?.pages.map(page => page.key))
     if (receipt && Object.hasOwn(receipt.pageIds, 'home') && (!task.enterpriseId || receipt.enterpriseId === task.enterpriseId)) {
-      clearTracking(task.id); setResult(receipt); setStep(6)
+      clearTracking(task.id); setResult(receipt); setStep(5)
       if (task.assistant) {
         setJob({ id: task.id, plan: task.plan, retry: false })
         setOffer(undefined); setAssistant(undefined); setDraft(emptyForm)
@@ -422,38 +433,38 @@ function Wizard(props: WizardProps) {
     {scopeNote}
   </Notice>
   const example = planFor({ ...defaultIntent, starter: template, name: starterNames[template], slug: 'example' })
-  const preview = template === 'services' ? <figure className={q.sample} aria-label="砾川空间虚构示例">
-    <div className={q.nav}><strong>砾川空间 <small>LICHUAN STUDIO</small></strong><span>首页　　 项目档案　　 联系</span></div>
-    <div className={q.hero}>
-      <div><small>LIGHT &amp; SPACE</small><strong>让光<br />走进日常</strong><span>砾川空间事务所</span></div>
-    </div>
-    <div className={q.end}><strong>01　<span>南庭阅览室</span></strong><span>查看项目</span></div>
-  </figure> : renderPlan ? <Viewport width={1280} height={720} actual={false} label={starterNames[template]}>
+  const preview = renderPlan ? <Viewport width={1280} height={720} actual={false} label={starterNames[template]}>
     {renderPlan({ plan: example, theme: example.site.theme, pageKey: 'home' })}
   </Viewport> : <p>{labelOf(example)}</p>
-  return <section className={s.studio + ' ' + q.shell} aria-label="新建网站">
-    <div className={s.content + ' ' + q.wizard}>
-      <div className={q.intro}>
-        <div className={s.split + ' ' + q.heading}>
-          <div><small className={q.crumb}><span>工作台<span aria-hidden="true">/</span></span>网站</small>
-            <h1 ref={heading} tabIndex={-1}>{step === 6 ? '建站回执' : '新建网站'}</h1>
-          </div>
-          <button type="button" className={q.control} disabled={busy} onClick={() => {
-            if (step === 6) forget()
-            if (step >= 5 || (step === 0 && !hasInput)) onExit()
-            else setCancel(true)
-          }}><span><X size={17} />{step >= 5 ? props.initialAssistant ? '返回' : '返回工作台' : '取消建站'}</span></button>
-        </div>
-        {step < 5 && <ol className={q.steps} aria-label="建站步骤">
-          {steps.map((label, i) => <li key={label} aria-current={step === i ? 'step' : undefined}>
-            <span>{step > i ? <Check size={16} aria-label="完成" /> : i + 1}</span>{label}
-          </li>)}
-        </ol>}
+  function leave(destination: 'exit' | 'profile') {
+    if (step === 5) forget()
+    if (step >= 4 || (!step && !hasInput)) (destination === 'profile' && props.onProfile || onExit)()
+    else setCancel(destination)
+  }
+  return <div className={o.center + ' ' + w.host}>
+    <header className={o.header}>
+      <div className={o.brand}><AdminLogo /><h1 ref={heading} tabIndex={-1}>{step === 5 ? '建站回执' : '新建网站向导'}</h1></div>
+      <div className={o.profile}>
+        <button type="button" className={o.button} disabled={busy} onClick={() => leave('exit')}>
+          <SymbolIcon name={step >= 4 ? 'arrow_back' : 'close'} />{step >= 4 ? props.initialAssistant ? '返回' : '返回工作台' : '取消并返回'}
+        </button>
+        {props.onProfile && <button type="button" className={o.user} disabled={busy} onClick={() => leave('profile')} aria-label={session.account + '，账号菜单'}>
+          <span className={o.avatar}>{Array.from(session.account.trim()).slice(0,2).join('').toUpperCase()}</span>
+          <span>{session.roleLabel || session.account}</span><SymbolIcon name="arrow_drop_down" />
+        </button>}
       </div>
+    </header>
+    <section className={s.studio + ' ' + q.shell + ' ' + w.shell} aria-label="新建网站">
+    <div className={s.content + ' ' + q.wizard + ' ' + w.main}>
+      {step < 4 && <ol className={w.steps} aria-label="建站步骤">
+        {steps.map((label, i) => <li key={label} data-done={step > i} aria-current={step === i ? 'step' : undefined}>
+          <span>{step > i ? <SymbolIcon name="check" /> : i + 1}</span>{label}
+        </li>)}
+      </ol>}
       {storageError && <Notice tone="warning">本次无法在刷新后自动找回请求编号。提交中请保留此页。</Notice>}
-      {problem && <Notice tone={step === 5 ? 'warning' : 'danger'}>{problem}</Notice>}
+      {problem && <Notice tone={step === 4 ? 'warning' : 'danger'}>{problem}</Notice>}
       <IssueList issues={issues} />
-      {!assistant && structure && step > 0 && step < 5 && issues.some(issue => issue.path === '/copyFrom') &&
+      {!assistant && structure && step > 0 && step < 4 && issues.some(issue => issue.path === '/copyFrom') &&
         <button type="button" disabled={busy} onClick={() => {
           setStep(0); setShow('copy'); setProblem(''); setIssues([])
         }}>重新选择来源</button>}
@@ -461,7 +472,7 @@ function Wizard(props: WizardProps) {
         <section className={q.methods}>
           <h2>从哪里开始？</h2>
           <div className={q.choices}>
-            {methods.map(([key, Icon, title, summary]) => {
+            {methods.map(([key, icon, title, summary]) => {
               const mode = key === 'assistant' ? 'create' : key === 'reference' ? 'reference' : undefined
               const start = key === 'blank' || key === 'template' ? () => {
                 changeStarter(key === 'blank' ? 'blank' : template); setStep(1)
@@ -476,16 +487,16 @@ function Wizard(props: WizardProps) {
                   returnMethod.current = mode ?? key
                   start?.()
                 }}>
-                <span><Icon size={22} /></span>
+                <span><SymbolIcon name={icon} /></span>
                 <span><strong>{title}</strong><small>{start ? summary : <><span className={q.inactiveHint}>{summary} · </span>{reason}</>}</small></span>
-                {key === 'template' && <CircleCheck size={20} />}
+                {key === 'template' && <SymbolIcon name="check_circle" filled />}
               </button>
             })}
           </div>
           {sourceProblem && show !== 'copy' && <Notice tone="warning">{sourceProblem}
             <button type="button" disabled={listing.busy} onClick={() => void loadSources()}>重新读取</button>
           </Notice>}
-          <p><LockKeyhole size={15} />新站先保存为草稿，仅团队可见。</p>
+          <p><SymbolIcon name="lock" />新站先保存为草稿，仅团队可见。</p>
         </section>
         <section className={q.templates}>
           <div className={s.split}><h2>挑选模板</h2>
@@ -494,11 +505,11 @@ function Wizard(props: WizardProps) {
           <div className={s.split}>
             <div className={q.tabs}>{templates.map(([key, label]) =>
               <button type="button" key={key} aria-pressed={key === template} onClick={() => setTemplate(key)}><span>{label}</span></button>)}</div>
-            <button type="button" className={s.action} disabled={selectionPending} onClick={() => setShow('preview')}><Maximize size={15} />放大预览</button>
+            <button type="button" className={s.action} disabled={selectionPending} onClick={() => setShow('preview')}><SymbolIcon name="open_in_full" />放大预览</button>
           </div>
           {preview}
           <div className={s.split}>
-            <div><h3>{template === 'services' ? '空间画册' : starterNames[template]} <span>虚构示例</span></h3>
+            <div><h3>{starterNames[template]} <span>结构预览</span></h3>
               <small>{labelOf(example)}，共 {example.pages.length} 页{template === 'catalog' && '及产品模块'}</small></div>
             <button type="button" id={prefix + 'applyTemplate'} className={s.primary + ' ' + q.control} disabled={selectionPending}
               onClick={() => { returnMethod.current = 'applyTemplate'; changeStarter(template); setStep(1) }}><span>使用模板</span></button>
@@ -515,48 +526,87 @@ function Wizard(props: WizardProps) {
           <button type="button" className={s.primary} disabled={busy || !sourceId} onClick={() => void readSource(sourceId)}>
             {busy ? '正在读取结构…' : '使用此结构'}</button>
         </Dialog>}
-        {show && show !== 'copy' && <Dialog title={show === 'preview' ? '模板预览' : '全部模板'} close={() => setShow(undefined)} size="wide">
+        {(show === 'templates' || show === 'preview') && <Dialog title={show === 'preview' ? '模板预览' : '全部模板'} close={() => setShow(undefined)} size="wide">
           {show === 'preview' ? preview : <div className={s.choices}>{templates.map(([key, label]) =>
             <button type="button" className={s.choice} key={key} onClick={() => { setTemplate(key); setShow(undefined) }}>
               <strong>{label}</strong>{starterOptions.find(row => row[0] === key)?.[1]}
             </button>)}</div>}
-          <small>只采用起步结构，不会将虚构示例的图文写入网站。</small>
+          <small>只采用起步结构，新站内容由你填写。</small>
         </Dialog>}
       </div>}
-      {step === 1 && <form className={s.panel} onSubmit={e => { e.preventDefault(); next() }}>
-        <h2>基本资料</h2>
-        {copySummary}
-        <p>填写名称和路径即可开始。图片、域名和正式内容可以后补。</p>
-        <fieldset className={s.two} disabled={busy}>
-          <label>网站名称<input id={prefix + 'name'} aria-invalid={invalid === 'name'} value={fields.name}
-            onChange={e => patch({ name: e.target.value })} autoComplete="off" required /><small>1 至 80 字</small></label>
-          <label>网站路径<input id={prefix + 'slug'} value={fields.slug} aria-invalid={invalid === 'slug'}
-            autoCapitalize="none" spellCheck={false} dir="ltr" required onChange={e => patch({ slug: e.target.value })} />
-            <small>/sites/{fields.slug || '…'} · 1 至 48 位小写英文、数字和分隔短横线</small></label>
-          {enterprises && <>
-            <label>所属企业<select id={prefix + 'enterpriseId'} value={enterpriseId}
-              onChange={e => { setEnterpriseId(e.target.value); patch({}) }}>
-              <option value="">新建独立企业</option>
-              {enterprises.map(row => <option key={row.id} value={row.id}>{enterpriseLabel(row)}</option>)}
-            </select><small>已有企业可建立多个独立网站。</small></label>
-            {!owner && <label>企业名称（选填）<input id={prefix + 'enterpriseName'} value={enterpriseName}
-              aria-invalid={invalid === 'enterpriseName'} placeholder={current.site.name || '默认使用网站名称'}
-              onChange={e => { setEnterpriseName(e.target.value); patch({}) }} />
-              <small>{enterprises.some(row => row.name === (enterpriseName.trim() || current.site.name))
-                ? '已有同名企业，将分配新编号。若要在同一企业建站，请选择已有企业。' : '同名企业分别建档，最多 120 字。'}</small></label>}
-          </>}
-          <label>简称（选填）<input id={prefix + 'shortName'} value={fields.shortName} aria-invalid={invalid === 'shortName'}
-            onChange={e => patch({ shortName: e.target.value })} placeholder={current.site.shortName || '默认使用网站名称'} />
-            <small>最多 32 字。没有标志时显示简称。</small></label>
-          <fieldset><legend>内容语言</legend>
+      {step === 1 && <div className={w.columns}>
+        <form className={w.settings} noValidate onSubmit={e => { e.preventDefault(); next() }}>
+          <fieldset disabled={busy}>
+            <section className={w.group}>
+              <h2>站点基础标识</h2>
+              {copySummary}
+              <div className={w.fields}>
+                {enterprises && <label>所属企业<select id={prefix + 'enterpriseId'} value={enterpriseId}
+                  onChange={e => { setEnterpriseId(e.target.value); patch({}) }}>
+                  <option value="">新建独立企业</option>
+                  {enterprises.map(row => <option key={row.id} value={row.id}>{enterpriseLabel(row)}</option>)}
+                </select></label>}
+                <label>网站名称<input id={prefix + 'name'} aria-invalid={invalid === 'name'} value={fields.name}
+                  onChange={e => patch({name:e.target.value})} autoComplete="off" required placeholder="请填写网站名称，最多 80 字" /></label>
+                <label>网站简称<input id={prefix + 'shortName'} value={fields.shortName} aria-invalid={invalid === 'shortName'}
+                  onChange={e => patch({shortName:e.target.value})} placeholder={current.site.shortName || '默认使用网站名称，最多 32 字'} /></label>
+                <label>访问路径<span className={w.slug}><span aria-hidden="true">/sites/</span><input id={prefix + 'slug'}
+                  value={fields.slug} aria-invalid={invalid === 'slug'} autoCapitalize="none" spellCheck={false} dir="ltr"
+                  required onChange={e => patch({slug:e.target.value})} placeholder="小写字母、数字或短横线" /></span></label>
+              </div>
+              {enterprises && !owner && <details className={w.company} open={!!enterpriseName || invalid === 'enterpriseName' || undefined}>
+                <summary>企业名称（选填，默认使用网站名称）</summary>
+                <input id={prefix + 'enterpriseName'} value={enterpriseName} aria-label="企业名称"
+                  aria-invalid={invalid === 'enterpriseName'} placeholder={current.site.name || '默认使用网站名称'}
+                  onChange={e => { setEnterpriseName(e.target.value); patch({}) }} />
+              </details>}
+              {enterprises && !owner && enterprises.some(row => row.name === (enterpriseName.trim() || current.site.name)) &&
+                <small>已有同名企业，将分配新编号。若要在同一企业建站，请选择已有企业。</small>}
+            </section>
+            <WizardBrand fields={fields} design={design} patch={patch} compare={() => setShow('compare')} />
+          </fieldset>
+          <footer className={w.actions}>
+            <button type="button" disabled={busy} onClick={previous}>上一步</button>
+            <button type="button" className={w.link} disabled={busy || invalidDesign} onClick={() => next(true)}>按当前结构直接核对</button>
+            <button type="submit" className={s.primary} disabled={busy || invalidDesign} aria-label="下一步">
+              下一步 · 配置业务模块<SymbolIcon name="arrow_forward" />
+            </button>
+          </footer>
+        </form>
+        <WizardPreview design={design} />
+      </div>}
+      {show === 'compare' && <Dialog title="比较外观" size="wide" close={() => setShow(undefined)}><fieldset className={s.panel} disabled={busy}>
+        <legend>同一内容，不同主题</legend>
+        <div className={s.row}>
+          <select aria-label="比较页面" value={previewKey} onChange={e => setPageKey(e.target.value)}>
+            {current.pages.map(page => <option key={page.key} value={page.key}>{page.title}</option>)}
+          </select>
+          {[1440, 768, 390].map(n => <button type="button" key={n} aria-pressed={device === n}
+            onClick={() => setDevice(n)}>{n} px</button>)}
+          <small>{renderPlan ? '仅预览，尚未创建' : '无图排版示意，不是访客实景'}</small>
+        </div>
+        <div className={s.two}>
+          {themeKeys.map(theme => <div key={theme} className={s.theme} data-theme={theme}>
+            {renderPlan ? <Viewport width={device} height={device === 390 ? 700 : 520} actual={false} label={themeNames[theme]}>
+              {renderPlan({ plan: previewPlan, theme, pageKey: previewKey })}
+            </Viewport> : <div className={s.sample} data-device={device}>
+              <small>{current.site.shortName}</small>
+              <strong>{current.pages.find(p => p.key === previewKey)?.title}</strong>
+              <span>{labelOf(current)}</span>
+            </div>}
+            <button type="button" aria-pressed={fields.theme === theme} onClick={() => { patch({ theme }); setShow(undefined) }}>
+              {fields.theme === theme && <SymbolIcon name="check" />}{themeNames[theme]}
+            </button>
+          </div>)}
+        </div>
+      </fieldset></Dialog>}
+      {step === 2 && <div className={s.withAside}>
+        <fieldset className={s.panel} disabled={busy} aria-label="业务模块与语言">
+          <fieldset><legend>内容语言</legend><div className={s.row}>
             <span>中文（默认）</span>
             <label className={s.check}><input type="checkbox" checked={fields.english}
               onChange={e => patch({ english: e.target.checked })} />同时提供英文</label>
-          </fieldset>
-        </fieldset>
-      </form>}
-      {step === 2 && <div className={s.withAside}>
-        <div className={s.panel}>
+          </div></fieldset>
           <fieldset><legend>网站用途</legend>
             {structure && <p>已选择 {source?.name} 的网站结构。选用下列起步方式可更换结构。</p>}
             <div className={s.choices}>{starterOptions.map(([key, label]) =>
@@ -583,39 +633,14 @@ function Wizard(props: WizardProps) {
               <input type="checkbox" checked={fields.compare} onChange={e => patch({ compare: e.target.checked })} />启用产品对比
             </label>}
           </fieldset>
-        </div>
+        </fieldset>
         <aside className={s.panel}><h2>页面结构</h2>
           <ol>{current.pages.map(page => <li key={page.key}>{page.title}<small>/{page.slug === 'home' ? '' : page.slug}</small></li>)}</ol>
           {current.site.modules.includes('products') && <p>产品专页 <small>/products · 由模块管理</small></p>}
           {fields.english && <p className={s.muted}>各页英文内容待补充，不自动采用中文回退。</p>}
         </aside>
       </div>}
-      {step === 3 && <fieldset className={s.panel} disabled={busy}>
-        <legend>同一内容，四种外观</legend>
-        <div className={s.row}>
-          <select aria-label="比较页面" value={previewKey} onChange={e => setPageKey(e.target.value)}>
-            {current.pages.map(page => <option key={page.key} value={page.key}>{page.title}</option>)}
-          </select>
-          {[1440, 768, 390].map(n => <button type="button" key={n} aria-pressed={device === n}
-            onClick={() => setDevice(n)}>{n} px</button>)}
-          <small>{renderPlan ? '仅预览，尚未创建' : '无图排版示意，不是访客实景'}</small>
-        </div>
-        <div className={s.two}>
-          {themeKeys.map(theme => <div key={theme} className={s.theme} data-theme={theme}>
-            {renderPlan ? <Viewport width={device} height={device === 390 ? 700 : 520} actual={false} label={themeNames[theme]}>
-              {renderPlan({ plan: previewPlan, theme, pageKey: previewKey })}
-            </Viewport> : <div className={s.sample} data-device={device}>
-              <small>{current.site.shortName}</small>
-              <strong>{current.pages.find(p => p.key === previewKey)?.title}</strong>
-              <span>{labelOf(current)}</span>
-            </div>}
-            <button type="button" aria-pressed={fields.theme === theme} onClick={() => patch({ theme })}>
-              {fields.theme === theme && <Check size={16} />}{themeNames[theme]}
-            </button>
-          </div>)}
-        </div>
-      </fieldset>}
-      {step === 4 && <section className={s.panel}>
+      {step === 3 && <section className={s.panel}>
         <h2>{current.site.name}</h2>
         {copySummary}
         <dl className={s.summary}>
@@ -641,20 +666,19 @@ function Wizard(props: WizardProps) {
         {warnings && <label className={s.check}><input type="checkbox" checked={warned}
           onChange={e => setWarned(e.target.checked)} />我已核对以上提示</label>}
       </section>}
-      {step >= 1 && step <= 4 && <footer className={s.split}>
-        <button type="button" onClick={() => { setStep(assistant ? 0 : step - 1); setProblem(''); setInvalid(''); setIssues([]); setAccepted(false) }}
+      {step >= 2 && step <= 3 && <footer className={s.split}>
+        <button type="button" onClick={previous}
           disabled={busy}>上一步</button>
-        {step === 4
+        {step === 3
           ? <button type="button" className={s.primary} disabled={busy || (warnings && !warned) || !!assistant && (!candidate || !accepted || expired)}
             onClick={() => void submit('start')}>
-            <LockKeyhole size={16} />{candidate ? '采用所选并创建草稿网站' : '创建草稿网站'}</button>
+            <SymbolIcon name="lock" />{candidate ? '采用所选并创建草稿网站' : '创建草稿网站'}</button>
           : <div className={s.row}>
-            {step === 1 && <button type="button" disabled={busy} onClick={() => next(true)}>按当前结构直接核对</button>}
             <button type="button" className={s.primary} disabled={busy} onClick={() => next()}>
               {busy ? '正在检查…' : '下一步'}</button>
           </div>}
       </footer>}
-      {step === 5 && job && <section className={s.panel} aria-busy={busy}>
+      {step === 4 && job && <section className={s.panel} aria-busy={busy}>
         <h2>{busy ? '正在确认处理进度…' : '继续上次建站'}</h2>
         <p>请求编号：<code>{job.id}</code></p>
         <p>在创建、页面与导航全部就绪前，网站不会公开。请勿另开一个重复任务。</p>
@@ -667,7 +691,7 @@ function Wizard(props: WizardProps) {
         </div>
         {job.assistant && expired && <Notice tone="warning">候选已到期。只能查询原任务，不能再次提交或延长候选期限。</Notice>}
       </section>}
-      {step === 6 && result && <div className={s.panel}>
+      {step === 5 && result && <div className={s.panel}>
         <Notice tone="success">建站时已保存 {Object.keys(result.pageIds).length} 个草稿页面。首次发布前访客无法访问。</Notice>
         <dl className={s.summary}>
           {job && <><dt>请求编号</dt><dd><code>{job.id}</code></dd></>}
@@ -686,18 +710,19 @@ function Wizard(props: WizardProps) {
         </ul>
         <button type="button" className={s.primary} onClick={() => { forget(); onCreated(result) }}>进入工作室</button>
       </div>}
-      {pendingTemplate && <Dialog title="更换起步结构？" close={() => setPendingTemplate(undefined)}>
+      {!busy && pendingTemplate && <Dialog title="更换起步结构？" close={() => setPendingTemplate(undefined)}>
         <p>当前：{labelOf(current)}</p>
         <p>改为：{labelOf(planFor({ ...fields, starter: pendingTemplate, omit: [] }))}</p>
         <p>名称、路径、语言及自行勾选的模块会保留。可选页和产品对比设置重新选择。</p>
         <div className={s.row}><button type="button" onClick={() => setPendingTemplate(undefined)}>保留当前结构</button>
           <button type="button" className={s.primary} onClick={() => changeStarter(pendingTemplate)}>更换结构</button></div>
       </Dialog>}
-      {cancel && <Dialog title="取消本次建站？" close={() => setCancel(false)}>
+      {cancel && <Dialog title="取消本次建站？" close={() => setCancel(undefined)}>
         <p>尚未创建站点。离开后，当前填写的资料不会保留。</p>
-        <div className={s.row}><button type="button" onClick={() => setCancel(false)}>继续填写</button>
-          <button type="button" className={s.danger} onClick={onExit}>放弃并离开</button></div>
+        <div className={s.row}><button type="button" onClick={() => setCancel(undefined)}>继续填写</button>
+          <button type="button" className={s.danger} onClick={cancel === 'profile' && props.onProfile || onExit}>放弃并离开</button></div>
       </Dialog>}
     </div>
-  </section>
+    </section>
+  </div>
 }

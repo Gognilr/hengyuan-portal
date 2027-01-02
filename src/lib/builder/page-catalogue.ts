@@ -98,9 +98,8 @@ export async function validateCatalogueViews(req: PayloadRequest, site: Obj, lay
   }
 }
 
-function firstFact(row: Pick<Product,'id'|'entryKind'|'updatedAt'|'grades'|'specMatrix'|'applications'|'technicalData'>,locale:Language) {
+function firstFact(row: Pick<Product,'id'|'entryKind'|'updatedAt'|'grades'|'specMatrix'>,sheets:ReturnType<typeof technicalTables>) {
   if (row.entryKind === 'service') return
-  const sheets = technicalTables(row,locale)
   for (const sheet of sheets) {
     const summary = sheet.rows.find(item=>item.summary)
     if (!summary) continue
@@ -164,15 +163,21 @@ export async function readCatalogueDisplay(req: PayloadRequest, site: Obj, page:
   const documents = products.length && publicDirectory && moduleEnabled(site,'downloads') && moduleEnabled(live,'downloads')
     ? await documentCounts(req,siteId,locale,new Set(products.map(row => row.id))) : undefined
   const allowed = new Set(categories.map(row => row.id))
-  const rows = products.map(row => ({
+  const rows = products.map(row => {
+    // Only project approved, localized tables from the published product
+    // query. No source documents, pending drafts or review notes reach the canvas.
+    const tables = row.entryKind === 'service' ? [] : technicalTables(row,locale)
+    const technical = tables.length && can(req.user,'read',siteId,'technical',row.id,locale) ? tables : undefined
+    return {
     id:row.id, name:row.name, summary:words(row.summary), entryKind:row.entryKind ?? 'product',
     category:positiveId(row.category) && allowed.has(row.category) ? row.category : null,
     featured:row.featured === true, updatedAt:row.updatedAt, image:covers.get(row.id),
     catalogueOrder:row.catalogueOrder, featuredOrder:row.featuredOrder,
     applications:(row.applications ?? []).map(item => ({id:item.id,label:words(item.label)})),
-    fact:firstFact(row,locale), code:row.entryKind === 'service' ? '' : words(row.seriesCode), references:[] as string[],
+    fact:firstFact(row,tables), technical, code:row.entryKind === 'service' ? '' : words(row.seriesCode), references:[] as string[],
     documentCount:documents ? documents.get(row.id) ?? 0 : undefined,
-  }))
+    }
+  })
   const byId = new Map(rows.map(row => [row.id,row]))
   // The current page is evaluated from the live edit in the inspector. Other
   // pages contribute only authorized, visible references from published rows.

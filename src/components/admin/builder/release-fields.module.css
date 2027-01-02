@@ -1,17 +1,16 @@
 .fields { min-width: 0; margin-block: 12px; overflow-wrap: anywhere; }
-.tools, .pages { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-block: 10px; }
-.tools { align-items: end; }
+.tools > div, .pages { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-block: 10px; }
+.tools > div { padding: 0; align-items: end; }
 .tools label { min-width: 0; max-width: 100%; font-size: 13px; }
 .tools :is(input[type=search], select) { display: block; width: 100%; max-width: 20em; }
 .tools label:last-child { display: inline-flex; flex-direction: row; align-items: center; min-height: 40px; gap: 6px; }
 .pages span { margin-inline-end: auto; }
-.row {
-  display: grid; grid-template-columns: minmax(0,1.1fr) repeat(2,minmax(0,1fr));
-  gap: clamp(6px,1vw,18px); padding: 12px 0; border-bottom: 1px solid var(--qy-accent-50); font-size: 14px;
-}
-.row :is(span,strong) { white-space: pre-wrap; }
+.fields table { border: 1px solid var(--qy-line); border-radius: var(--qy-r-md); overflow: hidden; font-size: 14px; }
+.fields table thead th { border-top: 0; font-weight: 600; }
+.fields .row th { background: var(--qy-surface); color: var(--qy-ink); }
+.fields .row td { white-space: pre-wrap; }
 .row small, .row code { display: block; color: var(--qy-muted); font-size: 12px; }
-.row strong { color: var(--qy-accent); font-weight: 560; }
+.row td:last-child { color: var(--qy-accent); font-weight: 560; }
 @media(max-width: 680px) {
   .row { font-size: 13px; }
   .tools label { flex: 1 1 120px; }

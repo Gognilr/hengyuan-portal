@@ -60,23 +60,23 @@ export function BusinessGuards({ children }: { children: (leave: (go: Go) => voi
   return <Guards.Provider value={register}>{children(leave)}</Guards.Provider>
 }
 
-export function StudioFrame({ navigation, children, inDialog }: {
+export function StudioFrame({ navigation, children, standalone, inDialog }: {
   navigation: Header
   children: React.ReactNode
+  standalone?: boolean
   inDialog?: boolean
 }) {
   const [guards, register] = useState<Record<string, Leave>>({})
   const active = Object.values(guards)
   const business = useBusinessNavigation()
-  if (business && !inDialog) return <Navigation.Provider value={navigation}>{children}</Navigation.Provider>
-  // A09 owns a native modal. Its header must be in that same top layer.
+  if (business || inDialog) return <Navigation.Provider value={navigation}>{children}</Navigation.Provider>
   return <Navigation.Provider value={navigation}>
-    {inDialog ? children : <Guards.Provider value={register}>
-      <div className={s.frame}>
+    <Guards.Provider value={register}>
+      {standalone ? children : <div className={s.frame}>
         <StudioHeader leave={active.length === 1 && active[0]} />
         {children}
-      </div>
-    </Guards.Provider>}
+      </div>}
+    </Guards.Provider>
   </Navigation.Provider>
 }
 

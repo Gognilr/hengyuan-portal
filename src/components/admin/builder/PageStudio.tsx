@@ -1,14 +1,15 @@
 'use client'
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Contact, Ellipsis, Eye, EyeOff, GripVertical, Image as ImageIcon, Languages, Layers,
-  Maximize, Monitor, Move, PanelLeft, PanelRight, PanelsTopLeft, Plus, Redo2, Save, Smartphone, Tablet, Type, Undo2 } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
+import { StatusBadge } from '../ui/StatusBadge'
+import css from './page-studio.module.css'
 import { canCheckRelease, language, type BuilderAccess, type EditableBlock, type MediaChoice,
   type Locale, type PageFields, type PageSnapshot, type PageSummary, type ReadPage,
   type SiteContext } from './contracts'
-import { BlockActions, BlockInspector, blockName, blockTitle, cloneBlock, supported } from './BlockInspector'
+import { BlockActions, BlockInspector, blockName, blockTitle, cloneBlock, fieldTab, InspectorTabs, type InspectorTab, supported } from './BlockInspector'
 import { BlockPicker, place, type Position } from './BlockPicker'
-import { LiveCanvas, type CanvasData } from './LiveCanvas'
+import { LiveCanvas, CanvasComparison, type CanvasData } from './LiveCanvas'
 import { GroupLayoutPicker } from './GroupLayoutPicker'
 import { useCatalogueSource } from './catalogue-source'
 import { MotionTrial } from './MotionTrial'
@@ -64,9 +65,9 @@ const roleNames = { home: '首页', standard: '普通页', contact: '联系页',
 const compactScreen = '(max-width: 1100px)'
 const phoneScreen = '(max-width: 680px)'
 const devices = [
-  { width:1440, label:'桌面', Icon:Monitor },
-  { width:768, label:'平板', Icon:Tablet },
-  { width:390, label:'手机', Icon:Smartphone },
+  { width:1440, label:'桌面', icon:'desktop_windows' },
+  { width:768, label:'平板', icon:'tablet_mac' },
+  { width:390, label:'手机', icon:'smartphone' },
 ]
 const modeNames: Record<PageFields['leadMode'], string> = {
   auto: '跟随主题', story: '叙事', finder: '目录检索', split: '分栏', gallery: '图廊', none: '无',
@@ -123,6 +124,10 @@ function Editor(props: StudioProps) {
   const [showInspector,setShowInspector] = useState(true)
   const [outlines, setOutlines] = useState(true)
   const [sizing, setSizing] = useState(false)
+  const [pageList, setPageList] = useState(false)
+  const [savePreview, setSavePreview] = useState(false)
+  const [tab, setTab] = useState<InspectorTab>('内容')
+  const panelId = React.useId()
   const placementId = React.useId()
   const [drawer, setDrawer] = useState<'tree' | 'properties'>()
   const [narrow, setNarrow] = useState(false)
@@ -157,6 +162,7 @@ function Editor(props: StudioProps) {
   const [announce, setAnnounce] = useState('')
   const [positionWarning, setPositionWarning] = useState(false)
   const [focus, setFocus] = useState<string>()
+  const active = focus && focus !== 'replace' && focus !== 'copy' ? fieldTab(focus) : tab
   const root = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
   const properties = useRef<HTMLDivElement>(null)
@@ -169,8 +175,8 @@ function Editor(props: StudioProps) {
   const allowLayout = base.editableLayout && fields.layout.every(supported)
   const canArrange = editable && allowLayout && base.canArrange === true
   const catalogue = useCatalogueSource(props,base,canArrange && !locked && site.modules.includes('products') &&
-    (selected?.blockType === 'contentList' && selected.source === 'products' ||
-      fields.layout.some(b=>b.showcase?.kind==='samples'&&!b.hidden)))
+    fields.layout.some(b => b.blockType === 'contentList' && b.source === 'products' && (!b.hidden || b === selected) ||
+      !b.hidden && (b.showcase?.kind === 'samples' || !!base.carbonDesign && b.blockKey === 'cd-compare')))
   const manager = site.permissions.configure
   const visible = new Map(pages.map(p => [p.id, p]))
   visible.set(page.id, { ...details, role: fields.pageRole ?? details.role, title: fields.title,
@@ -267,6 +273,7 @@ function Editor(props: StudioProps) {
   }, [])
   useLayoutEffect(() => {
     if (!focus) return
+    setTab(active)
     if (!narrow && !showInspector) {
       setShowInspector(true)
       return
@@ -295,7 +302,7 @@ function Editor(props: StudioProps) {
       return () => cancelAnimationFrame(next)
     }
     focusField()
-  }, [focus, drawer, narrow, showInspector])
+  }, [focus, drawer, narrow, showInspector, active])
   useEffect(() => {
     if (props.focusPath) locate(props.focusPath)
     // The host remounts on a new deep link, page, language or account.
@@ -305,6 +312,7 @@ function Editor(props: StudioProps) {
     active?.scrollIntoView({ block:'nearest', inline:'nearest' })
   }, [selection,current,drawer])
   function select(key?: string, inspect = false) {
+    setPageList(false)
     setPlacement('')
     queue.select(key)
     if (narrow) setDrawer(inspect ? 'properties' : undefined)
@@ -465,14 +473,14 @@ function Editor(props: StudioProps) {
   }
   function navigate(destination: Destination) {
     if (intent.current || queue.current().phase === 'denied') return
+    setPageList(false)
     if (queue.current().phase !== 'clean') {
-      queue.pause(true)
       intent.current = destination
       setDrawer(undefined)
       setLeaving(destination)
     } else leave(destination)
   }
-  function stay() { intent.current = undefined; setLeaving(undefined); queue.pause(false) }
+  function stay() { intent.current = undefined; setLeaving(undefined) }
   function depart(target: Destination) {
     if (intent.current !== target) return
     intent.current = undefined
@@ -486,8 +494,10 @@ function Editor(props: StudioProps) {
     if (confirmed && queue.current().phase === 'clean') depart(leaving)
     else stay()
   }
-  async function openPreview() {
+  async function openPreview(confirmed = false) {
     if (!canPreview || stale) return
+    if (pending && !confirmed) { setSavePreview(true); return }
+    setSavePreview(false)
     if (pending && !await queue.save()) return
     const saved = queue.current()
     if (intent.current || saved.phase !== 'clean') return
@@ -534,25 +544,52 @@ function Editor(props: StudioProps) {
   const releaseScope = site.state === 'staging' ? 'first' : 'page'
   function openOrdinary(mode:OrdinaryAction) {
     if (phase !== 'clean' || page.locale !== 'zh') return
+    setPageList(false)
     setDrawer(undefined)
     setOrdinary(mode)
   }
   const standard = live.role === 'standard' && readableAliasSlug(live.slug)
   const invalidPath = fields.slug !== base.fields.slug && !validOrdinarySlug(fields.slug)
-  const saveDraft = editable && <button type="button" className={s.saveDraft} disabled={!pending || locked || phase === 'saving'}
+  const saveDraft = editable && <button type="button" className={css.save} disabled={!pending || locked || phase === 'saving'}
     onClick={() => void queue.save()} aria-label={phase === 'retry' ? '重试保存' : '保存草稿'}>
-    <Save size={17} />{phase === 'retry' ? '重试' : '保存草稿'}
+    <SymbolIcon name="save" />{phase === 'retry' ? '重试' : '保存草稿'}
   </button>
-  const release = canCheckRelease(site,releaseScope,props.pages,page.id) &&
-    <button type="button" className={s.action} disabled={stale || editable && locked}
-      onClick={() => navigate({ kind:'publish', id:page.id, scope:releaseScope })}>{canPublish ? '发布检查' : '提交核对'}</button>
   const pageTitle = fields.title || '标题待填写'
   const sectionTitle = selected ? blockTitle(selected) : pageTitle
   const home = live.role === 'home'
-  const languagePicker = <select aria-label="编辑语言" value={page.locale}
-    onChange={e => navigate({ kind:'page', id:page.id, locale:e.target.value as Locale })}>
-    {details.permissions?.readLocales.map(lang => <option key={lang} value={lang}>{language(lang)}</option>)}
-  </select>
+  const pageLabel = site.name + ' / ' + (home ? '首页' : pageTitle)
+  const heading = <header className={css.header} data-page-toolbar>
+    <button type="button" className={css.back} onClick={() => navigate({kind:'dashboard'})}
+      title={props.returnLabel ?? '工作台'} aria-label={'返回' + (props.returnLabel ?? '工作台或切换站点')}>
+      <SymbolIcon name="arrow_back" /><span>{props.returnLabel ?? '工作台'}</span>
+    </button>
+    <button type="button" className={css.pageSelect} title={pageLabel} aria-haspopup="dialog"
+      aria-label={'切换页面，' + pageLabel} onClick={() => setPageList(true)}>
+      <span>{pageLabel}</span><SymbolIcon name="expand_more" />
+    </button>
+    <div role="group" className={css.languages} aria-label="编辑语言">
+      {details.permissions?.readLocales.map(locale => <button key={locale} type="button"
+        aria-pressed={locale === page.locale} onClick={() => {
+          if (locale !== page.locale) navigate({kind:'page',id:page.id,locale})
+        }}>{language(locale)}</button>)}
+    </div>
+    <span className={css.status} role="status" title={session.account}>
+      <StatusBadge tone={!editable ? 'neutral' : phase === 'clean' ? 'verified' : 'warning'}>
+        <span>v{base.revision} · </span>{editable ? statuses[phase] : '只读'}
+      </StatusBadge>
+    </span>
+    {canPreview && <button type="button" aria-label="预览" title="设备预览"
+      onClick={() => void openPreview()} disabled={(editable && locked) || phase === 'saving' || stale}>
+      <SymbolIcon name="visibility" /><span>设备预览</span>
+    </button>}
+    {canCheckRelease(site,releaseScope,props.pages,page.id) &&
+      <button type="button" aria-label="发布中心" title={canPublish ? '发布检查' : '提交核对'}
+        disabled={stale || editable && locked}
+        onClick={() => navigate({ kind:'publish', id:page.id, scope:releaseScope })}>
+        <SymbolIcon name="upload" /><span>发布中心</span>
+      </button>}
+    {saveDraft}
+  </header>
   function changeWidth(width: number) {
     manualWidth.current = true
     setViewport(width)
@@ -563,13 +600,17 @@ function Editor(props: StudioProps) {
     copy={() => insert(cloneBlock(selected), 'after', undefined, true)}
     toggle={() => update({ layout: fields.layout.map(row => row === selected ? { ...row, hidden: !row.hidden } : row) })} />
   const addBlock = canArrange && <button type="button" ref={addButton} aria-label="添加区块"
-    className={s.add} disabled={locked || fields.layout.length >= 24}
+    className={css.add} disabled={locked || fields.layout.length >= 24}
     onBlur={compactAdd ? () => setPickerReturn(undefined) : undefined}
-    onClick={() => setPicker('after')}><Plus size={16} />{home ? '添加楼层' : '添加区块'}</button>
-  const tree = <div className={s.pageTree}>
-    <div className={s.paneHeading}><h2>{home ? '首页楼层' : '页面章节'}</h2>
-      <span>{allowLayout ? fields.layout.length : base.lockedBlocks?.length}</span>
+    onClick={() => setPicker('after')}><SymbolIcon name="add" />添加版块</button>
+  const tree = <div className={css.tree}>
+    <div className={css.treeHead}><h2>版块结构</h2>
+    {canArrange &&
+      <GroupLayoutPicker brand={base.groupDesign ? 'group' : base.carbonDesign ? 'carbon' : base.ruilaiDesign ? 'ruilai' : undefined}
+        modules={site.modules} name={site.name} carbon={base.carbonDesign} ruilai={base.ruilaiDesign} fields={fields} page={live} pages={canvasData.pages} locale={page.locale}
+        news={site.modules.includes('news')} procurement={site.modules.includes('procurement')} disabled={locked} apply={edit} />}
     </div>
+    <div className={css.treeBody}>
     {!allowLayout ? <>
       <Notice tone="warning">此页含无法安全转换的历史区块或富文本。布局已保留，只能编辑页面级字段。</Notice>
       {!!base.lockedBlocks?.length && <ol>{base.lockedBlocks.map((row,index) => <li key={index}>
@@ -579,8 +620,8 @@ function Editor(props: StudioProps) {
     </> :
       !fields.layout.length ? <p>本页还没有区块。</p> : <>
         {canArrange && <small className={s.sr}>拖动排序，或聚焦区块后按 Alt 和上下方向键。</small>}
-        <ol className={s.tree} data-studio-tree>
-          {fields.layout.map((block, i) => <li key={block.blockKey} draggable={canArrange && !locked}
+        <ol className={css.outline} data-studio-tree>
+          {fields.layout.map((block, i) => <li key={block.blockKey} data-selected={selection === block.blockKey} draggable={canArrange && !locked}
             onDragStart={event => {
               moving.current = block.blockKey
               event.dataTransfer.effectAllowed = 'move'
@@ -601,72 +642,32 @@ function Editor(props: StudioProps) {
                 if (!canArrange || !e.altKey || (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
                 e.preventDefault(); move(block.blockKey, i + (e.key === 'ArrowDown' ? 1 : -1))
               }}>
-              {canArrange && <GripVertical size={14} aria-hidden="true" />}
-              {block.blockType === 'contentList' ? <Layers size={17} /> : block.blockType === 'contactInfo' ? <Contact size={17} /> :
-                block.blockType === 'mediaFigure' || block.variant === 'locations' ? <ImageIcon size={17} /> : <Type size={17} />}
-              <span>{blockTitle(block)}</span>
+              <span className={css.ordinal} aria-hidden="true">{String(i+1).padStart(2,'0')}</span>
+              <span className={css.name}>{blockTitle(block)}</span>
               <small className={s.sr}>{blockName(block)}{block.hidden && ' · 已隐藏'}</small>
-              {block.hidden ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
+            {canArrange && <div className={css.arrows}>
+              <button type="button" disabled={locked || i === 0} aria-label={'上移第 ' + (i+1) + ' 个版块'}
+                onClick={() => move(block.blockKey,i-1)}><SymbolIcon name="arrow_upward"/></button>
+              <button type="button" disabled={locked || i === fields.layout.length-1} aria-label={'下移第 ' + (i+1) + ' 个版块'}
+                onClick={() => move(block.blockKey,i+1)}><SymbolIcon name="arrow_downward"/></button>
+            </div>}
+            <span title={block.hidden ? '已隐藏' : '已显示'} className={css.visibility}>
+              <SymbolIcon name={block.hidden ? 'visibility_off' : 'visibility'}/>
+            </span>
           </li>)}
         </ol>
       </>}
-    {addBlock}
-    {canArrange &&
-      <GroupLayoutPicker brand={base.groupDesign ? 'group' : base.carbonDesign ? 'carbon' : base.ruilaiDesign ? 'ruilai' : undefined}
-        modules={site.modules} name={site.name} carbon={base.carbonDesign} ruilai={base.ruilaiDesign} fields={fields} page={live} pages={canvasData.pages} locale={page.locale}
-        news={site.modules.includes('news')} procurement={site.modules.includes('procurement')} disabled={locked} apply={edit} />}
-    <details className={s.pagesMenu} open={!allowLayout || !fields.layout.length}>
-      <summary><PanelsTopLeft size={16} />页面与导航</summary>
-      <div className={s.stack}>
-        <div className={s.split}><h2>页面</h2>
-          {manager && props.navigationEnabled && <button type="button" className={s.action}
-            onClick={() => navigate({ kind: 'navigation',locale:page.locale })}>页面与导航</button>}
-        </div>
-        {page.locale === 'zh' && site.state !== 'paused' && <div className={s.row}>
-          {site.permissions.createPage && <button type="button" disabled={phase !== 'clean'} onClick={()=>openOrdinary('new')}>新建普通页</button>}
-          {standard && site.permissions.createPage && <button type="button" disabled={phase !== 'clean'}
-            onClick={()=>openOrdinary('copy')}>复制本页文字</button>}
-          {standard && manager && details.permissions?.withdraw && site.published && details.publishedSlug === live.slug && !live.draft &&
-            details.revision === base.revision && <button type="button" disabled={phase !== 'clean'}
-              className={s.danger} onClick={()=>openOrdinary('withdraw')}>下架本页</button>}
-        </div>}
-        <ul className={s.tree}>
-          {Array.from(visible.values()).filter(p => p.permissions?.readable).map(p => <li key={p.id}>
-            <button type="button" aria-current={p.id === page.id ? 'page' : undefined}
-              onClick={() => p.id === page.id ? select(undefined, true) : navigate({ kind: 'page', id: p.id, locale: page.locale })}>
-              <strong>{p.title || '标题待填写'}</strong>
-              <small>{roleNames[p.role]} · {language(page.locale)} · v{p.revision}</small>
-              <small>/{p.role === 'home' ? '' : p.slug} · {p.inNavigation ? '导航草稿有入口' : '导航草稿无入口'}</small>
-              {(p.untranslated || p.draft) && <small>{p.untranslated && (page.locale === 'en' ? '缺译 ' : '缺标题 ')}{p.draft && '草稿'}</small>}
-            </button>
-          </li>)}
-        </ul>
-        <small>移出导航只移除菜单入口，不等于下架页面。</small>
-        {manager && <button type="button" onClick={() => navigate({ kind: 'settings' })}>站点设置</button>}
-        {manager && props.appearanceEnabled && <button type="button" onClick={() => navigate({ kind: 'appearance' })}>
-          主题与品牌
-        </button>}
-        {!manager && site.permissions.edit && canPreview && <button type="button"
-          onClick={() => navigate({ kind:'trial',blockKey:selection })}>试用主题</button>}
-      </div>
-    </details>
-    {narrow && release}
+    </div>
+    {canArrange && <div className={css.treeFooter}>{addBlock}</div>}
   </div>
 
-  const inspector = <div ref={properties} className={s.stack} tabIndex={-1}>
-    <div className={s.paneHeading}><h2>{selected ? home ? '楼层设置' : '章节设置' : '页面属性'}</h2>
-      {selected && <button type="button" aria-label="返回页面" title={sectionTitle + ' · 返回页面'}
-        onClick={() => select(undefined, true)}>{sectionTitle}</button>}</div>
+  const inspector = <div ref={properties} className={css.inspector} tabIndex={-1}>
+    {selected && allowLayout ? <InspectorTabs id={panelId} active={active} select={setTab} /> :
+      <h2>页面属性</h2>}
     {narrow && placement && <div id={placementId} className={s.placement} role="alert">{placement}</div>}
-    {selected && allowLayout && !narrow && <div className={s.inspectorLinks} role="group" aria-label="区块设置">
-      <button type="button" onClick={() => setFocus(selected.blockType === 'mediaFigure' ? 'body' : 'title')}>内容</button>
-      {canArrange && <button type="button" onClick={() => setFocus('style')}>样式</button>}
-      {(selected.blockType === 'intro' || selected.blockType === 'mediaFigure') &&
-        <button type="button" onClick={() => setFocus(selected.variant === 'locations' ? 'locations.left.media' : 'alt')}>图片</button>}
-    </div>}
     <fieldset disabled={locked} className={s.stack}>
-      {selected && allowLayout ? <BlockInspector displayChoices={base.displayChoices} key={selected.blockKey} block={selected} canArrange={canArrange} page={live} pages={[...visible.values()]}
+      {selected && allowLayout ? <BlockInspector active={active} panelId={panelId} displayChoices={base.displayChoices} key={selected.blockKey} block={selected} canArrange={canArrange} page={live} pages={[...visible.values()]}
         {...{basis,images,imageFocus,replaceImages}} layout={fields.layout} canEditShared={base.canEditShared === true}
         groupDesign={base.groupDesign} carbonDesign={base.carbonDesign} ruilaiDesign={base.ruilaiDesign}
         catalogue={catalogue} leadGallery={fields.leadMode === 'gallery' && fields.layout.find(row => !row.hidden) === selected}
@@ -742,6 +743,8 @@ function Editor(props: StudioProps) {
         {site.locales.length > 1 && <Notice>路径、区块顺序和设备设置跨语言共用。标题与正文只修改当前语言。</Notice>}
       </>}
     </fieldset>
+    {selected && <button type="button" className={css.backPage} aria-label="返回页面" title={sectionTitle + ' · 返回页面'}
+      onClick={() => select(undefined, true)}><SymbolIcon name="arrow_back" />返回页面属性</button>}
     {editable && props.assistEnabled && base.assistAvailable && (page.locale === 'en' && (fields.title === '' || !!base.assistUndo) ||
       page.locale === 'zh' && details.role === 'home' && selected?.blockKey === 'projects' &&
       selected.blockType === 'contentList' && canArrange &&
@@ -752,7 +755,7 @@ function Editor(props: StudioProps) {
       </button>}
   </div>
 
-  return <section className={`${s.studio} ${s.pageStudio}`} aria-label="页面工作室" ref={root}
+  return <section className={`${s.studio} ${css.studio}`} aria-label="页面工作室" ref={root}
     data-tree={showTree} data-inspector={showInspector}
     onCompositionStart={() => queue.compose(true)}
     onCompositionEnd={() => queue.compose(false)}
@@ -766,77 +769,9 @@ function Editor(props: StudioProps) {
         history(event.shiftKey || event.key.toLowerCase() === 'y' ? 'redo' : 'undo')
       } else if (event.key === 'Escape') { event.preventDefault(); escape() }
     }}>
-    <div className={s.pageCommands} data-page-toolbar>
-      <header className={s.pageHeading}>
-        <div className={s.context}>
-          <button type="button" className={s.crumbs} onClick={() => navigate({ kind:'dashboard' })}
-            title={site.name + ' / ' + pageTitle} aria-label={'返回' + (props.returnLabel ?? '工作台或切换站点')}>
-            <span>{props.returnLabel ?? '工作台'} / </span><b>{site.name}</b> / <span>{pageTitle}</span>
-          </button>
-          <div className={s.paneSwitch}>
-            <h1>页面编辑</h1>
-            {!narrow && <>
-              <button type="button" aria-label="页面与区块侧栏" aria-expanded={showTree}
-                title={showTree ? '收起页面与区块' : '展开页面与区块'} onClick={() => setShowTree(!showTree)}>
-                <PanelLeft size={18} />
-              </button>
-              <button type="button" aria-label="属性侧栏" aria-expanded={showInspector}
-                title={showInspector ? '收起属性' : '展开属性'} onClick={() => setShowInspector(!showInspector)}>
-                <PanelRight size={18} />
-              </button>
-            </>}
-          </div>
-        </div>
-        <div className={s.pageOps}>
-          {!narrow && release}
-          <span className={s.saveState} role="status"
-            title={session.account + (editable && allowLayout ? ' · 停输 2 秒后自动保存草稿，不会发布。' : '')}>
-            {editable && phase === 'clean' && <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor"
-              strokeWidth="1.75" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m17 15-5.5 5.5L9 18" />
-              <path d="M5.516 16.07A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 3.501 7.327" />
-            </svg>}
-            <span>v{base.revision} · {editable ? statuses[phase] : '只读'}</span>
-          </span>
-          {canPreview && <button type="button" className={s.devicePreview} aria-label="预览" title="设备预览"
-            onClick={() => void openPreview()} disabled={(editable && locked) || phase === 'saving' || stale}>
-            <Eye size={17} /><span>设备预览</span></button>}
-          {saveDraft}
-        </div>
-      </header>
-      <div className={s.canvasTools} data-canvas-tools>
-        <div className={s.toolLine}>
-          <div className={s.historyTools}>
-            <button type="button" title="撤销" aria-label="撤销" disabled={locked || !state.canUndo}
-              onClick={() => history('undo')}><Undo2 size={17} /></button>
-            <button type="button" title="重做" aria-label="重做" disabled={locked || !state.canRedo}
-              onClick={() => history('redo')}><Redo2 size={17} /></button>
-            {!narrow && <div className={s.pageLocale}><span title={pageTitle}>{home ? '首页' : pageTitle}</span> / {languagePicker}</div>}
-          </div>
-          <div className={s.deviceSwitch} role="group" aria-label="编辑画布设备">
-            {devices.map(({width,label,Icon}) => <button type="button" key={width} title={label + ' · ' + width + ' px'}
-              aria-label={label} aria-pressed={viewport === width || width === 390 && viewport < 390}
-              onClick={() => changeWidth(width)}><Icon size={17} /></button>)}
-          </div>
-          <div className={s.zoomTools}>
-            <button type="button" onClick={() => setSizing(true)} title="设备宽度与轮廓" aria-haspopup="dialog">{viewport} px</button>
-            <button type="button" title={actual ? '适应画布' : '按实际大小显示'} aria-pressed={actual}
-              aria-label={'显示比例 ' + (scale ? Math.round(scale*100) + '%' : '待测量') + (actual ? '，适应画布' : '，切换到 100%')}
-              onClick={() => setActual(!actual)}>
-              <Maximize size={15} />{scale ? Math.round(scale*100) + '%' : '—'}
-            </button>
-          </div>
-        </div>
-        {narrow && <div className={s.blockJump}>
-          <button type="button" aria-label="页面" title="页面与区块" onClick={() => setDrawer('tree')}>
-            <Layers size={16} />{selected && <span>{current + 1} / {fields.layout.length}</span>}<b>{sectionTitle}</b>
-          </button>
-          {compactAdd && addBlock}
-          <div className={s.pageLocale}><Languages size={16} />{languagePicker}</div>
-        </div>}
-      </div>
-    </div>
-    <div className={s.statusArea} aria-live="polite">
+    <h1 className={s.sr}>页面编辑</h1>
+    {heading}
+    <div className={s.statusArea + ' ' + css.alerts} aria-live="polite">
       <span className={s.sr}>{announce}</span>
       {props.resumeNotice && <Notice>{props.resumeNotice}</Notice>}
       {positionWarning && <Notice tone="warning">未能同步上次编辑位置，草稿保存状态请看顶栏。</Notice>}
@@ -854,11 +789,45 @@ function Editor(props: StudioProps) {
           onClick={() => setReview(true)}>核对英文标题</button>
       </Notice>}
     </div>
-    <div className={s.editor} data-narrow={narrow}>
-      {!narrow && <aside hidden={!showTree} className={s.leftPane}>{tree}</aside>}
-      <div className={s.artboard} tabIndex={-1} ref={canvas}>
-        <div className={s.stage}>
-          <div className={s.canvasSpace}>
+    <div className={css.editor} data-narrow={narrow}>
+      {!narrow && <aside hidden={!showTree} className={css.left} aria-label="版块结构">{tree}</aside>}
+      <div className={css.artboard} tabIndex={-1} ref={canvas}>
+        {narrow && <div className={css.jump}>
+          <button type="button" aria-label="页面" title="页面与区块" onClick={() => setDrawer('tree')}>
+            <SymbolIcon name="layers" />{selected && <span>{current + 1} / {fields.layout.length}</span>}<b>{sectionTitle}</b>
+          </button>
+          {compactAdd && addBlock}
+          <button type="button" aria-label="编辑" onClick={() => select(selection,true)}><SymbolIcon name="edit" />编辑</button>
+        </div>}
+        <div data-canvas-tools className={css.tools} role="group" aria-label="画布控制">
+          {!narrow && <button type="button" aria-label="页面与区块侧栏" aria-expanded={showTree}
+            title={showTree ? '收起页面与区块' : '展开页面与区块'} onClick={() => setShowTree(!showTree)}>
+            <SymbolIcon name={showTree ? 'left_panel_close' : 'left_panel_open'} />
+          </button>}
+          <button type="button" title="撤销" aria-label="撤销" disabled={locked || !state.canUndo}
+            onClick={() => history('undo')}><SymbolIcon name="undo" /></button>
+          <button type="button" title="重做" aria-label="重做" disabled={locked || !state.canRedo}
+            onClick={() => history('redo')}><SymbolIcon name="redo" /></button>
+          <div className={css.devices} role="group" aria-label="编辑画布设备">
+            {devices.map(({width,label,icon}) => <button type="button" key={width} title={label + ' · ' + width + ' px'}
+              aria-label={label} aria-pressed={viewport === width || width === 390 && viewport < 390}
+              onClick={() => changeWidth(width)}><SymbolIcon name={icon} />{width}</button>)}
+          </div>
+          <button type="button" title={actual ? '适应画布' : '按实际大小显示'} aria-pressed={actual}
+            aria-label={'显示比例 ' + (scale ? Math.round(scale*100) + '%' : '待测量') + (actual ? '，适应画布' : '，切换到 100%')}
+            onClick={() => setActual(!actual)}>
+            <SymbolIcon name="fit_screen" />{scale ? Math.round(scale*100) + '%' : '—'}
+          </button>
+          <button type="button" onClick={() => setSizing(true)} title="设备宽度与轮廓"
+            aria-label={'设备宽度与轮廓，' + viewport + ' px'} aria-haspopup="dialog">
+            <SymbolIcon name="tune" />
+          </button>
+          {!narrow && <button type="button" aria-label="属性侧栏" aria-expanded={showInspector}
+            title={showInspector ? '收起属性' : '展开属性'} onClick={() => setShowInspector(!showInspector)}>
+            <SymbolIcon name={showInspector ? 'right_panel_close' : 'right_panel_open'} />
+          </button>}
+        </div>
+        <div className={css.surface}>
             {preview ? <div aria-hidden="true" /> : showSaved ? (
               typeof grant === 'object' ? <CanvasFrame key={[grant.candidateId,grant.expiresAt,grant.carbonView,grant.ruilaiView].join(':')} grant={grant} width={viewport}
                 {...{ actual, outlines, selection, bookmark, locate, reload }} onScale={setScale} layout={allowLayout ? fields.layout : []} locale={page.locale} /> :
@@ -874,21 +843,63 @@ function Editor(props: StudioProps) {
               layout={fields.layout} onScale={setScale} {...{ actual, outlines, selection, bookmark, locate }} />
               : <Notice>原布局只读，可在获准的设备预览中查看。</Notice>}
           </div>
-          <div className={s.blockBar}>
-            <button type="button" aria-label={narrow ? '编辑' : '定位当前属性'} title={sectionTitle}
-              onClick={() => select(selection, true)}>
-              <Move size={16} /><b>{sectionTitle}</b>
-            </button>
-            {actions && <fieldset className={s.blockTools} disabled={locked}>
-              {actions}
-              <button type="button" aria-label="更多区块操作" title="更多区块操作"
-                onClick={() => { if (narrow) setDrawer('properties'); setFocus('replace') }}><Ellipsis size={17} /></button>
-            </fieldset>}
-          </div>
-        </div>
+        {selected && catalogue?.data && !selected.hidden && <CanvasComparison block={selected} catalogue={catalogue.data}/>}
+        {(!narrow || actions) && <div className={css.blockBar}>
+          {!narrow && <button type="button" aria-label="定位当前属性" title={sectionTitle}
+            onClick={() => select(selection, true)}>
+            <SymbolIcon name="edit" /><b>{sectionTitle}</b>
+          </button>}
+          {actions && <fieldset className={css.actions} disabled={locked}>
+            {actions}
+            <button type="button" aria-label="更多区块操作" title="更多区块操作"
+              onClick={() => { if (narrow) setDrawer('properties'); setFocus('replace') }}><SymbolIcon name="more_horiz" /></button>
+          </fieldset>}
+        </div>}
       </div>
-      {!narrow && <aside hidden={!showInspector} className={s.rightPane}>{inspector}</aside>}
+      {!narrow && <aside hidden={!showInspector} className={css.right} aria-label="属性检查器">{inspector}</aside>}
     </div>
+    {pageList && <Dialog title="切换页面" close={() => setPageList(false)}>
+      <div className={s.stack}>
+        <div className={s.split}><h2>页面</h2>
+          {manager && props.navigationEnabled && <button type="button" className={s.action}
+            onClick={() => navigate({ kind: 'navigation',locale:page.locale })}>页面与导航</button>}
+        </div>
+        {page.locale === 'zh' && site.state !== 'paused' && <div className={s.row}>
+          {site.permissions.createPage && <button type="button" disabled={phase !== 'clean'} onClick={()=>openOrdinary('new')}>新建普通页</button>}
+          {standard && site.permissions.createPage && <button type="button" disabled={phase !== 'clean'}
+            onClick={()=>openOrdinary('copy')}>复制本页文字</button>}
+          {standard && manager && details.permissions?.withdraw && site.published && details.publishedSlug === live.slug && !live.draft &&
+            details.revision === base.revision && <button type="button" disabled={phase !== 'clean'}
+              className={s.danger} onClick={()=>openOrdinary('withdraw')}>下架本页</button>}
+        </div>}
+        <ul className={s.tree}>
+          {Array.from(visible.values()).filter(p => p.permissions?.readable && p.permissions.readLocales.includes(page.locale)).map(p => <li key={p.id}>
+            <button type="button" aria-current={p.id === page.id ? 'page' : undefined}
+              onClick={() => p.id === page.id ? select(undefined, true) : navigate({ kind: 'page', id: p.id, locale: page.locale })}>
+              <strong>{p.title || '标题待填写'}</strong>
+              <small>{roleNames[p.role]} · {language(page.locale)} · v{p.revision}</small>
+              <small>/{p.role === 'home' ? '' : p.slug} · {p.inNavigation ? '导航草稿有入口' : '导航草稿无入口'}</small>
+              {(p.untranslated || p.draft) && <small>{p.untranslated && (page.locale === 'en' ? '缺译 ' : '缺标题 ')}{p.draft && '草稿'}</small>}
+            </button>
+          </li>)}
+        </ul>
+        <small>移出导航只移除菜单入口，不等于下架页面。</small>
+        {manager && <button type="button" onClick={() => navigate({ kind: 'settings' })}>站点设置</button>}
+        {manager && props.appearanceEnabled && <button type="button" onClick={() => navigate({ kind: 'appearance' })}>
+          主题与品牌
+        </button>}
+        {!manager && site.permissions.edit && canPreview && <button type="button"
+          onClick={() => navigate({ kind:'trial',blockKey:selection })}>试用主题</button>}
+      </div>
+    </Dialog>}
+    {savePreview && <Dialog title="保存草稿后预览？" close={() => setSavePreview(false)}>
+      <p>设备预览使用已保存的页面，保存本次输入不会发布。</p>
+      <div className={s.row}>
+        <button type="button" onClick={() => setSavePreview(false)}>继续编辑</button>
+        <button type="button" className={s.primary} disabled={locked || phase === 'saving'}
+          onClick={() => void openPreview(true)}>保存草稿并预览</button>
+      </div>
+    </Dialog>}
     {sizing && <Dialog title="编辑画布宽度与轮廓" close={() => setSizing(false)}>
       <DeviceSize value={viewport} onChange={changeWidth} label="编辑画布宽度" />
       <button type="button" aria-pressed={outlines} onClick={() => setOutlines(!outlines)}>轮廓</button>

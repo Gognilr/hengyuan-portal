@@ -1,12 +1,10 @@
 'use client'
 
 import React, { useState } from 'react'
-import { ArrowRight, Link2 } from 'lucide-react'
 import { language, type Locale, type SiteContext } from './contracts'
 import { isObject } from './transport'
 import c from './candidate-comparison.module.css'
 import n from './navigation-review.module.css'
-import s from './studio.module.css'
 
 type Item = { id:string; position:string; label:Record<Locale,string>; hidden:boolean; href:string }
 export type CheckedNavigation = {
@@ -57,41 +55,26 @@ function MenuVersion({ items,locale }: { items:Item[]; locale:Locale }) {
   </div>
 }
 
-export function NavigationComparison({ site, checked, revisions, confirmed, confirm, busy }: {
-  site:SiteContext; checked:CheckedNavigation; revisions?:Record<string,number>
-  confirmed:Locale[]; confirm:(locale:Locale,accepted:boolean)=>void; busy:boolean
+export function NavigationComparison({site,checked,revisions}:{
+  site:SiteContext; checked:CheckedNavigation; revisions:Record<string,number>
 }) {
   const [locale,setLocale] = useState<Locale>('zh')
-  const { navigation,navigationChanges,affectedLocales } = checked
+  const { navigation,affectedLocales } = checked
   const dependencyNames:Record<string,string> = { site:'本站', page:'页面', links:'本站链接', destination:'互链网站' }
-  return <section className={c.compare} aria-label="导航发布对比">
-    <header className={c.heading}>
-      <div><h2>网站导航</h2><span className={c.count}>{navigationChanges.length} 处修改</span></div>
+  return <section aria-label="导航发布对比">
+    <div className={c.heading}>
+      <h3>菜单位置、显示状态与去向</h3>
       <div className={c.switcher} role="group" aria-label="核对菜单语言">
         {affectedLocales.map(lang => <button type="button" key={lang} aria-pressed={locale === lang}
           onClick={() => setLocale(lang)}>{language(lang)}</button>)}
       </div>
-    </header>
+    </div>
     <div className={c.pair}>
       <section><div className={c.caption}><b>当前公开</b></div><MenuVersion items={navigation.current} locale={locale} /></section>
       <section data-version="draft"><div className={c.caption}><b>本次草稿<span className={c.version}>v{site.revision}</span></b></div>
         <MenuVersion items={navigation.draft} locale={locale} /></section>
     </div>
-    {revisions && <label className={s.check + ' ' + n.accept}>
-      <input type="checkbox" checked={confirmed.includes(locale)} disabled={busy}
-        onChange={event => confirm(locale,event.target.checked)} />
-      我已核对{language(locale)}菜单的位置、文字、显示状态与去向
-    </label>}
-    <div className={c.matrix} role="table" aria-label="导航逐字段对比">
-      {navigationChanges.map(({path,label,before,after},index) =>
-        <div key={path + index} className={c.record} role="row">
-          <div role="rowheader"><Link2 size={17} aria-hidden="true" />{label}</div>
-          <span role="cell" aria-label={'当前公开，' + before}>{before}</span>
-          <ArrowRight size={16} aria-hidden="true" />
-          <strong role="cell" aria-label={'本次草稿，' + after}>{after}</strong>
-        </div>)}
-    </div>
-    {revisions && <details className={n.versions}>
+    <details className={n.versions}>
       <summary>查看本次检查的版本</summary>
       {Object.entries(revisions).filter(([key]) => !key.startsWith('confirmation/')).map(([key,revision]) => {
         const [kind,id] = key.split('/')
@@ -99,6 +82,6 @@ export function NavigationComparison({ site, checked, revisions, confirmed, conf
           dependencyNames[kind] + ' ' + id + ' · v' + revision}</div>
       })}
       {navigation.draft.map(item => <div key={item.id}>菜单 {item.position} · {item.id}</div>)}
-    </details>}
+    </details>
   </section>
 }

@@ -1,0 +1,327 @@
+/* PageStudio owns the viewport. The site preview and the two panels scroll independently. */
+.studio[data-tree] {
+  --tree: clamp(264px, 24.5vw, 350px);
+  --panel: clamp(300px, 25vw, 380px);
+  --edge: clamp(12px, 1.55vw, 24px);
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 390px;
+  border: 0;
+  border-radius: 0;
+  background: var(--qy-canvas);
+  font: 400 14px/1.5 var(--qy-font);
+  font-variant-numeric: tabular-nums;
+}
+
+.header, .languages, .tools, .devices, .blockBar, .actions, .jump, .tabs, .arrows {
+  display: flex;
+  align-items: center;
+}
+.studio .header {
+  flex: 0 0 var(--qy-topbar-height);
+  gap: 10px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--qy-line);
+  background: var(--qy-surface);
+  white-space: nowrap;
+}
+.studio .header button, .studio button.save {
+  position: relative;
+  flex: none;
+  min-block-size: 34px;
+  padding: 5px 12px;
+  gap: 6px;
+  border-radius: var(--qy-r-base);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.studio .header button::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.studio .header .back {
+  padding-inline: 0 16px;
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid var(--qy-line);
+}
+.studio .header .pageSelect {
+  flex: 0 1 auto;
+  max-width: 36%;
+  justify-content: space-between;
+}
+.pageSelect > span:first-child, .name, .blockBar b, .jump b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio .header .languages button { padding-inline: 10px; border-radius: 0; }
+.studio .languages button:first-child { border-radius: var(--qy-r-base) 0 0 var(--qy-r-base); }
+.studio .languages button:last-child { border-radius: 0 var(--qy-r-base) var(--qy-r-base) 0; }
+.studio .languages button:only-child { border-radius: var(--qy-r-base); }
+.studio .languages button + button { margin-left: -1px; }
+.studio .languages button[aria-pressed=true] {
+  background: var(--qy-accent-50);
+  color: var(--qy-accent);
+  border-color: var(--qy-border);
+  box-shadow: none;
+}
+.status { margin-left: auto; }
+.status > span { border-radius: var(--qy-r-lg); padding: 3px 10px; white-space: pre; }
+.studio button.save, .studio button.save:disabled {
+  background: var(--qy-accent);
+  border-color: var(--qy-accent);
+  color: var(--qy-surface);
+}
+.studio button.save:is(:hover,:active):enabled { background: var(--qy-accent-strong); color: var(--qy-surface); }
+.studio button.save:disabled { opacity: .65; }
+.alerts { max-height: 26dvh; overflow: auto; }
+
+.editor { display: flex; min-height: 0; flex: 1; }
+.left, .right { background: var(--qy-surface); min-height: 0; }
+.left { flex: 0 0 var(--tree); border-right: 1px solid var(--qy-line); }
+.right { flex: 0 0 var(--panel); overflow: auto; scrollbar-width: thin; border-left: 1px solid var(--qy-line); }
+.tree { display: flex; flex-direction: column; height: 100%; }
+.treeHead {
+  flex: none;
+  max-height: 55%;
+  overflow: auto;
+  display: grid;
+  align-items: start;
+  min-height: 56px;
+  padding-inline: 16px;
+  border-bottom: 1px solid var(--qy-line);
+}
+.studio .treeHead h2, .studio .inspector > h2 {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 55px;
+}
+.treeHead h2, .studio .treeHead details { grid-area: 1 / 1; }
+.studio .treeHead details { border: 0; margin: 0; }
+.studio .treeHead details[open] { padding-bottom: 14px; }
+.studio .treeHead summary {
+  width: fit-content;
+  margin-left: auto;
+  padding-block: 0;
+  color: var(--qy-accent);
+  font: 600 14px/55px var(--qy-font);
+  list-style: none;
+}
+.treeBody { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.studio .treeBody > p { margin: 16px; color: var(--qy-muted); }
+.studio .outline { padding: 0; list-style: none; }
+.studio .outline li {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  min-height: 60px;
+  border-bottom: 1px solid var(--qy-line);
+}
+.studio .outline li:hover { background: var(--qy-row-hover); }
+.studio .outline li[data-selected=true] {
+  background: var(--qy-accent-50);
+  box-shadow: inset 4px 0 var(--qy-accent);
+}
+.studio .outline li > button, .studio .outline li > button:is([aria-pressed],:enabled:hover) {
+  flex: 1;
+  justify-content: start;
+  height: 59px;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 0 6px 0 18px;
+  font-size: 14px;
+  color: var(--qy-ink);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.studio .outline button:focus-visible, .studio .tools button:focus-visible { outline-offset: -3px; }
+.ordinal { flex: none; color: var(--qy-muted); font: 13px var(--qy-mono); }
+.visibility { display: inline-grid; place-items: center; width: 44px; color: var(--qy-body); }
+.arrows { visibility: hidden; }
+.outline li:is(:hover,:focus-within) .arrows { visibility: visible; }
+.studio .arrows button, .studio .blockBar button, .studio .tools button {
+  flex: none;
+  min-inline-size: 32px;
+  min-block-size: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--qy-body);
+  font-size: 13px;
+  padding: 0 6px;
+  gap: 5px;
+  box-shadow: none;
+}
+.studio .arrows button { min-block-size: 44px; }
+.studio :is(.arrows,.tools,.blockBar) button:disabled { background: transparent; opacity: .6; }
+.treeFooter { padding: 14px 16px; border-top: 1px solid var(--qy-line); }
+.studio .treeFooter .add { width: 100%; min-block-size: 38px; border-style: dashed; font-size: 14px; }
+
+/* The ruler stays with the artboard when either sidebar is collapsed. */
+.artboard {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: var(--edge) var(--edge) 0;
+}
+.tools {
+  flex: 0 0 32px;
+  justify-content: center;
+  padding-inline: 4px;
+  background: var(--qy-fill);
+  box-shadow: inset 0 0 0 1px var(--qy-line);
+  border-radius: var(--qy-r-md) var(--qy-r-md) 0 0;
+}
+.studio .tools button { border-radius: var(--qy-r-sm); font-size: 13px; font-weight: 500; }
+.studio .tools button[aria-pressed=true] { background: var(--qy-accent-50); color: var(--qy-accent); box-shadow: inset 0 0 0 1px var(--qy-border); }
+.devices { margin-inline: auto; }
+.studio .devices button { min-width: 68px; }
+.surface { flex: 1; display: flex; min-height: 0; }
+.surface > [role=region] {
+  border-radius: 0 0 var(--qy-r-md) var(--qy-r-md);
+  border: 1px solid var(--qy-line);
+  border-top: 0;
+  min-height: 0;
+  background: var(--qy-fill);
+  scrollbar-width: thin;
+}
+.surface > :not([role=region]) { align-self: start; max-height: 100%; overflow: auto; }
+.studio .blockBar { flex: 0 0 48px; justify-content: space-between; gap: 8px; }
+.studio .blockBar > button { flex: 0 1 auto; justify-content: start; }
+.studio .blockBar .actions { flex: none; }
+.studio .blockBar .actions button { width: 40px; min-block-size: 44px; }
+.jump { justify-content: space-between; gap: 8px; padding-block: 6px; }
+.studio .jump > button { font-size: 14px; flex: none; padding-inline: 8px; }
+.studio .jump > button:first-child { flex: 1; min-width: 0; justify-content: start; }
+.comparison {
+  flex: none;
+  max-height: 34%;
+  min-height: 0;
+  overflow: auto;
+  margin-top: 10px;
+  border: 1px solid var(--qy-line);
+  border-radius: var(--qy-r-md);
+  background: var(--qy-surface);
+  font-size: 12px;
+  scrollbar-width: thin;
+}
+.comparison > div:first-child { display: flex; align-items: center; gap: 12px; padding: 7px 12px; }
+.comparison > div:first-child > strong { flex: none; font-size: 13px; }
+.comparison > div:first-child > span { color: var(--qy-body); }
+.comparison > [role=region] { overflow-x: auto; scrollbar-width: thin; }
+.studio .comparison table :is(th,td) { padding: 4px 8px; }
+.comparison table th[scope=row] { position: sticky; left: 0; }
+.comparison table bdi { font-variant-numeric: tabular-nums; }
+
+/* Keep the tab strip available when image permissions or bindings are long. */
+.inspector { display: grid; align-content: start; gap: 16px; padding: 0 16px 18px; }
+.inspector > h2 { border-bottom: 1px solid var(--qy-line); }
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--qy-line);
+  background: var(--qy-surface);
+}
+.studio .tabs button {
+  flex: 1;
+  height: 55px;
+  padding: 0;
+  white-space: nowrap;
+  font-size: 14px;
+  background: transparent;
+  color: var(--qy-body);
+  border-radius: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+}
+.studio .tabs button[aria-selected=true] { color: var(--qy-accent); font-weight: 600; border-color: var(--qy-accent); }
+.studio .tabs button:focus-visible { outline-offset: -3px; }
+.studio .inspector .backPage { justify-self: start; background: transparent; border-color: transparent; color: var(--qy-accent); }
+.fields { display: grid; gap: 14px; align-items: start; }
+.studio .inspector label { color: var(--qy-body); font-size: 13px; font-weight: 500; }
+.studio .inspector :where(small) { font-size: 12px; }
+.studio .inspector legend { font-size: 14px; }
+.studio .inspector :is(input:not([type="checkbox"],[type="radio"],[type="range"]), select, textarea) {
+  color: var(--qy-ink);
+  font-size: 14px;
+  font-weight: 400;
+  min-block-size: 34px;
+  padding: 5px 10px;
+  border-radius: var(--qy-r-base);
+  scroll-margin-block-start: 72px;
+}
+.studio .inspector button:not([role=tab]) { min-block-size: 36px; font-size: 13px; padding: 5px 10px; }
+.studio .fields fieldset { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--qy-line); border-radius: var(--qy-r-md); }
+.studio .fields :is(input,textarea,select,button) { scroll-margin-block-start: 72px; }
+.studio .fields > button { justify-self: start; }
+
+@media (max-width: 1100px) {
+  .studio .header { padding-inline: 10px; gap: 6px; }
+  .studio .header .pageSelect { flex: 0 1 auto; }
+  .studio .header button, .studio .header .languages button { padding-inline: 8px; }
+  .studio .header .back { padding-inline: 0; }
+  .artboard { padding-top: 4px; }
+  .studio .tools { flex-basis: 44px; }
+  .studio .tools button, .studio .blockBar .actions button { min-block-size: 44px; min-inline-size: 44px; }
+  .studio .devices button { min-width: 62px; }
+  .studio .inspector, .studio .treeHead { padding-inline: 0; }
+  .studio .tree { height: auto; }
+  .studio .treeBody { flex: none; }
+  .studio .treeFooter { padding-inline: 0; }
+  .studio .blockBar { justify-content: center; }
+  .studio .inspector :is(button:not([role=tab]),input:not([type=checkbox],[type=radio]),select,textarea), .studio button.save,
+  .studio .arrows button, .studio .treeFooter .add { min-block-size: 44px; min-inline-size: 44px; }
+  .studio .inspector :is(input:not([type=checkbox],[type=radio]), select, textarea) { font-size: 16px; }
+}
+
+@media (max-width: 850px) {
+  .studio .header .back > span:last-child, .studio .header button[title="设备预览"] > span:last-child,
+  .studio .header button[aria-label="发布中心"] > span:last-child { display: none; }
+}
+
+@media (max-width: 680px) {
+  .studio .header {
+    flex: none;
+    display: grid;
+    padding: 5px 8px;
+    grid-template-columns: auto minmax(0,1fr) auto auto;
+    grid-template-rows: 44px 44px;
+    gap: 3px 6px;
+  }
+  .studio .header button { min-block-size: 44px; }
+  .studio .header button::after { display: none; }
+  .studio .header .pageSelect { max-width: 100%; grid-column: 2 / 4; }
+  .studio .header .languages { grid-column: 4; justify-self: end; }
+  .studio .header .status { grid-column: 1; margin: 0; }
+  .studio .header button[title="设备预览"] { grid-column: 2; justify-self: end; }
+  .studio .header button[aria-label="发布中心"] { grid-column: 3; }
+  .studio .header button.save { grid-column: 4; }
+  .studio .header button.save > span { display: none; }
+  .studio .header .status > span { padding: 2px 5px; }
+  .studio .header .back { justify-self: start; }
+  .studio .tools button { padding: 0 3px; font-size: 12px; }
+  .studio .devices button { min-width: 44px; }
+  .studio .devices button > span, .studio .tools button[title="适应画布"] > span,
+  .studio .tools button[title="按实际大小显示"] > span { display: none; }
+  .studio .inspector .tabs button { font-size: 13px; }
+  .studio .outline li > button { padding-inline-start: 10px; }
+  .studio .artboard { padding-inline: 8px; }
+  .studio .comparison { max-height: 28%; }
+}
+
+@media (pointer: coarse) {
+  .studio .arrows button, .studio .header button, .studio .treeFooter .add,
+  .studio .inspector :is(button:not([role=tab]),input:not([type=checkbox],[type=radio]),select,textarea) {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+  .studio .header button::after { display: none; }
+  .studio .tools { flex-basis: 44px; }
+  .studio .tools button, .studio .blockBar .actions button { min-height: 44px; min-width: 44px; }
+}

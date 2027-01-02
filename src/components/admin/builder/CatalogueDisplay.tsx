@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState, useSyncExternalStore } from 'react'
-import { Box, Eye, LayoutGrid, List, LockKeyhole, Monitor, Save, Smartphone, Tablet } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import { catalogueFacets, catalogueKind, catalogueOrder, catalogueTree, catalogueView,
   type CatalogueView } from '../../../lib/site/catalogue-contract'
 import { projectApplicationSelection } from '../../../lib/site/materials/application-selection'
@@ -19,9 +19,9 @@ type Props = {
   patch:(value:Partial<CatalogueRule>) => void
   leadGallery:boolean
 }
-const layouts = {rows:List,gallery:LayoutGrid}
+const layouts = {rows:'format_list_bulleted',gallery:'grid_view'}
 const modes = {normal:'常规',missing:'缺图',single:'单牌号',withdrawn:'资料撤回'}
-const devices = {desktop:Monitor,tablet:Tablet,phone:Smartphone}
+const devices = {desktop:'desktop_windows',tablet:'tablet_mac',phone:'smartphone'}
 
 function viewportDevice() {
   if (window.matchMedia('(max-width: 680px)').matches) return 'phone'
@@ -33,7 +33,7 @@ function watchViewport(change:()=>void) {
   return () => window.removeEventListener('resize',change)
 }
 
-function Rules({block,data,patch,leadGallery}:Props) {
+function Rules({block,data,patch,leadGallery,preview=false}:Props & {preview?:boolean}) {
   const view = block.catalogView ?? {}
   const tree = catalogueTree(data.categories)
   const selected = projectApplicationSelection(data.rows,view.use)
@@ -78,18 +78,17 @@ function Rules({block,data,patch,leadGallery}:Props) {
     </div>
     <label className={d.toggle}>仅展示精选档案<input data-field="catalogView/featuredOnly" type="checkbox" role="switch"
       checked={!!view.featuredOnly} onChange={event => change({featuredOnly:event.target.checked || undefined})}/></label>
-    <div className={d.layout}>展示方式
+    {preview && <div className={d.layout}>展示方式
       <div className={d.half} role="group" aria-label="展示方式">
         {(Object.keys(layouts) as (keyof typeof layouts)[]).map(key => {
-          const Icon = layouts[key]
           return <button type="button" key={key} data-field={key === block.variant ? 'variant' : undefined}
             aria-pressed={block.variant === key} onClick={() => patch({variant:key})}>
-            <Icon size={17}/>{key === 'rows' ? '清单' : '图廊'}
+            <SymbolIcon name={layouts[key]}/>{key === 'rows' ? '清单' : '图廊'}
           </button>
         })}
       </div>
       {leadGallery && block.variant !== 'gallery' && <small>当前首屏指定为图廊。要显示清单，请先在页面属性中调整首屏布局。</small>}
-    </div>
+    </div>}
     {(view.kind || view.categoryId || view.use || view.featuredOnly) && <button type="button" className={s.action}
       onClick={() => change({kind:undefined,categoryId:undefined,use:undefined,featuredOnly:undefined})}>清除筛选</button>}
   </div>
@@ -114,14 +113,14 @@ function DisplayDialog({block,data,patch,page,siteName,leadGallery,draft,edit,cl
   ] : []
   const maintenance = data.editProducts && <a className={viewport === 'phone' ? undefined : s.devicePreview}
     href={productWorkspaceHref(data.siteId, data.locale)}
-    target="_blank" rel="noopener noreferrer"><Box size={17}/>维护档案</a>
+    target="_blank" rel="noopener noreferrer"><SymbolIcon name="inventory_2"/>维护档案</a>
   return <Dialog title="产品展示" size="preview" close={close} actions={<>
     <div className={s.pickerCrumbs}><span>工作台</span><b>{siteName}</b>
       <em className={d.page}>{page.role === 'home' ? '首页' : page.title}</em>
     </div>
     <div className={s.pageOps + ' ' + d.actions}>
       {viewport !== 'phone' && maintenance}
-      <button type="button" className={s.saveDraft} onClick={() => { patch(draft); close() }}><Save size={17}/>应用到草稿</button>
+      <button type="button" className={s.saveDraft} onClick={() => { patch(draft); close() }}><SymbolIcon name="save"/>应用到草稿</button>
     </div>
   </>}>
     <div className={s.pickerMast}><StudioHeader leave={false}/></div>
@@ -132,9 +131,8 @@ function DisplayDialog({block,data,patch,page,siteName,leadGallery,draft,edit,cl
             <h3>展示预览</h3>
             <div className={d.segment} role="group" aria-label="预览设备">
               {(Object.keys(devices) as (keyof typeof devices)[]).map(key => {
-                const Icon = devices[key]
                 return <button type="button" key={key} aria-label={{desktop:'电脑',tablet:'平板',phone:'手机'}[key]}
-                  aria-pressed={key === device} onClick={() => setDevice(key)}><Icon size={17}/></button>
+                  aria-pressed={key === device} onClick={() => setDevice(key)}><SymbolIcon name={devices[key]}/></button>
               })}
             </div>
           </div>
@@ -161,7 +159,7 @@ function DisplayDialog({block,data,patch,page,siteName,leadGallery,draft,edit,cl
               </div> : <small>没有符合条件的已发布档案，访客页将收起本区块。</small>}
             </div>
           </div>
-          <div className={d.tools}><span><Eye size={16}/>预演状态</span>
+          <div className={d.tools}><span><SymbolIcon name="visibility"/>预演状态</span>
             <div className={d.segment} role="group" aria-label="预演状态">
               {(Object.keys(modes) as (keyof typeof modes)[]).map(key => <button type="button" key={key}
                 aria-pressed={key === mode}
@@ -190,15 +188,15 @@ function DisplayDialog({block,data,patch,page,siteName,leadGallery,draft,edit,cl
                 {references.map((label,i) => <span className={s.status} key={i}>{label}</span>)}
               </div></div>
             </div>
-            <div className={d.lock}><LockKeyhole size={15}/>档案信息只读。当前草稿和可查看的公开内容中，共有 {references.length} 处引用。</div>
+            <div className={d.lock}><SymbolIcon name="lock"/>档案信息只读。当前草稿和可查看的公开内容中，共有 {references.length} 处引用。</div>
           </> : <p className={d.lock}>请调整筛选条件，或打开本站档案核对发布状态。</p>}
         </section>
       </div>
       <section className={d.panel}>
         <div className={d.head}><h3>内容与版式</h3><span className={s.status}>本站草稿</span></div>
         <div className={d.fields}>
-          <div className={d.source}>内容来源<span><Box size={16}/>本站产品与服务档案</span></div>
-          <Rules data={data} block={{...block,...draft}} leadGallery={leadGallery}
+          <div className={d.source}>内容来源<span><SymbolIcon name="inventory_2"/>本站产品与服务档案</span></div>
+          <Rules preview data={data} block={{...block,...draft}} leadGallery={leadGallery}
             patch={changes => {setMode('normal');edit({...draft,...changes})}}/>
           <Notice>只调整本区块的展示规则，中英文共用。预演状态不会保存。</Notice>
         </div>
@@ -223,7 +221,7 @@ export function CatalogueFields({source,...props}: Omit<Props,'data'> & {
   return <>
     <Rules {...props} data={data} patch={changes => {source.discard();props.patch(changes)}}/>
     <small role="status">{count ? '按当前规则展示 ' + count + ' 项。' : '没有匹配的已发布档案，访客页将收起本区块。'}</small>
-    <button type="button" data-field="catalogView" onClick={() => setDraft(source.resume(props.block))}><Eye size={16}/>展示预演与档案</button>
+    <button type="button" data-field="catalogView" onClick={() => setDraft(source.resume(props.block))}><SymbolIcon name="visibility"/>展示预演与档案</button>
     <button type="button" className={s.action} onClick={source.reload}>刷新来源</button>
     {draft && <DisplayDialog {...props} data={data} siteName={source.siteName} draft={draft} close={close}
       edit={next => {source.remember(props.block,next);setDraft(next)}}/>}

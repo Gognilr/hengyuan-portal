@@ -18,6 +18,8 @@ export const BusinessNavigation = createContext<BusinessView | null>(null)
 export const useBusinessNavigation = () => useContext(BusinessNavigation)
 
 const sections = [
+  ['页面与导航', 'navigation', 'translation'],
+  ['审核与发布', 'releases', 'releaseRules', 'releaseAudit', 'publish', 'history'],
   ['产品与服务', 'products', 'productCategories', 'delivery', 'technical', 'supply', 'prices'],
   ['新闻与公告', 'news', 'writeNews', 'translations', 'newsDisplay', 'newsTasks'],
   ['图片与视频', 'images', 'footage'],

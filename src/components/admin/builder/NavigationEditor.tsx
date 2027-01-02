@@ -1,10 +1,12 @@
 'use client'
 
-import React, { useId, useLayoutEffect, useRef, useState } from 'react'
-import {
-  ArrowDown, ArrowUp, Building2, ChevronDown, ChevronRight, Ellipsis, FileText, Globe, GripVertical,
-  History, House, Languages, Layers, Link2, LockKeyhole, Menu, Newspaper, Plus, Save, SquarePen, Trash2, Type,
-} from 'lucide-react'
+import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import { SymbolIcon } from '../AdminBrand'
+import { MasterDetail } from '../ui/MasterDetail'
+import { RecoveryBanner } from '../ui/RecoveryBanner'
+import { StatusBadge } from '../ui/StatusBadge'
+import { CompareText, navigationKeys, NavigationHeader, NavigationTree, NavigationConflict } from './NavigationReview'
+import { isObject } from './transport'
 import { destinationKey, type NavigationChoice } from '../../../lib/builder/navigation-contract'
 import { encodeRouteSlug, readableAliasSlug } from '../../../lib/site/routes'
 import { language, type Locale, type PageSummary, type SiteContext } from './contracts'
@@ -12,10 +14,9 @@ import { moveEntry, newEntry, positions, rowProblem, siblings, type MenuEntry } 
 import { useNavigationDraft } from './use-navigation-draft'
 import { OrdinaryPageDialog, type OrdinaryAction } from './OrdinaryPageDialog'
 import type { Appearance, SiteSettingsProps } from './SiteSettings'
-import { StudioHeader } from './StudioHeader'
+import { useStudioLeave } from './StudioHeader'
 import { Dialog, IssueList, NoAccess, Notice } from './ui'
 import s from './studio.module.css'
-import p from './draft-preview.module.css'
 import n from './navigation.module.css'
 
 type Action = 'save' | 'remove' | 'links' | 'add' | 'more' | 'cancel' | 'leave'
@@ -29,8 +30,6 @@ const accessStatus = (site:SiteContext,page:PageSummary) => page.withdrawn ? '�
 const references = (row: MenuEntry, pages: PageSummary[]) =>
   pages.find(page => row.destination.pageId === Number(page.id))?.references
 const navPath = (path: string) => path.replace(/^\/(?:changes\/)?navigation\b/,'/site/navigation')
-const pageIcon = (path: string) => path === '/' ? House : path === '/about' ? Building2 : path === '/culture' ? Type :
-  path === '/industries' ? Layers : path === '/global' ? Globe : path.startsWith('/news') ? Newspaper : FileText
 
 function DestinationOptions({ choices }: { choices:NavigationChoice[] }) {
   return <>{(Object.keys(kinds) as NavigationChoice['targetKind'][]).map(kind => {
@@ -53,7 +52,7 @@ function MenuStrip({ rows,selected,site,appearance }: {
   const label = (row:MenuEntry) => locale === 'zh' ? row.label || '未命名' : row.labelEn || '待补英文'
   return <>
     <div className={n.line}><h3>菜单预览</h3>
-      <label className={n.lang}><Languages size={16} />
+      <label className={n.lang}><SymbolIcon name="translate" />
         <select aria-label="菜单预览语言" value={locale} onChange={e => setLocale(e.target.value as Locale)}>
           {site.locales.map(lang => <option key={lang} value={lang}>{language(lang)}</option>)}
         </select>
@@ -63,10 +62,10 @@ function MenuStrip({ rows,selected,site,appearance }: {
       <div className={n.line}>
         {mark && <img src={mark.src} alt={mark.combined ? site.name : ''} data-paper={mark.background} />}
         {!mark?.combined && <b>{appearance?.brandReview?.shortName || site.name}</b>}
-        <Menu size={16} />
+        <SymbolIcon name="menu" />
       </div>
       <div className={n.top}>
-        {top.length ? top.map(row => row.key === root ? <b key={row.key}>{label(row)}{!!children.length && <ChevronDown size={14} />}</b> :
+        {top.length ? top.map(row => row.key === root ? <b key={row.key}>{label(row)}{!!children.length && <SymbolIcon name="expand_more" />}</b> :
           <span key={row.key}>{label(row)}</span>) : <span>暂无可见入口</span>}
       </div>
       {!!children.length && <div className={n.sub}>{children.map(row =>
@@ -76,11 +75,10 @@ function MenuStrip({ rows,selected,site,appearance }: {
 }
 
 export function NavigationEditor(props: SiteSettingsProps) {
-  const { session,onBack,onPage,onDashboard,onTranslate,onRestoreNavigation,onPublishNavigation,onPreviewNavigation } = props
+  const { session,onBack,onPage,onTranslate,onRestoreNavigation,onPublishNavigation,onPreviewNavigation } = props
   const draft = useNavigationDraft(props)
   const { book:{ site,pages,navigation,navigationWarning,navigationChoices,appearance }, base,rows,update,
-    choices,invalid,bilingual,shared,translated,dirty,locked,stale,pending,busy,denied,notice,issues } = draft
-  const screen = useRef<HTMLDialogElement>(null)
+    choices,invalid,bilingual,shared,translated,dirty,locked,stale,pending,busy,denied,notice,issues,comparison,retry } = draft
   const editPane = useRef<HTMLElement>(null)
   const detailTitle = useId()
   const [focusDetails,setFocusDetails] = useState(false)
@@ -124,12 +122,6 @@ export function NavigationEditor(props: SiteSettingsProps) {
     .sort((a,b) => a.link && b.link ? tree.indexOf(a.link) - tree.indexOf(b.link) : a.link ? -1 : b.link ? 1 : 0)
 
   useLayoutEffect(() => {
-    const el = screen.current
-    if (!el) return
-    el.showModal()
-    return () => el.close()
-  },[])
-  useLayoutEffect(() => {
     // 等待详情标题更新，以及“更多”弹窗关闭时的焦点归还。
     if (!focusDetails || action) return
     setFocusDetails(false)
@@ -150,12 +142,13 @@ export function NavigationEditor(props: SiteSettingsProps) {
     setFocus(undefined)
   },[focus,focused,fieldLocale,menu,action])
 
-  function leave(next: () => void) {
+  const leave = useCallback((next: () => void) => {
     if (busy) return
     if (!dirty && !pending) return next()
     exit.current = next
     setAction('leave')
-  }
+  },[busy,dirty,pending])
+  useStudioLeave(denied || busy || action || ordinary ? false : leave)
   function locate(path: string, locale:Locale = 'zh') {
     setAction(undefined)
     setTab('menu')
@@ -210,14 +203,12 @@ export function NavigationEditor(props: SiteSettingsProps) {
   const close = () => setAction(undefined)
   const targetLabel = (item: MenuEntry) => item.destination.href || '原地址不可用'
   const actions = <div className={n.tools}>
-    {onPreviewNavigation && <button type="button" disabled={blocked || unavailable} onClick={onPreviewNavigation}>设备预览</button>}
     {onPublishNavigation && <button type="button" disabled={blocked || unavailable} onClick={onPublishNavigation}>仅检查导航发布</button>}
-    {onRestoreNavigation && <button type="button" disabled={blocked} onClick={onRestoreNavigation}><History size={15} />导航历史</button>}
-    {onTranslate && <button type="button" disabled={blocked} onClick={onTranslate}>站名翻译</button>}
+    {onRestoreNavigation && <button type="button" disabled={blocked} onClick={onRestoreNavigation}><SymbolIcon name="history" />导航历史</button>}
   </div>
   const pageActions = page && <>
-    {page.permissions?.readLocales.includes('zh') && onPage && <button type="button" className={p.button} disabled={blocked}
-      onClick={() => onPage(page.id,'zh')}><SquarePen size={17} />{page.permissions?.edit ? '编辑页面内容' : '查看页面内容'}</button>}
+    {page.permissions?.readLocales.includes('zh') && onPage && <button type="button" className={n.button} disabled={blocked}
+      onClick={() => onPage(page.id,'zh')}><SymbolIcon name="edit" />{page.permissions?.edit ? '编辑页面内容' : '查看页面内容'}</button>}
     {bilingual && page.permissions?.readLocales.includes('en') && onPage &&
       <button type="button" disabled={blocked} onClick={() => onPage(page.id,'en','/title')}>英文标题与内容</button>}
     {standard && page.permissions?.edit && page.permissions.readLocales.includes('zh') && onPage &&
@@ -226,74 +217,79 @@ export function NavigationEditor(props: SiteSettingsProps) {
     {standard && site.published && page.publishedSlug === page.slug && !page.draft && page.permissions?.withdraw &&
       <button type="button" disabled={blocked} onClick={() => openOrdinary('withdraw')}>下架普通页</button>}
   </>
+  const save = !locked && dirty && !invalid ? () => setAction('save') : undefined
+  const requestId = isObject(pending?.command.body) ? pending.command.body.requestId : undefined
+  const discard = () => leave(() => props.onReload?.(page?.id, '/site/navigation'))
+  const conflicts = comparison?.plan.changes.filter(change => change.conflict) ?? []
+  const chooseMenu = () => { setTab('menu'); if (row) setKey(row.key) }
   if (denied) return <NoAccess />
   return <>
-    <dialog className={p.screen + ' ' + n.editor} ref={screen} aria-label="页面与导航"
-      onCancel={e => { e.preventDefault(); leave(onBack) }}>
-      <StudioHeader leave={leave} />
-      <main className={p.main}>
-        <div className={p.heading}>
-          <div>
-            <div className={p.crumb}>
-              <span><button type="button" onClick={() => leave(onDashboard ?? onBack)}>{props.returnLabel ?? '工作台'}</button><ChevronRight size={13} /></span>
-              <b>{site.name}</b><ChevronRight size={13} />网站结构
-            </div>
-            <h1>页面与导航</h1>
-          </div>
-          <div className={p.actions}>
-            {create && <button className={p.button + ' ' + n.wide} type="button" disabled={blocked} onClick={() => openOrdinary('new')}>
-              <Plus size={17} />新建页面</button>}
-            <button className={p.primary} type="button" disabled={busy || stale || (!pending && (!dirty || !!invalid || locked))}
-              onClick={() => setAction('save')}><Save size={17} />
-              {busy ? '处理中…' : pending?.revision ? '重新读取' : pending ? '重试原请求' : '保存草稿'}</button>
-          </div>
-        </div>
+    <main className={n.editor} aria-label="页面与导航" inert={!!action || !!ordinary}
+      onKeyDown={event => navigationKeys(event, () => save?.(), () => leave(onBack))}>
+      <NavigationHeader active={menu ? 'menu' : 'pages'} save={save}
+        preview={blocked || unavailable ? undefined : onPreviewNavigation}
+        menu={chooseMenu} pages={() => setTab('pages')}
+        translation={onTranslate ? () => leave(onTranslate) : undefined}>
+        {!menu && create && <button className={n.button} type="button" disabled={blocked} onClick={() => openOrdinary('new')}>
+          <SymbolIcon name="add" />新建页面</button>}
+      </NavigationHeader>
         <span className={n.sr} role="status">{announcement}</span>
         {unavailable && <p role="alert" className={n.warning}>{unavailableText}</p>}
         {notice && <p role="status" className={notice.success ? n.success : n.warning}>{notice.text}</p>}
-        {stale && props.onReload && <button type="button" onClick={() => leave(() => props.onReload?.(page?.id))}>放弃本地输入并重新载入</button>}
-        <IssueList issues={issues} describe={issue => ({ hint:issue.path, action:'定位入口',
+        {stale && <NavigationConflict busy={busy} discard={discard} compare={() => { chooseMenu(); void draft.compare() }} />}
+        {pending && !busy && retry && typeof requestId === 'string' && <div className={n.recovery}>
+          <RecoveryBanner kind={retry} requestId={requestId} retry={id => { if (id === requestId) setAction('save') }} />
+        </div>}
+        {pending?.revision && !busy && <button type="button" className={n.button} onClick={() => setAction('save')}>重新读取</button>}
+        <IssueList issues={stale && comparison ? [] : issues} describe={issue => ({ hint:issue.path, action:'定位入口',
           open:() => locate(issue.path,issue.message.startsWith('en · ') ? 'en' : 'zh') })} />
         {invalid && <button type="button" className={n.warning} onClick={() => select(invalid)}>
           {invalid.label || '未命名'} · {rowProblem(invalid,base,choices)}，去修改</button>}
-        <div className={n.grid}>
-          <section className={p.panel + ' ' + n.list} aria-label="网站结构">
-            <div className={p.paneHead}>
-              <div className={p.languages} role="group" aria-label="网站结构视图">
-                <button type="button" aria-pressed={!menu} onClick={() => setTab('pages')}>网站页面</button>
-                <button type="button" aria-pressed={menu} onClick={() => { setTab('menu'); if (row) setKey(row.key) }}>导航菜单</button>
-              </div>
-              <button type="button" className={n.check} disabled={unavailable} onClick={() => setAction('links')}><Link2 size={16} />检查链接</button>
-            </div>
-            <div className={n.columns} data-pages={!menu}>
-              <b>{menu ? '菜单名称' : '页面名称'}</b><b className={n.wide}>英文名称</b><b>菜单状态</b>
-            </div>
-            {menu ? tree.map(({ row:item,position,hidden }) => <TreeRow key={item.key}
-              title={item.label || '未命名'} en={bilingual ? item.labelEn || '待补英文' : '—'}
-              href={targetLabel(item)} active={item.key === row?.key} nested={!!item.parent}
-              status={item.hidden ? '已隐藏' : hidden ? '上级隐藏' : item.parent ? '二级可见' : '可见'}
-              muted={hidden} position={position} choose={() => setKey(item.key)}
-              more={() => { setKey(item.key); setAction('more') }} move={step => move(item,step)} />) :
-              list.map(({ page:item,link }) => <TreeRow key={item.id} title={pageTitle(item) || '未命名'}
-                en={bilingual ? item.titleEn || '待补英文' : '—'} href={pagePath(item)}
-                active={item.id === selectedPage?.id} nested={!!link?.row.parent} fixed={item.role === 'home'}
-                status={unavailable ? '待核对' : !link ? '未加入' : link.hidden ? '已隐藏' : link.row.parent ? '二级可见' : '可见'}
-                access={accessStatus(site,item)} muted={!link || link.hidden} choose={() => choosePage(item.id)}
-                more={() => { setPageId(item.id); setAction('more') }} />)}
-            <div className={n.bottom}>
-              <span>{menu ? '共 ' + tree.length + ' 个入口' : '共 ' + pages.length + ' 个页面'} · v{site.revision}</span>
-              {menu && <button type="button" disabled={locked || !choices.length || roots.length >= 12}
-                onClick={() => add()}><Plus size={15} />添加一级入口</button>}
-              {create && !menu && <button type="button" className={n.mobile} disabled={blocked}
-                onClick={() => openOrdinary('new')}><Plus size={15} />新建页面</button>}
-              {onRestoreNavigation && <button type="button" disabled={blocked} onClick={onRestoreNavigation}><History size={15} />排序记录</button>}
-            </div>
-            {menu && missing.length > 0 && <button type="button" className={n.warning}
+        <MasterDetail balanced>
+          {menu ? <NavigationTree locked={locked} add={!choices.length || roots.length >= 12 ? undefined : () => add()}
+            entries={tree.map(({ row:item,position,hidden,path }) => ({
+              key:item.key, parent:item.parent, name:item.label, href:targetLabel(item), hidden, position,
+              active:item.key === row?.key, conflict:conflicts.some(change => change.original.path.startsWith(path + '/') &&
+                !change.original.path.startsWith(path + '/children/')),
+              select:() => { setKey(item.key); if (stackedPanels()) setFocusDetails(true) },
+              more:() => { setKey(item.key); setAction('more') }, move:step => move(item,step),
+            }))}>
+            {!tree.length && <p className={n.empty}>暂无菜单入口</p>}
+            {missing.length > 0 && !comparison && <button type="button" className={n.warning}
               onClick={() => locate(missing[0].path + '/label','en')}>待补英文 {missing.length} 项，核对首项</button>}
-          </section>
-          <section className={p.panel + ' ' + n.details} ref={editPane} tabIndex={-1} aria-label="当前项目" aria-describedby={detailTitle}>
-            <div className={p.paneHead}><h3 id={detailTitle}>{(menu ? row?.label : page && pageTitle(page)) || (menu ? '导航菜单' : '网站页面')}</h3>
-              <span className={p.tag}>{dirty ? '修改中' : menu ? '菜单草稿' : page?.draft ? '有草稿' : '页面信息'}</span>
+            {!comparison && <div className={n.bottom}>
+              <span>共 {tree.length} 个入口 · v{site.revision}</span>
+              <button type="button" disabled={unavailable} onClick={() => setAction('links')}>
+                <SymbolIcon name="link" />检查链接</button>
+            </div>}
+          </NavigationTree> : <section className={n.panel} aria-label="网站页面">
+            <div className={n.heading}>
+              <h2>网站页面 ({pages.length})</h2>
+              <button type="button" className={n.button} disabled={unavailable} onClick={() => setAction('links')}>
+                <SymbolIcon name="link" />检查链接</button>
+            </div>
+            <div className={n.columns}><b>页面名称</b><b className={n.wide}>英文名称</b><b>菜单状态</b></div>
+            {list.map(({ page:item,link }) => {
+              const active = item.id === selectedPage?.id
+              const title = pageTitle(item) || '未命名'
+              return <div key={item.id} className={n.entry} data-active={active}>
+                <button type="button" className={n.open} onClick={() => choosePage(item.id)} aria-current={active ? 'true' : undefined}>
+                  <span><b>{title}</b><small>{pagePath(item)} · {accessStatus(site,item)}</small></span>
+                  <span className={n.wide}>{bilingual ? item.titleEn || '待补英文' : '—'}</span>
+                  <span><StatusBadge>{unavailable ? '待核对' : !link ? '未加入' : link.hidden ? '已隐藏' :
+                    link.row.parent ? '二级可见' : '可见'}</StatusBadge></span>
+                </button>
+                <button type="button" className={n.icon} aria-label={title + '的更多操作'} onClick={() => {
+                  setPageId(item.id); setAction('more')
+                }}><SymbolIcon name="more_horiz" /></button>
+              </div>
+            })}
+          </section>}
+          {comparison && menu ? <CompareText key={comparison.latest.site.revision} revision={site.revision}
+            busy={busy} comparison={comparison.plan} accept={draft.accept} discard={discard} /> :
+          <section className={n.panel + ' ' + n.details} ref={editPane} tabIndex={-1} aria-label="当前项目" aria-describedby={detailTitle}>
+            <div className={n.heading}><h2 id={detailTitle}>{(menu ? row?.label : page && pageTitle(page)) || (menu ? '导航菜单' : '网站页面')}</h2>
+              <StatusBadge tone={dirty ? 'warning' : 'neutral'}>{dirty ? '修改中' : menu ? '菜单草稿' : page?.draft ? '有草稿' : '页面信息'}</StatusBadge>
             </div>
             <div className={n.form}>
               {menu && row && chosen ? <>
@@ -340,11 +336,11 @@ export function NavigationEditor(props: SiteSettingsProps) {
                     maxLength={row.parent ? 240 : 24} disabled={locked} onChange={e => change({ noteEn:e.target.value })} /></label>}
                 </div>
                 <div className={n.tools}>
-                  <button type="button" disabled={locked || index <= 0} onClick={() => move(row,-1)}><ArrowUp size={16} />上移</button>
-                  <button type="button" disabled={locked || index >= group.length - 1} onClick={() => move(row,1)}><ArrowDown size={16} />下移</button>
+                  <button type="button" disabled={locked || index <= 0} onClick={() => move(row,-1)}><SymbolIcon name="arrow_upward" />上移</button>
+                  <button type="button" disabled={locked || index >= group.length - 1} onClick={() => move(row,1)}><SymbolIcon name="arrow_downward" />下移</button>
                   {!row.parent && <button type="button" disabled={locked || !choices.length || children.length >= 8}
-                    onClick={() => add(row.key)}><Plus size={16} />添加二级入口</button>}
-                  <button type="button" disabled={locked || !!children.length} onClick={() => setAction('remove')}><Trash2 size={16} />移除</button>
+                    onClick={() => add(row.key)}><SymbolIcon name="add" />添加二级入口</button>}
+                  <button type="button" disabled={locked || !!children.length} onClick={() => setAction('remove')}><SymbolIcon name="delete" />移除</button>
                 </div>
                 <small>排序可用 Alt 和上下方向键。隐藏或移除菜单仍可通过原址访问已公开页面。</small>
               </> : !menu && page ? <>
@@ -369,20 +365,19 @@ export function NavigationEditor(props: SiteSettingsProps) {
                 {!!page.oldPaths?.length && <small>旧址跳转　{page.oldPaths.join('、')}</small>}
               </> : <small>{unavailable ? unavailableText : menu ? '尚无菜单入口，可添加一级入口。' : '暂无页面。'}</small>}
               {!unavailable && <><div className={n.divider} /><MenuStrip rows={rows} selected={row} site={site} appearance={appearance} /></>}
-              {!!page?.references?.length && <div className={n.ref}><Link2 size={16} /><span>{page.references.join('、')}</span></div>}
+              {!!page?.references?.length && <div className={n.ref}><SymbolIcon name="link" /><span>{page.references.join('、')}</span></div>}
               <div className={n.tools}>{pageActions}</div>
             </div>
-          </section>
-        </div>
+          </section>}
+        </MasterDetail>
         <footer className={n.bottom}>
           <button type="button" disabled={busy} onClick={() => leave(onBack)}>返回编辑</button>
           {dirty && !pending && !stale && <button type="button" disabled={busy} onClick={() => setAction('cancel')}>取消编辑</button>}
           {actions}
         </footer>
         {site.state === 'staging' && <small>网站筹备中。请在首次发布时核对全部页面和菜单。</small>}
-      </main>
-    </dialog>
-    {(action || ordinary) && <div className={s.studio}>
+    </main>
+    {(action || ordinary) && <div className={s.studio + ' ' + n.dialogs}>
       {ordinary && ordinaryPage && <OrdinaryPageDialog {...{ session,request:props.request,site,page:ordinaryPage }} mode={ordinary}
         close={() => setOrdinary(undefined)} done={id => ordinary === 'withdraw' ? props.onReload?.(id) : onPage?.(id,'zh')} />}
       {action === 'add' && <Dialog title={addTo ? '添加二级入口' : '添加一级入口'} close={close}>
@@ -445,32 +440,4 @@ export function NavigationEditor(props: SiteSettingsProps) {
       </Dialog>}
     </div>}
   </>
-}
-
-function TreeRow({ title,en,href,status,access,active,nested,fixed,muted,choose,more,move,position }: {
-  title:string; en:string; href:string; status:string; active:boolean; nested:boolean; fixed?:boolean; muted:boolean
-  choose:()=>void; more:()=>void; move?:(step:-1|1)=>void; position?:string; access?:string
-}) {
-  const Icon = pageIcon(href)
-  return <div className={n.entry} data-active={active} data-pages={!!access}>
-    <button type="button" className={n.open} onClick={choose} aria-current={active ? 'true' : undefined}
-      aria-keyshortcuts={move ? 'Alt+ArrowUp Alt+ArrowDown' : undefined} onKeyDown={e => {
-        if (!move || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
-        e.preventDefault()
-        move(e.key === 'ArrowUp' ? -1 : 1)
-      }}>
-      <span className={n.name}>
-        <span className={n.grip}>{fixed ? <LockKeyhole size={15} /> : <GripVertical size={15} />}</span>
-        {nested && <span className={n.elbow} />}<Icon size={17} />
-        <span>{position && <span className={n.sr}>{position} · </span>}<b>{title}</b>
-          {access ? <span className={n.path}>
-            <small>{href}</small>
-            <small><span className={n.sr}>访问状态 </span>{access}</small>
-          </span> : <small>{href}</small>}
-        </span>
-      </span>
-      <span className={n.wide}>{en}</span><span><span className={n.status} data-muted={muted}>{status}</span></span>
-    </button>
-    <button type="button" className={n.more} aria-label={title + '的更多操作'} onClick={more}><Ellipsis size={18} /></button>
-  </div>
 }

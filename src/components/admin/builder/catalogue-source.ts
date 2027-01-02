@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CatalogueDisplay } from '../../../lib/builder/page-catalogue'
 import { catalogueKind, catalogueView, selectCatalogue } from '../../../lib/site/catalogue-contract'
+import { parseTechnicalValue } from '../../../lib/site/materials/technical-values'
 import { isPublicPath } from '../../site/links'
 import type { BuilderAccess, EditableBlock, PageSnapshot, SiteContext } from './contracts'
 import { same } from './merge'
@@ -25,6 +26,37 @@ function validCover(value: unknown) {
       focal(value.phone.focalX) && focal(value.phone.focalY))
 }
 
+function validTechnical(value:unknown) {
+  if (value === undefined) return true
+  if (!Array.isArray(value) || !value.length) return false
+  const ids = new Set<string>()
+  return value.every(sheet => {
+    if (!isObject(sheet) || typeof sheet.id !== 'string' || ids.has(sheet.id) ||
+        typeof sheet.version !== 'string' || typeof sheet.title !== 'string' ||
+        !Array.isArray(sheet.columns) || !sheet.columns.length || !Array.isArray(sheet.rows) || !sheet.rows.length) return false
+    ids.add(sheet.id)
+    const columns = new Set<string>()
+    for (const column of sheet.columns) {
+      if (!isObject(column) || typeof column.id !== 'string' || columns.has(column.id) ||
+          typeof column.label !== 'string' || typeof column.target !== 'string' ||
+          (column.kind !== 'grade' && column.kind !== 'application')) return false
+      columns.add(column.id)
+    }
+    return sheet.rows.every(row => {
+      if (!isObject(row) || typeof row.id !== 'string' || typeof row.name !== 'string' ||
+          typeof row.summary !== 'boolean' || !Array.isArray(row.cells) || row.cells.length !== columns.size) return false
+      const expected = new Set(columns)
+      return row.cells.every(cell => {
+        if (!isObject(cell) || typeof cell.columnId !== 'string' || !expected.delete(cell.columnId) ||
+            typeof cell.raw !== 'string' || typeof cell.unit !== 'string' || typeof cell.pending !== 'boolean' ||
+            !['methodId','method','version','scope','condition','specimen'].every(k => typeof cell[k] === 'string')) return false
+        const parsed = parseTechnicalValue(cell.raw,cell.unit)
+        return !!parsed && Object.entries(parsed).every(([key,v]) => cell[key] === v)
+      })
+    })
+  })
+}
+
 function validDisplay(value:unknown, siteId:string, pageId:string, locale:string): value is CatalogueDisplay {
   if (!isObject(value) || value.siteId !== siteId || value.pageId !== pageId || value.locale !== locale ||
       typeof value.publicDirectory !== 'boolean' || typeof value.editProducts !== 'boolean' ||
@@ -40,7 +72,7 @@ function validDisplay(value:unknown, siteId:string, pageId:string, locale:string
   for (const row of value.rows) {
     if (!isObject(row) || !isRevision(row.id) || ids.has(row.id) || !catalogueKind(row.entryKind) ||
         typeof row.name !== 'string' || !row.name.trim() || typeof row.summary !== 'string' || typeof row.code !== 'string' ||
-        typeof row.featured !== 'boolean' || typeof row.updatedAt !== 'string' || !validCover(row.image) ||
+        typeof row.featured !== 'boolean' || typeof row.updatedAt !== 'string' || !validCover(row.image) || !validTechnical(row.technical) ||
         row.category !== null && (!isRevision(row.category) || !categories.has(row.category)) ||
         row.documentCount !== undefined && row.documentCount !== 0 && !isRevision(row.documentCount) ||
         row.fact !== undefined && (!isObject(row.fact) || typeof row.fact.label !== 'string' ||

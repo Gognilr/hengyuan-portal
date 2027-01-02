@@ -398,6 +398,12 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     }
     return { status: 200, body: { summary, issues } }
   }
+  if (post && parts.length === 1 && resource === 'provision') {
+    const reply = await createSiteCommand(req, body, false)
+    // The command state describes idempotency. The receipt describes the
+    // initial site state, even when replayed after a later publication.
+    return record(reply.body).state === 'ready' ? { ...reply, body: { ...reply.body, siteStatus: 'staging' } } : reply
+  }
   if (post && resource === 'sites' && (parts.length === 1 || (parts.length === 2 && objectId === 'prepare'))) {
     return createSiteCommand(req, body, parts.length === 2)
   }
@@ -411,21 +417,21 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
     const siteId = id(objectId)
     return write(req, operation, body, { siteId, kind: 'page' }, k => createOrdinaryPage(req,siteId,body,k))
   }
+  if (sitePageDraft(method, parts, body)) {
+    const {pageId, ...changes} = body
+    return savePageDraft(req, id(pageId), changes, id(objectId))
+  }
   if (resource === 'pages') {
-    const locale = action === 'preview' || action === 'draft' ? language(body.locale) : 'zh'
+    if (method === 'PATCH' && action === 'draft') return savePageDraft(req, id(objectId), body)
+    const locale = action === 'preview' ? language(body.locale) : 'zh'
     const doc = await documentById(req, 'page', id(objectId), locale)
     const siteId = id(String(doc.site))
-    const scope: LockScope = { kind: 'page', siteId, objectId, locale }
     if (post && action === 'unpublish') {
       return write(req, operation, body, { siteId, kind: 'page', action: 'withdraw', settings:true, objectId }, k =>
         withStudioAction(req, 'withdraw', () => withdrawOrdinaryPage(req, siteId, objectId, body, k)))
     }
     if (post && action === 'preview') {
       return { status: 200, body: await issuePagePreview(req,siteId,objectId,body) }
-    }
-    if (method === 'PATCH' && action === 'draft') {
-      fields(body, ['requestId','baseRevision','locale','changes','confirmEnglishTitle','imageBasis'])
-      return write(req, operation, body, scope, k => changeDraft(req, scope, objectId, body, k, false))
     }
   } else {
     const siteId = id(objectId)
@@ -505,6 +511,23 @@ async function dispatch(req: PayloadRequest, method: string, parts: string[], in
 }
 
 /** Only server-resolved PayloadRequest instances; do not expose a direct actor argument. */
+function sitePageDraft(method: string, parts: string[], input: unknown) {
+  return method === 'PATCH' && parts.length === 3 && parts[0] === 'sites' && parts[2] === 'draft' &&
+    !!input && typeof input === 'object' && Object.hasOwn(input, 'pageId')
+}
+
+// Both URLs identify one page write. Check the site before consulting the
+// original page-scoped idempotency receipt, including on a retry.
+async function savePageDraft(req: PayloadRequest, objectId: string, body: Obj, expectedSite?: string) {
+  fields(body, ['requestId','baseRevision','locale','changes','confirmEnglishTitle','imageBasis'])
+  const locale = language(body.locale)
+  const page = await documentById(req, 'page', objectId, locale)
+  const siteId = id(String(page.site))
+  if (expectedSite && siteId !== expectedSite) fail('DENIED')
+  const scope: LockScope = { kind: 'page', siteId, objectId, locale }
+  return write(req, 'pages/' + objectId + '/draft', body, scope, k => changeDraft(req, scope, objectId, body, k, false))
+}
+
 export function runBuilderCommand(req: PayloadRequest, method: string, parts: string[], input: unknown,
   clientScope: string | null,
 ) {
@@ -550,7 +573,8 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
   const catalogue = parts[0] === 'sites' && parts[2] === 'catalogue' && (parts.length === 5 || parts.length === 6)
   const catalogueRead = catalogue && (method === 'GET' || method === 'POST' && parts.length === 6 && parts[5] === 'search')
   const position = method === 'PATCH' && parts.length === 2 && parts[0] === 'workbench' && parts[1] === 'position'
-  const draftWrite = method === 'PATCH' && parts.length === 3 && parts[0] === 'pages' && parts[2] === 'draft'
+  const draftWrite = sitePageDraft(method, parts, input) ||
+    (method === 'PATCH' && parts.length === 3 && parts[0] === 'pages' && parts[2] === 'draft')
   const editorRead = pageRead || galleryRead || proofCheck || tlsOverview || channelRead || catalogueRead ||
     (appearanceRecovery && parts[2] === 'restore-preview')
   const editorWrite = position || draftWrite || galleryWrite || (catalogue && !catalogueRead) || (appearanceRecovery && parts[2] === 'restore')
@@ -573,6 +597,7 @@ export function runBuilderCommand(req: PayloadRequest, method: string, parts: st
       (parts[0] === 'sites' && (parts.length === 1 || ['pages','draft','publish','restore','directory-publish',
         'directory','settings','settings-publish','lifecycle','domains','journal','tour','application'].includes(parts[2]))) ||
       (parts[0] === 'pages' && ['draft','unpublish'].includes(parts[2])) ||
+      (parts.length === 1 && parts[0] === 'provision') ||
       (parts[0] === 'assist' && parts[1] === 'apply'))
     const { status, body } = await (writesVersion ? withVersionAuthors(tx,run) : run())
     if (tx.signal?.aborted) fail('RETRY_LATER')

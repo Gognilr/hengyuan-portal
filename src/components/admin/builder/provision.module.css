@@ -1,4 +1,4 @@
-/* 千屿工作室 21 屏 A02、A03。分栏以工作室实宽为准。 */
+/* 平台管理和向导起步页按工作室实宽分栏。 */
 .shell.shell {
   --studio-brand: var(--qy-accent);
   --studio-line: var(--qy-line);
@@ -31,17 +31,6 @@
   max-inline-size: none;
   padding-block: 0 24px;
 }
-.intro { display: grid; }
-.heading { min-block-size: 95px; }
-.shell .wizard .crumb {
-  display: flex;
-  gap: 7px;
-  color: var(--qy-muted);
-  margin-block-end: 5px;
-  line-height: 1.5;
-}
-.crumb > span { display: flex; gap: 6px; }
-.crumb > span > span { inline-size: 13px; text-align: center; color: var(--qy-muted); }
 .shell .wizard :is(h1,.grid h2,.grid h3,.choices strong) { line-height: 1.34; font-weight: 660; }
 .wizard svg { stroke-width: 1.75; }
 /* Keep the original painted controls inside 44px button hit areas. */
@@ -75,36 +64,6 @@
 }
 .templates .control:enabled:hover > span { background: var(--studio-dark); color: var(--qy-surface); }
 .wizard .control:disabled > span { background: var(--qy-fill); color: var(--qy-muted); border-color: var(--studio-line); }
-.shell .steps {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  list-style: none;
-  margin: 3px 0;
-  color: var(--studio-muted);
-}
-.shell .steps li { display: flex; align-items: center; gap: 8px; margin: 0; position: relative; }
-.steps li > span {
-  display: grid;
-  place-items: center;
-  inline-size: 27px;
-  block-size: 27px;
-  border: 1px solid var(--qy-border);
-  border-radius: 50%;
-  font-size: 13px;
-  font-weight: 590;
-  background: var(--qy-surface);
-}
-.steps li + li::before {
-  content: '';
-  inline-size: 6.03cqi;
-  block-size: 1px;
-  background: var(--qy-border);
-  margin: 0 12px 0 20px;
-}
-.steps li[aria-current=step] { color: var(--studio-brand); font-weight: 600; }
-.steps li[aria-current=step] > span { background: var(--studio-brand); border-color: transparent; color: var(--qy-surface); }
 .grid { display: grid; grid-template-columns: minmax(0,36fr) minmax(0,64fr); gap: var(--gap); }
 .methods,.templates { display: flex; flex-direction: column; padding-inline: var(--in); }
 .methods h2,.templates > div:first-child { display: flex; align-items: center; min-block-size: 68px; }
@@ -150,7 +109,7 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.methods p svg { color: var(--studio-brand); flex: none; }
+.methods p :global(.qy-symbol) { color: var(--studio-brand); flex: none; }
 .shell .templates > div:is(:first-child,:nth-child(2)) > button {
   font-size: 13px;
   font-weight: 570;
@@ -189,43 +148,6 @@
 .tabs button[aria-pressed=true] > span {
   background: var(--qy-surface); color: var(--qy-accent); box-shadow: 0 1px 3px color-mix(in srgb, var(--qy-accent) 13%, transparent); font-weight: 620;
 }
-.shell .sample {
-  container-type: inline-size;
-  border-radius: 9px;
-  overflow: hidden;
-  margin: 0;
-  background: var(--qy-canvas);
-  color: var(--qy-body);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--qy-accent) 8%, transparent),0 8px 18px color-mix(in srgb, var(--qy-ink) 5%, transparent);
-  --serif: "Noto Serif SC","Noto Serif CJK SC","Source Han Serif SC","Songti SC",SimSun,serif;
-}
-.nav,.end {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 5cqw;
-  block-size: 7.7cqw;
-  font: 540 1.55cqw "Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
-}
-.nav strong { font: 720 2.4cqw var(--serif); letter-spacing: .15cqw; }
-.shell .nav strong small { display: inline-block; color: inherit; font: 1.05cqw Arial; letter-spacing: .13cqw; padding-left: .75cqw; }
-.hero { block-size: 40.5cqw; position: relative; border-block: 1px solid var(--qy-line); overflow: hidden; }
-.hero::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 0 41%;
-  /* 原稿 2026-12-23 Qianyu-21-Studio/A03.cjs 引用
-     Ruilai-Home-Studio/industry/facade2.jpg，仅供虚构示例，替换此文件即可。 */
-  background: url('./A03-facade2.jpg') center / cover;
-}
-.hero > div { position: absolute; inset: 5.2cqw 0 0 5cqw; }
-.hero strong { display: block; margin: 4.1cqw 0 3.4cqw; font: 570 7.1cqw/1.21 var(--serif); }
-.hero span { font-size: 1.54cqw; }
-.shell .hero small { font: 1.26cqw Arial; color: inherit; letter-spacing: .23cqw; display: flex; align-items: center; gap: 1.7cqw; }
-.hero small::before { content: ''; inline-size: 3cqw; background: var(--qy-warn); block-size: 1px; }
-.end strong { font: 590 1.85cqw var(--serif); }
-.end strong span { padding-inline-start: 2cqw; border-inline-start: 1px solid var(--qy-warn-50); }
-
 /* A02 平台管理部分 */
 .list { overflow: hidden; }
 .listHead,.filters,.columns,.site,.foot { padding-inline: var(--in); }
@@ -255,11 +177,7 @@
 @container workspace (max-width: 1100px) {
   .shell.shell > div { --in: 18px; --gap: 16px; padding: 20px; }
   .shell.shell > .wizard { --control-height: 40px; }
-  .heading { min-block-size: 88px; }
-  .shell .heading h1 { font-size: 24px; }
-  .shell .steps { margin-block-start: 5px; }
   .grid { grid-template-columns: minmax(0,1fr); }
-  .steps li + li::before { inline-size: 30px; margin: 0 4px 0 12px; }
   .choices { grid-template-columns: repeat(3,minmax(0,1fr)); grid-template-rows: auto; gap: 10px; }
   .shell .choices button[data-method] { padding: 12px; gap: 10px; min-block-size: 72px; }
   .choices strong { font-size: 14px; }
@@ -271,9 +189,6 @@
   .methods h2,.templates > div:first-child { min-block-size: 54px; }
   .shell .methods p { position: absolute; inset-block-end: 31px; inset-inline-end: 31px; max-inline-size: min(26%,187px); margin: 0; line-height: 1.7; }
   .templates > div:last-child { padding-block: 16px; }
-  .hero { block-size: 36cqw; }
-  .hero > div { inset-block-start: 3.2cqw; }
-  .hero strong { margin-block: 3.4cqw 2.9cqw; }
 }
 @container workspace (680px < width <= 1100px) {
   /* In the three-column layout, show the actual unavailable reason in the subtitle slot. */
@@ -282,25 +197,10 @@
 @container workspace (max-width: 680px) {
   .shell.shell > div { --in: 16px; --gap: 14px; padding: 16px; }
   .shell.shell > .wizard { padding-block-end: 18px; }
-  .heading { min-block-size: 84px; }
-  .shell .wizard .crumb { font-size: 12px; }
-  .crumb > span { display: none; }
   .shell .wizard .control { font-size: 13px; }
   .control > span { padding-inline: 12px; gap: 6px; }
   .shell .wizard :is(.templates,.methods) { border-radius: 12px; }
   .shell.shell h1 { font-size: 21px; }
-  .shell .steps { font-size: 12px; margin: 0 0 2px; justify-content: space-between; }
-  .shell .steps li { flex-direction: column; gap: 5px; text-align: center; }
-  .steps li > span { inline-size: 23px; block-size: 23px; font-size: 12px; }
-  .steps li + li::before {
-    --space: max(0px,(100cqi - 32px - 21em) / 4);
-    --line-width: clamp(0px,var(--space) - 10px,31px);
-    position: absolute;
-    inset-inline-end: calc(100% + (var(--space) - var(--line-width)) / 2);
-    inset-block-start: 11px;
-    margin: 0;
-    inline-size: var(--line-width);
-  }
   .choices { grid-template-columns: minmax(0,1fr); gap: 9px; }
   .shell .choices button[data-method] { gap: 12px; min-block-size: 68px; padding: 10px 12px; }
   .choices strong { font-size: 15px; }
@@ -315,15 +215,6 @@
   .shell .templates > div:last-child { gap: 6px; padding-block: 18px; }
   .shell .templates > div:last-child small { font-size: 12px; }
   .templates h3 span { padding-inline: 7px; }
-  .nav strong { font-size: 3.6cqw; }
-  .nav span { font-size: 2.5cqw; }
-  .shell .nav strong small { display: none; }
-  .nav,.end { block-size: 11cqw; }
-  .end span,.end strong,.hero span { font-size: 2.7cqw; }
-  .hero { block-size: 53cqw; }
-  .hero > div { inset-block-start: 9cqw; }
-  .shell .hero small { font-size: 2cqw; }
-  .hero strong { font-size: 7.7cqw; }
   .columns { display: none; }
   .shell .filters select { flex: 1; max-inline-size: 100%; min-inline-size: min(120px,100%); }
   .site { grid-template-columns: 1fr auto; gap: 10px 8px; }

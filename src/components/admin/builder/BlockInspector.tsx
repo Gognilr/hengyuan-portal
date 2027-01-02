@@ -1,7 +1,8 @@
 'use client'
 
 import React, { useState } from 'react'
-import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
+import css from './page-studio.module.css'
 import { blockRegistry, editableVariant, registeredType, type EditableType as Core } from '../../../lib/design/registry'
 import { availableEffects, motionOptions, resolveBlockMotion } from '../../../lib/motion/options'
 import type { BuilderTransport, EditableBlock, Locale, PageSummary, Session, SiteContext } from './contracts'
@@ -35,7 +36,35 @@ export const variants: Record<string, string> = {
   rows: '列表', gallery: '图廊', inline: '行内', columns: '多列',
 }
 
+const tabs = ['内容','图片与焦点','版式与动效'] as const
+export type InspectorTab = typeof tabs[number]
+
+export function fieldTab(field: string): InspectorTab {
+  if (/^(?:alt|media|locations\.(?:left|right)\.media|imageSlots|focal[XY]|mobile(?:Media|Focal[XY]))(?:\/|$)/.test(field)) return '图片与焦点'
+  if (/^(?:variant|tone|density|motion|style|showcase)(?:\/|$)/.test(field)) return '版式与动效'
+  return '内容'
+}
+
+export function InspectorTabs({ id, active, select }: { id:string; active:InspectorTab; select:(next:InspectorTab)=>void }) {
+  return <div className={css.tabs} role="tablist" aria-label="区块设置">
+    {tabs.map((tab,index) => <button key={tab} type="button" role="tab"
+      id={id + '-' + index} aria-controls={id} aria-selected={active === tab} tabIndex={active === tab ? 0 : -1}
+      onClick={() => select(tab)} onKeyDown={event => {
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+        const next = event.key === 'ArrowRight' ? (index+1)%tabs.length :
+          event.key === 'ArrowLeft' ? (index+tabs.length-1)%tabs.length :
+          event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length-1 : undefined
+        if (next === undefined) return
+        event.preventDefault()
+        select(tabs[next])
+        document.getElementById(id + '-' + next)?.focus()
+      }}>{tab}</button>)}
+  </div>
+}
+
 type InspectorProps = ImageControlsProps & {
+  active: InspectorTab
+  panelId: string
   session: Session
   site: SiteContext
   block: EditableBlock
@@ -62,24 +91,23 @@ export function BlockActions({ index, count, hidden, move, copy, toggle, descrip
   copy: () => void; toggle: () => void; description?: string
 }) {
   return <>
-    <button type="button" className={s.icon} title="上移" aria-label="上移" disabled={!index} onClick={() => move(-1)}><ArrowUp size={17} /></button>
-    <button type="button" className={s.icon} title="下移" aria-label="下移" disabled={index === count - 1} onClick={() => move(1)}><ArrowDown size={17} /></button>
+    <button type="button" className={s.icon} title="上移" aria-label="上移" disabled={!index} onClick={() => move(-1)}><SymbolIcon name="arrow_upward" /></button>
+    <button type="button" className={s.icon} title="下移" aria-label="下移" disabled={index === count - 1} onClick={() => move(1)}><SymbolIcon name="arrow_downward" /></button>
     <button type="button" className={s.icon} title="复制" aria-label="复制区块" data-field="copy" aria-describedby={description}
-      disabled={count >= 24} onClick={copy}><Copy size={16} /></button>
+      disabled={count >= 24} onClick={copy}><SymbolIcon name="content_copy" /></button>
     <button type="button" className={s.icon} aria-label={hidden ? '显示区块' : '隐藏区块'} title={hidden ? '显示' : '隐藏'}
-      onClick={toggle}>{hidden ? <EyeOff size={17} /> : <Eye size={17} />}</button>
+      onClick={toggle}>{hidden ? <SymbolIcon name="visibility_off" /> : <SymbolIcon name="visibility" />}</button>
   </>
 }
 
 export function BlockInspector(props: InspectorProps) {
-  const { block, canArrange, patch, index, remove, site, locale } = props
+  const { block, canArrange, patch, index, remove, site, locale, active, panelId } = props
   const [confirmRemove, setConfirmRemove] = useState(false)
   React.useEffect(() => { if (!canArrange) setConfirmRemove(false) }, [canArrange])
   if (!supported(block)) return <Notice tone="warning">历史区块已保留，当前无法在这里编辑。</Notice>
   const pages = props.pages.filter(page => page.siteId === site.id &&
     page.permissions?.readable && page.permissions.readLocales.includes(locale))
   const type = block.blockType as Core
-  const productList = type === 'contentList' && block.source === 'products'
   const withMedia = type === 'intro' || type === 'mediaFigure'
   const titleLimit = type === 'contentList' || type === 'contactInfo' ? 80 : 120
   const textLimit = type === 'richText' ? 6000 : type === 'mediaFigure' ? 240 : 600
@@ -89,15 +117,15 @@ export function BlockInspector(props: InspectorProps) {
   return <>
     {canArrange && props.actions && <div className={s.row}>{props.actions}</div>}
     {block.hidden && <Notice tone="warning">已隐藏，内容保留但不在前台显示。</Notice>}
-    <details open className={s.group}>
-      <summary>{productList ? '内容与版式' : '内容'}</summary>
+    <div className={css.fields} role="tabpanel" id={panelId} aria-labelledby={panelId + '-' + tabs.indexOf(active)}>
+      {active === '内容' && <>
       {type !== 'mediaFigure' && <label>标题<input data-field="title" value={block.title ?? ''} maxLength={titleLimit}
         onChange={e => patch({ title: e.target.value }, 'title')} /></label>}
       {type !== 'contentList' && <label>{type === 'mediaFigure' ? '题注' : '正文'}
         <textarea data-field="body" rows={type === 'richText' ? 8 : 4} value={block.body ?? ''} maxLength={textLimit}
           onChange={e => patch({ body: e.target.value }, 'body')} /></label>}
       {type==='intro' && canArrange && block.variant!=='locations' &&
-        <DisplayFields block={block} layout={props.layout ?? []} choices={props.displayChoices} modules={site.modules} patch={patch}/>}
+        <DisplayFields part="content" block={block} layout={props.layout ?? []} choices={props.displayChoices} modules={site.modules} patch={patch}/>}
       {type === 'intro' && block.variant !== 'locations' && !block.showcase?.article && <label>站内目标
         <select data-field="targetPageId" value={block.targetPageId ?? ''} onChange={e => patch({ targetPageId: Number(e.target.value) || null })}>
           <option value="">不设置</option>
@@ -117,26 +145,32 @@ export function BlockInspector(props: InspectorProps) {
           </select></label>
         </fieldset>)}
       {type === 'contentList' && <ListFields {...props} pages={pages} />}
-    </details>
-    {canArrange && <details className={s.group}>
-      <summary data-field="style">排版</summary>
-      {!(productList && props.catalogue?.data) && <label>布局<select data-field="variant" value={block.variant} disabled={block.variant === 'locations'}
+      </>}
+      {active === '图片与焦点' && (withMedia ?
+        <ImageControls {...props} enabled={!!props.imagePickerEnabled} pageTitle={props.page.title || '/' + props.page.slug} /> :
+        <small>{block.source === 'products' ? '配图与许可由产品档案管理。' : '当前版块没有独立图位。'}</small>)}
+      {active === '版式与动效' && <>
+      {canArrange && <>
+      <label>布局变体<select data-field="variant" value={block.variant} disabled={block.variant === 'locations'}
         onChange={e => patch(e.target.value === 'locations' ? {variant:'locations',
           locations:[{key:'left',title:{}},{key:'right',title:{}}]} : { variant: e.target.value })}>
         {blockRegistry[type].variants.filter(v => v !== 'locations' || block.variant === v ||
           (!block.showcase && props.page.role === 'home' && !index && props.canEditShared && !block.targetPageId &&
             (!block.motion?.key || block.motion.key === 'off') && !placementsOf(block).some(hasPlacement)))
           .map(v => <option value={v} key={v}>{variants[v] ?? v}</option>)}
-      </select></label>}
-      <label>色面<select value={block.tone ?? 'inherit'} onChange={e => patch({ tone: e.target.value as EditableBlock['tone'] })}>
+      </select></label>
+      {type === 'intro' && block.variant !== 'locations' &&
+        <DisplayFields part="layout" block={block} layout={props.layout} choices={props.displayChoices} modules={site.modules} patch={patch}/>}
+      {props.leadGallery && type === 'contentList' && block.variant !== 'gallery' &&
+        <small>当前首屏指定为图廊。要显示清单，请先在页面属性中调整首屏布局。</small>}
+      <label>色面<select data-field="tone" value={block.tone ?? 'inherit'} onChange={e => patch({ tone: e.target.value as EditableBlock['tone'] })}>
         <option value="inherit">跟随主题</option><option value="light">浅色</option><option value="dark">深色</option>
       </select></label>
-      <label>密度<select value={block.density ?? 'inherit'} onChange={e => patch({ density: e.target.value as EditableBlock['density'] })}>
+      <label>密度<select data-field="density" value={block.density ?? 'inherit'} onChange={e => patch({ density: e.target.value as EditableBlock['density'] })}>
         <option value="inherit">跟随主题</option><option value="airy">宽松</option><option value="normal">标准</option><option value="compact">紧凑</option>
       </select></label>
-    </details>}
-    {withMedia && <ImageControls {...props} enabled={!!props.imagePickerEnabled} pageTitle={props.page.title || '/' + props.page.slug} />}
-    <details className={s.group}>
+      </>}
+    <details className={s.group} open>
       <summary>动效与三维</summary>
       <p>{motion ? motionOptions[motion.key].label : '静态画面'}</p>
       <small>{block.variant === 'locations' ? '双城首屏保留原静帧、两地入口和方针文字。' :
@@ -152,9 +186,11 @@ export function BlockInspector(props: InspectorProps) {
         移除失效动效
       </button>}
     </details>
+      </>}
+    </div>
     {canArrange && <div className={s.row}>
       <button type="button" data-field="replace" onClick={props.replace}>替换</button>
-      <button type="button" className={s.icon} title="移除" aria-label="移除区块" onClick={() => setConfirmRemove(true)}><Trash2 size={18} /></button>
+      <button type="button" className={s.icon} title="移除" aria-label="移除区块" onClick={() => setConfirmRemove(true)}><SymbolIcon name="delete" /></button>
     </div>}
     {canArrange && confirmRemove && <Dialog title="移除这个区块？" close={() => setConfirmRemove(false)}>
       <p>仅从此页草稿移除“{blockTitle(block)}”，可撤销。引用的素材不会从库中删除。</p>
@@ -232,16 +268,16 @@ function ListFields({ block, patch, site, pages, canArrange, catalogue, page, le
         </select></label>
         {canArrange && <div className={s.row}>
           <button type="button" className={s.icon} title="上移" aria-label={'上移条目 ' + (i + 1)}
-            disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={18} /></button>
+            disabled={i === 0} onClick={() => move(i, -1)}><SymbolIcon name="arrow_upward" /></button>
           <button type="button" className={s.icon} title="下移" aria-label={'下移条目 ' + (i + 1)}
-            disabled={i === items.length - 1} onClick={() => move(i, 1)}><ArrowDown size={18} /></button>
+            disabled={i === items.length - 1} onClick={() => move(i, 1)}><SymbolIcon name="arrow_downward" /></button>
           <button type="button" disabled={items.length <= 1}
             onClick={() => patch({ items: items.filter((_, index) => i !== index) })}>移除这条链接</button>
         </div>}
       </fieldset>)}
       {canArrange && <button type="button" disabled={!firstPage || items.length >= 12} onClick={() => patch({
         items: [...items, { label: '', pageId: Number(firstPage.id) }],
-      })}><Plus size={16} />添加条目</button>}
+      })}><SymbolIcon name="add" />添加条目</button>}
     </>}
   </>
 }

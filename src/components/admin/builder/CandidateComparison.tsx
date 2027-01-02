@@ -1,16 +1,11 @@
 'use client'
 
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { AlignLeft, ArrowRight, Contrast, createLucideIcon, Eye, Maximize, Monitor, Smartphone, SquarePen, Type } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import { language, type BuilderAccess, type Locale, type PageSummary, type SiteContext } from './contracts'
 import { DraftPreview, PreviewDevice, usePagePreview } from './DraftPreview'
 import { Dialog, NoAccess, Notice } from './ui'
-import s from './candidate-comparison.module.css'
-
-const CloudCheck = createLucideIcon('CloudCheck', [
-  ['path', { d: 'M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242', key: 'cloud' }],
-  ['path', { d: 'm9 17 2 2 4-4', key: 'check' }],
-])
+import s from './publish-panel.module.css'
 
 export type CheckedPage = {
   pageId: string
@@ -23,6 +18,7 @@ type Props = BuilderAccess & {
   site: SiteContext
   page: PageSummary
   checked: CheckedPage
+  navigation?: boolean
   onStale: () => void
   onEdit?: () => void
 }
@@ -38,19 +34,18 @@ export function CandidateComparison(props: Props) {
 }
 
 function Comparison(props: Props) {
-  const { site, page, checked, onEdit, onStale, request, session } = props
-  const { locale, changes } = checked
+  const { site, page, checked, navigation, onEdit, onStale, request, session } = props
+  const { locale } = checked
   const [expected] = useState(() => ({ candidateId:checked.candidateId, revisionSet:checked.revisionSet }))
   const [width, setWidth] = useState(1440)
   const [expanded, setExpanded] = useState<'public' | 'draft'>()
   const [full, setFull] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [position,setPosition] = useState(50)
   const positions = useRef(new Map<string, { top:number; left:number }>())
   const notified = useRef(false)
   const mismatch = !/^[a-f0-9]{64}$/.test(expected.candidateId) ||
     expected.revisionSet['page/' + page.id] !== page.revision || expected.revisionSet['site/' + site.id] !== site.revision
-  // A15 owns its own short-lived grant while open. On return the embedded
-  // views reauthorize against the result of this exact publication check.
   const { preview, reload, stale } = usePagePreview(props, locale, !full && !mismatch, expected)
   const invalidate = useCallback(() => {
     if (notified.current) return
@@ -69,63 +64,51 @@ function Comparison(props: Props) {
   const title = page.title || (page.role === 'home' ? '首页' : '/' + page.slug)
   function device(publicVersion: boolean) {
     if (!grant) return null
-    if (publicVersion && !visiblePublic) return <span className={s.empty}>此页尚未公开，暂无公开版。</span>
     return <PreviewDevice {...{ grant, locale, width, publicVersion, positions, fail }} pageId={page.id} target="" />
   }
-  return <section className={s.compare} aria-label={title + ' · ' + language(locale) + '发布对比'}
-    data-preview-candidate={grant?.candidateId}>
-    <header className={s.heading}>
-      <div><h2>{title} · {language(locale)}</h2><span className={s.count}>{changes.length} 处修改</span></div>
-      <div className={s.switcher} role="group" aria-label="对比设备">
-        <button type="button" aria-label="电脑" aria-pressed={width === 1440} onClick={() => setWidth(1440)}>
-          <Monitor size={16} /><span>电脑</span>
-        </button>
-        <button type="button" aria-label="手机" aria-pressed={width === 390} onClick={() => setWidth(390)}>
-          <Smartphone size={16} /><span>手机</span>
-        </button>
-      </div>
-    </header>
-    {!full && !grant && (preview === 'waiting' ? <p className={s.pending} role="status">正在读取对比页面…</p> :
-      <Notice tone="warning">{preview === 'expired' ? '对比预览已到期。' : '无法读取本次检查对应的页面。'}
-        <button type="button" onClick={() => { setFailed(false); setExpanded(undefined); reload() }}>重新获取</button>
-      </Notice>)}
-    {(grant || full) && <div className={s.pair}>
-      {(['public', 'draft'] as const).map(version => {
-        const current = version === 'public'
-        const label = current ? '当前公开' : '本次草稿'
-        return <section key={version} aria-label={current ? label : '待发布'} data-version={version}>
-          <div className={s.caption}>
-            <b>{label}{!current && <span className={s.version}>v{page.revision}</span>}</b>
-            <button type="button" aria-label={'放大' + label} disabled={!grant || (current && !visiblePublic)}
-              onClick={() => setExpanded(version)}><Maximize size={16} /></button>
-          </div>
-          <div className={s.shot}>{expanded !== version && device(current)}</div>
-        </section>
-      })}
-    </div>}
-    {changes.length ? <div className={s.matrix} role="table" aria-label="逐字段对比">
-      {changes.map(({label, before, after}, index) => {
-        const Icon = /遮罩|对比度/.test(label) ? Contrast : /字体|标题/.test(label) ? Type : AlignLeft
-        return <div className={s.record} key={label + index} role="row">
-          <div role="rowheader"><Icon size={17} aria-hidden="true" />{label}</div>
-          <span role="cell" aria-label={'当前公开，' + (before || '空')}>{before || '（空）'}</span>
-          <ArrowRight size={16} aria-hidden="true" />
-          <strong role="cell" aria-label={'待发布，' + (after || '空')}>{after || '（空）'}</strong>
+  // Reuse the two signed, sandboxed preview devices. The slider only changes
+  // the visible portion of the draft and never changes the candidate or grant.
+  return <div data-preview-candidate={grant?.candidateId} data-candidate-id={checked.candidateId}>
+    <div className={s.frame}>
+      <div className={s.frameHead}>
+        {visiblePublic && <button type="button" aria-label="放大当前公开" onClick={() => setExpanded('public')}>
+          当前公开版<SymbolIcon name="open_in_full" /></button>}
+        <button type="button" aria-label="放大本次草稿" onClick={() => setExpanded('draft')} disabled={!grant}>
+          本次草稿 v{navigation ? site.revision : page.revision}<SymbolIcon name="open_in_full" /></button>
+        <div className={s.devices} role="group" aria-label="对比设备">
+          <button type="button" aria-label="电脑" aria-pressed={width === 1440} onClick={() => setWidth(1440)}>
+            <SymbolIcon name="desktop_windows" /></button>
+          <button type="button" aria-label="手机" aria-pressed={width === 390} onClick={() => setWidth(390)}>
+            <SymbolIcon name="smartphone" /></button>
+          {canEdit && <button type="button" onClick={onEdit} aria-label="调整草稿" title="调整草稿"><SymbolIcon name="edit" /></button>}
+          <button type="button" disabled={!grant} onClick={() => setFull(true)} aria-label="完整预览" title="完整预览">
+            <SymbolIcon name="fullscreen" /></button>
         </div>
-      })}
-    </div> : <p className={s.pending}>文字和布局没有变化。图位与取景变化见发布检查。</p>}
-    <footer className={s.footer}>
-      <span><CloudCheck size={16} />已保存</span>
-      <div>
-        {canEdit && <button type="button" className={s.edit} onClick={onEdit}><SquarePen size={17} />调整草稿</button>}
-        <button type="button" disabled={!grant} onClick={() => setFull(true)}><Eye size={17} />完整预览</button>
       </div>
-    </footer>
+      {!full && !grant && (preview === 'waiting' ? <p className={s.placeholder} role="status">正在读取对比页面…</p> :
+        <Notice tone="warning">{preview === 'expired' ? '对比预览已到期。' : '无法读取本次检查对应的页面。'}
+          <button type="button" onClick={() => { setFailed(false); setExpanded(undefined); reload() }}>重新获取</button>
+        </Notice>)}
+      {grant && <div className={s.comparison} data-device={width}>
+        {visiblePublic && <div className={s.shot} data-version="public">{expanded !== 'public' && device(true)}</div>}
+        <div className={s.shot} data-version="draft"
+          style={visiblePublic ? {clipPath:'inset(0 0 0 ' + position + '%)'} : undefined}>
+          {expanded !== 'draft' && device(false)}
+        </div>
+        {visiblePublic && <>
+          <div className={s.handle} aria-hidden="true" style={{left:position + '%'}}><SymbolIcon name="unfold_more" /></div>
+          <input type="range" min={0} max={100} value={position} aria-label="拖动或用左右方向键对比公开版与草稿"
+            aria-valuetext={'当前公开版 ' + position + '%，本次草稿 ' + (100-position) + '%'}
+            onChange={event => setPosition(event.target.valueAsNumber)} />
+        </>}
+      </div>}
+      {grant && !visiblePublic && <small>此页尚未公开，暂无公开版。</small>}
+    </div>
     {expanded && grant && <Dialog title={(expanded === 'public' ? '当前公开' : '本次草稿') + ' · ' + title}
       close={() => setExpanded(undefined)} size="preview">
       <div className={s.enlarged} style={{maxWidth:width}}>{device(expanded === 'public')}</div>
     </Dialog>}
-    {full && <DraftPreview {...{ session, request, site, page, expected }} initialLocale={locale} initialWidth={width}
+    {full && <DraftPreview {...{ session, request, site, page, expected, navigation }} initialLocale={locale} initialWidth={width}
       onStale={invalidate} returnLabel="返回发布检查" onClose={() => setFull(false)} />}
-  </section>
+  </div>
 }

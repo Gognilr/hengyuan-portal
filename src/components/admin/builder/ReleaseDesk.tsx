@@ -8,14 +8,29 @@ import { useReleaseRequest } from './ReleaseRequest'
 import { ReleaseFields } from './ReleaseFields'
 import { ScheduleDesk } from './ReleaseSchedule'
 import { useStudioLeave } from './StudioHeader'
+import { PageHeader } from '../ui/PageHeader'
+import { FilterBar } from '../ui/FilterBar'
+import { ReviewRoleBadge, StatusBadge } from '../ui/StatusBadge'
+import { SymbolIcon } from '../AdminBrand'
 import { api, isRevision, numericId } from './transport'
 import { Dialog, NoAccess, Notice, useOperation } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
+import p from './publish-panel.module.css'
 
 const sections = {releases:'送审与待核',releaseRules:'审核和发布规则',releaseAudit:'本站操作记录'}
 const leaveDesk = (go: () => void) => go()
 export type ReleaseSection = keyof typeof sections
+
+export function ReleaseBadge({change,actorId}:{change:ReleaseChange;actorId?:string}) {
+  const own = actorId === change.submittedBy
+  if (own && change.state === 'submitted') return <ReviewRoleBadge role="submitted" />
+  if (own && change.state === 'returned') return <ReviewRoleBadge role="returned" />
+  if (change.state === 'submitted' && change.canReview && !change.stale) return <ReviewRoleBadge role="reviewer" />
+  return <StatusBadge tone={change.state === 'approved' || change.state === 'published' ? 'verified' : 'neutral'}>
+    {changeStates[change.state]}
+  </StatusBadge>
+}
 type Props = BuilderAccess & {
   site:SiteContext; pages:PageSummary[]; desk:ReleaseDesk; section:ReleaseSection
   open:(scope:PublishScope,pageId?:string,changeId?:string) => void
@@ -89,7 +104,7 @@ export function ReleaseDeskPanel(props:Props) {
     const current = change.state === 'submitted' || change.state === 'approved'
     return <article className={a.panel} key={change.changeId}>
       <header className={a.head}><h3>{pageId ? targetName(pageId,pages) : scopeLabels[change.scope]} · {change.locales.map(language).join('、')}</h3>
-        <strong>{changeStates[change.state]}</strong></header>
+        <ReleaseBadge change={change} actorId={props.session.requestNamespace} /></header>
       <div className={a.body}>
         <small>变更单 {change.changeId} · 第 {change.version} 版 · 提交人 {change.submittedBy}
           {change.reviewedBy && ' · 核对人 ' + change.reviewedBy} · {timeLabel(change.updatedAt)} · 事件 {change.eventId}</small>
@@ -103,9 +118,10 @@ export function ReleaseDeskPanel(props:Props) {
             .map(([key,version]) => key + ' · v' + version).join('、')}</small>}
         </RecordDetails>
         <div className={s.row}>
-          {current && !change.stale && (change.canReview || change.canPublish) && canCheckRelease(site,change.scope,pages,pageId) &&
-            <button type="button" className={s.primary} disabled={locked} onClick={() => open(change.scope,pageId,change.changeId)}>
-              {change.state === 'approved' ? '重新检查并确认发布' : '核对本次修改'}</button>}
+          {!change.stale && (current && (change.canReview || change.canPublish) || change.canWithdraw) &&
+            canCheckRelease(site,change.scope,pages,pageId) &&
+            <button type="button" disabled={locked} onClick={() => open(change.scope,pageId,change.changeId)}>
+              {change.canPublish ? '重新检查并确认发布' : change.canReview ? '核对本次修改' : '查看变更单'}</button>}
           {change.stale && canCheckRelease(site,change.scope,pages,pageId) &&
             <button type="button" disabled={locked} onClick={() => open(change.scope,pageId)}>检查当前草稿</button>}
           {change.state === 'returned' && !change.stale && edit && field &&
@@ -115,17 +131,6 @@ export function ReleaseDeskPanel(props:Props) {
       </div>
     </article>
   }
-  const heading = <div className={queue ? a.heading : s.split}>
-    <div>
-      {queue ? <small className={a.crumb}><span>工作台　/　</span><b>{site.name}</b>　/　审核发布</small>
-        : <small>工作台　/　{site.name}　/　管理设置</small>}
-      <h1>{sections[section]}</h1>
-    </div>
-    <div className={queue ? a.actions : s.row}>
-      <button type="button" disabled={operation.busy} onClick={back}>返回{props.backLabel ?? '工作台'}</button>
-      <button type="button" disabled={operation.locked} onClick={() => reload(section)}>重新读取</button>
-    </div>
-  </div>
   const tabs = <div className={s.split}>
     <nav className={a.tabs} aria-label="核对与记录">
       {(Object.keys(sections) as ReleaseSection[]).filter(allowed).map(key =>
@@ -134,9 +139,12 @@ export function ReleaseDeskPanel(props:Props) {
     </nav>
     <small>{props.session.account} · 仅当前网站</small>
   </div>
-  return <section className={s.studio + ' ' + a.shell + (queue ? ' ' + a.settings : '')} aria-label="审核发布">
+  return <section className={s.studio + ' ' + a.shell + ' ' + p.desk} aria-label="审核发布">
     <div className={a.inner}>
-      {queue ? <div>{heading}{tabs}</div> : <>{heading}{tabs}</>}
+      <PageHeader title={sections[section]} actions={<>
+        <button type="button" disabled={operation.locked} onClick={() => reload(section)}><SymbolIcon name="refresh" />重新读取</button>
+        <button type="button" disabled={operation.busy} onClick={back}><SymbolIcon name="arrow_back" />返回{props.backLabel ?? '工作台'}</button>
+      </>}>{tabs}</PageHeader>
       {operation.status}
       {receipt && <Notice tone="success">{receipt} 请重新读取最新记录。</Notice>}
       {section === 'releases' && <div className={a.layout}>
@@ -144,10 +152,10 @@ export function ReleaseDeskPanel(props:Props) {
           {changeId ? <div className={s.row}>
             <strong>交接事项 · 变更单 {changeId}</strong>
             <button type="button" onClick={() => setChangeId(undefined)}>查看全部变更单</button>
-          </div> : <div className={s.row}><label>变更单状态
+          </div> : <FilterBar label="筛选变更单"><label>变更单状态
             <select value={filter} onChange={event => setFilter(event.target.value)}>
               <option value="">全部</option>{Object.entries(changeStates).map(([key,value]) =>
-                <option key={key} value={key}>{value}</option>)}</select></label></div>}
+                <option key={key} value={key}>{value}</option>)}</select></label></FilterBar>}
           {visible.length ? visible.map(row) : <div className={a.panel}><p className={a.body}>
             {changeId ? '原变更单已不在当前可见范围，请返回项目重新核对。' : '暂无符合条件的变更单。'}</p></div>}
         </div>
@@ -193,7 +201,7 @@ export function ReleaseDeskPanel(props:Props) {
       {pending && <Dialog title="撤回这次送审？" busy={operation.busy} close={() => setPending(undefined)}>
         <p>{site.name} · 变更单 {pending.changeId} · 第 {pending.version} 版。草稿和当前公开版保持不变。</p>
         <div className={s.row}><button type="button" disabled={operation.busy} onClick={() => setPending(undefined)}>取消</button>
-          <button type="button" disabled={operation.busy} onClick={() => void withdraw(pending)}>确认撤回</button></div>
+          <button type="button" className={s.primary} disabled={operation.busy} onClick={() => void withdraw(pending)}>确认撤回</button></div>
       </Dialog>}
     </div>
   </section>

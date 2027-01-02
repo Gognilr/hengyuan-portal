@@ -11,12 +11,26 @@ import { newsDeadline } from './news-reader'
 import { scopeLabels, validLocales } from './release-view'
 import { useReleaseRequest } from './ReleaseRequest'
 import { api, isObject, isRevision, numericId } from './transport'
+import { StatusBadge } from '../ui/StatusBadge'
 import { Dialog, NoAccess, Notice, useOperation } from './ui'
 import s from './studio.module.css'
 import a from './management.module.css'
+import p from './publish-panel.module.css'
 
 type Plan = Omit<Extract<ScheduleCommand,{action:'schedule'}>,'requestId'>
 export type ScheduleTime = Pick<Plan,'localTime'|'expiresLocal'>
+export type ReleaseTiming = 'publish' | 'schedule'
+
+export function ReleaseTimingControl({value,disabled,onChange}:{
+  value:ReleaseTiming; disabled:boolean; onChange:(value:ReleaseTiming)=>void
+}) {
+  return <div className={p.timing} role="group" aria-label="发布时间">
+    <button type="button" disabled={disabled} aria-pressed={value === 'publish'}
+      onClick={() => onChange('publish')}>立即发布</button>
+    <button type="button" disabled={disabled} aria-pressed={value === 'schedule'}
+      onClick={() => onChange('schedule')}>定时发布（北京时间）</button>
+  </div>
+}
 const path = (siteId:string) => api + '/sites/' + siteId + '/schedules'
 const scopes:Record<ScheduleScope,string> = {...scopeLabels,news:'新闻',newsDisplay:'资讯区展示规则'}
 const states:Record<ScheduleState,string> = {
@@ -192,7 +206,7 @@ export function ScheduleDesk(props:DeskProps) {
       return <article key={row.scheduleId} className={a.panel}>
         <header className={a.head}>
           <h3>{name(row)}{!!row.locales.length && ' · ' + row.locales.map(language).join('、')}</h3>
-          <strong>{states[row.state]}</strong>
+          <StatusBadge tone={row.state === 'paused' ? 'warning' : 'neutral'}>{states[row.state]}</StatusBadge>
         </header>
         <div className={a.body}>
           <p>计划发布　{scheduleTime(row.runAt)}{row.expiresAt && '　整稿截止　' + scheduleTime(row.expiresAt)}</p>

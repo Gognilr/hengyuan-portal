@@ -35,13 +35,11 @@ export class DraftQueue {
   private undoList: Entry[] = []
   private redoList: Entry[] = []
   private last?: { key: string; at: number }
-  private timer?: ReturnType<typeof setTimeout>
   private request?: AbortController
   private uncertain?: Flight
   private saving?: Promise<boolean>
   private composing = false
   private live = false
-  private paused = false
   private rows = new DraftRows()
 
   constructor(
@@ -74,7 +72,6 @@ export class DraftQueue {
     return () => {
       active = false
       this.live = false
-      clearTimeout(this.timer)
       this.request?.abort()
       this.request = undefined
     }
@@ -86,18 +83,10 @@ export class DraftQueue {
   private deny() {
     this.owner.session.draftRedo?.forget()
     this.uncertain = undefined
-    clearTimeout(this.timer)
     this.set({ phase: 'denied', latest: undefined, issues: [] })
     this.owner.session.onAccessLost()
   }
-  private schedule() {
-    clearTimeout(this.timer)
-    if (this.live && !this.paused && !this.composing && this.model.phase === 'dirty') {
-      this.timer = setTimeout(() => { void this.save() }, 2000)
-    }
-  }
-  compose(active: boolean) { this.composing = active; this.schedule() }
-  pause(active: boolean) { this.paused = active; this.schedule() }
+  compose(active: boolean) { this.composing = active }
   select(selection?: string) { this.set({ selection }) }
   private change(next: Entry) {
     this.owner.session.draftRedo?.forget()
@@ -105,7 +94,6 @@ export class DraftQueue {
     const dirty = !same(next.fields, this.model.base.fields)
     const locked = phase === 'saving' || phase === 'retry'
     this.set({ ...next, ...(!locked ? { phase: dirty ? 'dirty' : 'clean', issues: [], message: '' } : {}) })
-    this.schedule()
   }
   editable() { return this.live && !['conflict', 'reading', 'denied'].includes(this.model.phase) }
   edit(fields: PageFields, selection?: string, coalesce?: string) {
@@ -131,7 +119,6 @@ export class DraftQueue {
   /** Wait for the current write first. An uncertain request always replays the
    * same frozen input with the same key, even if edits continued meanwhile. */
   async save(confirmEnglish = false): Promise<boolean> {
-    clearTimeout(this.timer)
     if (!this.live || this.composing || !this.editable()) return false
     if (this.saving) {
       const pending = this.saving
@@ -189,8 +176,8 @@ export class DraftQueue {
     const task: Flight = this.uncertain ?? {
       requestId, layout: !!changes.layout,
       snapshot: fields, confirmEnglish,
-      command: { method: 'PATCH', path: api + '/pages/' + base.id + '/draft',
-        body: { locale: base.locale, requestId, baseRevision: base.revision, changes: wire,
+      command: { method: 'PATCH', path: api + '/sites/' + base.siteId + '/draft',
+        body: { pageId: base.id, locale: base.locale, requestId, baseRevision: base.revision, changes: wire,
           ...(changes.layout && base.imageBasis && {imageBasis:base.imageBasis}), ...(confirmEnglish ? { confirmEnglishTitle: true } : {}) } },
     }
     const sending = this.write(task)
@@ -233,7 +220,6 @@ export class DraftQueue {
           message: newer ? '上一版已保存，仍有新输入。' : '',
         })
         if (!newer) void this.owner.session.draftRedo?.remember(this.model.base, this.redoList.at(-1)?.fields)
-        this.schedule()
         return true
       }
       if (reply.status === 409 && isObject(reply.body) && reply.body.code === 'STALE') {
@@ -245,7 +231,6 @@ export class DraftQueue {
         this.uncertain = undefined
         if (!same(this.model.fields, task.snapshot)) {
           this.set({ phase: same(this.model.fields, base.fields) ? 'clean' : 'dirty', issues: [], message: '' })
-          this.schedule()
           return false
         }
         this.set({ phase: 'rejected', message: failure(reply), issues })
@@ -306,7 +291,6 @@ export class DraftQueue {
     if (dirty) this.undoList.push({ fields: latest.fields, selection: undefined })
     this.set({ base: latest, latest: undefined, fields: merged, phase: dirty ? 'dirty' : 'clean',
       issues: latest.imageIssues ?? [], message: '', selection: merged.layout.find(b => b.blockKey === this.model.selection)?.blockKey })
-    this.schedule()
     return true
   }
 }

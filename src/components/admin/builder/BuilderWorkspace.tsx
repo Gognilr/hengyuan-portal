@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Send } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
 import { BlockPreview, SitePlanPreview } from '../../site/preview'
 import '../../site/portal.css'
 import { BuilderDashboard, initialWorkbench, type DashboardProps } from './BuilderDashboard'
@@ -738,11 +738,11 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
       if (active() && query) await returnPoint.current?.save({ siteId: selectedSite.current, query }, active)
       if (active()) window.location.assign('/admin?people=1')
     }
-    if (screen.kind === 'wizard') return <StudioFrame navigation={{
+    if (screen.kind === 'wizard') return <StudioFrame standalone navigation={{
       account, roleLabel, overview, profile, area: 'overview',
       platform: access.session.platform?.lifecycle ? () => void home('platform') : undefined,
     }}>
-      <CreateSiteWizard {...access}
+      <CreateSiteWizard {...access} onProfile={profile}
         initialAssistant={screen.fromConfig && assistEnabled ? 'create' : undefined}
         onExit={screen.fromConfig && configAccess ? () => setScreen({ kind: 'assistConfig', access }) : dashboard}
         enterpriseId={screen.enterpriseId} copySiteId={screen.copySiteId} resumeRequest={resumeCreation({ actorId, role })}
@@ -761,14 +761,14 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         : route.kind === 'technical' && route.focusId ? String(route.focusId) : undefined,
     })
     const framed = (children: React.ReactNode) => {
-      const review = route.kind === 'publish' || route.kind === 'history' || route.kind === 'releases'
-      if (!review && route.kind !== 'appearance' && route.kind !== 'navigation' && route.kind !== 'edit' &&
-          route.kind !== 'settings') return children
+      if (route.kind === 'publish' || route.kind === 'history' || route.kind === 'releases' ||
+          route.kind === 'releaseAudit' || route.kind === 'releaseRules' ||
+          route.kind === 'navigation' || route.kind === 'translation') return business(children)
       const grant = site.permissions
       const lang = site.readLocale ?? locale
-      const design = route.kind !== 'navigation' && grant.configure
+      const design = grant.configure
         ? () => enter({ kind: 'navigation' }, current?.id, locale)
-        : route.kind !== 'edit' && (route.kind !== 'releases' || grant.edit) &&
+        : route.kind !== 'edit' &&
           pages.some(page => page.permissions?.readLocales.includes(lang))
           ? () => launch(site.id, { kind: 'edit' }, undefined, lang) : undefined
       const content = () => {
@@ -776,10 +776,10 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         contentSite.current = site.id
         void home()
       }
-      return <StudioFrame inDialog={route.kind === 'navigation'} navigation={{
+      return <StudioFrame standalone={route.kind === 'edit'} navigation={{
         account, roleLabel, overview, profile, design, content,
-        area: review ? 'releases' : route.kind === 'settings' ? 'platform' : 'design',
-        releases: route.kind !== 'releases' && canOpenReleases(site) ? () => launch(site.id, { kind: 'releases' }, undefined, lang) : undefined,
+        area: route.kind === 'settings' ? 'platform' : 'design',
+        releases: canOpenReleases(site) ? () => launch(site.id, { kind: 'releases' }, undefined, lang) : undefined,
         settings: grant.configure && route.kind !== 'settings' ? () => enter({ kind: 'settings' }) : undefined,
       }}>{children}</StudioFrame>
     }
@@ -888,7 +888,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         open={(scope,pageId,changeId) => launch(site.id,{kind:'publish',scope,changeId,fromDesk:true},pageId,locale)}
         reload={kind => from ? void open(access,{...screen.location,route:kind === route.kind ? route : {kind}}) : releases(kind)}
         locate={locate} />
-      return route.kind === 'releases' ? framed(desk) : desk
+      return framed(desk)
     }
     function navigate(to: Destination) {
       if (to.kind === 'dashboard') dashboard()
@@ -936,11 +936,12 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
           } else if (current.permissions?.readLocales.includes(lang)) edit(current.id,lang,path)
         }} />
     </div>
+    const restored = (filter: HistoryTarget) => filter.scope === 'page' ? pages.find(p => p.id === filter.objectId)?.permissions?.readLocales.includes('zh')
+        ? edit(filter.objectId,'zh') : dashboard() : filter.scope === 'footer' ? copyright() :
+        filter.scope === 'navigation' ? navigation() : site.permissions.configure ? enter({ kind: 'appearance' }) : dashboard()
     if (route.kind === 'history' && versions && route.filter) return framed(<HistoryList {...access} book={book}
       versions={versions} filter={route.filter} change={history}
-      done={filter => filter.scope === 'page' ? pages.find(p => p.id === filter.objectId)?.permissions?.readLocales.includes('zh')
-        ? edit(filter.objectId,'zh') : dashboard() : filter.scope === 'footer' ? copyright() :
-        filter.scope === 'navigation' ? navigation() : site.permissions.configure ? enter({ kind: 'appearance' }) : dashboard()}
+      done={restored}
       onReleases={canOpenReleases(site) ? () => releases() : undefined}
       back={dashboard} />)
     if (route.kind === 'publish') {
@@ -1033,7 +1034,8 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
         ? { ...site, locales: ['zh','en'] } : site
       const filter:HistoryTarget|undefined = route.scope === 'first' || !canReadHistory(site,route.scope,current)
         ? undefined : {scope:route.scope,objectId:route.scope === 'page' ? current!.id : site.id}
-      return framed(<PublishPanel {...access} scope={route.scope} targets={targets} dirty={false} site={affected} describeIssue={describeIssue} onRefresh={dashboard}
+      return framed(<PublishPanel {...access} fromDesk={route.fromDesk} scope={route.scope} targets={targets} dirty={false} site={affected} describeIssue={describeIssue} onRefresh={dashboard}
+        onRestored={restored} navigationHome={route.scope !== 'page' ? pages.find(p => p.role === 'home' && p.slug === 'home') : undefined}
         changeId={route.changeId} onReleases={() => releases()} onHistory={filter ? () => history(filter) : undefined}
         onField={locate}
         pages={selected} candidateId={route.candidateId} onEdit={(pageId,lang) => revise(pageId,lang)}
@@ -1073,7 +1075,7 @@ function Workspace({ actorId, role, assistEnabled: assistSwitch = false, startCr
     if (route.kind === 'appearance' || route.kind === 'navigation' || route.kind === 'translation') return framed(<SiteSettings {...access} {...book} mode={route.kind} focusPath={route.focusPath}
       initialLocale={locale} languages={screen.languages} returnLabel={originLabel}
       currentPageId={current?.id} onPage={edit} onDashboard={dashboard}
-      onReload={id => enter({ kind:'navigation' }, id ?? current?.id)}
+      onReload={(id, focusPath) => enter({ kind:'navigation', focusPath }, id ?? current?.id)}
       onTranslate={site.locales.includes('en') ? () => enter({ kind:'translation' }, current?.id, 'en') : undefined}
       onPublishNavigation={publishNavigation ? () => publishNavigation() : undefined}
       onPreviewNavigation={canPreviewNavigation(book) ? () => enter({ kind:'navigationPreview' }, current?.id, locale) : undefined}
@@ -1121,7 +1123,7 @@ function HistoryList(props: BuilderAccess & {
     <div className={n.main}>
     <ReleaseHeading site={site} title="历史与恢复">
       {writable && props.onReleases && <button type="button" disabled={locked} onClick={props.onReleases}>
-        <Send size={16} aria-hidden />发布中心</button>}
+        <SymbolIcon name="send" />发布中心</button>}
     </ReleaseHeading>
     <div className={n.history}>
       <section className={n.timeline}>

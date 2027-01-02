@@ -137,6 +137,25 @@
             "editorial-gallery"
           ]
         },
+        "brand": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "primary": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+            "accent": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+          },
+          "required": ["primary", "accent"]
+        },
+        "shell": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "header": { "enum": ["top", "overlay", "masthead", "rail"] },
+            "footer": { "enum": ["simple", "directory"] },
+            "density": { "enum": ["normal", "compact", "airy"] }
+          },
+          "required": ["header", "footer", "density"]
+        },
         "catalogMode": {
           "type": "string",
           "enum": [

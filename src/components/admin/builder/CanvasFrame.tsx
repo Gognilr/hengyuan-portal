@@ -191,11 +191,11 @@ const canvasStyles = `
 [data-qy-canvas] > button :is(span,b) { zoom:var(--editor-zoom,1); }
 [data-qy-canvas] > button span {
   position:absolute; inset:0 auto auto 0; max-width:90%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-  color:white; background:var(--qy-accent); font:12px/1.5 system-ui,sans-serif; padding:5px 12px; border-radius:0 0 6px 0;
+  color:var(--qy-surface); background:var(--qy-accent); font:12px/1.5 var(--qy-font); padding:5px 12px; border-radius:0 0 6px 0;
 }
 [data-qy-canvas] > button b {
   position:absolute; width:8px; height:8px; inset:-3px auto auto 0;
-  border:1px solid var(--qy-accent); border-radius:2px; background:white;
+  border:1px solid var(--qy-accent); border-radius:2px; background:var(--qy-surface);
 }
 [data-qy-canvas] > button b:nth-last-child(even) { left:auto; right:0; }
 [data-qy-canvas] > button b:nth-last-child(-n+2) { top:auto; bottom:-3px; }

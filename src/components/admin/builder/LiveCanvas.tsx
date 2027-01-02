@@ -15,6 +15,8 @@ import { ruilaiLayout, selectedRuilaiView } from '../../../lib/design/ruilai-lay
 import { RuilaiContent } from '../../site/ruilai-d/Content'
 import { carbonLayout, selectedCarbonView } from '../../../lib/design/carbon-layout'
 import { CarbonContent } from '../../site/carbon-d/Content'
+import { applicationPair, columnLabel } from '../../site/carbon-d/detail-model'
+import { technicalRows } from '../../site/Comparison'
 import { groupContent } from '../../site/group-d/GroupContent'
 import { SiteFrame } from '../../site/builder-primitives'
 import { isImagePath } from '../../site/links'
@@ -25,7 +27,9 @@ import type { EditableBlock, Locale, MediaChoice, PageFields, PageSummary, SiteC
 import { deviceHeight } from './DraftPreview'
 import type { Appearance } from './SiteSettings'
 import { Viewport } from './ui'
+import { DataTable } from '../ui/DataTable'
 import s from './studio.module.css'
+import css from './page-studio.module.css'
 
 export type CanvasData = {
   displayChoices?:import('../../../lib/design/showcase').DisplayChoices
@@ -182,6 +186,54 @@ export function BlockExample({ data, block, width }: { data: CanvasData; block: 
   </Viewport>
 }
 
+// Mirror the signed home renderer's unique application pair. An ambiguous
+// binding must not silently choose the first product or infer a grade by order.
+function homeComparison(data:CanvasData) {
+  const source = data.catalogue
+  if (!source?.publicDirectory || source.siteId !== data.site.id || source.locale !== data.locale) return
+  const sheets = source.rows.flatMap(row => row.technical ?? []).filter(sheet => applicationPair(sheet).length === 2)
+  const original = sheets.filter(sheet => sheet.id === 'r14-needle-coke')
+  const candidates = original.length ? original : sheets
+  if (candidates.length === 1) return {sheet:candidates[0],samples:[],href:''}
+}
+
+// Read-only source evidence stays outside the signed iframe and the editable
+// layout. Use the same catalogue filters and column identities as the block.
+export function CanvasComparison({ block, catalogue }: { block:EditableBlock; catalogue:CatalogueDisplay }) {
+  const [chosen, setChosen] = useState('')
+  const tables = catalogueRows(catalogue,block).flatMap(product => (product.technical ?? []).map(sheet => ({
+    key:product.id + '/' + sheet.id, label:[product.name,sheet.title,sheet.version].join(' · '), sheet,
+  })))
+  const current = tables.find(table => table.key === chosen) ?? tables[0]
+  if (!current) return null
+  const { sheet, label } = current
+  const rows = technicalRows(sheet,sheet.columns)
+  return <section className={css.comparison} aria-label="已发布技术指标对照" data-sheet-id={sheet.id}>
+    <div><strong>已发布技术表</strong>
+      {tables.length === 1 ? <span>{label}</span> :
+        <select aria-label="已发布技术表" value={current.key} onChange={e => setChosen(e.target.value)}>
+          {tables.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
+        </select>}
+    </div>
+    <div tabIndex={0} role="region" aria-label="指标对照">
+      <div style={{minWidth:(sheet.columns.length+1)*104}}>
+        <DataTable label={label} columns={['检验项目',...sheet.columns.map(col => columnLabel(sheet,col,catalogue.locale))]}>
+          {rows.map(row => <tr key={row.id}>
+            <th scope="row">{row.name}{row.state === 'incomparable' && <small>不可直接比较</small>}</th>
+            {row.cells.map((cell,i) => <td key={sheet.columns[i].id} data-column-id={sheet.columns[i].id}
+              title={cell && [cell.method,cell.version,cell.condition,cell.specimen,cell.scope].filter(Boolean).join(' · ')}>
+              {!cell || cell.operator === 'missing' ? '未提供' : <bdi>{cell.raw}
+                {cell.unit && !cell.raw.trimEnd().endsWith(cell.unit) && ' ' + cell.unit}</bdi>}
+              {cell?.pending && <small>限值待核</small>}
+              {cell?.condition && <small>{cell.condition}</small>}
+            </td>)}
+          </tr>)}
+        </DataTable>
+      </div>
+    </div>
+  </section>
+}
+
 export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasData }) {
   const { layout, width, actual } = controls
   const { fields, site, locale } = data
@@ -229,7 +281,7 @@ export function LiveCanvas({ data, ...controls }: ControlProps & { data: CanvasD
             bindings={Object.fromEntries(blocks.map(b=>[b.key,groupBinding(ruilai,b,bind(data,layout[b.index],width),width)]))}/>
           </div>}
           {carbon && <div className="carbon-d"><CarbonContent lang={locale} blocks={blocks} scene={carbon.scene}
-            view={selectedCarbonView(controls.selection)}
+            view={selectedCarbonView(controls.selection)} feature={homeComparison(data)}
             site={{theme:site.theme,designVersion:'v1',themeVersion:1,identity:{key:'carbon'},name:site.name,home:''}}
             page={{...fields,pageRole:data.role,eyebrow:fields.pageHero?.eyebrow,description:fields.pageHero?.summary}}
             preview links={{home:''}}

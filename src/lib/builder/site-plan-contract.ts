@@ -1,3 +1,4 @@
+import { resolveDesign } from '../design/resolve'
 import { routeCollisionKey, validOrdinarySlug } from '../site/routes'
 import { resolveBlockMotion } from '../motion/options'
 import { PlanFormatError, readPlanJson } from './site-plan-input'
@@ -65,8 +66,26 @@ function* planBlocks(pages: SitePlanV1['pages']) {
   }
 }
 
+// Use one projection for the design preview, preflight and the persisted site.
+export function planAppearance(site: Pick<SitePlanV1['site'], 'theme' | 'brand' | 'shell'>) {
+  return {
+    theme: site.theme, themeVersion: 1, designVersion: 'v1',
+    ...(site.brand ? {colorMode: 'custom', brandPrimary: site.brand.primary, brandAccent: site.brand.accent} as const
+      : {colorMode: 'inherit'} as const),
+    ...(site.shell && {shell: site.shell}),
+  } as const
+}
+
 // P06 priority applies across the whole plan, not separately inside each page.
 function firstSemanticIssue({ pages, navigation, site }: SitePlanV1, grants: ReadonlySet<string>) {
+  if (site.brand || site.shell) {
+    const design = resolveDesign(planAppearance(site))
+    const problem = design.issues[0]
+    if (problem) {
+      const field = problem.field === 'brandPrimary' ? 'brand/primary' : problem.field === 'brandAccent' ? 'brand/accent' : problem.field
+      return issue('/site/' + field, 'FORMAT', problem.code === 'low-contrast' ? '品牌主色与主题背景对比度不足' : '请核对品牌色和外观设置')
+    }
+  }
   const conflict = checkIdentity(pages)
   if (conflict) return conflict
   if (site.starterKey === 'blank' && pages.length !== 1) {

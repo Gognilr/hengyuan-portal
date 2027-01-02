@@ -1,20 +1,26 @@
 'use client'
 
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { History, Pencil, ShieldCheck } from 'lucide-react'
+import { SymbolIcon } from '../AdminBrand'
+import { MasterDetail } from '../ui/MasterDetail'
+import { PageHeader } from '../ui/PageHeader'
+import { StatusBadge } from '../ui/StatusBadge'
+import { ReleaseBadge } from './ReleaseDesk'
+import { AccessChanged, readHistory, type HistoryTarget } from './reader'
+import { englishMenuFields, releaseConfirmation } from './release-preflight'
 import { useStudioLeave } from './StudioHeader'
 import {
   canCheckRelease, canPublish, canReadHistory, canRestoreHistory, language, type BuilderAccess, type Issue, type PageTarget,
-  type Locale, type PageSummary,
+  type HistoryVersion, type Locale, type PageSummary,
   type PublicationReceipt, type PublishScope, type SelectedTarget, type SiteContext,
 } from './contracts'
 import { api, failure, isObject, isRevision, issuesOf, numericId, publicationReceipt, requestKey, targetKey } from './transport'
 import { PublicationRecovery } from './PublicationRecovery'
 import { useReleaseRequest } from './ReleaseRequest'
 import { ReleaseFields } from './ReleaseFields'
-import { createSchedule, ScheduleDialog, scheduleTime, type ScheduleTime } from './ReleaseSchedule'
+import { createSchedule, ReleaseTimingControl, ScheduleDialog, scheduleTime, type ReleaseTiming, type ScheduleTime } from './ReleaseSchedule'
 import { useRestorePreview } from './RestorePreview'
-import { changeStates, fieldName, reviewReceipt, validLocales, validReleaseCheck, type ReviewAction } from './release-view'
+import { changeStates, fieldName, reviewReceipt, scopeLabels, validLocales, validReleaseCheck, type ReviewAction } from './release-view'
 import type { ReleaseCheck, ReleaseField } from '../../../lib/builder/publication-contract'
 import { CandidateComparison, type CheckedPage } from './CandidateComparison'
 import { NavigationComparison, readNavigationComparison, type CheckedNavigation } from './NavigationComparison'
@@ -25,7 +31,7 @@ import { encodeRouteSlug } from '../../../lib/site/routes'
 import { Dialog, IssueList, NoAccess, Notice, useLeaveWarning, useOperation, type IssueDestination } from './ui'
 import s from './studio.module.css'
 import n from './navigation-review.module.css'
-import c from './candidate-comparison.module.css'
+import p from './publish-panel.module.css'
 
 export type PublishProps = BuilderAccess & {
   site: SiteContext
@@ -33,6 +39,9 @@ export type PublishProps = BuilderAccess & {
   scope: PublishScope
   targets: SelectedTarget[]
   pages?:PageSummary[]
+  navigationHome?:PageSummary
+  fromDesk?:boolean
+  onRestored?:(target:HistoryTarget) => void
   candidateId?:string
   changeId?:string
   onReleases?:() => void
@@ -136,7 +145,10 @@ function Publication(props: PublishProps) {
   const lock = useRef<AbortController | null>(null)
   const [sending, setSending] = useState(false)
   const operation = useReleaseRequest(props)
-  const busy = sending || posting || operation.locked
+  const [tab,setTab] = useState<'visual'|'fields'|'history'>('visual')
+  const [historyLocked,setHistoryLocked] = useState(false)
+  const [timing,setTiming] = useState<ReleaseTiming>('publish')
+  const busy = sending || posting || operation.locked || historyLocked
   const publisher = canPublish(site,scope,targets[0].id)
   const [action,setAction] = useState<ReviewAction>()
   const [path,setPath] = useState('')
@@ -153,10 +165,10 @@ function Publication(props: PublishProps) {
   const [candidates,setCandidates] = useState<CheckedPage[]>([])
   const [selection,setSelection] = useState(0)
   const active = candidates[selection]
-  const selectedPage = props.pages?.find(page => page.id === active?.pageId)
+  const selectedPage = navigation ? props.navigationHome : props.pages?.find(page => page.id === active?.pageId)
   const changed = useCallback(() => {
     setChecked(undefined); setDialog(false); setConfirmed(false); setCandidates([]); setImpacts([])
-    setAction(undefined); setRelease(undefined); setNavigation(undefined)
+    setAction(undefined); setRelease(undefined); setNavigation(undefined); setConfirmedLocales([])
     setMessage('预览依赖已变化，请重新读取页面并检查本次发布。')
   },[])
   const [impacts,setImpacts] = useState<ImageImpact[]>([])
@@ -175,11 +187,10 @@ function Publication(props: PublishProps) {
   const returned = change?.state === 'returned' && change.fields.find(f => f.path === change.path)
   const address = '/sites/' + encodeURIComponent(site.slug) +
     (scope === 'page' && targets[0].slug && targets[0].slug !== 'home' ? '/' + encodeRouteSlug(targets[0].slug) : '')
-  const warnings = issues.some(i => i.severity === 'warning')
-  const needsConfirmation = (warnings && !confirmed) ||
-    ((scope === 'navigation' || affected.length > 1) && !affected.every(locale => confirmedLocales.includes(locale)))
+  const {warnings,reviewLanguages,acknowledge,blocked:needsConfirmation} =
+    releaseConfirmation(scope,issues,affected,confirmedLocales,confirmed)
   function invalidate() {
-    setAction(undefined); setDialog(false); setChecked(undefined); setConfirmed(false); setNavigation(undefined)
+    setAction(undefined); setDialog(false); setChecked(undefined); setConfirmed(false); setNavigation(undefined); setTiming('publish')
     setRelease(undefined); setCandidates([]); setImpacts([]); setIssues([]); setConfirmedLocales([]); setPath('')
   }
   useLayoutEffect(() => {
@@ -203,8 +214,8 @@ function Publication(props: PublishProps) {
       setRecovery(retry)
       return
     }
-    const changeId = retry?.changeId ?? review?.changeId ?? props.changeId
-    invalidate(); setMessage(''); setAffected(site.locales); setSelection(0); operation.clear()
+    const changeId = review?.state === 'withdrawn' ? undefined : retry?.changeId ?? review?.changeId ?? props.changeId
+    invalidate(); setMessage(''); setAffected(site.locales); setSelection(0); setTab('visual'); operation.clear()
     const reply = await run({ method: 'POST',path: root + (publisher ? '/check' : '/submit-check'),
       body: { ...data,...(props.candidateId && {candidateId:props.candidateId}),...(changeId && {changeId}) } }, false, 15_000)
     if (!reply) return
@@ -253,6 +264,21 @@ function Publication(props: PublishProps) {
         return
       }
       setNavigation(comparison)
+      const home = props.navigationHome
+      if (home && menu && home.role === 'home' && home.slug === 'home' && home.siteId === site.id &&
+          site.permissions.configure && site.permissions.preview) {
+        // The navigation preview takes the checked menu and its dependencies,
+        // excluding the publication confirmation, which belongs only to writes.
+        const revisionSet = Object.fromEntries(Object.entries(revisions).filter(([key]) => key !== confirmation))
+        const rows = affectedLocales.filter(lang => (lang === 'zh' || site.liveEnglish) &&
+          home.permissions?.previewLocales.includes(lang) && home.permissions.readLocales.includes(lang))
+          .map(locale => ({pageId:home.id,locale,candidateId:menu.slice('navigation/'.length),
+            revisionSet:revisionSet as Record<string,number>,changes:comparison.navigationChanges}))
+        setCandidates(rows)
+        if (englishMenuFields(decision.fields).length && rows.some(item => item.locale === 'en')) {
+          setSelection(rows.findIndex(item => item.locale === 'en'))
+        }
+      }
     }
     if (stamp) {
       const {imageImpacts} = reply.body
@@ -276,6 +302,17 @@ function Publication(props: PublishProps) {
   }
   async function decide() {
     if (busy || dirty || retry || receipt || recovery || !action || !release || !checked || expired()) return
+    if (action === 'withdraw') {
+      if (!change?.canWithdraw) return
+      await operation.submit(root + '/changes',{action,changeId:change.changeId,version:change.version},body => {
+        const result = reviewReceipt(body,action,change)
+        if (!result) return false
+        setReview(result)
+        return true
+      })
+      invalidate()
+      return
+    }
     if (action === 'submit' ? !release.canSubmit : !change || !release.canReview || !change.canReview) return
     if (action === 'return' ? !release.fields.some(f => f.path === path) : needsConfirmation) return
     await operation.submit(root + '/changes',{
@@ -346,7 +383,7 @@ function Publication(props: PublishProps) {
   }
 
   if (denied || operation.denied) return <NoAccess />
-  if (recovery) return <section className={s.studio + ' ' + n.page} aria-label="核对发布结果">
+  if (recovery) return <section className={s.studio + ' ' + p.page} aria-label="核对发布结果">
     <div className={n.main}>
     <ReleaseHeading site={site} title="发布中心" />
     <PublicationRecovery {...props} site={site} entry={recovery} refresh={props.onRefresh ?? onClose} back={onClose}
@@ -359,36 +396,6 @@ function Publication(props: PublishProps) {
   function confirmLocale(lang:Locale,accepted:boolean) {
     setConfirmedLocales(list => [...list.filter(item => item !== lang),...(accepted ? [lang] : [])])
   }
-  const comparison = checked && release && <div className={s.stack}>
-    {navigation && <NavigationComparison site={site} checked={navigation} revisions={checked}
-      confirmed={confirmedLocales} busy={busy} confirm={confirmLocale} />}
-    {active && selectedPage && <section aria-label="页面版本对照">
-      <div className={s.split}>
-        {candidates.length > 1 && <select aria-label="选择核对页面与语言" disabled={busy}
-          value={selection} onChange={event => setSelection(Number(event.target.value))}>
-          {candidates.map((item,index) => <option key={item.candidateId} value={index}>
-            {targets.find(t => t.kind === 'page' && t.id === item.pageId)?.name} · {language(item.locale)}
-          </option>)}
-        </select>}
-        <small data-candidate-id={active.candidateId}>候选版本 {active.candidateId.slice(0,12)}</small>
-      </div>
-      <CandidateComparison key={active.candidateId} request={props.request} session={props.session} site={site}
-        checked={active} page={selectedPage} onStale={changed}
-        onEdit={!busy && props.onEdit && selectedPage.permissions?.edit && selectedPage.permissions.readLocales.includes(active.locale)
-          ? () => props.onEdit?.(active.pageId,active.locale) : undefined} />
-    </section>}
-    {!navigation && <section className={c.compare} aria-label="本次发布字段">
-      <div className={c.heading}><div><h2>发布前后对照</h2><span className={c.count}>{release.fields.length} 处修改</span></div></div>
-      {!!release.fields.length && <ReleaseFields key={release.expiresAt} scope={scope} fields={release.fields}
-        name={field => field.kind === 'site' ? '站点设置' :
-          targets.find(t => targetKey(t) === targetKey(field))?.name || '页面 ' + field.id} />}
-      {!release.fields.length && <p className={c.pending}>未取得可列出的字段改动。</p>}
-    </section>}
-    {Object.keys(release.dependencies).length > 0 && <details className={n.versions}>
-      <summary>核对关联版本 · 不随本次发布写入</summary>
-      {Object.entries(release.dependencies).map(([key,value]) => <div key={key}>{key} · v{value}</div>)}
-    </details>}
-  </div>
   const returnField = release?.fields.find(f => f.path === path)
   const summary = dialog && <>
     <p>{site.name} · {affected.map(language).join('、')} · 共 {targets.length} 个目标</p>
@@ -400,28 +407,196 @@ function Publication(props: PublishProps) {
     {!!impacts.length && <p>包含 {impacts.length} 处图位变更，其他位置保留当前版本。</p>}
     <ul>{targets.map(t => <li key={targetKey(t)}>{t.name} · v{t.revision}</li>)}</ul>
   </>
-  const scopeCard = <section className={s.panel + ' ' + n.scope} aria-label="发布范围">
-      <div className={s.split}><h2>发布范围</h2>
-        {props.onReleases && <button className={s.action} type="button" disabled={busy} onClick={props.onReleases}>送审与待核</button>}
-      </div>
-      <div className={s.split}><h2>{names[scope]}</h2>
-        <small>{site.name} · {(release || receipt || scheduled ? affected : site.locales).map(language).join('、')} · {props.session.account}</small></div>
-      {!scheduled && !receipt && <>
-        <p>{scope === 'first' ? '完成全部页面与导航发布后，网站才会对访客开放。' : scope === 'navigation'
-          ? '仅更新本站共用菜单和各语言文字。保留全站外观、联系方式、模块和页面草稿。'
-          : scope === 'footer' ? '只发布页脚版权声明。备案、联系方式、链接、外观和页面草稿保持不变。'
-          : scope === 'appearance'
-          ? '只更新主题、品牌色与外壳。其他未发字段若不能保留，将阻止本次发布。'
-          : '只发布下方页面。检查时会列出图位变化和实际受影响的语言。'}</p>
-        <ul className={s.summaryRows}>
-          {targets.map(t => <li key={targetKey(t)}>
-            <strong>{t.name} · v{t.revision}</strong>
-            <span>{t.changes.join('、') || '无额外差异说明'}</span>
-          </li>)}
-        </ul>
-      </>}
-    </section>
-  const panel = <div className={s.panel + ' ' + n.scope}>
+  const home = scope === 'page' && targets[0].slug === 'home'
+  const label = home ? '首页' : scope === 'page' ? targets[0].name : scopeLabels[scope]
+  const number = change?.changeId ?? review?.changeId ?? props.changeId
+  const title = (number ? '变更单 #' + number + ' · ' : '') + label + (scope === 'first' ? '核对' : '发布核对')
+  const checkedPage = scope === 'page' ? props.pages?.find(page => page.id === targets[0].id) : props.navigationHome
+  const history = scope !== 'first' && props.onHistory && canReadHistory(site,scope,checkedPage)
+    ? {scope,objectId:targets[0].id} : undefined
+  const menuFields = englishMenuFields(release?.fields ?? [])
+  const visual = !!active && !!selectedPage
+  const current = tab === 'visual' && !visual ? 'fields' : tab
+  const showHistory = current === 'history' && history
+  const returnDisabled = sending || posting || operation.busy || operation.awaitingLookup || historyLocked
+  const ready = !!checked && !!release
+  const primaryLocked = busy || dirty || needsConfirmation || !!action || !!dialog
+  const checkButton = <button type="button" disabled={busy || dirty} className={!ready ? s.primary : undefined}
+    onClick={() => void check()}><SymbolIcon name="fact_check" />{posting ? '检查中…' : ready || review ? '重新检查' : '发布前检查'}</button>
+
+  const preflight = ready && !showHistory && <section aria-label="发布预检结果" className={p.preflight}>
+    <StatusBadge tone="verified"><SymbolIcon name="check" />修订基线一致{targets.length === 1 && ' (v' + targets[0].revision + ')'}</StatusBadge>
+    <StatusBadge tone="verified"><SymbolIcon name="check" />{Object.keys(checked).some(key => key.startsWith('photo/'))
+      ? '图片与授权校验通过' : '发布范围已核验'}</StatusBadge>
+    <StatusBadge tone="verified"><SymbolIcon name="check" />{scope === 'navigation' ? '导航去向校验通过' :
+      scope === 'page' || scope === 'first' ? '页面路由校验通过' : '访客地址已核验'}</StatusBadge>
+    {warnings.map((warning,index) => {
+      const destination = props.describeIssue?.(warning)
+      const locate = destination ? destination.open : onLocate && (() => onLocate(warning))
+      return <StatusBadge key={index} tone="warning"><SymbolIcon name="error" />{warning.message}
+        {locate && <button type="button" disabled={busy} title={destination?.hint} onClick={locate}>定位字段</button>}
+      </StatusBadge>
+    })}
+    {menuFields.length > 0 && <StatusBadge tone="warning"><SymbolIcon name="error" />
+      英文导航 {menuFields.length} 处{confirmedLocales.includes('en') && confirmed ? '已核对' : '待确认'}
+      {props.onField && site.permissions.configure && site.locales.includes('en') &&
+        <button type="button" disabled={busy} title={fieldName(menuFields[0])}
+          onClick={() => props.onField?.(menuFields[0])}>定位字段</button>}
+    </StatusBadge>}
+  </section>
+
+  const comparison = <section className={p.card} aria-label="发布前后对照">
+    <div className={p.cardHeading}>
+      <h2>发布前后对照</h2>
+      {current === 'visual' && candidates.length > 1 &&
+        <select aria-label="选择核对页面与语言" disabled={busy} value={selection} onChange={event => setSelection(Number(event.target.value))}>
+          {candidates.map((item,index) => <option key={item.pageId + item.locale} value={index}>
+            {navigation ? '导航' : targets.find(t => t.kind === 'page' && t.id === item.pageId)?.name} · {language(item.locale)}
+          </option>)}
+        </select>}
+    </div>
+    <div className={p.tabs} role="tablist" aria-label="版本对照">
+      {visual && <button type="button" role="tab" disabled={historyLocked} aria-selected={current === 'visual'}
+        onClick={() => setTab('visual')}>画面滑块对照</button>}
+      <button type="button" role="tab" disabled={historyLocked} aria-selected={current === 'fields'}
+        onClick={() => setTab('fields')}>逐字段差异{ready && ' (' + release.fields.length + ')'}</button>
+      {history && <button type="button" role="tab" disabled={busy || !!retry} aria-selected={!!showHistory}
+        onClick={() => setTab('history')}>历史快照恢复</button>}
+    </div>
+    {showHistory ? <ReleaseHistory {...props} target={showHistory} page={checkedPage}
+      lock={setHistoryLocked} back={() => setTab(visual ? 'visual' : 'fields')} /> :
+      !ready ? <div className={p.summary}>
+        <p>本次核对范围 · {site.name} · {site.locales.map(language).join('、')}</p>
+        <ul className={s.summaryRows}>{targets.map(t => <li key={targetKey(t)}><strong>{t.name} · v{t.revision}</strong>
+          <span>{t.changes.join('、') || '无额外差异说明'}</span></li>)}</ul>
+      </div> :
+      current === 'visual' && active && selectedPage ? <section aria-label="页面版本对照">
+        <CandidateComparison key={active.candidateId + active.locale} request={props.request} session={props.session} site={site}
+          checked={active} page={selectedPage} onStale={changed} navigation={!!navigation}
+          onEdit={!navigation && !busy && props.onEdit && selectedPage.permissions?.edit && selectedPage.permissions.readLocales.includes(active.locale)
+            ? () => props.onEdit?.(active.pageId,active.locale) : undefined} />
+        <button type="button" className={p.jump} onClick={() => setTab('fields')}>
+          <span>共 {release.fields.length} 处差异{release.fields.length > 0 && ' · ' + release.fields.slice(0,3).map(f => f.label).join('、')}</span>
+          查看逐字段差异<SymbolIcon name="arrow_forward" /></button>
+      </section> : <section aria-label="本次发布字段">
+        {release.fields.length ? <ReleaseFields key={release.expiresAt} scope={scope} fields={release.fields}
+          name={field => field.kind === 'site' ? '站点设置' :
+            targets.find(t => targetKey(t) === targetKey(field))?.name || '页面 ' + field.id} /> :
+          <p>未取得可列出的字段改动。</p>}
+        {navigation && <NavigationComparison site={site} checked={navigation} revisions={checked} />}
+        {current === 'fields' && ready && <>
+          {scope === 'page' && checked && selectedPage?.publishedSlug && selectedPage.publishedSlug !== selectedPage.slug &&
+            Object.keys(checked).some(key => key.startsWith('route/')) && <section aria-label="页面地址变化">
+            <h3>单页发布后，旧地址将永久跳转至新地址</h3>
+            <dl className={s.summary}>
+              <dt>原公开地址</dt><dd>/sites/{site.slug}/{encodeRouteSlug(selectedPage.publishedSlug)}</dd>
+              <dt>本次新地址</dt><dd>/sites/{site.slug}/{encodeRouteSlug(selectedPage.slug)}</dd>
+              <dt>跳转规则</dt><dd>301 · {affected.map(language).join('、')}</dd>
+              {!!selectedPage.oldPaths?.length && <><dt>其他旧地址</dt><dd>{selectedPage.oldPaths.join('、')}</dd></>}
+              {!!selectedPage.references?.length && <><dt>关联引用</dt><dd>{selectedPage.references.join('、')}</dd></>}
+            </dl>
+          </section>}
+          {!!impacts.length && <section aria-label="图位变更">
+            <h3>图位变更 · {affected.map(language).join('、')}</h3>
+            <ul className={s.summaryRows}>{impacts.map(item => <li
+              key={[item.pageId,item.blockKey,item.slot,item.scope,item.device].join(':')}>
+              <strong>{targets.find(t => t.id === item.pageId && t.kind === 'page')?.name} / {item.blockKey} / {item.label}</strong>
+              <span>{item.scope === 'shared' ? '本站共用' : language(item.scope)} · {deviceLabel[item.device]} · v{item.revision}</span>
+              <span>原图 {item.before ? '#' + item.before : '未指定或不可用'} · 新图 {item.after ? '#' + item.after : '未单独指定'}</span>
+              {item.changes.length ? item.changes.map(change => <small key={change.view}>
+                {impactView(change.view)} · 原 {imageView(change.before)} · 新 {imageView(change.after)}
+              </small>) : <small>显示内容不变</small>}
+            </li>)}</ul>
+          </section>}
+        </>}
+        {!!active?.changes.length && !navigation && <details>
+          <summary>当前画面的文字与布局 · {language(active.locale)}</summary>
+          {active.changes.map((row,index) => <p key={index}>{row.label}　{row.before || '空'} → {row.after || '空'}</p>)}
+        </details>}
+        {Object.keys(release.dependencies).length > 0 && <details>
+          <summary>核对关联版本 · 不随本次发布写入</summary>
+          {Object.entries(release.dependencies).map(([key,value]) => <div key={key}>{key} · v{value}</div>)}
+        </details>}
+      </section>}
+  </section>
+  const panel = <aside className={p.card + ' ' + p.side} aria-label="发布范围与排期">
+    <h2>发布范围与排期</h2>
+    <dl className={p.facts}>
+      <div><dt>影响站点</dt><dd>{site.name}</dd></div>
+      <div><dt>发布范围</dt><dd>{label} · {affected.map(language).join(' + ')}</dd></div>
+      {change ? <div><dt>提交人</dt><dd>{change.submittedBy === props.session.requestNamespace ? props.session.account :
+        '账号 #' + change.submittedBy}</dd></div> : <div><dt>当前账号</dt><dd>{props.session.account}</dd></div>}
+    </dl>
+    {ready && publisher && release.canConfirm && !retry &&
+      <ReleaseTimingControl disabled={busy} value={timing} onChange={setTiming} />}
+    <div className={p.hint}><SymbolIcon name="info" /><span>{
+      scope === 'first' ? '首次发布会开放站点及全部页面。' : scope === 'navigation'
+        ? '仅更新共用菜单与各语言文字。页面、外观和其他草稿保持不变。'
+        : scope === 'footer' ? '仅更新页脚版权。备案、联系方式、链接和外观保持不变。'
+        : scope === 'appearance' ? '仅更新主题、品牌色与外壳。其他草稿无法保留时将阻止发布。'
+        : '其他页面与站点设置保持不变。发布后可将历史快照恢复为新草稿。'
+    }</span></div>
+    {dirty && <Notice tone="warning">还有未保存的输入。请先保存草稿。</Notice>}
+    {ready && <>
+      {release.message && !(change?.state === 'approved' && release.canConfirm) && <small>{release.message}</small>}
+          {returned && <div className={s.row}><strong>退回字段　{fieldName(returned)}</strong>
+            {props.onField && (returned.locale === 'shared' || site.locales.includes(returned.locale)) &&
+              (returned.kind === 'site' ? site.permissions.configure :
+              props.pages?.some(p => p.id === returned.id && p.permissions?.edit &&
+                p.permissions.readLocales.includes(returned.locale === 'en' ? 'en' : 'zh'))) &&
+              <button type="button" disabled={busy} onClick={() => props.onField?.(returned)}>修改退回字段</button>}
+          </div>}
+
+      {reviewLanguages && <fieldset className={p.languages}>
+        <legend>{navigation ? '核对菜单位置、文字、显示状态与去向' : '核对各语言版本及共用字段'}</legend>
+        {affected.map(lang => <label key={lang}>
+          <input type="checkbox" checked={confirmedLocales.includes(lang)} disabled={busy}
+            onChange={event => confirmLocale(lang,event.target.checked)} />已核对{language(lang)}{navigation ? '菜单' : '版'}
+        </label>)}
+      </fieldset>}
+      {acknowledge && <label className={p.acknowledge}>
+        <input type="checkbox" required checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)} />
+        我已核对以上提示与中英文受影响范围
+      </label>}
+      {publisher && release.canConfirm && <button type="button" className={s.primary} disabled={primaryLocked}
+        onClick={() => setDialog(retry ? 'publish' : timing)}>{retry ? '续办原请求' : '确认核准并发布'}</button>}
+      {!retry && release.canReview && change?.canReview && <button type="button" className={s.primary}
+        disabled={primaryLocked} onClick={() => setAction('approve')}>核对通过</button>}
+    </>}
+    <div className={p.operations}>
+      {!retry && ready && release.canSubmit && <button type="button" className={release.canConfirm ? '' : s.primary}
+        disabled={primaryLocked} onClick={() => setAction('submit')}>提交核对</button>}
+      {!retry && ready && release.canReview && change?.canReview && <button type="button"
+        disabled={busy || dirty || !release.fields.length} onClick={() => setAction('return')}>退回指定字段修改</button>}
+      {!retry && ready && change?.canWithdraw && <button type="button" disabled={busy || dirty}
+        onClick={() => setAction('withdraw')}>撤回送审</button>}
+      {checkButton}
+    </div>
+    {ready && <details className={p.detail}>
+      <summary><SymbolIcon name="verified_user" />预检有效至 {scheduleTime(release.expiresAt)}（北京时间）</summary>
+      <small>访客地址　{release.visitorPath}</small>
+      <small>核对方式　{release.mode === 'direct' ? '发布人直接确认' : '先提交核对'}
+        {release.reviewerId && ' · 指定核对人 #' + release.reviewerId}</small>
+      {change && <small>变更单 {change.changeId} · 第 {change.version} 版</small>}
+      {active && <small>候选版本 {active.candidateId.slice(0,12)}</small>}
+      <ul>{targets.map(t => <li key={targetKey(t)}>{t.name} · v{t.revision} · {t.changes.join('、')}</li>)}</ul>
+    </details>}
+  </aside>
+
+  return <section className={s.studio + ' ' + p.page} aria-label="发布中心">
+    <div className={p.header}>
+      <PageHeader title={title} actions={<>
+        {change && <ReleaseBadge change={change} actorId={props.session.requestNamespace} />}
+        <div className={p.headerActions}>
+          {props.onHistory && <button type="button" disabled={busy} onClick={props.onHistory}>
+            <SymbolIcon name="history" />历史版本与回滚</button>}
+          {!props.fromDesk && props.onReleases && <button type="button" disabled={busy} onClick={props.onReleases}>送审与待核</button>}
+          <button type="button" disabled={returnDisabled} onClick={onClose}>
+            <SymbolIcon name="arrow_back" />{props.fromDesk ? '返回送审列表' : '返回编辑'}</button>
+        </div>
+      </>} />
+    </div>
+    <div className={p.body} inert={!!dialog || !!action}>
       {scheduled ? <Notice tone="success">{scheduled}</Notice> : receipt ? <>
         <Notice tone="success">发布完成 · 变更单 {receipt.changeId} · 事件 {receipt.eventId}</Notice>
         <ul>{receipt.objects.map(t => <li key={targetKey(t)}>
@@ -432,81 +607,17 @@ function Publication(props: PublishProps) {
             (scope === 'footer' ? '#site-footer' : '')} target="_blank" rel="noreferrer">打开访客页面 · {language(lang)}</a>)}
           <button type="button" className={s.primary} onClick={() => props.onPublished(receipt)}>返回并刷新</button>
         </div>
-      </> : <>
-        <h2>发布前核对</h2>
-        {dirty && <Notice tone="warning">还有未保存的输入。请先保存草稿。</Notice>}
-        {scope === 'page' && checked && selectedPage?.publishedSlug && selectedPage.publishedSlug !== selectedPage.slug &&
-          Object.keys(checked).some(key => key.startsWith('route/')) && <section aria-label="页面地址变化">
-          <h3>单页发布后，旧地址将永久跳转至新地址</h3>
-          <dl className={s.summary}>
-            <dt>原公开地址</dt><dd>/sites/{site.slug}/{encodeRouteSlug(selectedPage.publishedSlug)}</dd>
-            <dt>本次新地址</dt><dd>/sites/{site.slug}/{encodeRouteSlug(selectedPage.slug)}</dd>
-            <dt>跳转规则</dt><dd>301 · {affected.map(language).join('、')}</dd>
-            {!!selectedPage.oldPaths?.length && <><dt>其他旧地址</dt><dd>{selectedPage.oldPaths.join('、')}</dd></>}
-            {!!selectedPage.references?.length && <><dt>关联引用</dt><dd>{selectedPage.references.join('、')}</dd></>}
-          </dl>
-        </section>}
-        {!!impacts.length && <section aria-label="图位变更">
-          <h3>图位变更 · {affected.map(language).join('、')}</h3>
-          <ul className={s.summaryRows}>{impacts.map(item => <li
-            key={[item.pageId,item.blockKey,item.slot,item.scope,item.device].join(':')}>
-            <strong>{targets.find(t => t.id === item.pageId && t.kind === 'page')?.name} / {item.blockKey} / {item.label}</strong>
-            <span>{item.scope === 'shared' ? '本站共用' : language(item.scope)} · {deviceLabel[item.device]} · v{item.revision}</span>
-            <span>原图 {item.before ? '#' + item.before : '未指定或不可用'} · 新图 {item.after ? '#' + item.after : '未单独指定'}</span>
-            {item.changes.length ? item.changes.map(change => <small key={change.view}>
-              {impactView(change.view)} · 原 {imageView(change.before)} · 新 {imageView(change.after)}
-            </small>) : <small>显示内容不变</small>}
-          </li>)}</ul>
-        </section>}
+      </> : null}
         {message && <Notice tone="danger">{message}</Notice>}
         {retry && <Notice tone="warning">将以原请求编号 <code>{retry.requestId}</code> 续办，请重新检查并确认同一批版本。</Notice>}
-        <IssueList issues={issues} onLocate={busy ? undefined : onLocate} describe={busy ? undefined : props.describeIssue} />
+        {!ready && <IssueList issues={issues} onLocate={busy ? undefined : onLocate} describe={busy ? undefined : props.describeIssue} />}
         {operation.status}
         {review && <Notice tone="success">变更单 {review.changeId} · {changeStates[review.state]} · 事件 {review.eventId}。
           公开版保持不变。{review.state === 'approved' && '请重新检查后单独确认发布。'}</Notice>}
-        {release && <>
-          <small>访客地址　{release.visitorPath}</small>
-          <small>核对方式　{release.mode === 'direct' ? '发布人直接确认' : '先提交核对'}
-            {release.reviewerId && ' · 指定核对人 #' + release.reviewerId}</small>
-          <small>本次检查有效至 {scheduleTime(release.expiresAt)}（北京时间）</small>
-          {change && <p>变更单 {change.changeId} · 第 {change.version} 版 · {changeStates[change.state]}</p>}
-          {release.message && <Notice>{release.message}</Notice>}
-          {returned && <div className={s.row}><strong>退回字段　{fieldName(returned)}</strong>
-            {props.onField && (returned.locale === 'shared' || site.locales.includes(returned.locale)) &&
-              (returned.kind === 'site' ? site.permissions.configure :
-              props.pages?.some(p => p.id === returned.id && p.permissions?.edit &&
-                p.permissions.readLocales.includes(returned.locale === 'en' ? 'en' : 'zh'))) &&
-              <button type="button" disabled={busy} onClick={() => props.onField?.(returned)}>修改退回字段</button>}
-          </div>}
-          {!navigation && affected.length > 1 && affected.map(lang => <label className={s.check} key={lang}>
-            <input type="checkbox" checked={confirmedLocales.includes(lang)} disabled={busy}
-              onChange={event => confirmLocale(lang,event.target.checked)} />我已核对{language(lang)}版及共用字段</label>)}
-        </>}
-        {checked && navigation && <div className={n.checklist}>
-          {affected.map(lang => <div key={lang}><span>{language(lang)}菜单</span>
-            <strong>{confirmedLocales.includes(lang) ? '已核对' : '请在对比中核对'}</strong></div>)}
-        </div>}
-        {checked && warnings && <label className={s.check}><input type="checkbox" checked={confirmed}
-          disabled={busy} onChange={e => setConfirmed(e.target.checked)} />我已查看并接受以上提示</label>}
-        <div className={s.row}>
-          <button type="button" disabled={busy || dirty} className={!checked ? s.primary : ''}
-            onClick={() => void check()}><ShieldCheck size={16} />{posting ? '检查中…' : checked || review ? '重新检查' : '发布前检查'}</button>
-          {!retry && checked && release?.canSubmit && <button type="button"
-            className={release.canConfirm ? '' : s.primary} disabled={busy || dirty || needsConfirmation}
-            onClick={() => setAction('submit')}>提交核对</button>}
-          {!retry && checked && release?.canReview && change?.canReview && <>
-            <button type="button" disabled={busy || dirty || !release.fields.length} onClick={() => setAction('return')}>退回到字段</button>
-            <button type="button" className={s.primary} disabled={busy || dirty || needsConfirmation}
-              onClick={() => setAction('approve')}>核对通过</button>
-          </>}
-          {publisher && checked && release?.canConfirm && <>
-            {!retry && <button type="button" disabled={busy || dirty || needsConfirmation}
-              onClick={() => setDialog('schedule')}>定时发布</button>}
-            <button type="button" className={s.primary} disabled={busy || dirty || needsConfirmation}
-              onClick={() => setDialog('publish')}>{retry ? '续办原请求' : '核对并发布'}</button>
-          </>}
-        </div>
-      </>}
+
+      {preflight}
+      {!scheduled && !receipt && (showHistory ? comparison : <MasterDetail balanced>{comparison}{panel}</MasterDetail>)}
+    </div>
       {action && release && <Dialog title={actions[action]} close={() => setAction(undefined)} busy={operation.busy}>
         <p>{site.name} · {names[scope]} · {affected.map(language).join('、')} · {release.fields.length} 处修改</p>
         {action !== 'submit' && change && <p>变更单 {change.changeId} · 第 {change.version} 版 · 提交人 {change.submittedBy}</p>}
@@ -540,29 +651,61 @@ function Publication(props: PublishProps) {
           </button>
         </div>
       </Dialog>}
-    </div>
-  const returnDisabled = sending || posting || operation.busy || operation.awaitingLookup
-  return <section className={s.studio + ' ' + n.page} aria-label="发布中心">
-    <div className={n.main}>
-      <ReleaseHeading site={site} title="发布中心">
-        <button type="button" className={props.onHistory ? n.wideBack : undefined} disabled={returnDisabled} onClick={onClose}>
-          <Pencil size={16} aria-hidden />返回编辑</button>
-        {props.onHistory && <button type="button" disabled={busy} onClick={props.onHistory}>
-          <History size={16} aria-hidden />历史版本</button>}
-      </ReleaseHeading>
-      <div className={n.release}>
-        {comparison ? <>{comparison}<div className={n.side}>{scopeCard}{panel}</div></> : <>{scopeCard}{panel}</>}
-      </div>
-      {props.onHistory && <button type="button" className={n.narrowBack} disabled={returnDisabled} onClick={onClose}>
-        <Pencil size={16} aria-hidden />返回编辑</button>}
-    </div>
+
   </section>
+}
+
+const historyTime = (time:string) => Number.isFinite(Date.parse(time)) ? scheduleTime(time) + '（北京时间）' : time
+
+function ReleaseHistory(props:PublishProps & {
+  target:HistoryTarget; page?:PageSummary; lock:(value:boolean)=>void; back:()=>void
+}) {
+  const {request,session,site,page,target,lock,back} = props
+  const {scope,objectId} = target
+  const [versions,setVersions] = useState<HistoryVersion[]>()
+  const [selected,setSelected] = useState('')
+  const [failed,setFailed] = useState(false)
+  const [locked,setLocked] = useState(false)
+  useLayoutEffect(() => {
+    const controller = new AbortController()
+    const signal = controller.signal
+    readHistory(request,site.id,{scope,objectId},signal).then(rows => {
+      if (signal.aborted) return
+      if (rows.some(row => row.baseRevision !== (scope === 'page' ? page?.revision : site.revision))) {
+        setFailed(true)
+        return
+      }
+      setVersions(rows)
+      const first = rows.find(item => item.fields.length && !item.unavailable.length) ?? rows[0]
+      setSelected(first?.versionId ?? '')
+    }).catch(error => {
+      if (signal.aborted) return
+      if (error instanceof AccessChanged) session.onAccessLost()
+      else setFailed(true)
+    })
+    return () => controller.abort()
+  },[site.id,site.revision,scope,objectId,page?.revision,request,session])
+  const onLocked = useCallback((value:boolean) => { setLocked(value); lock(value) },[lock])
+  if (failed) return <Notice tone="warning">当前修订或历史记录已变化，请重新打开历史版本与回滚。</Notice>
+  if (!versions) return <p role="status">正在读取历史快照…</p>
+  const version = versions.find(item => item.versionId === selected)
+  if (!version) return <p>暂无可对比的历史快照。</p>
+  return <div className={p.history}>
+    <label>历史快照<select disabled={locked} value={selected} onChange={event => setSelected(event.target.value)}>
+      {versions.map(item => <option key={item.versionId} value={item.versionId}>
+        版本 {item.versionId} · {item.title} · {item.fields.length} 处差异 · {historyTime(item.createdAt)}
+      </option>)}
+    </select></label>
+    <RestorePanel request={request} session={session} site={site} page={page} version={version} dirty={props.dirty}
+      onLocked={onLocked} onClose={back}
+      onRestored={() => props.onRestored ? props.onRestored(target) : props.onClose()} />
+  </div>
 }
 
 export type RestoreProps = BuilderAccess & {
   site: SiteContext
   page?: PageSummary
-  version: import('./contracts').HistoryVersion
+  version: HistoryVersion
   dirty: boolean
   onClose: () => void
   onRestored: (revision: number) => void
@@ -642,53 +785,58 @@ function Restore(props: RestoreProps) {
     setDialog(false)
   }
   if (denied || preview.denied) return <NoAccess />
-  return <section className={s.studio + ' ' + n.restore} aria-label={writable ? '恢复历史版本' : '查看历史版本'}>
+  return <section className={s.studio + ' ' + n.restore + ' ' + p.restore} aria-label={writable ? '恢复历史版本' : '查看历史版本'}>
     <div className={s.panel}>
-      <h2>{writable ? '从版本 ' + version.versionId + ' 恢复' : '版本 ' + version.versionId + ' · 仅可查看'} · {version.title}</h2>
-      <p>{site.name} · {site.locales.map(language).join('、')} · 当前 v{version.baseRevision}</p>
-      <p>历史版本 {version.versionId} · {version.createdAt} · {version.author}</p>
-      <small>这里仅将所选内容恢复为新草稿，公开版不变。程序版本回退和灾备还原由平台运维另行处理。</small>
-      {writable && grouped && <fieldset disabled={locked || !!result || !!version.unavailable.length}>
-        <legend>恢复范围 · 已选 {selected.length} 组</legend>
-        {[...groups].map(([key,fields]) => {
-          const unavailable = fields.find(field => field.blocked)?.blocked
-          return <label className={s.check} key={key}>
-            <input type="checkbox" checked={selected.includes(key)} disabled={!!unavailable} onChange={event => {
-              preview.clear()
-              setSelected(event.target.checked ? [...selected,key] : selected.filter(item => item !== key))
-            }} />
-            {fields.map(f => f.label).join('、')}{unavailable && ' · ' + unavailable}
-          </label>
-        })}
-      </fieldset>}
-      {preview.view}
-      <ul className={n.diff}>
-        {version.fields.map((field, index) => <li key={index}>
-          <strong>{field.label}</strong><span>当前草稿　{field.current}</span><span>历史值　{field.historical}</span>
-          {field.blocked ? <small>{field.blocked}</small> :
-            writable && field.group && grouped && !selected.includes(field.group) && <small>保留当前值</small>}
-        </li>)}
-      </ul>
-      {version.unavailable.map((item, i) => <Notice key={i} tone="danger">{item}</Notice>)}
-      {writable && dirty && <Notice tone="warning">请先处理未保存的编辑。</Notice>}
-      {!version.fields.length && !version.unavailable.length && <p>与当前草稿没有差异。</p>}
-      {writable && !version.unavailable.length && version.fields.length > 0 &&
-        (bilingualPage && !chineseOnly && !pictures ? <Notice tone="warning">此版本没有可单独恢复的中文范围。</Notice> :
-          <Notice>{scopeMessage}</Notice>)}
-      {operation.status}
-      <IssueList issues={issues} />
-      {!writable ? <button type="button" onClick={onClose}>返回</button> : result ? <>
-        <Notice tone="success">已生成 v{result.revision} 草稿{result.eventId && ' · 事件 ' + result.eventId}，未改变公开版本。请重新检查再发布。</Notice>
-        <button type="button" ref={viewDraft} onClick={() => onRestored(result.revision)}>查看新草稿</button>
-      </> : <div className={s.row + ' ' + n.restoreButtons}><button type="button" disabled={busy} onClick={onClose}>取消</button>
-        {preview.button}
-        <button type="button" className={s.primary} disabled={blocked || locked}
-          onClick={() => {
-            // Keep in-flight appearance frames mounted through confirmation.
-            // Cancelling a frame cannot guarantee its server-side read has ended.
-            if (!preview.pending) preview.clear()
-            setDialog(true)
-          }}>恢复为新草稿</button></div>}
+      <div className={p.cardHeading}><h2>{writable ? '从版本 ' + version.versionId + ' 恢复' : '版本 ' + version.versionId + ' · 仅可查看'} · {version.title}</h2>{!result && preview.button}</div>
+      <div className={p.restoreData}>
+        <p>{site.name} · {site.locales.map(language).join('、')} · 当前 v{version.baseRevision}</p>
+        <p>历史版本 {version.versionId} · {historyTime(version.createdAt)} · {version.author}</p>
+        <small>这里仅将所选内容恢复为新草稿，公开版不变。程序版本回退和灾备还原由平台运维另行处理。</small>
+        {writable && grouped && <fieldset disabled={locked || !!result || !!version.unavailable.length}>
+          <legend>恢复范围 · 已选 {selected.length} 组</legend>
+          {[...groups].map(([key,fields]) => {
+            const unavailable = fields.find(field => field.blocked)?.blocked
+            return <label className={s.check} key={key}>
+              <input type="checkbox" checked={selected.includes(key)} disabled={!!unavailable} onChange={event => {
+                preview.clear()
+                setSelected(event.target.checked ? [...selected,key] : selected.filter(item => item !== key))
+              }} />
+              {fields.map(f => f.label).join('、')}{unavailable && ' · ' + unavailable}
+            </label>
+          })}
+        </fieldset>}
+      </div>
+      <div className={p.restoreViews}>
+        {preview.view}
+        <ul className={n.diff}>
+          {version.fields.map((field, index) => <li key={index}>
+            <strong>{field.label}</strong><span>当前草稿　{field.current}</span><span>历史值　{field.historical}</span>
+            {field.blocked ? <small>{field.blocked}</small> :
+              writable && field.group && grouped && !selected.includes(field.group) && <small>保留当前值</small>}
+          </li>)}
+        </ul>
+      </div>
+      <div className={p.restoreControls}>
+        {version.unavailable.map((item, i) => <Notice key={i} tone="danger">{item}</Notice>)}
+        {writable && dirty && <Notice tone="warning">请先处理未保存的编辑。</Notice>}
+        {!version.fields.length && !version.unavailable.length && <p>与当前草稿没有差异。</p>}
+        {writable && !version.unavailable.length && version.fields.length > 0 &&
+          (bilingualPage && !chineseOnly && !pictures ? <Notice tone="warning">此版本没有可单独恢复的中文范围。</Notice> :
+            <Notice>{scopeMessage}</Notice>)}
+        {operation.status}
+        <IssueList issues={issues} />
+        {!writable ? <button type="button" onClick={onClose}>返回</button> : result ? <>
+          <Notice tone="success">已生成 v{result.revision} 草稿{result.eventId && ' · 事件 ' + result.eventId}，未改变公开版本。请重新检查再发布。</Notice>
+          <button type="button" ref={viewDraft} onClick={() => onRestored(result.revision)}>查看新草稿</button>
+        </> : <div className={s.row + ' ' + n.restoreButtons}><button type="button" disabled={busy} onClick={onClose}>取消</button>
+          <button type="button" className={dialog ? '' : s.primary} disabled={blocked || locked || dialog}
+            onClick={() => {
+              // Keep in-flight appearance frames mounted through confirmation.
+              // Cancelling a frame cannot guarantee its server-side read has ended.
+              if (!preview.pending) preview.clear()
+              setDialog(true)
+            }}>恢复为新草稿</button></div>}
+      </div>
       {writable && dialog && <Dialog title="将历史版本恢复为新草稿？" close={() => setDialog(false)} busy={busy} cycleFocus>
         <p>只生成新草稿，当前公开版本不变。</p>
         <p>{scopeMessage}</p>

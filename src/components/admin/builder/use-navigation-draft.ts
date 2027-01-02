@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { Issue } from './contracts'
 import type { SiteSettingsProps } from './SiteSettings'
 import { same } from './merge'
+import { reconcileMenu, retryKind } from './navigation-reconcile'
+import type { SiteInputs } from './site-translation'
 import { chinese, draftRows, needsEnglish, positions, rebind, rowProblem, saveMenu, type MenuAttempt, type MenuEntry } from './navigation-draft'
 import { AccessChanged, siteBookFrom, type SiteBook } from './reader'
 import { api, failure, isObject, issuesOf, savedRevision } from './transport'
@@ -12,6 +14,8 @@ export function useNavigationDraft(props: SiteSettingsProps) {
   const [base,setBase] = useState(() => draftRows(props.navigation ?? []))
   const [rows,setRows] = useState(base)
   const [pending,setPending] = useState<MenuAttempt>()
+  const [retry,setRetry] = useState<ReturnType<typeof retryKind>>()
+  const [comparison,setComparison] = useState<ReturnType<typeof reconcileMenu>>()
   const [stale,setStale] = useState(false)
   const [notice,setNotice] = useState<{ text:string; success?:boolean }>()
   const [issues,setIssues] = useState<Issue[]>([])
@@ -32,14 +36,45 @@ export function useNavigationDraft(props: SiteSettingsProps) {
     setRows(next)
   }
 
+  async function compare() {
+    if (busy || !stale) return
+    const locale = bilingual ? 'en' : 'zh'
+    const read = await run({ method:'GET',path:api + '/sites/' + site.id + '/pages/' + locale },false,15000)
+    if (!read) return
+    let fresh: SiteBook
+    try {
+      fresh = siteBookFrom(read.body, site.id, locale)
+    } catch (error) {
+      if (error instanceof AccessChanged) return props.session.onAccessLost()
+      setNotice({ text:'无法读取最新菜单。原输入仍保留，请稍后再次比较。' })
+      return
+    }
+    if (!fresh.site.permissions.configure) return props.session.onAccessLost()
+    const review = read.status === 200 ? reconcileMenu(book, base, rows, fresh) : undefined
+    setComparison(review)
+    setNotice(review ? undefined : { text:'版本、菜单结构或去向不符，无法安全套用。请先复制需要保留的输入，再重新载入。' })
+  }
+
+  function accept(values: SiteInputs) {
+    if (!comparison || busy) return
+    setBook(comparison.latest)
+    setBase(comparison.next)
+    setRows(comparison.apply(values))
+    setComparison(undefined)
+    setStale(false)
+    setIssues([])
+    setNotice({ success:true, text:'已按最新版本整理本地输入，尚未保存。' })
+  }
+
   async function save(selected?: string) {
-    if (busy || stale || !dirty || (!pending && (locked || invalid))) return
+    if (busy || stale || !dirty || (pending ? !pending.revision && !retry : locked || invalid)) return
     let previous = base
     let input = rows
     let revision = site.revision
     let step: MenuAttempt = pending ?? saveMenu(site.id,revision,shared ? 'zh' : 'en',input,previous)
     let current = selected
     setNotice(undefined)
+    setRetry(undefined)
     setIssues([])
     // Never retry a successful PATCH when just the subsequent read was lost.
     for (;;) {
@@ -51,11 +86,17 @@ export function useNavigationDraft(props: SiteSettingsProps) {
         const saved = savedRevision(reply,revision)
         if (saved !== revision + 1) {
           setIssues(issuesOf(reply.body) ?? [])
-          const rejected = [400,409,422].includes(reply.status) && isObject(reply.body) && typeof reply.body.code === 'string'
-          if (rejected) setPending(undefined)
-          if (reply.status === 409) setStale(true)
-          setNotice({ text:lang + '尚未确认保存。' + failure(reply) +
-            (rejected ? ' 本页输入已保留。' : ' 请使用原请求重试。') })
+          if (reply.status === 409) {
+            setPending(undefined)
+            setStale(true)
+            return
+          }
+          const reason = retryKind(reply.status)
+          if (reason) setRetry(reason)
+          else {
+            if ([400,422].includes(reply.status) && isObject(reply.body) && typeof reply.body.code === 'string') setPending(undefined)
+            setNotice({ text:lang + '尚未确认保存。' + failure(reply) + ' 本页输入已保留。' })
+          }
           return
         }
         step = { ...step, revision:saved }
@@ -92,11 +133,15 @@ export function useNavigationDraft(props: SiteSettingsProps) {
         setNotice({ success:true, text:'已保存导航草稿 v' + revision + '，访客菜单尚未改变。' })
         return current
       }
+      if (pending?.revision) {
+        setNotice({ text:'已核对中文导航草稿 v' + revision + '。英文输入仍保留，尚未保存，请核对后再保存。' })
+        return current
+      }
       input = rebound
       previous = next
       step = saveMenu(site.id,revision,'en',input,previous)
     }
   }
   return { book,base,rows,update,choices,invalid,bilingual,shared,translated,dirty,locked,stale,
-    save,pending,busy,denied,notice,issues }
+    save,pending,busy,denied,notice,issues,retry,comparison,compare,accept }
 }

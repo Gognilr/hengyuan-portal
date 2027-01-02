@@ -5,6 +5,8 @@ import type { ReleaseField, ReleaseScope } from '../../../lib/builder/publicatio
 import { language, themeNames } from './contracts'
 import { fieldName } from './release-view'
 import { targetKey } from './transport'
+import { DataTable } from '../ui/DataTable'
+import { FilterBar } from '../ui/FilterBar'
 import s from './release-fields.module.css'
 
 const size = 24
@@ -50,7 +52,7 @@ export function ReleaseFields({fields,scope,name,path,recorded=false}:{
   return <div className={s.fields}>
     {large && <strong>{scope === 'first' ? '首次发布' : '本次变更'} · {objects.size} 个对象 · {fields.length} 处差异</strong>}
     {returned && <p>退回修改 · {name(returned)} · {fieldName(returned)}　{returned.before || '未填写'} → {returned.after || '清空'}</p>}
-    <div className={s.tools}>
+    <div className={s.tools}><FilterBar label="筛选发布差异">
       {large && <>
         <label>范围<select value={target} onChange={e => { setTarget(e.target.value); setPage(0) }}>
           <option value="">全部页面与站点设置</option>
@@ -67,7 +69,7 @@ export function ReleaseFields({fields,scope,name,path,recorded=false}:{
         }}>清除筛选</button>}
       </>}
       <label><input type="checkbox" checked={technical} onChange={e => setTechnical(e.target.checked)}/>显示路径和原值</label>
-    </div>
+    </FilterBar></div>
     {large && <div className={s.pages}>
       <span role="status">{matches.length ? '第 ' + (start+1) + '–' + Math.min(start+size,matches.length) + ' 处，共 ' +
         matches.length + ' 处' : '没有匹配的差异'}{filtered && !recorded && ' · 筛选不改变发布范围'}</span>
@@ -76,16 +78,13 @@ export function ReleaseFields({fields,scope,name,path,recorded=false}:{
         <button type="button" disabled={current+1 >= total} onClick={() => setPage(current+1)}>下一页</button>
       </>}
     </div>}
-    {matches.length > 0 && <div role="table" aria-label="逐字段对比">
-      <div className={s.row} role="row">
-        <b role="columnheader">字段</b><b role="columnheader">{recorded ? '变更前' : '当前公开'}</b>
-        <b role="columnheader">{recorded ? '变更后' : '本次草稿'}</b>
-      </div>
-      {matches.slice(start,start+size).map((field,index) => <div key={field.path + index} className={s.row} role="row">
-        <div role="rowheader"><small>{name(field)}</small>{fieldName(field)}{technical && <code>{field.path}</code>}</div>
-        <span role="cell">{(technical ? field.before : readable(field,field.before)) || '未填写'}</span>
-        <strong role="cell">{(technical ? field.after : readable(field,field.after)) || '清空'}</strong>
-      </div>)}
-    </div>}
+    {matches.length > 0 && <DataTable label="逐字段对比"
+      columns={['字段位置',recorded ? '变更前' : '当前公开值',recorded ? '变更后' : '本次草稿值']}>
+      {matches.slice(start,start+size).map((field,index) => <tr key={field.path + index} className={s.row}>
+        <th scope="row"><small>{name(field)}</small>{fieldName(field)}{technical && <code>{field.path}</code>}</th>
+        <td>{(technical ? field.before : readable(field,field.before)) || '未填写'}</td>
+        <td>{(technical ? field.after : readable(field,field.after)) || '清空'}</td>
+      </tr>)}
+    </DataTable>}
   </div>
 }

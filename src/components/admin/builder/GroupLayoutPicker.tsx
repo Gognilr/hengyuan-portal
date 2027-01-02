@@ -127,7 +127,7 @@ export function GroupLayoutPicker(options:Options) {
   const needsCity = cities && (!cities[0]?.targetPageId || !cities[1]?.targetPageId ||
     cities[0].targetPageId === cities[1].targetPageId)
   return <details className={s.group}>
-    <summary>{options.modules ? '选用页面版式' : (options.ruilai ? '瑞来' : options.carbon ? '碳材' : '股份')+' D · 选用定稿版式'}</summary>
+    <summary>{options.modules ? '选用页面模板' : (options.ruilai ? '瑞来' : options.carbon ? '碳材' : '股份')+' D · 选用定稿版式'}</summary>
     <label>页面样稿
       <select value={selected} disabled={disabled} onChange={event => {
         select(event.target.value);confirm(false);assign({})

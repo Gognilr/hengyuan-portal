@@ -9,6 +9,8 @@ export type Intent = {
   english: boolean
   starter: Starter
   theme: Theme
+  brand?: SitePlanV1['site']['brand']
+  shell?: SitePlanV1['site']['shell']
   enabled: ModuleKey[]
   omit: string[]
   compare: boolean
@@ -95,6 +97,7 @@ export function planFor(fields: Intent): SitePlanV1 {
     site: {
       name, shortName: fields.shortName.trim() || Array.from(name).slice(0, 32).join(''), slug,
       primaryLocale: 'zh', locales: fields.english ? ['zh', 'en'] : ['zh'], theme, starterKey: starter,
+      ...(fields.brand && {brand: fields.brand}), ...(fields.shell && {shell: fields.shell}),
       modules, catalogMode: modules.includes('products') && fields.compare ? 'compare' : 'standard',
     },
     pages: [home], navigation: [{ label: '首页', to: 'home' }],

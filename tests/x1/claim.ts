@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync} from 'node:fs'
+import {mkdtempSync} from 'node:fs'
+import {rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -131,7 +132,7 @@ try{
 
  // Neither a site's settings nor platform account management conveys a queue.
  const siteAdmin=await actor('Local manager',{duty:'site_admin',site:a.id,actions:['read','configure']})
- const superAdmin=await actor('Platform manager',{duty:'accounts',actions:['accounts']})
+ const accountManager=await actor('Platform manager',{duty:'accounts',actions:['accounts']})
  const localJob=await add(a.id,'career'),otherJob=await add(b.id,'career'),localComplaint=await add(a.id,'complaint')
  const namedReport=await add(a.id,'complaint','new','/sites/first/suppliers')
  const disguised=await add(a.id,'complaint','new','https://visitor.invalid/ordinary')
@@ -143,12 +144,16 @@ try{
  assert.deepEqual(originals.map(item=>item.id),legacyIds)
  assert.ok(originals.every(item=>item.status==='new' && item.assignedTo===null && item.claimedBy===null && item.claimedAt===null))
  await denied(localJob.id,siteAdmin.token,403)
- await denied(localComplaint.id,superAdmin.token,403)
- await denied(localComplaint.id,token,403)
+ await denied(localComplaint.id,accountManager.token,403)
+ await denied(localComplaint.id,siteAdmin.token,403)
  await siteAdmin.change({action:'bind',grant:queue('hr',a.id)})
- await superAdmin.change({action:'bind',grant:queue('compliance',a.id)})
- const localHr=await siteAdmin.signIn(),platformCompliance=await superAdmin.signIn()
+ await accountManager.change({action:'bind',grant:queue('compliance',a.id)})
+ const localHr=await siteAdmin.signIn(),platformCompliance=await accountManager.signIn()
  await denied(otherJob.id,localHr.token,404)
+ // The active super admin has ordinary queue duties across both sites.
+ const platformClaim=await go(otherJob.id,token)
+ assert.equal(platformClaim.status,200)
+ assert.equal((await platformClaim.json()).claimedBy,adminId)
  assert.equal((await go(localJob.id,localHr.token)).status,200)
  await denied(localComplaint.id,platformCompliance.token,404)
 
@@ -192,13 +197,14 @@ try{
  const publicBody=await pub.json();assert.equal(publicBody.ok,true);for(const key of ['assignedTo','claimedBy','claimedByName','claimedAt','selection'])assert.ok(!(key in publicBody.record))
  assert.ok(!JSON.stringify(publicBody).includes(winner.user.displayName!))
 
- // Legacy complaints stay where they were. A real desk session, including
- // an explicitly granted platform employee, cannot infer a channel from them.
+ // Even the active super admin cannot list or claim legacy complaints.
+ // The claim route must give the same 404 for those IDs and a missing record.
+ const founder={user,token}
  const reporter=await actor('Report handler',{site:a.id,duty:'reporter',actions:['receive','claim','process','assign']})
- for(const member of [w1,hr,compliance,platformCompliance,reporter]){
+ for(const member of [founder,w1,hr,compliance,platformCompliance,reporter]){
    const readLegacy=()=>p.find({collection:'inquiries',user:member.user,overrideAccess:false,depth:0,
      where:{id:{in:legacyIds}}})
-   if(member===w1 || member===hr){
+   if(member===founder || member===w1 || member===hr){
      const hidden=await readLegacy()
      assert.equal(hidden.totalDocs,0)
      assert.deepEqual(hidden.docs,[])
@@ -272,7 +278,8 @@ try{
    const settings=await success<ProtectedSettings>(desk(manager,kind,'settings'),manager)
    assert.ok(settings.enabled && settings.selfService)
    assert.deepEqual(settings.routes,[])
-   assert.deepEqual(settings.recipients.map(person=>person.id),isComplaint?[complaints.id,platformDesk.id]:[reports.id])
+   assert.deepEqual(settings.recipients.map(person=>person.id),
+     isComplaint?[adminId,complaints.id,platformDesk.id]:[adminId,reports.id])
    const rule:ProtectedRoute={locale:'zh',approved:true,open:true,authority:'X1 synthetic approval',guidance:'Synthetic only',
      purpose:'Synthetic '+kind,reason:'Verify routing',notice:'Private test channel',noticeVersion:'X1-'+kind,
      recipientId:recipient.id,retentionDays:7,query:true,anonymous:!isComplaint,attachment:false}
@@ -368,4 +375,7 @@ try{
  assert.deepEqual(await legacyRows(),originals)
  assert.equal(await nativeCount(),nativeBefore)
  console.log('X1_CLAIM_OK: 2 authenticated concurrent handlers, one persisted claim; site/role separation, unchanged legacy, no identities in public receipt')
-}finally{await p.destroy();rmSync(dir,{recursive:true,force:true})}
+}finally{
+ await p.destroy()
+ await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:150})
+}
